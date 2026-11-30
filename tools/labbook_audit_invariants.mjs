@@ -1181,12 +1181,25 @@ try {
       const dup = await copyOf(() => dupExperiment(d.id));
       if (!dup) out.bad.push('Duplicate made nothing'); else check(dup, 'Duplicate');
       if (JSON.stringify(d.blocks.map(x => x.html)) !== JSON.stringify(JSON.parse(dWas).map(x => x.html))) out.bad.push('Duplicate rewrote the run it copied');
+      // e. the notebook as it sits in the browser, for the start-up check below
+      const boot = mk('AU_L36_BOOT', '72+144'); stale(boot); out.bootId = boot.id; LB.data.updated = Date.now(); out.tree = JSON.stringify(LB.data);
       [a, b, c, t, d, dup].forEach(e => { if (e) delete LB.data.experiments[e.id]; });
       return out;
     });
     if (r.gone) bad('L36', 'a preset used by the test is gone (the test is void)');
     else r.bad.forEach(m => bad('L36', m));
     errs.forEach(m => bad('L36', 'page error: ' + m)); await ctx.close();
+    // e. a real start-up on that notebook. The passes run while the script is still being read, so anything they use that is declared
+    // further down is not there yet and they fail without a word: calling them afterwards, as above, cannot see it.
+    if (!r.gone) {
+      const ctx2 = await newCtx();
+      await ctx2.addInitScript(t => { try { if (!sessionStorage.getItem('l36')) { sessionStorage.setItem('l36', '1'); localStorage.setItem('hub_labbook', t); localStorage.setItem('hub_labbook_at', String(JSON.parse(t).updated)); } } catch (e) {} }, r.tree);
+      const o2 = await open(ctx2);
+      const got = await o2.page.evaluate(id => { const e = LB.data.experiments[id]; if (!e) return null; const b = e.blocks.filter(x => x.calc && x.calc.kind === 'ctg')[0]; return { title: b.title, words: [b.html, b.pub, b.tpl && b.tpl.html].join(' ').replace(/<[^>]+>/g, ' ') }; }, r.bootId);
+      if (!got) bad('L36', 'start-up: the notebook put in the browser did not load (the test is void)');
+      else if (/24 h plates|\(24 h\)|measured 24 h/.test(got.words)) bad('L36', 'start-up: "' + got.title + '" still says 24 h after loading');
+      o2.errs.forEach(m => bad('L36', 'page error: ' + m)); await ctx2.close();
+    }
   }
 } finally { await browser.close(); if (srv) srv.kill(); }
 for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }

@@ -15492,14 +15492,15 @@ function _ctgReadout(h,last){ var t=_hrTxt(h);
 // "Bring the 24 h plates" and publishing "measured 24 h", and every copy of the run carried it (Jon, 2026-11-30). Only the phrases the
 // app's own readouts are written with are rewritten (step text, Methods sentence, and the template Edit setup re-renders from);
 // anything else written in the step is left as written.
-var _CTG_HR_SAYS=[/()\b\d+(?:\.\d+)?(?= h plates\b)/g, /(save the data \()\d+(?:\.\d+)?(?= h\))/g,
-  /(Data analysis \()\d+(?:\.\d+)?(?= h\))/g, /(Viability was measured )\d+(?:\.\d+)?(?= h after\b)/g];
 function _ctgTitleHour(title){ var m=String(title||'').match(/\d+(?:\.\d+)?(?=\s*h\b)/g); return (m&&m.length===1)?+m[0]:null; }
 function _ctgSayHour(b,h){
   var t=_hrTxt(h), ch=false;
+  // Declared here, not beside the function: the load passes call this while the script is still being read.
+  var says=[/()\b\d+(?:\.\d+)?(?= h plates\b)/g, /(save the data \()\d+(?:\.\d+)?(?= h\))/g,
+    /(Data analysis \()\d+(?:\.\d+)?(?= h\))/g, /(Viability was measured )\d+(?:\.\d+)?(?= h after\b)/g];
   [b,b.tpl].forEach(function(o){ if(!o) return;
     ['html','pub'].forEach(function(k){ if(typeof o[k]!=='string') return; var v=o[k];
-      _CTG_HR_SAYS.forEach(function(re){ v=v.replace(re,function(m,lead){ return lead+t; }); });
+      says.forEach(function(re){ v=v.replace(re,function(m,lead){ return lead+t; }); });
       if(v!==o[k]){ o[k]=v; ch=true; } }); });
   if(b.tpl&&_ctgTitleHour(b.tpl.title)!=null){ var nt=String(b.tpl.title).replace(/\d+(?:\.\d+)?(?=\s*h\b)/,t); if(nt!==b.tpl.title){ b.tpl.title=nt; ch=true; } }
   return ch; }

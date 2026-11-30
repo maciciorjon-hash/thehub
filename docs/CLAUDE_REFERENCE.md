@@ -9363,3 +9363,4 @@ Jon (Spanish): the text has to follow the input; with 72+144 in the setup those 
 - Called from CTG `apply()` for a kept readout, from Rename step, and `_ctgFollowWords()` on load, Duplicate and Repeat (unfinished runs, unticked steps, title hour among the setup's). L36, proven against each call removed.
 - The finished runs MC_CTG20260923/1015/1029 still carry the 24 h words (records): offered to Jon.
 - Not changed: TCIP preset text says "three plates" in words.
+- Slip, found on the live notebook after 63da01c: `_ctgSayHour` read its patterns from a `var` declared below the boot call of `seedPresets()`, so on a real start-up it threw inside the pass's `try` and nothing changed; the suite called the pass after load. The patterns are local now. L36e boots the app on a stored notebook. **A load pass must be tested through a start-up**, not by calling it.
