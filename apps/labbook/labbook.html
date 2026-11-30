@@ -20767,6 +20767,19 @@ document.addEventListener('keydown',function(e){
   // Word's heading keys: ⌘⌥1 · ⌘⌥2 · ⌘⌥3, and ⌘⌥0 for normal text. By physical key: Option changes the character.
   if(mod&&e.altKey&&!e.shiftKey&&/^Digit[0-3]$/.test(e.code)){ e.preventDefault(); jrBlock(['P','H1','H2','H3'][+e.code.slice(5)]); }
 });
+// What a typed character sets off cannot run inside its input event (Chrome refuses a nested execCommand), so it waits a
+// tick. A busy page hands over the next key before the timer does; the caret has then moved on and the change is dropped
+// without a word. So whatever is waiting also runs at the next keydown, before that key reaches the text. On window, in
+// capture: ahead of every handler that reads the text. (SpellKit does the same for its own corrections.)
+var _waiting=[];
+function _afterInput(fn){
+  var job={fn:fn}; job.timer=setTimeout(function(){ _runWaiting(job); },0); _waiting.push(job);
+}
+function _runWaiting(job){
+  var i=_waiting.indexOf(job); if(i<0) return;
+  _waiting.splice(i,1); clearTimeout(job.timer); job.fn();
+}
+window.addEventListener('keydown',function(){ _waiting.slice().forEach(_runWaiting); },true);
 // `- ` `* ` `1. ` `[] ` `# ` `## ` `### ` `> ` at the start of a line. The command is run a tick later: Chrome refuses a
 // nested execCommand while an input event is being delivered, and the trigger is checked again then, because the
 // caret may have moved.
@@ -20780,7 +20793,7 @@ document.addEventListener('input',function(e){
   var host=node.parentElement; if(host&&host.closest('li,td,th,pre,h1,h2,h3')) return;
   var prev=node.previousSibling; if(prev&&!(prev.nodeType===1&&/^(BR|P|DIV|H1|H2|H3|UL|OL|TABLE|HR|BLOCKQUOTE)$/.test(prev.tagName))) return;
   var tok=m[1];
-  setTimeout(function(){
+  _afterInput(function(){
     try{
       // Chrome rebuilds the text node when the space lands, so the node seen above is stale: read the caret again.
       var s2=window.getSelection(); if(!s2||!s2.rangeCount||!s2.isCollapsed) return;
@@ -20797,7 +20810,7 @@ document.addEventListener('input',function(e){
       else _jrExec('formatBlock','H'+tok.length);
       _jrFire(ed);
     }catch(err){}
-  },0);
+  });
 }, true);
 
 // ── Paste ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -23808,12 +23821,14 @@ var _mathBusy=false;
 // being dispatched: it returns false and leaves the range *selected*, so the next character
 // typed overwrote the word instead of following it — "40uM naoh and" came out as "Add and".
 //
+// The tick can lose to the keyboard, so it goes through _afterInput.
+//
 // And it re-derives everything from the live selection a tick later rather than holding the text
 // node it was given: inserting a trailing space makes Chrome rebuild that node, so the reference
 // captured during the event is often stale by the time it is used. What is checked is the only
 // thing that matters — that the run immediately behind the caret is still the one to correct.
 function _replaceRun(expect,text,ed){
-  setTimeout(function(){
+  _afterInput(function(){
     try{
       var sel=window.getSelection(); if(!sel||!sel.rangeCount||!sel.isCollapsed) return;
       var node=sel.anchorNode, off=sel.anchorOffset;
@@ -23829,7 +23844,7 @@ function _replaceRun(expect,text,ed){
       _mathBusy=false;
       if(ok&&ed) ed.dispatchEvent(new Event('input',{bubbles:true}));
     }catch(e){ _mathBusy=false; }
-  },0);
+  });
 }
 document.addEventListener('input',function(e){
   if(_mathBusy) return;

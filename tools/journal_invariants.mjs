@@ -214,6 +214,11 @@ try {
     await probe('2026-04-05', '# one', () => !!jrEd().querySelector('h1') && jrEd().textContent.trim() === 'one', '"# " is a heading 1');
     await probe('2026-04-06', '### one', () => !!jrEd().querySelector('h3') && jrEd().textContent.trim() === 'one', '"### " is a heading 3');
     await probe('2026-04-07', '> one', () => !!jrEd().querySelector('blockquote') && jrEd().textContent.trim() === 'one', '"> " is a quote');
+    // a busy page takes the next key before the shortcut's tick: no gap between keys makes that certain
+    for (const [d, keys, sel, what] of [['2026-04-12', '- one', 'ul > li', 'a bullet list'], ['2026-04-13', '## one', 'h2', 'a heading 2']]) {
+      await day(page, d); await page.keyboard.type(keys, { delay: 0 }); await page.waitForTimeout(250); tick('J4');
+      if (!(await page.evaluate(sel => !!jrEd().querySelector(sel) && jrEd().textContent.trim() === 'one', sel))) bad('J4', `typed with no gap between keys, ${JSON.stringify(keys)} is not ${what}: ${await html(page)}`);
+    }
     await probe('2026-04-08', 'a - b', () => !jrEd().querySelector('ul') && jrEd().textContent === 'a - b', 'a dash inside a sentence is a dash');
     await day(page, '2026-04-09'); await type(page, '---'); await page.keyboard.press('Enter'); await type(page, 'after');
     if (!(await page.evaluate(() => !!jrEd().querySelector('hr') && /after/.test(jrEd().textContent) && !/---/.test(jrEd().textContent)))) bad('J4', '"---" and Enter did not draw a rule: ' + await html(page));

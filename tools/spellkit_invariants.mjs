@@ -277,6 +277,9 @@ if (needBrowser) {
     await typed(f.page, 'We add the salt, then teh recieve tube wiht care. ', 0); await settle(f.page, 300);
     check('SK7', 'every typo is fixed when the keys come with no gap between them', (await text(f.page)) === 'We add the salt, then the receive tube with care. ', JSON.stringify(await text(f.page)));
     await day(f.page);
+    await typed(f.page, 'Add 40uM naoh at 37 oC -> then 5ml and ', 0); await settle(f.page, 400);
+    check('SK7', 'and so are the notation fixes (µM, NaOH, °C, arrow, mL)', (await text(f.page)) === 'Add 40µM NaOH at 37 °C → then 5mL and ', JSON.stringify(await text(f.page)));
+    await day(f.page);
     await typed(f.page, 'Add teh ', 0); await f.page.keyboard.press('Backspace'); await settle(f.page, 250);
     check('SK7', 'Backspace with no gap after the space still puts back what was typed', (await text(f.page)) === 'Add teh ', JSON.stringify(await text(f.page)));
     await f.c.close();
