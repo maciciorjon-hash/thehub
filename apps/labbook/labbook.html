@@ -5957,6 +5957,10 @@ var SETUP_SCHEMA={
             if(tmpl.calc&&tmpl.calc.kind===g.calc.kind) g.calc=JSON.parse(JSON.stringify(tmpl.calc));
             var tw=(tmpl.waitMin!=null)?tmpl.waitMin:tmpl.w;
             if(tmpl.waitOwn||tw>0){ g.w=+tw||0; if(tmpl.waitOwn) g.waitOwn=true; }
+          } else {
+            // The run's own readouts have already been counted from the setup: a generated one reads as many plates of the same format.
+            var like=had.filter(function(b){ return b.calc&&b.calc.kind===g.calc.kind&&b.calc.inputs; })[0];
+            if(like) g.calc=JSON.parse(JSON.stringify({kind:like.calc.kind,inputs:like.calc.inputs}));
           }
           return g;
         }
@@ -7497,7 +7501,7 @@ function _setupTag(b,k){
   var same = planned===undefined || String(planned)===String(cur);
   return same
     ? (' <button class="ci-relink setup" title="Written by the experiment\u2019s setup — change it there and every step follows" onclick="openSetupEditor(\''+e.id+'\')">from the setup</button>')
-    : (' <span class="ci-derived own" title="Typed over the setup\u2019s value ('+esc(String(planned))+') — this step only">yours &middot; setup says '+esc(String(planned))+'</span>');
+    : (' <span class="ci-derived own" title="Typed over the setup\u2019s value ('+esc(String(planned))+') — '+(k==='nPlates'&&b.calc.kind==='seed'?'the steps made from these plates follow it':'this step only')+'">yours &middot; setup says '+esc(String(planned))+'</span>');
 }
 function calcInputsHtml(b){ if(b.calc.kind==='archive') return archiveCalcHtml(b);
   _nbtxMigrate(b);
@@ -7605,6 +7609,10 @@ function calcUpd(id,key){ var b=_blkById(id); if(!b||!b.calc) return; var wrap=d
     b.calc.own[key]=1;
   }
   var e=_curExp();
+  if(e&&key==='nPlates') _platesFollow(e,b).forEach(function(f){
+    var n=document.querySelector('.blk-calc[data-calc="'+f.id+'"] input[data-k="nPlates"]'); if(n) n.value=f.calc.inputs.nPlates;
+    var fr=el('ccr-'+f.id); if(fr) fr.innerHTML=withSeedFix("calcSeedFix('"+f.id+"')", function(){ return expCalcRecipe(f,e); });
+    refreshCalcSpans(f,e); });
   // A volume changed here changes what every later step starts from. That is the join: a change
   // in one section reaches the ones below it, live.
   if(e&&VOL_ADD[b.calc.kind]&&syncChainedInputs(e)) refreshCalcRecipes(e);
@@ -7624,6 +7632,25 @@ function calcUpd(id,key){ var b=_blkById(id); if(!b||!b.calc) return; var wrap=d
     _queueNbSync(e);
   }
   if(e) e.updated=Date.now(); queueSave(); }
+// The steps counted in plates (the readouts, the read reagent) are made from the plates that were seeded: 10 seeded and two readouts is
+// 5 each, so 4 typed on the seeding step is 2 each, there and then. It did not reach them, and Edit setup could not put it right: it opens
+// on the seeding step's number, so it saw no change (Jon, 2026-11-30: setup 4 plates, both CellTiter-Glo readouts still made for 5).
+// The share is the planned one (calcSeed), kept in calc.per while the number is the one put here, so typing "1" and then "12" cannot drift
+// through the rounding. A number typed on a step, a ticked step, a step on its own plate and a suspension per line are left alone.
+function _platesFollow(e,lead){
+  var seeds=(e&&e.blocks||[]).filter(function(b){ return b.calc&&b.calc.kind==='seed'&&!_calcOwnPlate(b.calc)&&b.calc.inputs; });
+  if(!lead||seeds[0]!==lead||lead.lineOf||lead.line) return [];
+  var now=+lead.calc.inputs.nPlates, plan=+(lead.calcSeed&&lead.calcSeed.nPlates), moved=[];
+  if(!(now>0)||!(plan>0)) return [];
+  e.blocks.forEach(function(b){
+    if(b===lead||b.done||b.lineOf||!b.calc||!b.calc.inputs||_calcOwnPlate(b.calc)) return;
+    var I=b.calc.inputs, per=b.calc.per;
+    if(per&&+per.at!==+I.nPlates) per=null;
+    if(!per){ var was=+(b.calcSeed&&b.calcSeed.nPlates); if(!(was>0)||plateFedOwn(b,'nPlates')) return; per={r:was/plan}; }
+    var n=Math.max(1,Math.round(per.r*now)), changed=+I.nPlates!==n;
+    b.calc.per={r:per.r,at:n};
+    if(changed){ _plateFedSet(b,'nPlates',n); moved.push(b); } });
+  return moved; }
 // Give a derived field back to the chain.
 function calcRelink(id,key){ var b=_blkById(id); if(!b||!b.calc||!b.calc.own) return;
   var _e0=_curExp(); if(_e0) undoMark('Follow the steps above',['experiments.'+_e0.id]);   /* it overwrites a number you typed */

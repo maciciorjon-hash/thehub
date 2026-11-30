@@ -64,6 +64,8 @@
 //                           an import's date and the Steps CSV's "Completed at" all say 16 Nov. (toISOString().slice(0,10): a version saved at 00:30 in British summer time read as yesterday)
 //   L7 an import is one undo step  Importing one experiment from a file is undone by one ⌘Z (the bundle had it; the single import did not)
 //   L34 the label is honest  Until the cloud notebook has been read, nothing says "Saved ✓": no answer or a refused read reads "Not synced" with a notice, it keeps retrying, and signed out says so.
+//   L35 seeded plates      "# plates" typed on the seeding step reaches the readouts made from them there and then (10 seeded, 5 + 5 read; typed 4: 2 + 2),
+//                            key by key without drift; a readout typed by hand or ticked keeps its number; Edit setup afterwards keeps them
 //   L33 each record syncs for itself  A device that is behind (even with a later notebook stamp) takes the newer experiment instead of writing its old one over it;
 //                           an experiment made or edited offline or signed out reaches the cloud and stays on the device; a deletion goes either way and an edit made
 //                           after it survives; changed on both, the later one stays and the other is kept in Versions; a migration at boot is not an edit; a restored
@@ -1073,8 +1075,66 @@ try {
     else r.bad.forEach(m => bad('L32', m));
     errs.forEach(m => bad('L32', 'page error: ' + m)); await ctx.close();
   }
+  // ── L35 ──
+  if (run('L35')) {
+    counts.L35 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async () => {
+      const out = { bad: [] }, wait = ms => new Promise(r => setTimeout(r, ms));
+      const P = LB.data.projects.find(p => (p.sections || []).length), S = P.sections[0];
+      const key = 'CTG_TCIP96', tpl = LB.data.presets[key] || EXTRA_PRESET_SEED[key]; if (!tpl) { out.gone = true; return out; }
+      const mk = code => { const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})), { nPlates: 10, timepoints: '72+144' });
+        const before = Object.assign({}, LB.data.experiments);
+        buildExperimentFrom({ pid: P.id, sid: S.id, key, tpl, startDate: todayStr(), type: 'CTG', title: 'viability', code, setup: su, plate: true });
+        return Object.values(LB.data.experiments).find(x => !before[x.id]); };
+      const e = mk('AU_L35'), seedOf = x => x.blocks.find(b => b.calc && b.calc.kind === 'seed'), reads = x => x.blocks.filter(b => b.calc && b.calc.kind === 'ctg');
+      const nums = x => reads(x).map(b => +b.calc.inputs.nPlates).join();
+      // 144 h is an hour this preset (24 and 72 h) has no step for: the generated readout counts its plates from the setup like the others
+      if (nums(e) !== '5,5') { out.bad.push('a run of 10 plates read at 72 and 144 h was made with ' + nums(e) + ' plates per readout, expected 5,5'); return out; }
+      const w = (() => { const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})), { format: '384', nPlates: 6, timepoints: '48+96' }); const before = Object.assign({}, LB.data.experiments);
+        buildExperimentFrom({ pid: P.id, sid: S.id, key, tpl, startDate: todayStr(), type: 'CTG', title: 'viability', code: 'AU_L35_384', setup: su, plate: true });
+        return Object.values(LB.data.experiments).find(x => !before[x.id]); })();
+      const wr = reads(w).map(b => b.calc.inputs.nPlates + 'x' + b.calc.inputs.format).join();
+      if (wr !== '3x384,3x384') out.bad.push('two generated readouts of a 384-well run of 6 plates: ' + wr + ', expected 3x384,3x384');
+      delete LB.data.experiments[w.id];
+      openExp(e.id); await wait(250);
+      const box = (b) => document.querySelector('.blk-calc[data-calc="' + b.id + '"] input[data-k="nPlates"]');
+      const type = async (b, v) => { const n = box(b); if (!n) { out.bad.push('no "# plates" box on ' + b.title); return; } n.value = v; n.dispatchEvent(new Event('input', { bubbles: true })); await wait(30); };
+      const seed = seedOf(e), [r72, r144] = reads(e);
+      // a. 4 plates typed on the seeding step: two readouts of two, in the record, the box, the recipe and the step's words
+      await type(seed, '4');
+      if (nums(e) !== '2,2') out.bad.push('4 plates typed on the seeding step, the two readouts hold ' + nums(e));
+      for (const b of [r72, r144]) {
+        if (box(b) && box(b).value !== '2') out.bad.push(b.title + ': the box still shows ' + box(b).value);
+        const words = (document.getElementById('blk-' + b.id) || {}).textContent || '';
+        if (!/192 wells/.test(words) || /480 wells/.test(words)) out.bad.push(b.title + ': the step does not say 192 wells (' + (words.match(/[\d,]+ wells/g) || []).join(' ') + ')');
+      }
+      if (+_expSetupView(e).su.nPlates !== 4) out.bad.push('the Setup block says ' + _expSetupView(e).su.nPlates + ' plates');
+      // b. key by key: nothing drifts through the rounding of the numbers on the way, and an empty box moves nothing
+      await type(seed, '1'); await type(seed, ''); await type(seed, '1'); await type(seed, '12');
+      if (nums(e) !== '6,6') out.bad.push('typed 1, then 12: the readouts hold ' + nums(e) + ', expected 6,6');
+      await type(seed, '4');
+      // c. Edit setup opened afterwards and applied keeps them
+      openSetupEditor(e.id); await wait(60); applySetupEdit(); await wait(80);
+      if (nums(e) !== '2,2') out.bad.push('after Apply in Edit setup the readouts hold ' + nums(e));
+      openSetupEditor(e.id); await wait(60); const q = document.querySelector('#es-fields [data-sf="nPlates"]'); q.value = '8'; q.dispatchEvent(new Event('input', { bubbles: true })); applySetupEdit(); await wait(80);
+      if (nums(e) !== '4,4') out.bad.push('Edit setup 4 to 8 plates: the readouts hold ' + nums(e));
+      // d. a number typed on a readout is that readout's, and a ticked readout is a record
+      openExp(e.id); await wait(250);
+      const s2 = seedOf(e), [a, b] = reads(e);
+      await type(a, '3'); await type(s2, '6');
+      if (nums(e) !== '3,3') out.bad.push('a readout typed by hand (3) beside 6 seeded: ' + nums(e) + ', expected 3,3');
+      b.done = true; b.completedAt = Date.now(); await type(s2, '10');
+      if (nums(e) !== '3,3') out.bad.push('a typed readout or a ticked one was rewritten: ' + nums(e) + ', expected 3,3');
+      delete LB.data.experiments[e.id];
+      return out;
+    });
+    if (r.gone) bad('L35', 'a preset used by the test is gone (the test is void)');
+    else r.bad.forEach(m => bad('L35', m));
+    errs.forEach(m => bad('L35', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);
