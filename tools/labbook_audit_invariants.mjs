@@ -66,6 +66,8 @@
 //   L34 the label is honest  Until the cloud notebook has been read, nothing says "Saved ✓": no answer or a refused read reads "Not synced" with a notice, it keeps retrying, and signed out says so.
 //   L35 seeded plates      "# plates" typed on the seeding step reaches the readouts made from them there and then (10 seeded, 5 + 5 read; typed 4: 2 + 2),
 //                            key by key without drift; a readout typed by hand or ticked keeps its number; Edit setup afterwards keeps them
+//   L36 readout hours        A CellTiter-Glo readout's words (step, Methods, template) say the hour in its title, the setup's: after Rename step, Edit setup,
+//                            loading and Duplicate; a sentence typed in the step, a ticked readout and a finished run are left as they are
 //   L33 each record syncs for itself  A device that is behind (even with a later notebook stamp) takes the newer experiment instead of writing its old one over it;
 //                           an experiment made or edited offline or signed out reaches the cloud and stays on the device; a deletion goes either way and an edit made
 //                           after it survives; changed on both, the later one stays and the other is kept in Versions; a migration at boot is not an edit; a restored
@@ -1133,8 +1135,61 @@ try {
     else r.bad.forEach(m => bad('L35', m));
     errs.forEach(m => bad('L35', 'page error: ' + m)); await ctx.close();
   }
+  // ── L36 ──
+  if (run('L36')) {
+    counts.L36 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async () => {
+      const out = { bad: [] }, wait = ms => new Promise(r => setTimeout(r, ms));
+      const P = LB.data.projects.find(p => (p.sections || []).length), S = P.sections[0];
+      const key = 'CTG', tpl = LB.data.presets[key]; if (!tpl) { out.gone = true; return out; }
+      const mk = (code, tp) => { const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})), { nPlates: 4, timepoints: tp });
+        const before = Object.assign({}, LB.data.experiments);
+        buildExperimentFrom({ pid: P.id, sid: S.id, key, tpl, startDate: todayStr(), type: 'CTG', title: 'viability', code, setup: su, plate: true });
+        return Object.values(LB.data.experiments).find(x => !before[x.id]); };
+      const reads = x => x.blocks.filter(b => b.calc && b.calc.kind === 'ctg');
+      // the hours a readout's words name: step text, Methods sentence, template
+      const said = b => [b.html, b.pub, b.tpl && b.tpl.html, b.tpl && b.tpl.pub, b.tpl && b.tpl.title].map(h => String(h || '').replace(/<[^>]+>/g, ' ')).join(' ').match(/\d+(?:\.\d+)?(?= h\b(?! ?to))/g) || [];
+      const check = (e, what) => reads(e).forEach(b => { const h = (b.title.match(/(\d+) h/) || [])[1], other = said(b).filter(x => x !== h);
+        if (!said(b).length) out.bad.push(what + ': ' + b.title + ' names no hour (the test is void)');
+        else if (other.length) out.bad.push(what + ': "' + b.title + '" still says ' + [...new Set(other)].join(' and ') + ' h'); });
+      // the state Jon's runs were in: titled 72 h, every word under it 24 h
+      const stale = e => { const b = reads(e)[0]; b.title = 'CTG — 24 h readout'; _ctgSayHour(b, 24); b.title = 'CTG — 72 h readout'; return b; };
+      // a. Rename step
+      const a = mk('AU_L36_A', '24+144'); openExp(a.id); await wait(200);
+      const own = 'We usually read these 24 h later.';
+      reads(a)[0].html += '<p>' + own + '</p>';
+      setBlock(reads(a)[0].id, 'title', 'CTG — 72 h readout'); await wait(60);
+      if (reads(a)[0].html.indexOf(own) < 0) out.bad.push('Rename step rewrote a sentence typed in the step');
+      reads(a)[0].html = reads(a)[0].html.replace('<p>' + own + '</p>', ''); check(a, 'Rename step');
+      // b. Edit setup 24+144 → 72+144 with a step already titled 72 h
+      const b = mk('AU_L36_B', '24+144'); stale(b);
+      openSetupEditor(b.id); await wait(60); const q = document.querySelector('#es-fields [data-sf="timepoints"]');
+      if (!q) out.bad.push('Edit setup does not ask the readout hours');
+      else { q.value = '72+144'; q.dispatchEvent(new Event('input', { bubbles: true })); applySetupEdit(); await wait(80);
+        if (reads(b).map(x => x.title.match(/\d+/)[0]).join() !== '72,144') out.bad.push('Edit setup made ' + reads(b).map(x => x.title).join(' / ')); else check(b, 'Edit setup'); }
+      // c. loading: an open run is put right, a ticked readout and a finished run are records
+      const c = mk('AU_L36_C', '72+144'), t = mk('AU_L36_T', '72+144'), d = mk('AU_L36_D', '72+144');
+      stale(c); const tb = stale(t); tb.done = true; tb.completedAt = Date.now(); stale(d); d.status = 'done'; reads(d).forEach(x => { x.done = true; x.completedAt = Date.now(); });
+      const tWas = JSON.stringify(tb), dWas = JSON.stringify(d.blocks);
+      seedPresets(); await wait(80);
+      check(c, 'loading');
+      if (JSON.stringify(reads(t)[0]) !== tWas) out.bad.push('loading rewrote a ticked readout');
+      if (JSON.stringify(d.blocks) !== dWas) out.bad.push('loading rewrote a finished run');
+      // d. a copy of the finished run says its own hours, the run it came from does not move
+      const copyOf = async fn => { const before = Object.assign({}, LB.data.experiments); fn(); await wait(250); return Object.values(LB.data.experiments).find(x => !before[x.id]); };
+      const dup = await copyOf(() => dupExperiment(d.id));
+      if (!dup) out.bad.push('Duplicate made nothing'); else check(dup, 'Duplicate');
+      if (JSON.stringify(d.blocks.map(x => x.html)) !== JSON.stringify(JSON.parse(dWas).map(x => x.html))) out.bad.push('Duplicate rewrote the run it copied');
+      [a, b, c, t, d, dup].forEach(e => { if (e) delete LB.data.experiments[e.id]; });
+      return out;
+    });
+    if (r.gone) bad('L36', 'a preset used by the test is gone (the test is void)');
+    else r.bad.forEach(m => bad('L36', m));
+    errs.forEach(m => bad('L36', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

@@ -5964,7 +5964,7 @@ var SETUP_SCHEMA={
           }
           return g;
         }
-        var c=JSON.parse(JSON.stringify(own)); c.d=Math.floor(h/24); return c; })); }},
+        var c=JSON.parse(JSON.stringify(own)); c.d=Math.floor(h/24); if(!c.done) _ctgSayHour(c,h); return c; })); }},
   // What a NanoBRET run is, is which constructs are paired and at what ratio — so that is a
   // setup question, not something buried in a calculator. Lists, comma-separated: a single pair
   // is one name in each box, and two donors against one acceptor at two ratios is the same three
@@ -13069,7 +13069,7 @@ function seedPresets(){
   _seedPresetsInner();
   var _sp=[]; try{ _sp=_stepSplits().concat(_calcKeysFromPresets()); }catch(_e){}
   var _lw=0; try{ _lw=_legacyWords(); }catch(_e){}
-  try{ if(_spikeWait()|_alphaWells()|_echoStep()|_treatDays()) setTimeout(function(){ try{ save(); }catch(e){} },0); }catch(_e){}
+  try{ if(_spikeWait()|_alphaWells()|_echoStep()|_treatDays()|_ctgFollowWords()) setTimeout(function(){ try{ save(); }catch(e){} },0); }catch(_e){}
   if(_lw){ setTimeout(function(){ try{ save(); }catch(e){} },0);
     setTimeout(function(){ try{ toast('Reworded '+_lw+' NanoBRET step'+(_lw===1?'':'s')+' to the preset’s words — the numbers now follow each step’s calculator. Nothing recorded was changed.'); }catch(e){} },2400); }
   if(_calcKeysFin&&!_sp.length) setTimeout(function(){ try{ save(); }catch(e){} },0);
@@ -15487,6 +15487,35 @@ function _ctgReadout(h,last){ var t=_hrTxt(h);
       +'<li>Add {{c.addPerWell}} CellTiter-Glo per well &mdash; {{c.total}} for {{c.wells}}.</li>'
       +'<li>Shake; 10&ndash;20 min at room temperature.</li>'
       +'<li>Read luminescence; save the data ('+t+' h).</li></ol>'}; }
+// The hours a run is read at are the setup's Readouts (h). A readout's title says which one it is, and the words under it say the same
+// one. "Rename step" moved only the title and Edit setup knew a readout by its title alone, so a step called 72 h went on saying
+// "Bring the 24 h plates" and publishing "measured 24 h", and every copy of the run carried it (Jon, 2026-11-30). Only the phrases the
+// app's own readouts are written with are rewritten (step text, Methods sentence, and the template Edit setup re-renders from);
+// anything else written in the step is left as written.
+var _CTG_HR_SAYS=[/()\b\d+(?:\.\d+)?(?= h plates\b)/g, /(save the data \()\d+(?:\.\d+)?(?= h\))/g,
+  /(Data analysis \()\d+(?:\.\d+)?(?= h\))/g, /(Viability was measured )\d+(?:\.\d+)?(?= h after\b)/g];
+function _ctgTitleHour(title){ var m=String(title||'').match(/\d+(?:\.\d+)?(?=\s*h\b)/g); return (m&&m.length===1)?+m[0]:null; }
+function _ctgSayHour(b,h){
+  var t=_hrTxt(h), ch=false;
+  [b,b.tpl].forEach(function(o){ if(!o) return;
+    ['html','pub'].forEach(function(k){ if(typeof o[k]!=='string') return; var v=o[k];
+      _CTG_HR_SAYS.forEach(function(re){ v=v.replace(re,function(m,lead){ return lead+t; }); });
+      if(v!==o[k]){ o[k]=v; ch=true; } }); });
+  if(b.tpl&&_ctgTitleHour(b.tpl.title)!=null){ var nt=String(b.tpl.title).replace(/\d+(?:\.\d+)?(?=\s*h\b)/,t); if(nt!==b.tpl.title){ b.tpl.title=nt; ch=true; } }
+  return ch; }
+// Runs still going, made or copied before this: each unticked readout titled with one of the setup's hours says that hour.
+// A ticked step and a finished run are records and stay as they are.
+function _ctgFollowWords(){
+  var ex=(LB.data&&LB.data.experiments)||{}, n=0;
+  Object.keys(ex).forEach(function(id){ var e=ex[id];
+    if(!e||!e.blocks||e.status==='done'||e.status==='archived') return;
+    var hrs=_ctgHours((e.setup||{}).timepoints); if(!hrs.length) return;
+    var ch=false;
+    e.blocks.forEach(function(b){ if(b.done||b.proto||!b.calc||b.calc.kind!=='ctg') return;
+      var h=_ctgTitleHour(b.title); if(h==null||hrs.indexOf(h)<0) return;
+      if(_ctgSayHour(b,h)) ch=true; });
+    if(ch){ e.updated=Date.now(); n++; } });
+  return n; }
 var OVERNIGHT_MIN=16*60;
 function _parseWait(v){ var t=String(v==null?'':v).trim().toLowerCase().replace(',','.');
   if(!t) return 0;
@@ -17500,7 +17529,7 @@ function dupExperiment(id){ var e=LB.data.experiments[id]; if(!e) return;
   c.created=Date.now(); c.updated=Date.now(); LB.data.experiments[c.id]=c;
   // A copy has nothing ticked, so it can take the preset's steps as they are now — a finished run it was copied from may
   // be older than the split suspension and seeding, and waiting for the next load left the old step on the screen.
-  try{ _stepSplits(); _legacyWords(); _spikeWait(); _alphaWells(); }catch(_e){}
+  try{ _stepSplits(); _legacyWords(); _spikeWait(); _alphaWells(); _ctgFollowWords(); }catch(_e){}
   save(); SEL.page=c.id; EXP_TAB='steps'; renderAll();
   toast('Duplicated as '+(c.code||'a new experiment')+' — dated from today, nothing ticked'); }
 // Same date swap as a replicate's code, but a copy is not a replicate: a free code keeps its
@@ -19727,7 +19756,7 @@ function repeatExperiment(id){
     // rebuilt, so any prefix or suffix you typed yourself survives.
     if(e.code) c.code=_replicateCode(e.code, start, c.repIndex);
     c.created=Date.now(); c.updated=Date.now(); e.updated=Date.now();
-    LB.data.experiments[c.id]=c; save(); SEL.page=c.id; EXP_TAB='steps'; renderAll();
+    LB.data.experiments[c.id]=c; try{ _ctgFollowWords(); }catch(_e){} save(); SEL.page=c.id; EXP_TAB='steps'; renderAll();
     toast('Biological replicate '+c.repIndex+' created');
   });
 }
@@ -22833,6 +22862,7 @@ function setNoteField(f,v){ var e=_curExp(); if(!e) return; e[f]=(f==='html')?_p
 function setBlock(id,f,v){ var e=_curExp(); if(!e) return; var b=(e.blocks||[]).filter(function(x){return x.id===id;})[0]; if(!b) return; b[f]=(f==='html')?_persistImgHtml(v):v; e.updated=Date.now();
   if(f==='html'){ queueSave(); return; }
   if(f==='date'){ recomputeDayOffsets(e); save(); renderPages(); renderEditor(); return; }
+  if(f==='title'&&!b.done&&b.calc&&b.calc.kind==='ctg'&&_ctgTitleHour(v)!=null) _ctgSayHour(b,_ctgTitleHour(v));
   if(f==='title'){ save(); renderEditor(); return; }   // the row prints it; it was an input before
   save(); }
 // Moving a step used to set its date and stop there, so recomputeDayOffsets simply renumbered

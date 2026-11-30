@@ -9354,3 +9354,12 @@ Jon (Spanish): MC_CTG20261126, setup 4 plates, both CellTiter-Glo readouts still
 - Second bug, found by the new check: CTG `apply()` generated a readout for an hour the preset has no block for with `_ctgReadout`'s fixed 2 plates of 96, after the setup scaling had run. It now copies the calculator of the run's own readout.
 - L35 proven against each fix removed. A record already split like this is not repaired by code (the planned share is gone); MC_CTG20261126 was corrected by hand in the live notebook.
 - Seen, not changed: in MC_CTG20260923, 1015, 1029 and 1126 the "72 h" step's own text says "24 h plates" / "(24 h)".
+
+## A readout's words say the setup's hours (L36, 2026-11-30)
+
+Jon (Spanish): the text has to follow the input; with 72+144 in the setup those are the hours. In his RIPTAC runs (from MC_CTG20260923 on) the first readout was titled "CTG — 72 h" while its text, Methods sentence and `tpl` said 24 h: "Rename step" changes the title only, CTG `apply()` recognises a readout by its title alone and kept its words, and copies inherited them.
+
+- `_ctgSayHour(b,h)` rewrites only the app's own four phrasings ("N h plates", "save the data (N h)", "Data analysis (N h)", "Viability was measured N h after") in `html`, `pub` and `tpl` (+ the hour in `tpl.title`). Typed sentences are left.
+- Called from CTG `apply()` for a kept readout, from Rename step, and `_ctgFollowWords()` on load, Duplicate and Repeat (unfinished runs, unticked steps, title hour among the setup's). L36, proven against each call removed.
+- The finished runs MC_CTG20260923/1015/1029 still carry the 24 h words (records): offered to Jon.
+- Not changed: TCIP preset text says "three plates" in words.
