@@ -4253,8 +4253,12 @@ var SpellKit = (function () {
     if (at === 0) { var ps = node.previousSibling; if (ps && (ps.nodeType === 3 || (ps.nodeType === 1 && !BLOCK.test(ps.tagName) && ps.tagName !== 'BR'))) return null; }
     return { tok: m[0], at: at, pre: pre, start: at === 0 || sentenceStart(stem, at) };
   }
+  // A busy page hands over the next key before the timer does, and the caret is then past the word: the correction would be
+  // dropped without a word. So whatever is waiting is also run at the next keydown, before that key reaches the text.
+  var PENDING = null;
+  function flushFix() { var p = PENDING; if (!p) return; PENDING = null; clearTimeout(p.timer); p.run(); }
   function applyAt(ed, expect, text, remember) {
-    setTimeout(function () {
+    function apply() {
       try {
         var sel = window.getSelection(); if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
         var node = sel.anchorNode, off = sel.anchorOffset;
@@ -4267,7 +4271,9 @@ var SpellKit = (function () {
         if (ok && remember) { LAST = { ed: ed, orig: remember.orig, fixed: remember.fixed, sep: remember.sep, at: Date.now() }; RECENT.unshift({ fixed: remember.fixed.toLowerCase(), orig: remember.orig }); RECENT.length = Math.min(RECENT.length, 40); }
         schedule(60, ed);
       } catch (e) { busy = false; }
-    }, 0);
+    }
+    var job = { run: apply, timer: setTimeout(function () { if (PENDING === job) flushFix(); }, 0) };
+    PENDING = job;
   }
   function onInput(e) {
     var ed = editorOf(e.target); if (!ed) return;
@@ -4288,6 +4294,7 @@ var SpellKit = (function () {
   // Enter finishes a word too — and does it before the paragraph is split, so it is done now, not deferred.
   function onKeyDown(e) {
     if (!running || !CFG.on) return;
+    flushFix();
     var ed = editorOf(e.target); if (!ed) return;
     var sel = window.getSelection(); if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
     var node = sel.anchorNode; if (!node || node.nodeType !== 3) return;

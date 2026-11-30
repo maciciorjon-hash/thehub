@@ -39,13 +39,19 @@ const eq = (inv, what, got, want) => { checks++; if (JSON.stringify(got) !== JSO
 const yes = (inv, what, v) => { checks++; if (!v) bad(inv, what); };
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pvinv-'));
+// The answer is the one line that starts with @@JSON: a library may print warnings on the same stream.
+const pyJson = out => { const line = out.split('\n').find(l => l.startsWith('@@JSON')); if (!line) throw new Error('no @@JSON line from python:\n' + out.slice(0, 2000)); return JSON.parse(line.slice(6)); };
 const PY = `
-import sys, json, fitz
-d = fitz.open(sys.argv[1]); out = []
+import sys, json
+try:
+    import pymupdf
+except ImportError:
+    import fitz as pymupdf
+d = pymupdf.open(sys.argv[1]); out = []
 for p in d:
     foot = p.rect.height - float(sys.argv[2]) * 72 / 25.4
-    out.append({'w': [w[4] for w in p.get_text('words') if w[1] < foot], 'foot': p.get_text('text', clip=fitz.Rect(0, foot, p.rect.width, p.rect.height)).split(), 'size': [round(p.rect.width / 72 * 25.4), round(p.rect.height / 72 * 25.4)]})
-print(json.dumps(out))
+    out.append({'w': [w[4] for w in p.get_text('words') if w[1] < foot], 'foot': p.get_text('text', clip=pymupdf.Rect(0, foot, p.rect.width, p.rect.height)).split(), 'size': [round(p.rect.width / 72 * 25.4), round(p.rect.height / 72 * 25.4)]})
+print('\\n@@JSON' + json.dumps(out))
 `;
 const norm = ws => ws.map(w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
 
@@ -105,7 +111,7 @@ try {
     await page.pdf({ path: file, preferCSSPageSize: true, printBackground: true });
     await page.emulateMedia({ media: 'screen' });
     await page.evaluate(`el('print-root').innerHTML=''`);
-    const real = JSON.parse(execFileSync('python3', ['-I', '-c', PY, file, String(pv.g.mb)], { encoding: 'utf8', maxBuffer: 1 << 26 }));
+    const real = pyJson(execFileSync('python3', ['-I', '-c', PY, file, String(pv.g.mb)], { encoding: 'utf8', maxBuffer: 1 << 26 }));
     // PV1
     eq('PV1', `${tag}: pages`, pv.pages, real.length);
     // PV3 paper + footer

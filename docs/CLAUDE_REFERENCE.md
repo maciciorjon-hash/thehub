@@ -9365,3 +9365,10 @@ Jon (Spanish): the text has to follow the input; with 72+144 in the setup those 
 - Not changed: TCIP preset text says "three plates" in words.
 - Slip, found on the live notebook after 63da01c: `_ctgSayHour` read its patterns from a `var` declared below the boot call of `seedPresets()`, so on a real start-up it threw inside the pass's `try` and nothing changed; the suite called the pass after load. The patterns are local now. L36e boots the app on a stored notebook. **A load pass must be tested through a start-up**, not by calling it.
 - MC_CTG20260923/1015/1029 corrected live on 2026-11-30 at Jon's yes (72 h readout only: `html`, `pub`, `tpl.html/pub/title`, `updated`; ticks and numbers untouched; reload-verified). CI that day: "Labbook invariants" red on SpellKit SK9 for 00fd5c0 (every Labbook suite passes locally).
+
+## "Labbook invariants" red in CI: a dropped autocorrection and a noisy PyMuPDF (SK7, 2026-11-30)
+
+The CI job runs its suites in sequence, so the first failure hides every suite after it: read the failing one, then run the rest too.
+
+- **SK9 was an app bug, not a slow test.** `applyAt` (SpellKit) applies a correction on a `setTimeout(0)`, outside the `input` event. A busy page hands over the next keydown first; the caret is then past the word, the text before it no longer matches, and the correction was dropped silently. CI (2 vCPU) hit it on a title with two typos, a different one each attempt. Reproduced at 25× CPU throttle, and 6 of 6 with `keyboard.type(…, {delay: 0})`. Fix: the waiting correction is also run at the top of `onKeyDown` (`flushFix`), before the key reaches the text. SK7 now types with no gap; against the old app both new checks fail. Those two checks use their own page, because the earlier "put it back" check keeps `teh`.
+- **PyMuPDF** prints a deprecation warning for `import fitz` on stdout, ahead of the JSON. `pdf_preview_invariants.mjs` and `print_preview_apps_invariants.mjs` now `import pymupdf` (falling back to `fitz`) and parse only the line starting `@@JSON`. CI installs the latest PyMuPDF, so anything parsed from a library's stdout needs a marker.

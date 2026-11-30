@@ -19,7 +19,8 @@
 //   SK6  underline           a misspelling is underlined with no markup added to what is saved; the word still being typed is not; it is
 //                            underlined once the caret leaves; the underline follows an edit, a re-render and a new editor
 //   SK7  fixes as you type   teh → the on a space, a full stop and Enter; Backspace right after puts back what was typed and never fixes it again;
-//                            ⌘Z takes a fix back; pasted text is untouched; a link, a code, a number or another language is untouched
+//                            ⌘Z takes a fix back; pasted text is untouched; a link, a code, a number or another language is untouched;
+//                            a fix still lands when the next key arrives before it (keys with no gap)
 //   SK8  right-click         on an underlined word: suggestions, Ignore, Add to dictionary, Cut / Copy / Paste; a suggestion replaces the word
 //                            and the saved text; Add is kept in the notebook's settings and removes the underline; Ignore removes it for the session;
 //                            on any other word the browser's own menu is left alone
@@ -269,6 +270,16 @@ if (needBrowser) {
     await typed(page, 'Add 40uM naoh at 37 oC and seperate '); await settle(page, 400);
     check('SK7', 'the notation fixes (µM, NaOH, °C) still work beside the spelling fixes', (await text(page)).startsWith('Add 40µM NaOH at 37 °C and separate'), await text(page));
     await c.close();
+    // The next key can be in before the deferred fix runs (a busy page, a fast hand). No gap between keys makes that certain.
+    // A page of its own: the checks above have taught the first one to keep "teh".
+    const f = await open();
+    await day(f.page);
+    await typed(f.page, 'We add the salt, then teh recieve tube wiht care. ', 0); await settle(f.page, 300);
+    check('SK7', 'every typo is fixed when the keys come with no gap between them', (await text(f.page)) === 'We add the salt, then the receive tube with care. ', JSON.stringify(await text(f.page)));
+    await day(f.page);
+    await typed(f.page, 'Add teh ', 0); await f.page.keyboard.press('Backspace'); await settle(f.page, 250);
+    check('SK7', 'Backspace with no gap after the space still puts back what was typed', (await text(f.page)) === 'Add teh ', JSON.stringify(await text(f.page)));
+    await f.c.close();
   }
 
   // SK8 ── right-click

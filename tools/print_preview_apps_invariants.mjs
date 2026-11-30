@@ -29,12 +29,18 @@ const bad = (inv, msg) => findings.push(`✗ ${inv} — ${msg}`);
 const eq = (inv, what, got, want) => { checks++; if (JSON.stringify(got) !== JSON.stringify(want)) bad(inv, `${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); };
 const yes = (inv, what, v) => { checks++; if (!v) bad(inv, what); };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pvapps-'));
+// The answer is the one line that starts with @@JSON: a library may print warnings on the same stream.
+const pyJson = out => { const line = out.split('\n').find(l => l.startsWith('@@JSON')); if (!line) throw new Error('no @@JSON line from python:\n' + out.slice(0, 2000)); return JSON.parse(line.slice(6)); };
 const PY = `
-import sys, json, fitz
-d = fitz.open(sys.argv[1]); out = []
+import sys, json
+try:
+    import pymupdf
+except ImportError:
+    import fitz as pymupdf
+d = pymupdf.open(sys.argv[1]); out = []
 for p in d:
     out.append({'w': [w[4] for w in p.get_text('words')], 'size': [round(p.rect.width / 72 * 25.4), round(p.rect.height / 72 * 25.4)]})
-print(json.dumps(out))
+print('\\n@@JSON' + json.dumps(out))
 `;
 // how many letters one page holds that the other does not (the PDF splits "2.5" and some axis ticks in two; a break one line off moves more than this)
 const letterGap = (x, y) => { const c = t => [...t].reduce((m, ch) => (m[ch] = (m[ch] || 0) + 1, m), {}), cx = c(x), cy = c(y); let n = 0; new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(ch => { n += Math.abs((cx[ch] || 0) - (cy[ch] || 0)); }); return n; };
@@ -91,7 +97,7 @@ try {
     await page.pdf({ path: file, format: 'A4', preferCSSPageSize: true, printBackground: true });
     await page.emulateMedia({ media: 'screen' });
     await page.evaluate(`${A.body ? `document.body.classList.remove('${A.body}')` : ''}`);
-    const real = JSON.parse(execFileSync('python3', ['-I', '-c', PY, file], { encoding: 'utf8', maxBuffer: 1 << 26 }));
+    const real = pyJson(execFileSync('python3', ['-I', '-c', PY, file], { encoding: 'utf8', maxBuffer: 1 << 26 }));
     eq('PA2', `${A.name}: pages`, pv.pages, real.length);
     eq('PA2', `${A.name}: sheet size`, [pv.g.W, pv.g.H], real[0].size);
     eq('PA2', `${A.name}: margins the app's @page asks for`, [pv.g.mt, pv.g.mr, pv.g.mb, pv.g.ml], A.margins);
