@@ -838,6 +838,24 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
     out.__notes = [...document.querySelectorAll('#detail-turboid .proto-note')].map(n => n.textContent).join(' | ');
     return out;
   }, vals);
+  // the run says the same thing in its plate table, its BindIt table and the boxes the calculator opens on
+  const run22 = await p.evaluate(() => {
+    const body = PROTOCOL_DATA.turboid.stages.find(s => s.id === 's3').body, t = body.filter(b => b.t === 'table');
+    const v = id => parseFloat(document.getElementById(id).value);
+    return { plates: t[0].rows, bindit: t[1].rows, nrip: v('tk-nrip'), ndf: v('tk-ndf'), teab: v('tk-teab'), dig: v('tk-dig'), load: v('tk-load'),
+      adds: v('tk-dtt') + v('tk-iaa') + v('tk-tryp'), rev: ARCHIVE_REV22() };
+    function ARCHIVE_REV22() { return PROTOCOL_REV.turboid || PROTOCOL_VERSION; }
+  });
+  const span = c => { const m = c.match(/Plates (\d+)\u2013(\d+)/); return m ? +m[2] - +m[1] + 1 : 1; };
+  const nWash = rows => rows.filter(r => /wash/i.test(r[0])).reduce((n, r) => n + span(r[0]), 0);
+  const nPlates = run22.plates.reduce((n, r) => n + span(r[0]), 0);
+  if (nWash(run22.plates) !== 5 || nWash(run22.bindit) !== 5 || run22.nrip + run22.ndf !== 5) bad('AR22', 'five washes: the plate table has ' + nWash(run22.plates) + ', BindIt ' + nWash(run22.bindit) + ', the boxes ' + (run22.nrip + run22.ndf)); else ok();
+  if (!/^Empty plate/.test(run22.plates[0][0]) || nPlates !== 8) bad('AR22', 'one empty plate and 8 positions: ' + nPlates + ' plates, the first is "' + run22.plates[0][0] + '"'); else ok();
+  const coll = run22.plates.find(r => /collection/.test(r[0]));
+  if (!coll || coll[2] !== run22.teab + ' \u00b5L' || run22.teab !== 200) bad('AR22', 'the collection plate says ' + (coll && coll[2]) + ', the box ' + run22.teab); else ok();
+  if (run22.dig !== run22.teab + run22.adds) bad('AR22', 'the digest box opens on ' + run22.dig + ' \u00b5L, TEAB + DTT + IAA + trypsin is ' + (run22.teab + run22.adds)); else ok();
+  if (run22.load < run22.dig * 10 / 9) bad('AR22', 'the load volume ' + run22.load + ' is under the acidified digest'); else ok();
+  if (!(run22.rev >= 2)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
   const num = (label, r, key, want, tol) => {
     const k = Object.keys(r).find(x => x.startsWith(key)); if (!k) { bad('AR22', label + ': no row "' + key + '"'); return; }
     const got = parseFloat(String(r[k]).replace(/,/g, '').match(/[\d.]+/)[0]);
@@ -846,7 +864,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   // 24 samples, overage 1.2 (1.25 for the digestion), the lysate at 1.5 ug/uL
   let r = await rows({ 'tk-n': 24, 'tk-ug': 300, 'tk-maxvol': 400, 'tk-conc': 1.5, 'tk-resin': 30, 'tk-inputpct': 2.5, 'tk-ex1': 1.2,
     'tk-n2': 24, 'tk-bead': 30, 'tk-nwash': 2, 'tk-washvol': 200, 'tk-ex2': 1.2,
-    'tk-n3': 24, 'tk-wellvol': 400, 'tk-nrip': 5, 'tk-ndf': 1, 'tk-teab': 100, 'tk-ex3': 1.2,
+    'tk-n3': 24, 'tk-wellvol': 400, 'tk-nrip': 4, 'tk-ndf': 1, 'tk-teab': 100, 'tk-ex3': 1.2,
     'tk-n4': 24, 'tk-dtt': 10, 'tk-iaa': 12, 'tk-tryp': 5, 'tk-vialug': 100, 'tk-vialul': 400, 'tk-ugin': 300, 'tk-ex4': 1.25,
     'tk-n5': 24, 'tk-dig': 135, 'tk-load': 300, 'tk-acn': 200, 'tk-eq': 800, 'tk-w1': 800, 'tk-w2': 200, 'tk-elu': 400, 'tk-fa': 40, 'tk-ex5': 1.2 });
   num('lysate uL (300 / 1.5)', r, 'Lysate per sample', 200, 0.01);
@@ -855,8 +873,8 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   num('bead slurry uL (30 x 24 x 1.2)', r, 'Bead slurry, in total', 864, 0.5);
   num('bead wash buffer mL (2 x 200 x 24 x 1.2)', r, 'Binding/Wash Buffer for', 11.52, 0.006);
   num('each plate of washes mL (400 x 24 x 1.2)', r, 'Each plate of washes', 11.52, 0.006);
-  num('Tris-NP-40 mL (5 plates)', r, '50 mM Tris-HCl + 0.5% NP-40', 57.6, 0.06);
-  num('TEAB mL (100 x 24 x 1.2)', r, '50 mM TEAB, Plate 8', 2.88, 0.006);
+  num('Tris-NP-40 mL (4 plates)', r, '50 mM Tris-HCl + 0.5% NP-40', 46.08, 0.06);
+  num('TEAB mL (100 x 24 x 1.2)', r, '50 mM TEAB, Plate 7', 2.88, 0.006);
   num('DTT uL (10 x 24 x 1.25)', r, '100 mM DTT, in total', 300, 0.5);
   num('IAA uL (12 x 24 x 1.25)', r, '100 mM IAA, in total', 360, 0.5);
   num('trypsin uL (5 x 24 x 1.25)', r, 'Trypsin solution, in total', 150, 0.5);
