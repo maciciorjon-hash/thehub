@@ -283,7 +283,11 @@ for (const [width, theme] of [[440, 'light'], [300, 'dark'], [640, 'light']]) {
       for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
         const turned = e => getComputedStyle(e).writingMode !== 'horizontal-tb', both = turned(texts[i].el) && turned(texts[j].el);
         const mx = both ? 2.5 : 1, my = both ? 1 : 2.5;
-        if (texts[i].rects.some(a => texts[j].rects.some(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > mx && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > my)))
+        // A number and the caption of its own block are compared by their boxes (line-height 1, so the box is the ink's room): a text
+        // line box is as tall as the font says, and under a 20 px figure Linux's overlapped the caption below where nothing touched.
+        const nb = texts[i].el.closest('.pp-nb'), pair = nb && nb === texts[j].el.closest('.pp-nb');
+        const ra = pair ? [texts[i].el.getBoundingClientRect()] : texts[i].rects, rb = pair ? [texts[j].el.getBoundingClientRect()] : texts[j].rects;
+        if (ra.some(a => rb.some(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > (pair ? 0.5 : mx) && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > (pair ? 0.5 : my))))
           bad.push('PS1 "' + texts[i].t + '" over "' + texts[j].t + '"');
       }
       grid.querySelectorAll('*').forEach(e => { if (!shown(e) || !e.textContent.trim()) return; const cs = getComputedStyle(e);
