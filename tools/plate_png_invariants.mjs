@@ -13,7 +13,14 @@
 //   PP6  column concentrations all run one way (all level or all upright)
 //   PP7  title, legend and key start on one left edge
 //
-//   node tools/plate_png_invariants.mjs [--file=apps/labbook/labbook.html] [--out=DIR] [--backup=labbook.json]
+// The same plates on paper (the PDF record and the bench sheet, printPlateHtml): a third drawing, a table, which printed a 384's
+// doses nowhere, headers over each other, "0.25ug/m" over "L" and a dose beside its row as "3.…". Measured in print media, laid out.
+//   PL1  no text over another text          PL2  no text outside its cell, or off the sheet
+//   PL3  no word or value broken mid-word   PL4  nothing cut by its box
+//   PL5  every well's concentration is said where that well is read: in it, over its column, beside its row, or in the key
+//   PL6  every dose compound is named       PL7  column concentrations all run one way
+//
+//   node tools/plate_png_invariants.mjs [--file=apps/labbook/labbook.html] [--out=DIR] [--backup=labbook.json] [--all]
 //   --backup reads a notebook export (plain JSON) in a throwaway page and checks its plates too; nothing is written back.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -72,6 +79,15 @@ const res = await page.evaluate(async ({ backup }) => {
     Object.keys(LB.data.experiments).filter(k => !before.has(k)).forEach(k => expPlates(LB.data.experiments[k]).forEach((pl, i) => { cases['preset ' + key + ' #' + (i + 1)] = pl; }));
   });
   if (backup) Object.values((backup.data || backup).experiments || {}).forEach(e => expPlates(e).forEach((pl, i) => { cases['run ' + (e.code || e.id) + ' #' + (i + 1)] = pl; }));
+
+  // Doses by mass in a 96 (long units), and a 384 with doses that belong to no block and no axis.
+  const mass = newPlate('96'); mass.groups = {}; mass.colLabels = {}; mass.types = L('ctgdr96').build().types;
+  ['1ug/mL', '0.5ug/mL', '0.25ug/mL', '0.125ug/mL', '0.0625ug/mL'].forEach((v, r) => { for (let c = 1; c < 4; c++) mass.wells[wellIdOf(r + 1, c)] = { typeId: 'treatment', conc: c === 3 && r === 0 ? '2ug/mL' : v }; });
+  cases['mass doses in a 96'] = mass;
+  const loose = newPlate('384'); loose.groups = {}; loose.colLabels = {}; loose.types = L('echo384').build().types;
+  [['B3', '3 µM'], ['E9', '750 nM'], ['K20', '12.5 µM']].forEach(([id, v]) => { loose.wells[id] = { typeId: 'treatment', conc: v }; });
+  cases['single doses in a 384'] = loose;
+  window.__cases = cases;
 
   // ── measure ────────────────────────────────────────────────────────────────────────────
   const C = CanvasRenderingContext2D.prototype, ft = C.fillText, rr = window._plRoundRect, tb = HTMLCanvasElement.prototype.toBlob;
@@ -135,6 +151,82 @@ const res = await page.evaluate(async ({ backup }) => {
   C.fillText = ft; window._plRoundRect = rr; HTMLCanvasElement.prototype.toBlob = tb;
   return out;
 }, { backup });
+
+// ── the same plates, on paper ──────────────────────────────────────────────────────────────
+await page.emulateMedia({ media: 'print' });
+const paper = await page.evaluate(() => {
+  const out = [], pr = document.getElementById('print-root');
+  const norm = s => String(s).replace(/\s+/g, '').toLowerCase();
+  const sheets = { PDF: p => PRINT_CSS + pdPlate(p, null, false), 'bench sheet': p => LAB_CSS + _labPlateHtml(p, 'Plate map') };
+  for (const sheet of Object.keys(sheets)) for (const name of Object.keys(window.__cases)) {
+    const pl = window.__cases[name];
+    let html; try { html = sheets[sheet](pl); } catch (e) { out.push({ name: sheet + ' · ' + name, bad: ['throws: ' + e.message] }); continue; }
+    pr.innerHTML = html; pr.style.cssText = 'display:block;position:absolute;left:0;top:0;width:180mm';
+    const box = pr.querySelector('.pk-p'); if (!box) continue;
+    const bad = [], root = box.getBoundingClientRect();
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), texts = [];
+    for (let n; (n = walk.nextNode());) {
+      if (!n.nodeValue.trim()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      const rects = [...rg.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5); if (!rects.length) continue;
+      texts.push({ n, t: n.nodeValue.trim(), rects });
+      const cell = n.parentElement.closest('td,th'), lim = cell ? cell.getBoundingClientRect() : root;
+      // a line box is a little taller than its ink, so the vertical allowance is wider than the sideways one
+      if (rects.some(r => r.left < lim.left - 1 || r.right > lim.right + 1 || r.top < lim.top - 2.5 || r.bottom > lim.bottom + 2.5 || r.right > root.right + 1))
+        bad.push('PL2 "' + n.nodeValue.trim() + '" leaves its ' + (cell ? 'cell' : 'sheet'));
+      const re = /[^\s-]+-?/g;
+      for (let m; (m = re.exec(n.nodeValue));) {
+        const w = document.createRange(); w.setStart(n, m.index); w.setEnd(n, m.index + m[0].length);
+        if ([...w.getClientRects()].filter(r => r.width > 0.5).length > 1) bad.push('PL3 "' + m[0] + '" is broken in two');
+      }
+    }
+    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+      if (texts[i].rects.some(a => texts[j].rects.some(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2.5)))
+        bad.push('PL1 "' + texts[i].t + '" over "' + texts[j].t + '"');
+    }
+    box.querySelectorAll('*').forEach(e => { const cs = getComputedStyle(e);
+      if (cs.overflow === 'hidden' && e.tagName !== 'TD' && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2) && e.textContent.trim()) bad.push('PL4 "' + e.textContent.trim().slice(0, 30) + '" is cut'); });
+    const tb = box.querySelector('.pk-g');
+    if (tb.getBoundingClientRect().right > root.right + 1) bad.push('PL2 the grid is wider than the sheet');
+    // ── PL5: found by where things are on the page, not by how the table was built
+    const V = plateView(pl), d = plateDims(V), cells = [...tb.querySelectorAll('td,th')].map(e => ({ e, r: e.getBoundingClientRect(), t: norm(e.textContent) }));
+    const letters = cells.filter(c => c.e.matches('th.pk-rh') && /^[a-p]$/.test(c.t));
+    const rowY = {}; letters.forEach(c => { rowY[c.t.toUpperCase().charCodeAt(0) - 65] = (c.r.top + c.r.bottom) / 2; });
+    const gridTop = letters.length ? Math.min(...letters.map(c => c.r.top)) : 0;
+    const numbers = cells.filter(c => c.e.tagName === 'TH' && /^\d+$/.test(c.t) && c.r.bottom <= gridTop + 1);
+    const numTop = Math.max(...numbers.map(c => c.r.top));
+    const colX = {}; numbers.filter(c => Math.abs(c.r.top - numTop) < 1).forEach(c => { colX[+c.t - 1] = (c.r.left + c.r.right) / 2; });
+    if (Object.keys(colX).length !== d.c || Object.keys(rowY).length !== d.r) bad.push('PL5 the grid could not be read (' + Object.keys(colX).length + ' columns, ' + Object.keys(rowY).length + ' rows)');
+    else {
+      const x0 = colX[0], x1 = colX[d.c - 1];
+      const keys = [...box.querySelectorAll('.pk-k')].map(k => ({ at: k.querySelector('b').textContent, text: k.querySelector('span').textContent }));
+      const covers = (at, r, c) => { const m = /^([A-P])(\d+)–([A-P])(\d+)$/.exec(at);
+        if (m) return r >= m[1].charCodeAt(0) - 65 && r <= m[3].charCodeAt(0) - 65 && c >= m[2] - 1 && c <= m[4] - 1;
+        return at.split(/[, ]+/).includes(wellIdOf(r, c)) || / \+\d+$/.test(at); };
+      Object.keys(pl.wells || {}).forEach(id => {
+        const w = pl.wells[id], at = wellRC(id); if (!w || !at || !w.conc || w.typeId === 'blank') return;
+        const X = colX[at.c], Y = rowY[at.r], want = norm(w.conc);
+        const near = cells.filter(c => (c.r.left < X && c.r.right > X && c.r.top < Y && c.r.bottom > Y)       // the well, or the cell merged over it
+          || (c.r.bottom <= gridTop + 1 && c.r.left < X && c.r.right > X)                                     // over its column
+          || ((c.r.right < x0 || c.r.left > x1) && c.r.top < Y && c.r.bottom > Y));                           // beside its row
+        if (near.some(c => c.t.includes(want))) return;
+        const v = _parseConcAny(w.conc);
+        if (keys.some(k => { if (!covers(k.at, at.r, at.c)) return false; if (norm(k.text).includes(want)) return true;
+          const m = /([\d.]+ ?[^\s\d·,]+) [→–] ([\d.]+ ?[^\s\d·,]+)/.exec(k.text); if (!m) return false;
+          const a = _parseConcAny(m[1]), b = _parseConcAny(m[2]); return v >= Math.min(a, b) * 0.999 && v <= Math.max(a, b) * 1.001; })) return;
+        bad.push('PL5 ' + id + ' holds ' + w.conc + ' and nothing there says so');
+      });
+    }
+    const all = norm(box.textContent);
+    (typeof _plNamedBlocks === 'function' ? _plNamedBlocks(V) : (plateGroupBoxes(V).length ? plateGroupBoxes(V) : plateCompoundBoxes(V))).filter(b => _plateBlockIsDose(V, b)).forEach(b => {
+      const w0 = pl.wells[wellIdOf(b.r1, b.c1)], n = b.label || (w0 && w0.compound); if (n && !all.includes(norm(n))) bad.push('PL6 compound ' + n + ' is not named'); });
+    const ways = new Set([...box.querySelectorAll('.pk-g th.pk-ch')].filter(h => h.textContent.trim()).map(h => getComputedStyle(h.firstElementChild || h).writingMode));
+    if (ways.size > 1) bad.push('PL7 column concentrations run two ways');
+    out.push({ name: sheet + ' · ' + name, bad: [...new Set(bad)] });
+  }
+  pr.innerHTML = ''; pr.removeAttribute('style');
+  return out;
+});
 await browser.close();
 
 if (args.out) {
@@ -142,9 +234,10 @@ if (args.out) {
   res.forEach(r => { if (r.url) fs.writeFileSync(path.join(args.out, r.name.replace(/[^\w#-]+/g, '_') + '.png'), Buffer.from(r.url.split(',')[1], 'base64')); });
 }
 let failed = 0;
-res.forEach(r => { if (!r.bad.length) return; failed++; console.log('✗ ' + r.name); r.bad.slice(0, 5).forEach(b => console.log('    ' + b)); if (r.bad.length > 5) console.log('    … ' + (r.bad.length - 5) + ' more'); });
+res.concat(paper).forEach(r => { if (!r.bad.length) return; failed++; console.log('✗ ' + r.name); r.bad.slice(0, args.all ? 1e9 : 5).forEach(b => console.log('    ' + b)); if (!args.all && r.bad.length > 5) console.log('    … ' + (r.bad.length - 5) + ' more (--all)'); });
 errors.forEach(e => console.log('page error: ' + e));
 const presets = res.filter(r => r.name.startsWith('preset ')).length;
 if (presets < 10) { console.log('✗ only ' + presets + ' preset plates were built — the check is not looking at them'); failed++; }
-console.log((failed || errors.length ? 'FAIL' : 'PASS') + ' — ' + res.length + ' plates (' + presets + ' from presets), ' + failed + ' with findings');
+if (paper.length < res.length) { console.log('✗ only ' + paper.length + ' printed plates were measured'); failed++; }
+console.log((failed || errors.length ? 'FAIL' : 'PASS') + ' — ' + res.length + ' plates (' + presets + ' from presets) as PNG, ' + paper.length + ' on paper, ' + failed + ' with findings');
 process.exit(failed || errors.length ? 1 : 0);

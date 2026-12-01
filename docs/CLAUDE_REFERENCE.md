@@ -9385,3 +9385,18 @@ Jon, on a D2B screen's export: *"al export las plates … se ve mal. homogeneiza
 Rules in `plateToPNG`: a concentration is said once, on the axis the series runs along (`plateColLabelsOf` / `plateRowLabelsOf`); column headers are all level or all upright; a well prints only what no axis says, and the plate grows (up to 1.6×) to hold it; a block name sits mid-block in one size, upright when its column is narrow, and not at all over wells that print something (the key names it); `_plNamedBlocks` = hand groups + every compound outside them; as on the card, no condition number over a dose block, and numbers have one size; title, legend and key share the plate's left edge; the key is a table.
 
 `tools/plate_png_invariants.mjs` wraps `fillText` and measures every text of every layout, every preset's plate and, with `--backup=notebook.json`, every run's plate (read only). On 2026-12-01: 118 plates clean; the old renderer failed 51 of 60. The on-screen card and the print/PDF view are a different renderer (`platePreviewHtml`) and were not changed.
+
+## Labbook: the same plate rules on paper (PL1–PL7, 2026-12-01)
+
+Follow-up to the plate PNG, same day. The PDF record and the bench sheet draw plates with a third renderer, `printPlateHtml` (an HTML table). Printed for every preset and every run in a backup, it showed: a 384 (24 columns print no text in a well) wrote doses that ran down the rows **nowhere**; ten-point headers ran into each other ("83.17nM29.95nM…"); "0.25ug/m" over "L"; a dose written beside its row cut to "3.…"; compound blocks on numbered plates merged blank and unnamed (groups existed for the controls, so the compounds were never boxed); the key was a ragged line.
+
+The rules, shared with the PNG through `_plAxes(p)` (column headers, row concentrations, what an axis already says — including a side label the user wrote beside one row, so a dose is not headed twice):
+- column concentrations are all level or all upright; rows that carry a dose get a column left of the row letters;
+- a block name goes up its side when the block is narrow and tall; a merged series keeps its shading (a hard-stop gradient) and a dose block its dark outline;
+- a value too wide for a well breaks only between number and unit;
+- what neither an axis nor a well can write (a 384) is said once in the key, `10 µM → 13.7 nM down`, replicates folded to one period;
+- the key is a grid: ranges in one column of each cell, names in the next.
+
+Text widths are estimated with a canvas before layout (`_pkTw`, the fixed 170 mm table is `PK_TABLE_PX`). `#print-root .pk-g td{…}` (1,1,1) beats `.pk-g td.pk-nv{padding:0}`, so a side column's width has to include the cell padding.
+
+Guard: `tools/plate_png_invariants.mjs` now also measures every plate on paper in print media, on both sheets (PL1 overlap, PL2 outside its cell, PL3 word broken, PL4 cut, PL5 every well's dose said where the well is read, PL6 compounds named, PL7 headers one way). Against the old renderer PL1–PL6 fire; PL7 was proven by a per-column mutation. Its output shows five findings per plate: use `--all` to count. The on-screen card (`platePreviewHtml`, also the Report tab on screen) was not changed.

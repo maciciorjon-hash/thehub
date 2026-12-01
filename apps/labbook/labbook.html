@@ -9438,6 +9438,25 @@ function plateRowLabelsOf(p){ var out={}; if(!p) return out; var per={};
   var auto={}, seen={}; Object.keys(per).forEach(function(r){ var o=per[r]; if(o.n>=2&&Object.keys(o.v).length===1){ auto[r]=o.s; seen[Object.keys(o.v)[0]]=1; } });
   if(Object.keys(seen).length>1) Object.keys(auto).forEach(function(r){ out[r]=auto[r]; });
   return out; }
+// The two axes of a drawn plate, for the PNG and the paper alike: what the column headers say, what the rows
+// say that the columns do not, and whether a well's text is already said by either.
+function _plAxes(p){ var d=plateDims(p), colL=p.colLabels||{}, rowL=plateRowLabelsOf(p);
+  function same(a,b){ return a!=null&&String(a).replace(/\s+/g,'').toLowerCase()===String(b).replace(/\s+/g,'').toLowerCase(); }
+  Object.keys(rowL).forEach(function(r){ var adds=false;
+    for(var c=0;c<d.c;c++){ var w=(p.wells||{})[wellIdOf(+r,c)]; if(w&&w.conc&&!same(colL[c],w.conc)) adds=true; }
+    if(!adds) delete rowL[r]; });
+  // A label the user wrote beside one row says that row's dose already; it is not headed a second time.
+  var side={}; plateEdges(p).items.forEach(function(n){ if((n.side==='l'||n.side==='r')&&n.a===n.b) (side[n.a]=side[n.a]||[]).push(n.text); });
+  function sideSays(r,v){ return (side[r]||[]).some(function(t){ return same(t,v); }); }
+  Object.keys(rowL).forEach(function(r){ if(sideSays(+r,rowL[r])) delete rowL[r]; });
+  var colKeys=Object.keys(colL).filter(function(c){ return +c<d.c&&colL[c]!=null&&colL[c]!==''; });
+  // "nM" belongs over bare numbers; over "333 nM" it says nothing, or the wrong thing beside "1 µM".
+  var colTitle=(p.colTitle&&colKeys.some(function(c){ return /^[\d.,\s]+$/.test(String(colL[c])); }))?String(p.colTitle):'';
+  return {colL:colL, rowL:rowL, colKeys:colKeys, colTitle:colTitle, says:function(r,c,w){ if(!w) return false;
+    var t=plateWellShort(w);
+    if(t && (same(colL[c],t)||same(rowL[r],t))) return true;
+    if(!w.conc) return false;
+    return same(colL[c],w.conc)||same(rowL[r],w.conc)||sideSays(r,w.conc); }}; }
 // The compounds a picture has to name: the groups drawn by hand, and every compound the wells carry
 // outside them — a plate whose controls were grouped used to name no compound at all.
 function _plNamedBlocks(p){
@@ -9467,17 +9486,7 @@ function plateToPNG(p,name){
   var dose=_plNamedBlocks(p).filter(function(b){ return _plateBlockIsDose(p,b); });
   dose.forEach(function(b){ var w0=(p.wells||{})[wellIdOf(b.r1,b.c1)]; b.name=b.label||(w0&&w0.compound)||''; });
   var plain=_nos?[]:plateGroupBoxes(p).filter(function(b){ return !dose.some(function(z){ return z.gid===b.gid; }); });
-  // The axes. What the column headers say, then what the rows say that the columns do not.
-  var colL=p.colLabels||{}, rowL=plateRowLabelsOf(p);
-  function same(a,b){ return a!=null&&String(a).replace(/\s+/g,'').toLowerCase()===String(b).replace(/\s+/g,'').toLowerCase(); }
-  function axisSays(r,c,w){ if(!w) return false;
-    var t=plateWellShort(w);
-    if(t && (same(colL[c],t)||same(rowL[r],t))) return true;
-    if(!w.conc) return false;
-    return same(colL[c],w.conc)||same(rowL[r],w.conc); }
-  Object.keys(rowL).forEach(function(r){ var adds=false;
-    for(var c=0;c<d.c;c++){ var w=(p.wells||{})[wellIdOf(+r,c)]; if(w&&w.conc&&!same(colL[c],w.conc)) adds=true; }
-    if(!adds) delete rowL[r]; });
+  var AX=_plAxes(p), colL=AX.colL, rowL=AX.rowL, axisSays=AX.says;
   // What each well still has to print.
   var WT={};
   for(var r0=0;r0<d.r;r0++) for(var c0=0;c0<d.c;c0++){
@@ -9497,14 +9506,13 @@ function plateToPNG(p,name){
     b.subs=[f,b.cap].filter(Boolean);
     b.subs.forEach(function(t){ need=Math.max(need,(tw(t,_plPngFont(600,nfsB))+8)/(b.c2-b.c1+1)); }); });
   W=Math.max(W,Math.min(Math.round(W*1.6),Math.ceil(need)));
-  var AF=_plPngFont(500,10), colKeys=Object.keys(colL).filter(function(c){ return +c<d.c&&colL[c]!=null&&colL[c]!==''; });
+  var AF=_plPngFont(500,10), colKeys=AX.colKeys;
   var colMax=0; colKeys.forEach(function(c){ colMax=Math.max(colMax,tw(colL[c],AF)); });
   var colUp=colMax>W-6;   // all one way: a header row that is half upright and half upwards reads as two
   var clH=colKeys.length?(colUp?Math.ceil(colMax)+8:18):0;
   var rowMax=0; Object.keys(rowL).forEach(function(r){ rowMax=Math.max(rowMax,tw(rowL[r],AF)); });
   var RLW=rowMax?Math.ceil(rowMax)+6:0;
-  // "nM" belongs over bare numbers; over "333 nM" it says nothing, or the wrong thing beside "1 µM".
-  var colTitle=(p.colTitle&&colKeys.some(function(c){ return /^[\d.,\s]+$/.test(String(colL[c])); }))?String(p.colTitle):'';
+  var colTitle=AX.colTitle;
   var titleH=(p.title?28:0);
   // Words round the plate (p.edges), each with a hairline between it and the plate. Tier 0 is the one
   // next to it. Above and below a tier is as tall as its longest label wrapped (three lines at most);
@@ -27228,7 +27236,18 @@ var PLATE_PRINT_CSS=
  +'.pk-g td.pk-bk-1{border:0}'
  +'.pk-g td.pk-nv{border:0;padding:0;background:none;text-align:center;vertical-align:middle}'
  +'.pk-vt{writing-mode:vertical-rl;margin:0 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 7pt/1.15 sans-serif;color:#222}.pk-vt-l{transform:rotate(180deg)}'
- +'#print-root .pk-g td.pk-nt,#print-root .pk-vt{font-size:7pt}'
+ +'.pk-nh{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 7pt/1.15 sans-serif;color:#222;padding:0 2px}.pk-nh-l{text-align:right}.pk-nh-r{text-align:left}'
+ +'#print-root .pk-g td.pk-nt,#print-root .pk-vt,#print-root .pk-nh{font-size:7pt}'
+ // Column headers (level, or all upright), the rows' own concentrations, and text that must not break.
+ +'#print-root .pk-g th.pk-ch{vertical-align:bottom;white-space:nowrap}#print-root .pk-g th.pk-chup{padding:3px 0}'
+ +'#print-root .pk-g th.pk-rl{text-align:right;padding-right:4px;white-space:nowrap}#print-root .pk-g th.pk-ct{white-space:nowrap}'
+ +'#print-root .pk-g .pk-one{white-space:nowrap}'
+ +'#print-root .pk-g .pk-up{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;line-height:1}'
+ +'#print-root .pk-g td .pk-v{word-break:normal;overflow-wrap:break-word}'
+ // The key under the map.
+ +'.pk-keys{display:grid;gap:2px 14px;margin-top:5px;font:400 8pt/1.45 sans-serif;color:#111}'
+ +'.pk-k{display:grid;align-items:baseline;break-inside:avoid}.pk-k span{overflow-wrap:break-word;min-width:0}.pk-k em{font-style:normal;color:#444}'
+ +'#print-root .pk-keys{font-size:8pt}#print-root .pk-keys b{font-weight:600;color:#444}'
  +'.pk-leg{margin-top:7px;font:400 8.5pt/1.6 sans-serif;color:#111}'
  +'.pk-rv{margin-top:12px;break-inside:avoid;page-break-inside:avoid}.pk-rv .pk-t{font-size:9pt;font-weight:600;color:#333}'
  +'.pk-leg i{display:inline-block;width:9px;height:9px;border:.5pt solid #555;margin-right:4px;vertical-align:-1px}'
@@ -28036,15 +28055,67 @@ function _labBodyHtml(b,bench,no){
 // strength. The information is in the numbers, the outlines and the legend, not in the hue.
 function _printTint(col){ if(!col) return null; try{ return _mixWhite(col,0.5); }catch(e){ return col; } }
 // One row above or below the plate for one tier of words: the text, or the bracket under/over it.
-function _pkSpanRow(NG,side,k,d,nL,nR,bracket){
+function _pkSpanRow(NG,side,k,d,nL,nR,bracket,hasRL){
   var items=NG.items.filter(function(n){ return n.side===side&&n.tier===k; }).sort(function(x,y){ return x.a-y.a; });
-  var h='<tr><td class="pk-e" colspan="'+(2*nL+1)+'"></td>', c=0;
+  var h='<tr><td class="pk-e" colspan="'+(2*nL+1+(hasRL?1:0))+'"></td>', c=0;
   items.forEach(function(n){ if(n.a>c) h+='<td class="pk-e" colspan="'+(n.a-c)+'"></td>';
     h+=bracket?('<td class="pk-bk pk-bk-'+side+(n.b>n.a?'':' pk-bk-1')+'" colspan="'+(n.b-n.a+1)+'"><i></i></td>')
       :('<td class="pk-nt pk-nt-'+side+'" colspan="'+(n.b-n.a+1)+'">'+esc(n.text)+'</td>');
     c=n.b+1; });
   if(c<d.c) h+='<td class="pk-e" colspan="'+(d.c-c)+'"></td>';
   return h+(nR?'<td class="pk-e" colspan="'+(2*nR)+'"></td>':'')+'</tr>'; }
+// ── Fitting text on paper ──────────────────────────────────────────────────────────────────
+// The sheet is a fixed 170 mm table, so what fits is known before it is laid out. Same rule as the PNG: no
+// text over another, no value cut or broken mid-word, a name turned up its side when its block is narrow.
+var PK_TABLE_PX=642, PK_ROW_PX=17, _pkCx=null;
+function _pkTw(t,pt,weight){ if(!_pkCx) _pkCx=document.createElement('canvas').getContext('2d');
+  _pkCx.font=(weight||600)+' '+(pt*4/3)+'px ui-sans-serif,system-ui,sans-serif'; return _pkCx.measureText(String(t)).width*1.05; }
+function _pkEdgeLevel(n){ return _pkTw(n.text,7)>(n.b-n.a+1)*PK_ROW_PX-4; }
+// What a well prints: on one line; a value too wide for it breaks between the number and its unit only.
+function _pkValueHtml(t,avail){
+  if(_pkTw(t,7.5)<=avail) return '<span class="pk-v pk-one">'+esc(t)+'</span>';
+  var m=/^([<>~\u2248]?\s*\d+(?:[.,]\d+)?)\s*([^\d.,\s].*)$/.exec(t);
+  if(m&&m[2].indexOf(' ')<0) return '<span class="pk-v pk-one">'+esc(m[1])+'<br>'+esc(m[2])+'</span>';
+  return '<span class="pk-v">'+esc(t)+'</span>'; }
+// A name in a merged cell goes up the block's side when the block is too narrow for it and taller than wide.
+function _pkNameHtml(cls,t,cw,ch){
+  var wd=_pkTw(t,6.5,500);
+  if(wd>cw-6&&ch>cw&&wd<=ch-4) return '<span class="'+cls+' pk-up">'+esc(t)+'</span>';
+  return '<span class="'+cls+'">'+esc(t)+'</span>'; }
+// A merged series keeps its shading: hard steps along whichever axis the colour changes on.
+function _pkBlockBg(p,bx){
+  var nr=bx.r2-bx.r1+1, nc=bx.c2-bx.c1+1;
+  function at(r,c){ return _printTint(plateWellColor(p,(p.wells||{})[wellIdOf(bx.r1+r,bx.c1+c)]))||'#ffffff'; }
+  function along(down){ var n=down?nr:nc, m=down?nc:nr, seq=[];
+    for(var i=0;i<n;i++){ var first=down?at(i,0):at(0,i);
+      for(var j=1;j<m;j++) if((down?at(i,j):at(j,i))!==first) return null;
+      seq.push(first); }
+    return seq; }
+  var down=along(true), across=along(false), flat=function(q){ return q&&q.every(function(x){ return x===q[0]; }); };
+  if(flat(down)||flat(across)) return at(0,0);
+  var seq=down||across; if(!seq) return at(0,0);
+  return 'linear-gradient(to '+(down?'bottom':'right')+','+seq.map(function(col,i){
+    return col+' '+(i*100/seq.length).toFixed(2)+'% '+((i+1)*100/seq.length).toFixed(2)+'%'; }).join(',')+')'; }
+// The concentrations of a block that neither an axis nor its wells write: said once, in the key.
+function _pkSeriesText(list){
+  if(!list.length) return '';
+  function uniq(a){ return a.filter(function(v,i){ return a.indexOf(v)===i; }); }
+  function line(key){ var per={}, ok=true;
+    list.forEach(function(x){ var k=x[key]; if(per[k]===undefined) per[k]=x.conc; else if(per[k]!==x.conc) ok=false; });
+    return ok?Object.keys(per).sort(function(a,b){ return a-b; }).map(function(k){ return per[k]; }):null; }
+  var all=uniq(list.map(function(x){ return x.conc; }));
+  if(all.length===1) return all[0];
+  var down=line('r'), across=line('c'), seq=down||across;
+  // Replicates repeat the series along the same axis: said once.
+  if(seq) for(var per=2;per<=seq.length/2;per++){
+    if(seq.length%per===0&&seq.every(function(v,i){ return v===seq[i%per]; })){ seq=seq.slice(0,per); break; } }
+  if(seq){ var mono=seq.map(_parseConcAny), up=true, dn=true;
+    for(var i=1;i<mono.length;i++){ if(!(mono[i]<mono[i-1])) dn=false; if(!(mono[i]>mono[i-1])) up=false; }
+    if(up||dn) return seq[0]+' \u2192 '+seq[seq.length-1]+(down?' down':' across');
+    if(seq.length<=8) return seq.join(', ')+(down?' down':' across'); }
+  if(all.length<=8) return all.join(', ');
+  var s=all.slice().sort(function(a,b){ return _parseConcAny(a)-_parseConcAny(b); });
+  return s[0]+' \u2013 '+s[s.length-1]+' ('+all.length+' concentrations)'; }
 // The cells before (side l) or after (side r) one row of wells: per tier a text cell and a bracket cell,
 // each one tall cell spanning the rows its label covers.
 function _pkSideCells(NG,side,r){
@@ -28055,7 +28126,9 @@ function _pkSideCells(NG,side,r){
     var start=n&&n.a===r, span=n?(n.b-n.a+1):1, t, br;
     if(!n){ t=br='<td class="pk-e"></td>'; }
     else if(!start){ t=br=''; }
-    else { t='<td class="pk-nv" rowspan="'+span+'"><div class="pk-vt pk-vt-'+side+'" style="max-height:'+(span*22-4)+'px">'+esc(n.text)+'</div></td>';
+    // A label longer than its rows are tall is written level (a dose beside its row printed as "3.…" when turned).
+    else { t='<td class="pk-nv" rowspan="'+span+'">'+(_pkEdgeLevel(n)?('<div class="pk-nh pk-nh-'+side+'">'+esc(n.text)+'</div>')
+        :('<div class="pk-vt pk-vt-'+side+'" style="max-height:'+(span*22-4)+'px">'+esc(n.text)+'</div>'))+'</td>';
       br='<td class="pk-bk pk-bk-'+side+(span>1?'':' pk-bk-1')+'" rowspan="'+span+'"></td>'; }
     return side==='l'?(t+br):(br+t); }).join(''); }
 // The plate reader's numbers, printed under the map: same rows and columns, the value in every
@@ -28096,67 +28169,91 @@ function printPlateHtml(p,title,opts){
   //    concentration, the compound written once in the block's first well, and the block
   //    outlined so it reads as one thing;
   //  · a well outside any block prints what it holds.
-  // Same fallback as the PNG: a layout-built plate carries its compound on every well and no
-  // groups, so without this there is no block, no compound named, and every cell repeats the
-  // concentration its own column header already states.
-  var boxes=plateGroupBoxes(p); if(!boxes.length) boxes=plateCompoundBoxes(p);
+  // 2026-12-01, the PNG's rules on paper too: a concentration is said once, on the axis its series runs
+  // along; what neither an axis nor a well can write goes in the key; every dose compound is named (the
+  // groups drawn by hand and the compounds the wells carry outside them).
+  var boxes=_plNamedBlocks(p);
   var gAt={}, first={};
-  boxes.forEach(function(bx){ for(var r=bx.r1;r<=bx.r2;r++) for(var c=bx.c1;c<=bx.c2;c++) gAt[r+':'+c]=bx; first[bx.r1+':'+bx.c1]=bx; });
-  var nos=plateHasNos(p);
+  boxes.forEach(function(bx,i){ bx.i=i; for(var r=bx.r1;r<=bx.r2;r++) for(var c=bx.c1;c<=bx.c2;c++) gAt[r+':'+c]=bx; first[bx.r1+':'+bx.c1]=bx; });
+  var nos=plateHasNos(p), AX=_plAxes(p);
+  var withText=(d.c<=12);
   function flagTxt(w){ return w?(w.noLig?'− ligand':w.noSub?'− substrate':''):''; }
-  function cellTxt(w,c){ if(!w) return ''; var no=nos?plateWellNo(p,w):'';
-    if(c!=null&&_plHdrSaysWell(p,c,w)) return '';   // the column header already states it
+  function cellTxt(w,r,c){ if(!w) return ''; var no=nos?plateWellNo(p,w):'';
+    if(AX.says(r,c,w)) return '';   // an axis already states it
     var v=w.conc||w.label||w.compound||w.cellLine||'';
     if(no&&!w.conc&&!w.label&&!w.compound) return no;   // a plain numbered control
     return v||no; }
   // Uniform block: every well prints the same text → one merged cell.
-  var merged={};
   boxes.forEach(function(bx){ var t0=null, same=true, cpd=null, sameCpd=true;
-    for(var r=bx.r1;r<=bx.r2&&same;r++) for(var c=bx.c1;c<=bx.c2;c++){ var w=(p.wells||{})[wellIdOf(r,c)]; var t=cellTxt(w,c)+'|'+flagTxt(w);
+    for(var r=bx.r1;r<=bx.r2&&same;r++) for(var c=bx.c1;c<=bx.c2;c++){ var w=(p.wells||{})[wellIdOf(r,c)]; var t=cellTxt(w,r,c)+'|'+flagTxt(w);
       if(t0===null) t0=t; else if(t!==t0){ same=false; break; }
       var cp=w&&w.compound||''; if(cpd===null) cpd=cp; else if(cp!==cpd) sameCpd=false; }
-    bx.uniform=same; bx.compound=sameCpd?cpd:''; if(same) merged[bx.gid]=1; });
-  var withText=(d.c<=12);
-  var head='<tr><th class="pk-rh"></th>';
+    bx.uniform=same; bx.compound=sameCpd?cpd:''; bx.dose=_plateBlockIsDose(p,bx); });
+  // ── the columns of the table ─────────────────────────────────────────────────────────────
+  var NG=plateEdges(p), nL=NG.l, nR=NG.r;
+  function tierW(side,k){ var w=14.7;   // 11pt: a label turned on its side
+    NG.items.forEach(function(n){ if(n.side===side&&n.tier===k&&_pkEdgeLevel(n)) w=Math.max(w,Math.min(100,Math.ceil(_pkTw(n.text,7))+10)); });
+    return w; }
+  var rowKeys=Object.keys(AX.rowL), hasRL=rowKeys.length>0, rlW=0;
+  rowKeys.forEach(function(r){ rlW=Math.max(rlW,Math.ceil(_pkTw(AX.rowL[r],7))+8); });
+  if(hasRL&&AX.colTitle) rlW=Math.max(rlW,Math.ceil(_pkTw(AX.colTitle,7))+8);
+  var rhW=20; if(!hasRL&&AX.colTitle) rhW=Math.max(20,Math.ceil(_pkTw(AX.colTitle,7))+6);
+  var lead=rhW+rlW, cg='<colgroup>';
+  for(var q=nL-1;q>=0;q--){ var wl=tierW('l',q); lead+=wl+5.3; cg+='<col style="width:'+wl+'px"><col style="width:4pt">'; }
+  if(hasRL) cg+='<col style="width:'+rlW+'px">';
+  cg+='<col style="width:'+rhW+'px">'; for(var q2=0;q2<d.c;q2++) cg+='<col>';
+  for(var q3=0;q3<nR;q3++){ var wr=tierW('r',q3); lead+=wr+5.3; cg+='<col style="width:4pt"><col style="width:'+wr+'px">'; }
+  cg+='</colgroup>';
+  var colW=(PK_TABLE_PX-lead)/d.c;
+  // ── headers: the concentrations all level or all upright, then the column numbers ────────
+  var corner=(hasRL?'<th class="pk-rl"></th>':'')+'<th class="pk-rh"></th>';
+  var head='<tr>'+corner;
   for(var c0=0;c0<d.c;c0++) head+='<th>'+(c0+1)+'</th>';
   head+='</tr>';
-  if(plateHasColLabels(p)){ var ch='<tr><th class="pk-rh">'+esc(p.colTitle||'')+'</th>';
-    for(var c1=0;c1<d.c;c1++) ch+='<th>'+esc((p.colLabels||{})[c1]||'')+'</th>';
+  if(AX.colKeys.length){
+    var colUp=AX.colKeys.some(function(c){ return _pkTw(AX.colL[c],7)>colW-3; });
+    var ch='<tr>'+(hasRL?('<th class="pk-rl pk-ct">'+esc(AX.colTitle)+'</th><th class="pk-rh"></th>'):('<th class="pk-rh pk-ct">'+esc(AX.colTitle)+'</th>'));
+    for(var c1=0;c1<d.c;c1++){ var hv=AX.colL[c1];
+      ch+='<th class="pk-ch'+(colUp?' pk-chup':'')+'">'+((hv==null||hv==='')?'':('<span class="'+(colUp?'pk-up':'pk-one')+'">'+esc(hv)+'</span>'))+'</th>'; }
     head=ch+'</tr>'+head; }
-  // Words round the plate: padded cells on the header rows, then the rows above and below, then a column
-  // set (the fixed layout reads its widths from the first row, which may now be a row of words).
-  var NG=plateEdges(p), nL=NG.l, nR=NG.r, topRows='', botRows='', cg='';
+  // Words round the plate: padded cells on the header rows, then the rows above and below.
+  var topRows='', botRows='';
   if(nL||nR) head=head.replace(/<tr>/g,'<tr>'+(nL?'<td class="pk-e" colspan="'+(2*nL)+'"></td>':'')).replace(/<\/tr>/g,(nR?'<td class="pk-e" colspan="'+(2*nR)+'"></td>':'')+'</tr>');
-  for(var k1=NG.t-1;k1>=0;k1--) topRows+=_pkSpanRow(NG,'t',k1,d,nL,nR,false)+_pkSpanRow(NG,'t',k1,d,nL,nR,true);
-  for(var k2=0;k2<NG.b;k2++) botRows+=_pkSpanRow(NG,'b',k2,d,nL,nR,true)+_pkSpanRow(NG,'b',k2,d,nL,nR,false);
-  if(NG.items.length){ cg='<colgroup>';
-    for(var q=0;q<nL;q++) cg+='<col style="width:11pt"><col style="width:4pt">';
-    cg+='<col style="width:20px">'; for(var q2=0;q2<d.c;q2++) cg+='<col>';
-    for(var q3=0;q3<nR;q3++) cg+='<col style="width:4pt"><col style="width:11pt">';
-    cg+='</colgroup>'; }
-  var rows='';
+  for(var k1=NG.t-1;k1>=0;k1--) topRows+=_pkSpanRow(NG,'t',k1,d,nL,nR,false,hasRL)+_pkSpanRow(NG,'t',k1,d,nL,nR,true,hasRL);
+  for(var k2=0;k2<NG.b;k2++) botRows+=_pkSpanRow(NG,'b',k2,d,nL,nR,true,hasRL)+_pkSpanRow(NG,'b',k2,d,nL,nR,false,hasRL);
+  // ── the wells ──────────────────────────────────────────────────────────────────────────
+  var rows='', unsaid={}, loose={};
   for(var r2=0;r2<d.r;r2++){ var tds='';
     for(var c2=0;c2<d.c;c2++){ var key=r2+':'+c2, bx=gAt[key];
       if(bx&&bx.uniform&&!first[key]) continue;                   // inside a merged cell
       var w=(p.wells||{})[wellIdOf(r2,c2)], col=_printTint(plateWellColor(p,w));
       var cls=[], inner='';
       if(bx&&bx.uniform){
-        var span=' colspan="'+(bx.c2-bx.c1+1)+'" rowspan="'+(bx.r2-bx.r1+1)+'"';
-        var t=cellTxt(w,c2), fl=flagTxt(w), isNo=nos&&/^\d+$/.test(t);
-        var lbl=bx.label&&bx.label!==t?bx.label:'';
-        inner=(isNo?'<b class="pk-big">'+esc(t)+'</b>':'<span class="pk-v">'+esc(t)+'</span>')
-          +(lbl?'<span class="pk-cap">'+esc(lbl)+'</span>':'')+(fl?'<span class="pk-cap">'+esc(fl)+'</span>':'');
-        cls.push('pk-gl');
-        tds+='<td'+span+(col?' style="background:'+col+'"':'')+' class="'+cls.join(' ')+'">'+inner+'</td>'; continue; }
+        var nc=bx.c2-bx.c1+1, nr=bx.r2-bx.r1+1;
+        var span=' colspan="'+nc+'" rowspan="'+nr+'"';
+        var t=cellTxt(w,r2,c2), fl=flagTxt(w), isNo=nos&&/^\d+$/.test(t);
+        var lbl=bx.label||bx.compound||''; if(lbl===t) lbl='';
+        var cw=nc*colW, chh=nr*PK_ROW_PX;
+        var tUp=t&&!isNo&&_pkTw(t,7.5)>cw-5&&chh>cw&&_pkTw(t,7.5)<=chh-4;   // "DMSO" down a one-column block
+        inner=(isNo?'<b class="pk-big">'+esc(t)+'</b>':(tUp?('<span class="pk-v pk-up">'+esc(t)+'</span>'):(t?_pkValueHtml(t,cw-5):'')))
+          +(lbl?_pkNameHtml('pk-cap pk-nm',lbl,cw,chh):'')+(fl?_pkNameHtml('pk-cap',fl,cw,chh):'');
+        cls.push('pk-gl'); if(bx.dose&&(nc>1||nr>1)) cls.push('pk-bt','pk-bb','pk-bl','pk-br');
+        var bg=_pkBlockBg(p,bx);
+        tds+='<td'+span+(col?' style="background:'+bg+'"':'')+' class="'+cls.join(' ')+'">'+inner+'</td>'; continue; }
       if(bx){ if(r2===bx.r1) cls.push('pk-bt'); if(r2===bx.r2) cls.push('pk-bb'); if(c2===bx.c1) cls.push('pk-bl'); if(c2===bx.c2) cls.push('pk-br'); }
-      var txt=withText?cellTxt(w,c2):'', fl2=flagTxt(w);
+      var txt=cellTxt(w,r2,c2), fl2=flagTxt(w);
+      // A 384 well holds a condition number and nothing longer; the rest goes to the key.
+      if(!withText&&txt&&!(nos&&/^\d+$/.test(txt))){
+        if(w&&w.conc&&!AX.says(r2,c2,w)){ var rec={r:r2,c:c2,conc:String(w.conc),id:wellIdOf(r2,c2)};
+          if(bx) (unsaid[bx.i]=unsaid[bx.i]||[]).push(rec); else (loose[rec.conc]=loose[rec.conc]||[]).push(rec.id); }
+        txt=''; }
       if(w&&w.conc&&txt===w.conc) txt=_plHdrCompact(txt);
       // The block's name goes in the key under the map, not in a 14 mm cell where it ellipses.
-      var cap='';
-      inner=(cap?'<span class="pk-cap pk-cap-top">'+esc(cap)+'</span>':'')+(txt?'<span class="pk-v">'+esc(txt)+'</span>':'')+(fl2?'<span class="pk-cap">'+esc(fl2)+'</span>':'');
-      if(nos&&/^\d+$/.test(txt)&&!cap) cls.push('pk-no1');
+      inner=(txt?_pkValueHtml(txt,colW-5):'')+(fl2&&withText?'<span class="pk-cap">'+esc(fl2)+'</span>':'');
+      if(nos&&/^\d+$/.test(txt)) cls.push('pk-no1');
       tds+='<td'+(col?' style="background:'+col+'"':'')+(cls.length?' class="'+cls.join(' ')+'"':'')+'>'+inner+'</td>'; }
-    rows+='<tr>'+_pkSideCells(NG,'l',r2)+'<th class="pk-rh">'+PLATE_ROWS.charAt(r2)+'</th>'+tds+_pkSideCells(NG,'r',r2)+'</tr>'; }
+    rows+='<tr>'+_pkSideCells(NG,'l',r2)+(hasRL?('<th class="pk-rl">'+esc(AX.rowL[r2]==null?'':AX.rowL[r2])+'</th>'):'')
+      +'<th class="pk-rh">'+PLATE_ROWS.charAt(r2)+'</th>'+tds+_pkSideCells(NG,'r',r2)+'</tr>'; }
   // With numbers the legend is a numbered list, in condition order — the same order and the
   // same numbers as the mix table above it.
   var used=plateUsedTypes(p);
@@ -28164,10 +28261,23 @@ function printPlateHtml(p,title,opts){
   var leg=used.map(function(t){
     return '<span><i style="background:'+_printTint(t.color)+'"></i>'+(t.no?('<b>'+t.no+'</b> '):'')+esc(t.name)+'</span>'; }).join('');
   // The outlined blocks, named: a compound's name rarely fits inside a well, so the map carries
-  // the outline and this line says which outline is which.
-  var bl=boxes.filter(function(bx){ return !bx.uniform&&(bx.label||bx.compound); }).map(function(bx){
-    return '<span><b>'+esc(wellIdOf(bx.r1,bx.c1)+'\u2013'+wellIdOf(bx.r2,bx.c2))+'</b> '+esc(bx.label||bx.compound)+'</span>'; }).join('');
-  if(bl) leg+=(leg?'<br>':'')+bl;
+  // the outline and this key says which outline is which. It is a table: ranges in one column of each
+  // cell, names in the next, cells of one width.
+  var keys=[];
+  boxes.forEach(function(bx){ if(bx.uniform) return; var name=bx.label||bx.compound||'', ser=_pkSeriesText(unsaid[bx.i]||[]);
+    if(!name&&!ser) return;
+    keys.push({at:wellIdOf(bx.r1,bx.c1)+'–'+wellIdOf(bx.r2,bx.c2), name:name, ser:ser}); });
+  Object.keys(loose).forEach(function(conc){ var ids=loose[conc];
+    keys.push({at:ids.length>4?(ids.slice(0,3).join(', ')+' +'+(ids.length-3)):ids.join(', '), name:'', ser:conc}); });
+  var keyHtml='';
+  if(keys.length){ var atW=0, bodyW=0;
+    keys.forEach(function(k){ atW=Math.max(atW,_pkTw(k.at,8,700));
+      bodyW=Math.max(bodyW,_pkTw(k.name,8,400)+(k.ser?_pkTw((k.name?' · ':'')+k.ser,8,400):0)); });
+    atW=Math.ceil(atW)+7;
+    var cell=atW+Math.ceil(bodyW)+4, kn=Math.max(1,Math.min(keys.length,Math.floor((PK_TABLE_PX+14)/(cell+14))));
+    keyHtml='<div class="pk-keys" style="grid-template-columns:repeat('+kn+',minmax(0,'+cell+'px))">'+keys.map(function(k){
+      return '<div class="pk-k" style="grid-template-columns:'+atW+'px minmax(0,1fr)"><b>'+esc(k.at)+'</b><span>'+esc(k.name)
+        +(k.ser?('<em>'+(k.name?' · ':'')+esc(k.ser)+'</em>'):'')+'</span></div>'; }).join('')+'</div>'; }
   var sum='';
   if(opts.summary){
     var g=[]; try{ g=plateColSummary(p).concat(plateSummary(p)); }catch(_e){}
@@ -28180,7 +28290,7 @@ function printPlateHtml(p,title,opts){
   return '<div class="pk-p"><div class="pk-t">'+esc(ttl)+fmtTxt+'</div>'
     +((opts.note&&p.note)?('<div class="pk-n">'+esc(p.note)+'</div>'):'')
     +'<table class="pk-g">'+cg+topRows+head+rows+botRows+'</table>'
-    +(leg?('<div class="pk-leg">'+leg+'</div>'):'')+sum+(opts.values===false?'':_pkValuesHtml(p))+'</div>';
+    +(leg?('<div class="pk-leg">'+leg+'</div>'):'')+keyHtml+sum+(opts.values===false?'':_pkValuesHtml(p))+'</div>';
 }
 // The stored title of a layout said what the layout was asked for ("11 compounds × 4 pts"); the
 // plate underneath had 3 points per compound because that is what fit. The numbers in the title
