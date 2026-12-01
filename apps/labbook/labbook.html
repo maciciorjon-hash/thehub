@@ -9424,24 +9424,88 @@ function copyPlateSummary(key){ var p=plateOf(key); if(!p) return;
 // A plate map goes into a slide deck and a lab meeting, and CSV and PDF are neither. Drawn on
 // a canvas rather than screenshotted, so it does not depend on what is scrolled into view and
 // comes out at print resolution.
-// A block name written upwards, centred on (cx,cy), cut to `len`; the halo keeps it readable over the wells.
-function _plUpLabel(x,text,cx,cy,len,fs,ink,bare){ var lbl=_plFit(x,String(text),len), tw=x.measureText(lbl).width;
-  x.save(); x.translate(cx,cy); x.rotate(-Math.PI/2);
-  if(!bare){ x.fillStyle='rgba(255,255,255,0.88)'; _plRoundRect(x,-tw/2-4,-(fs+5)/2,tw+8,fs+5,3); x.fill(); }
-  x.fillStyle=ink; x.textAlign='center'; x.textBaseline='middle'; x.fillText(lbl,0,0); x.restore(); }
+// ── The PNG's text ─────────────────────────────────────────────────────────────────────────
+// One rule: no text is ever printed over another. A concentration is said once, on the axis the series
+// runs along (over the columns, or beside the rows), upwards when a column is too narrow for it; a well
+// prints only what no axis says, and the plate grows to hold it rather than cutting it to "3.33 …"; a
+// block's name goes in the middle of its block, and only when the wells under it say nothing.
+// The rows' half of plateColLabelsOf: a row whose dosed wells all hold one concentration (a D2B plate,
+// a compound per column with the dose down it) is headed by it.
+function plateRowLabelsOf(p){ var out={}; if(!p) return out; var per={};
+  Object.keys(p.wells||{}).forEach(function(id){ var w=p.wells[id]; if(!w||!w.conc||w.typeId==='blank') return;
+    var x=wellRC(id); if(!x) return; var v=_parseConcAny(w.conc); if(!(isFinite(v)&&v>0)) return;
+    var o=per[x.r]||(per[x.r]={n:0,v:{},s:w.conc}); o.n++; o.v[v]=1; });
+  var auto={}, seen={}; Object.keys(per).forEach(function(r){ var o=per[r]; if(o.n>=2&&Object.keys(o.v).length===1){ auto[r]=o.s; seen[Object.keys(o.v)[0]]=1; } });
+  if(Object.keys(seen).length>1) Object.keys(auto).forEach(function(r){ out[r]=auto[r]; });
+  return out; }
+// The compounds a picture has to name: the groups drawn by hand, and every compound the wells carry
+// outside them — a plate whose controls were grouped used to name no compound at all.
+function _plNamedBlocks(p){
+  var g=plateGroupBoxes(p);
+  return g.concat(plateCompoundBoxes(p).filter(function(b){
+    return !g.some(function(z){ return b.r1<=z.r2&&z.r1<=b.r2&&b.c1<=z.c2&&z.c1<=b.c2; }); }))
+    .sort(function(a,b){ return (a.r1-b.r1)||(a.c1-b.c1); }); }
+var PL_PNG_FONT='ui-sans-serif,system-ui,sans-serif';
+function _plPngFont(weight,size){ return weight+' '+size+'px '+PL_PNG_FONT; }
+// Dark ink on a pale well, white on a dark one — what a well prints has to be read on its own colour.
+function _plInkOn(hex){ var m=/^#?([0-9a-f]{6})$/i.exec(hex||''); if(!m) return '#1a1d2e';
+  var n=parseInt(m[1],16); return (0.2126*((n>>16)&255)+0.7152*((n>>8)&255)+0.0722*(n&255)<120)?'#ffffff':'#1a1d2e'; }
+// A block name, centred on (cx,cy) and cut to `len`, on a white chip so no well edge crosses it.
+function _plNameChip(x,text,cx,cy,len,fs,up){ var lbl=_plFit(x,String(text),len), tw=x.measureText(lbl).width;
+  x.save(); x.translate(cx,cy); if(up) x.rotate(-Math.PI/2);
+  x.fillStyle='rgba(255,255,255,0.92)'; _plRoundRect(x,-tw/2-4,-(fs+6)/2,tw+8,fs+6,3); x.fill();
+  x.fillStyle='#1a1d2e'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(lbl,0,0.5); x.restore(); }
 function plateToPNG(p,name){
   if(!p) return; p=plateView(p);
-  var d=plateDims(p), W=Math.max(18,Math.round(760/d.c)), HDR=26, PAD=18, S=2;
-  var hasCL=plateHasColLabels(p);
-  var titleH=(p.title?26:0), clH=hasCL?18:0;
+  var d=plateDims(p), W=Math.max(18,Math.round(760/d.c)), HDR=22, PAD=18, S=2;
   var used=plateUsedTypes(p), _nos=plateHasNos(p);
   if(_nos) used=used.slice().sort(function(a,b){ return (a.no||99)-(b.no||99); });
-  // The outlined blocks — a compound and its series — named: the name rarely fits in a well,
-  // so the picture carries the outline, the concentrations, and this line says which is which.
-  // Jon (2026-09-17): "el PNG no pone qué compuesto va en cada sitio".
-  var boxes=plateGroupBoxes(p); if(!boxes.length) boxes=plateCompoundBoxes(p);
-  var dose=boxes.filter(function(b){ return _plateBlockIsDose(p,b); });
+  var mx=document.createElement('canvas').getContext('2d');
+  function tw(t,font){ mx.font=font; return mx.measureText(String(t)).width; }
+  // The outlined blocks — a compound and its series — named: the picture carries the outline, and
+  // the key underneath says which is which. Jon (2026-09-17): "el PNG no pone qué compuesto va en cada sitio".
+  var dose=_plNamedBlocks(p).filter(function(b){ return _plateBlockIsDose(p,b); });
   dose.forEach(function(b){ var w0=(p.wells||{})[wellIdOf(b.r1,b.c1)]; b.name=b.label||(w0&&w0.compound)||''; });
+  var plain=_nos?[]:plateGroupBoxes(p).filter(function(b){ return !dose.some(function(z){ return z.gid===b.gid; }); });
+  // The axes. What the column headers say, then what the rows say that the columns do not.
+  var colL=p.colLabels||{}, rowL=plateRowLabelsOf(p);
+  function same(a,b){ return a!=null&&String(a).replace(/\s+/g,'').toLowerCase()===String(b).replace(/\s+/g,'').toLowerCase(); }
+  function axisSays(r,c,w){ if(!w) return false;
+    var t=plateWellShort(w);
+    if(t && (same(colL[c],t)||same(rowL[r],t))) return true;
+    if(!w.conc) return false;
+    return same(colL[c],w.conc)||same(rowL[r],w.conc); }
+  Object.keys(rowL).forEach(function(r){ var adds=false;
+    for(var c=0;c<d.c;c++){ var w=(p.wells||{})[wellIdOf(+r,c)]; if(w&&w.conc&&!same(colL[c],w.conc)) adds=true; }
+    if(!adds) delete rowL[r]; });
+  // What each well still has to print.
+  var WT={};
+  for(var r0=0;r0<d.r;r0++) for(var c0=0;c0<d.c;c0++){
+    var id0=wellIdOf(r0,c0), w=(p.wells||{})[id0], vv=(p.values&&p.values.data)?p.values.data[id0]:null, t='';
+    if(vv!=null) t=_plTrim(vv);
+    // A numbered plate is drawn the way the screen draws it: one number over the block that holds it, below.
+    else if(_nos) t=(w&&w.conc&&!axisSays(r0,c0,w))?_plHdrCompact(w.conc):'';
+    else if(!(w&&w.groupId&&(p.groups||{})[w.groupId]&&!w.conc) && !axisSays(r0,c0,w)) t=_plHdrCompact(plateWellShort(w)||'');
+    if(t!=='' && t!=null) WT[id0]=String(t); }
+  var wfs=Math.max(8,Math.min(11,Math.round(W/4.2))), need=0;
+  Object.keys(WT).forEach(function(id){ need=Math.max(need,tw(WT[id],_plPngFont(500,wfs))+6); });
+  var nfsB=Math.max(10,Math.min(12,Math.round(W/4)));   // every block name, and the words under a number
+  // As on the card: a compound block is its series, so no condition number is written over it.
+  var nboxes=_nos?plateNumberBoxes(p).filter(function(b){
+    return !dose.some(function(z){ return b.r1<=z.r2&&z.r1<=b.r2&&b.c1<=z.c2&&z.c1<=b.c2; }); }):[];
+  nboxes.forEach(function(b){ var f=b.flags?b.flags.split(' ').map(_plFlagLbl).join(' '):'';
+    b.subs=[f,b.cap].filter(Boolean);
+    b.subs.forEach(function(t){ need=Math.max(need,(tw(t,_plPngFont(600,nfsB))+8)/(b.c2-b.c1+1)); }); });
+  W=Math.max(W,Math.min(Math.round(W*1.6),Math.ceil(need)));
+  var AF=_plPngFont(500,10), colKeys=Object.keys(colL).filter(function(c){ return +c<d.c&&colL[c]!=null&&colL[c]!==''; });
+  var colMax=0; colKeys.forEach(function(c){ colMax=Math.max(colMax,tw(colL[c],AF)); });
+  var colUp=colMax>W-6;   // all one way: a header row that is half upright and half upwards reads as two
+  var clH=colKeys.length?(colUp?Math.ceil(colMax)+8:18):0;
+  var rowMax=0; Object.keys(rowL).forEach(function(r){ rowMax=Math.max(rowMax,tw(rowL[r],AF)); });
+  var RLW=rowMax?Math.ceil(rowMax)+6:0;
+  // "nM" belongs over bare numbers; over "333 nM" it says nothing, or the wrong thing beside "1 µM".
+  var colTitle=(p.colTitle&&colKeys.some(function(c){ return /^[\d.,\s]+$/.test(String(colL[c])); }))?String(p.colTitle):'';
+  var titleH=(p.title?28:0);
   // Words round the plate (p.edges), each with a hairline between it and the plate. Tier 0 is the one
   // next to it. Above and below a tier is as tall as its longest label wrapped (three lines at most);
   // beside the plate it is a fixed 20 px and the text is turned.
@@ -9456,42 +9520,51 @@ function plateToPNG(p,name){
   NG.items.forEach(function(n){ if(n.side!=='t'&&n.side!=='b') return;
     n.lines=nWrap(n.text,(n.b-n.a+1)*W-6); tH[n.side][n.tier]=Math.max(tH[n.side][n.tier]||0,n.lines.length*12+9); });
   function sumTiers(arr,from,to){ var t=0; for(var k=from;k<to;k++) t+=arr[k]||0; return t; }
-  var topH=sumTiers(tH.t,0,NG.t), botH=sumTiers(tH.b,0,NG.b), OX=PAD+LW+HDR;
-  var cw=PAD*2+LW+HDR+d.c*W+RW;
+  var topH=sumTiers(tH.t,0,NG.t), botH=sumTiers(tH.b,0,NG.b);
+  var gutter=LW+RLW+HDR; if(colTitle) gutter=Math.max(gutter,LW+Math.ceil(tw(colTitle,AF))+6);
+  var OX=PAD+gutter, TX=OX+1;   // title, legend and key start on the plate's own left edge
+  var cw=Math.max(OX+d.c*W+RW+PAD, p.title?Math.ceil(TX+tw(p.title,_plPngFont(600,15))+PAD):0);
   // Measure the legend before the canvas exists: wrapped onto as many lines as it needs, or a
   // 384 with fourteen conditions ran its key off the right edge.
-  var mx=document.createElement('canvas').getContext('2d'); mx.font='500 10px ui-sans-serif,system-ui,sans-serif';
-  var legLines=[], cur=[], lw=0, maxW=cw-PAD*2;
-  used.forEach(function(t){ var lbl=(_nos&&t.no!=null)?(t.no+' \u00b7 '+t.name):t.name; var iw=15+mx.measureText(lbl).width+14;
-    if(cur.length && lw+iw>maxW){ legLines.push(cur); cur=[]; lw=0; } cur.push({t:t,lbl:lbl,w:iw}); lw+=iw; });
+  var LF=_plPngFont(500,10), maxW=cw-TX-PAD;
+  var legLines=[], cur=[], lw=0;
+  used.forEach(function(t){ var lbl=(_nos&&t.no!=null)?(t.no+' \u00b7 '+t.name):t.name; var iw=15+tw(lbl,LF)+14;
+    if(cur.length && lw+iw-14>maxW){ legLines.push(cur); cur=[]; lw=0; } cur.push({t:t,lbl:lbl,w:iw}); lw+=iw; });
   if(cur.length) legLines.push(cur);
-  var keyLines=[]; cur=[]; lw=0;
-  dose.filter(function(b){ return b.name; }).forEach(function(b){ var lbl=wellIdOf(b.r1,b.c1)+'\u2013'+wellIdOf(b.r2,b.c2)+'  '+b.name; var iw=mx.measureText(lbl).width+18;
-    if(cur.length && lw+iw>maxW){ keyLines.push(cur); cur=[]; lw=0; } cur.push({lbl:lbl,w:iw}); lw+=iw; });
-  if(cur.length) keyLines.push(cur);
-  var legH=(legLines.length+keyLines.length)?(10+16*(legLines.length+keyLines.length)):0;
+  // The key is a table: every range in one column of its cell, every name in the next, the cells of one width.
+  var keys=dose.filter(function(b){ return b.name; }).map(function(b){ return {at:wellIdOf(b.r1,b.c1)+'\u2013'+wellIdOf(b.r2,b.c2),name:b.name}; });
+  var atW=0, nmW=0; keys.forEach(function(k){ atW=Math.max(atW,tw(k.at,LF)); nmW=Math.max(nmW,tw(k.name,_plPngFont(600,10))); });
+  atW=Math.ceil(atW)+8;
+  var cellW=Math.min(maxW,atW+Math.ceil(nmW)+20), kCols=Math.max(1,Math.floor((maxW+20)/cellW));
+  var keyRows=Math.ceil(keys.length/kCols);
+  var keyGap=(keys.length&&legLines.length)?6:0;
+  var legH=(legLines.length||keyRows)?(14+16*(legLines.length+keyRows)+keyGap):0;
   var ch=PAD*2+titleH+topH+clH+HDR+d.r*W+botH+legH;
   var cv=document.createElement('canvas');
   cv.width=cw*S; cv.height=ch*S;
   var x=cv.getContext('2d'); x.scale(S,S);
-  var ink='#1a1d2e', faint='#9ca0b8', line='rgba(0,0,0,0.13)';
+  var ink='#1a1d2e', soft='#4a4f66', faint='#9ca0b8', line='rgba(0,0,0,0.13)';
   x.fillStyle='#ffffff'; x.fillRect(0,0,cw,ch);
   x.textBaseline='middle'; x.textAlign='center';
   var y0=PAD;
-  if(p.title){ x.fillStyle=ink; x.textAlign='left'; x.font='600 15px ui-sans-serif,system-ui,sans-serif';
-    x.fillText(p.title,PAD,y0+11); x.textAlign='center'; y0+=titleH; }
+  if(p.title){ x.fillStyle=ink; x.textAlign='left'; x.font=_plPngFont(600,15);
+    x.fillText(p.title,TX,y0+11); x.textAlign='center'; y0+=titleH; }
   var nTop=y0; y0+=topH;   // the words above the plate are drawn once the wells are down
-  if(hasCL){
-    x.fillStyle=faint; x.font='500 9px ui-sans-serif,system-ui,sans-serif';
-    if(p.colTitle){ x.textAlign='right'; x.fillText(p.colTitle,OX-3,y0+9); x.textAlign='center'; }
-    for(var ci=0;ci<d.c;ci++){ var cl=(p.colLabels||{})[ci]; if(cl) x.fillText(String(cl),OX+ci*W+W/2,y0+9); }
+  if(clH){
+    x.fillStyle=soft; x.font=AF;
+    if(colTitle){ x.textAlign='right'; x.fillText(colTitle,OX-5,y0+clH-8); x.textAlign='center'; }
+    colKeys.forEach(function(c){ var cx=OX+(+c)*W+W/2;
+      if(!colUp){ x.fillText(String(colL[c]),cx,y0+clH-8); return; }
+      // Upwards, every one starting on the same line just over its column number.
+      x.save(); x.translate(cx,y0+clH-3); x.rotate(-Math.PI/2); x.textAlign='left'; x.fillText(String(colL[c]),0,0.5); x.restore(); });
     y0+=clH;
   }
-  x.fillStyle=faint; x.font='600 10px ui-sans-serif,system-ui,sans-serif';
+  x.fillStyle=faint; x.font=_plPngFont(600,10);
   for(var c=0;c<d.c;c++) x.fillText(String(c+1),OX+c*W+W/2,y0+HDR/2);
   var top=y0+HDR;
   for(var r=0;r<d.r;r++){
-    x.fillStyle=faint; x.fillText(PLATE_ROWS.charAt(r),(OX-HDR/2),top+r*W+W/2);
+    x.fillStyle=faint; x.font=_plPngFont(600,10); x.fillText(PLATE_ROWS.charAt(r),OX-HDR/2,top+r*W+W/2);
+    if(rowL[r]!=null){ x.fillStyle=soft; x.font=AF; x.textAlign='right'; x.fillText(String(rowL[r]),OX-HDR,top+r*W+W/2); x.textAlign='center'; }
     for(var c2=0;c2<d.c;c2++){
       var id=wellIdOf(r,c2), w=(p.wells||{})[id];
       var col=plValueColor(p,id)||plateWellColor(p,w);
@@ -9499,55 +9572,45 @@ function plateToPNG(p,name){
       x.fillStyle=col||'#f4f5f8';
       _plRoundRect(x,wx+1,wy+1,W-2,W-2,Math.min(4,W/6)); x.fill();
       x.strokeStyle=line; x.lineWidth=0.7; x.stroke();
-      var vv=(p.values&&p.values.data)?p.values.data[id]:null;
-      // A numbered plate is drawn the way the screen draws it: one number over the block that
-      // holds it, below. The PNG used to print neither the numbers nor anything else useful —
-      // it printed the well labels and the block *names*, so the picture you put on a slide had
-      // no numbers on it at all while the app's own preview was numbered.
-      if(_nos){ var dtxt=(vv!=null)?_plTrim(vv):((w&&w.conc)?_plHdrCompact(w.conc):'');
-        if(dtxt && W>=18){ x.fillStyle=ink; x.font='500 '+Math.max(6,Math.round(W/4.2))+'px ui-sans-serif,system-ui,sans-serif';
-          x.fillText(_plFit(x,String(dtxt),W-3),wx+W/2,wy+W/2); } continue; }
-      // The column header already says it, so the well says nothing: the block outline and its
-      // name carry what the picture is for.
-      var txt=(vv!=null)?_plTrim(vv):((w&&w.groupId&&(p.groups||{})[w.groupId])?''
-        :(_plHdrSaysWell(p,c2,w)?'':plateWellShort(w)));
-      if(txt && W>=22){ x.fillStyle=ink; x.font='500 '+Math.max(6,Math.round(W/4.2))+'px ui-sans-serif,system-ui,sans-serif';
-        x.fillText(_plFit(x,String(txt),W-4),wx+W/2,wy+W/2); }
+      if(WT[id]!=null && W>=18){ x.fillStyle=_plInkOn(col); x.font=_plPngFont(500,wfs);
+        x.fillText(_plFit(x,WT[id],W-4),wx+W/2,wy+W/2); }
     }
   }
   // Numbered conditions: the block outline and one number, centred, at one size across the whole
   // plate. The legend underneath says what each number is, which is how the sheet is read.
-  if(_nos) plateNumberBoxes(p).forEach(function(b){
+  // One size for every number on the plate: sized box by box, a 2×4 block shouted at 100 px beside a single well at 20.
+  var nfsN=Math.max(11,Math.min(22,Math.round(W*0.4)));
+  nboxes.forEach(function(b){
     var bx=OX+b.c1*W, by=top+b.r1*W, bw=(b.c2-b.c1+1)*W, bh=(b.r2-b.r1+1)*W;
     if(b.n>1){ x.strokeStyle='rgba(0,0,0,0.26)'; x.lineWidth=1.1;
       _plRoundRect(x,bx+1,by+1,bw-2,bh-2,4); x.stroke(); }
-    var fl=b.flags?b.flags.split(' ').map(_plFlagLbl).join(' '):'', nfs=_plNoFs(W,bw,bh,!!(fl||b.cap));
-    if(b.cap) fl=fl?(fl+' · '+b.cap):b.cap;
-    x.fillStyle=ink; x.font='700 '+nfs+'px ui-sans-serif,system-ui,sans-serif';
-    x.fillText(String(b.no),bx+bw/2,by+bh/2-(fl?bh*0.13:0));
-    if(fl){ x.font='600 '+Math.max(6,Math.round(nfs*0.45))+'px ui-sans-serif,system-ui,sans-serif';
-      x.fillText(_plFit(x,fl,bw-6),bx+bw/2,by+bh/2+bh*0.28); }
+    // The number and its words as one stack, centred in the block: the words on one line, or one each where
+    // one line would cut them ("\u2212 ligand \u00b7 100 \u2026").
+    x.font=_plPngFont(600,nfsB);
+    var joined=b.subs.join(' \u00b7 '), lines=joined?[joined]:[], LH=nfsB+2;
+    if(b.subs.length>1&&x.measureText(joined).width>bw-4&&bh>=nfsN+b.subs.length*LH+2) lines=b.subs;
+    if(bh<nfsN+lines.length*LH+2) lines=[];
+    var y1=by+bh/2-(nfsN+lines.length*LH)/2;
+    x.fillStyle=ink; x.font=_plPngFont(700,nfsN);
+    x.fillText(String(b.no),bx+bw/2,y1+nfsN/2);
+    x.font=_plPngFont(600,nfsB);
+    lines.forEach(function(l,i){ x.fillText(_plFit(x,l,bw-4),bx+bw/2,y1+nfsN+i*LH+LH/2+1); });
   });
-  // A compound block: outlined, and its name written once along its top edge with a halo so it
-  // reads over the wells. The concentrations are already in the wells.
-  dose.forEach(function(b){
-    var bx=OX+b.c1*W, by=top+b.r1*W, bw=(b.c2-b.c1+1)*W, bh=(b.r2-b.r1+1)*W;
-    x.strokeStyle='rgba(0,0,0,0.55)'; x.lineWidth=1.6; _plRoundRect(x,bx+1,by+1,bw-2,bh-2,4); x.stroke();
-    if(!b.name) return;
-    var fs=Math.max(8,Math.min(13,Math.round(W/3.4))); x.font='700 '+fs+'px ui-sans-serif,system-ui,sans-serif';
-    if(x.measureText(b.name).width>bw-10 && bh>bw){ _plUpLabel(x,b.name,bx+bw/2,by+bh/2,bh-12,fs,ink); return; }
-    var lbl=_plFit(x,b.name,bw-10), tw=x.measureText(lbl).width;
-    x.fillStyle='rgba(255,255,255,0.88)'; _plRoundRect(x,bx+bw/2-tw/2-4,by+2,tw+8,fs+5,3); x.fill();
-    x.fillStyle=ink; x.fillText(lbl,bx+bw/2,by+2+(fs+5)/2);
-  });
-  // Block labels are written once across their wells, exactly as the editor draws them.
-  if(!_nos) plateGroupBoxes(p).filter(function(b){ return !dose.some(function(z){ return z.gid===b.gid; }); }).forEach(function(b){
-    var bx=OX+b.c1*W, by=top+b.r1*W, bw=(b.c2-b.c1+1)*W, bh=(b.r2-b.r1+1)*W;
-    x.strokeStyle='rgba(0,0,0,0.28)'; x.lineWidth=1.1;
-    _plRoundRect(x,bx+1,by+1,bw-2,bh-2,4); x.stroke();
-    x.fillStyle=ink; x.font='600 '+Math.max(9,Math.min(15,Math.round(bw/6)))+'px ui-sans-serif,system-ui,sans-serif';
-    if(x.measureText(b.label).width>bw-8 && bh>bw){ _plUpLabel(x,b.label,bx+bw/2,by+bh/2,bh-12,Math.max(9,Math.min(15,Math.round(bw/6))),ink,true); return; }
-    x.fillText(_plFit(x,b.label,bw-8),bx+bw/2,by+bh/2);
+  // Blocks: a compound's outline darker than a control's; every name in one size, in the middle of its block.
+  function box(b){ return {x:OX+b.c1*W, y:top+b.r1*W, w:(b.c2-b.c1+1)*W, h:(b.r2-b.r1+1)*W}; }
+  dose.forEach(function(b){ var q=box(b); x.strokeStyle='rgba(0,0,0,0.55)'; x.lineWidth=1.6; _plRoundRect(x,q.x+1,q.y+1,q.w-2,q.h-2,4); x.stroke(); });
+  plain.forEach(function(b){ var q=box(b); x.strokeStyle='rgba(0,0,0,0.28)'; x.lineWidth=1.1; _plRoundRect(x,q.x+1,q.y+1,q.w-2,q.h-2,4); x.stroke(); });
+  // A block whose wells print something keeps them: its name is in the key instead of on top of them.
+  var named=dose.concat(plain).filter(function(b){
+    if(!(b.name||b.label)) return false;
+    for(var rr=b.r1;rr<=b.r2;rr++) for(var cc=b.c1;cc<=b.c2;cc++) if(WT[wellIdOf(rr,cc)]!=null) return false;
+    return true; });
+  x.font=_plPngFont(700,nfsB);
+  // Blocks of one width turn together: if one name has to go upwards, so do its neighbours.
+  var upW={}; named.forEach(function(b){ var q=box(b); if(q.h>q.w && x.measureText(b.name||b.label).width>q.w-12) upW[q.w]=true; });
+  named.forEach(function(b){ var q=box(b), up=!!(upW[q.w]&&q.h>q.w);
+    x.font=_plPngFont(700,nfsB);
+    _plNameChip(x,b.name||b.label,q.x+q.w/2,q.y+q.h/2,(up?q.h:q.w)-12,nfsB,up);
   });
   // Words round the plate: the text, and a hairline between it and the wells it covers.
   x.fillStyle='#4a4f66'; x.strokeStyle='rgba(74,79,102,0.55)'; x.lineWidth=1; x.font='600 10px ui-sans-serif,system-ui,sans-serif';
@@ -9567,17 +9630,18 @@ function plateToPNG(p,name){
       x.save(); x.translate(left?xs+8:xs+NTW-8,yc); x.rotate(left?-Math.PI/2:Math.PI/2); x.fillText(_plFit(x,n.text,y1n-y0n),0,0); x.restore();
       if(span){ var bx2=left?xs+NTW-5:xs+5; x.beginPath(); x.moveTo(bx2,y0n); x.lineTo(bx2,y1n); x.stroke(); } }
   });
-  if(legLines.length||keyLines.length){
+  if(legH){
     var ly=top+d.r*W+botH+16;
-    x.textAlign='left'; x.font='500 10px ui-sans-serif,system-ui,sans-serif';
-    legLines.forEach(function(ln){ var lx=PAD;
+    x.textAlign='left';
+    legLines.forEach(function(ln){ var lx=TX;
       ln.forEach(function(it){ x.fillStyle=(it.t.id==='blank')?'#f4f5f8':it.t.color; _plRoundRect(x,lx,ly-5,10,10,2); x.fill();
         x.strokeStyle=line; x.lineWidth=0.7; x.stroke();
-        x.fillStyle=ink; x.fillText(it.lbl,lx+15,ly); lx+=it.w; });
+        x.fillStyle=ink; x.font=LF; x.fillText(it.lbl,lx+15,ly); lx+=it.w; });
       ly+=16; });
-    keyLines.forEach(function(ln){ var lx=PAD;
-      ln.forEach(function(it){ x.fillStyle=ink; x.font='600 10px ui-sans-serif,system-ui,sans-serif'; x.fillText(it.lbl,lx,ly); lx+=it.w; });
-      ly+=16; });
+    ly+=keyGap;
+    keys.forEach(function(k,i){ var kx=TX+(i%kCols)*cellW, ky=ly+Math.floor(i/kCols)*16;
+      x.fillStyle=soft; x.font=LF; x.fillText(k.at,kx,ky);
+      x.fillStyle=ink; x.font=_plPngFont(600,10); x.fillText(_plFit(x,k.name,cellW-atW-8),kx+atW,ky); });
   }
   cv.toBlob(function(bl){
     if(!bl){ toast('Could not draw the plate'); return; }
