@@ -1359,7 +1359,7 @@ html.lb-loading body > *{visibility:hidden;}
 /* Every plate of an experiment fills its card up to the same cap, whether or not it has doses: two plates of one format are one size (a dose plate used to grow to twice the base pitch and a plain one stayed at the base, so plate 1 and plate 2 of the same experiment came out 41 and 21 px). */
 .pp-grid{width:100%;}
 .pp-grid-wrap{flex:1 1 320px;min-width:0;}
-.pp-w{aspect-ratio:1;border-radius:var(--r-1);background:var(--surface3);}   /* a well is a rounded square, as in Lumina, Beacon and Echo */
+.pp-w{aspect-ratio:1;min-width:0;display:flex;align-items:center;justify-content:center;border-radius:var(--r-1);background:var(--surface3);}   /* a well is a rounded square, as in Lumina, Beacon and Echo */
 .pp-w.empty{background:transparent;box-shadow:inset 0 0 0 1px var(--border);}
 /* A control well is its pair's mix with something left out, so it is the same colour and the
    same number — which made it invisible here. Same two marks the editor already uses. */
@@ -1438,7 +1438,22 @@ html.lb-loading body > *{visibility:hidden;}
 }
 .pp-empty{padding:10px 12px;font-size:var(--fs-3);color:var(--text3);}
 .pp-note{font-size:var(--fs-2);color:var(--text2);margin:2px 0 8px;line-height:1.45;}
-.pp-cl{font-size:var(--fs-1);font-weight:700;color:var(--text3);text-align:center;overflow:hidden;white-space:nowrap;}
+.pp-cl{font-size:9px;font-weight:700;color:var(--text2);overflow:visible;white-space:nowrap;display:flex;justify-content:center;align-items:flex-end;min-width:0;line-height:1.1;font-variant-numeric:tabular-nums;}
+.pp-cl span{flex:none;}
+.pp-grid.chup .pp-cl span{writing-mode:vertical-rl;transform:rotate(180deg);line-height:1;}
+.pp-grid.nocl .pp-cl{display:none;}
+.pp-rl{font-size:9px;font-weight:700;color:var(--text2);white-space:nowrap;display:flex;align-items:center;justify-content:flex-end;padding-right:2px;line-height:1;height:0;align-self:center;overflow:visible;font-variant-numeric:tabular-nums;}   /* no height of its own: a row of wells is as tall as its wells */
+.pp-grid.norl .pp-rl{visibility:hidden;width:0;padding:0;overflow:hidden;}
+.pp-wt{font-size:9px;font-weight:600;color:#1a1d2e;line-height:1.05;letter-spacing:-.1px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums;flex:none;}
+.pp-wt i{font-style:normal;}
+.pp-wt.w{white-space:normal;max-width:100%;padding:0 1px;overflow-wrap:normal;word-break:normal;}   /* words wrap at their spaces; a well too small for a whole word hides them all */
+.pp-grid.two .pp-wt i{display:block;}
+.pp-grid.nowt .pp-wt{display:none;}
+.pp-ct{font-size:var(--fs-1);color:var(--text3);margin-top:4px;}
+.pp-keys{display:none;flex-wrap:wrap;gap:3px 14px;margin-top:8px;font-size:var(--fs-1);color:var(--text2);line-height:1.35;}
+.pp-keys.on{display:flex;}
+.pp-k.off{display:none;}
+.pp-k b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums;margin-right:3px;}
 /* Staggered headers (a dense plate): each spans two columns and sits against its own column's
    edge — evens on the upper row aligned left, odds on the lower row aligned right. */
 .pp-cl.l,.pl-cl.l{text-align:left;padding-left:1px;}
@@ -1492,6 +1507,8 @@ html.lb-loading body > *{visibility:hidden;}
 .pl-nt-x{min-width:0;padding:0 2px;text-align:center;overflow-wrap:anywhere;}
 .pl-nt-l .pl-nt-x,.pl-nt-r .pl-nt-x{writing-mode:vertical-rl;padding:2px 0;}
 .pl-nt-l .pl-nt-x{transform:rotate(180deg);}
+.pp-grid.nt9t .pl-nt-t .pl-nt-x,.pp-grid.nt9b .pl-nt-b .pl-nt-x{font-size:9px;padding:0 1px;}
+.pp-grid.ntupt .pl-nt-t .pl-nt-x,.pp-grid.ntupb .pl-nt-b .pl-nt-x{writing-mode:vertical-rl;transform:rotate(180deg);overflow-wrap:normal;padding:2px 0;}
 .pl-nt-br{flex:none;align-self:stretch;box-sizing:border-box;border:0 solid currentColor;opacity:.5;}
 .pl-nt-t .pl-nt-br{height:5px;border-top-width:1px;margin:0 3px;}
 .pl-nt-b .pl-nt-br{height:5px;border-bottom-width:1px;margin:0 3px;}
@@ -1907,7 +1924,17 @@ details.pl-sec>*:not(summary):last-child{padding-bottom:11px;}
 /* A dose block: outlined, the compound written small along its top edge, the wells under it
    each printing their concentration. */
 .pp-gl-dose{align-items:flex-start;justify-content:flex-start;box-shadow:inset 0 0 0 1.5px rgba(20,24,40,.55);}
-.pp-gl-dose span{font-size:9px;font-weight:600;padding:0 3px;border-radius:0 0 3px 0;background:rgba(255,255,255,.85);max-width:100%;}
+.pp-gl-dose span{font-size:9px;font-weight:600;line-height:1.1;padding:0 3px;border-radius:0 0 3px 0;background:rgba(255,255,255,.85);max-width:100%;}
+.pp-gl span{line-height:1.15;flex:none;}
+.pp-gl.wrap span{white-space:normal;text-align:center;padding:0 1px;font-size:9px;line-height:1.05;overflow-wrap:normal;word-break:normal;}
+.pp-gl.rot.wrap span{max-height:100%;max-width:100%;}
+.pp-grid>.pp-gl,.pp-grid>.pp-nb{contain:size;min-width:0;min-height:0;}   /* what lies over the wells takes no room of its own: a caption taller than its row stretched the row, and so "fitted" it */
+.pp-gl.rot span{font-size:9px;line-height:1;}
+.pp-grid .pp-gl.rot span{padding:4px 0;}
+.pp-gl.bare span{display:none;}
+.pp-nb.inl{flex-direction:row;gap:3px;}
+.pp-nb.inl .pp-nbf{margin-top:0;}
+.pp-nb.nocap .pp-nbf{display:none;}
 /* A block name that does not fit across its block is written up its side (_fitBlockName measures; a block taller than it is wide turns it). */
 .pl-gl.rot,.pp-gl.rot{align-items:center;justify-content:center;}
 .pl-gl.rot span,.pp-gl.rot span{writing-mode:vertical-rl;transform:rotate(180deg);max-width:none;max-height:100%;padding:5px 1px;border-radius:var(--r-1);}
@@ -9461,8 +9488,13 @@ function _plAxes(p){ var d=plateDims(p), colL=p.colLabels||{}, rowL=plateRowLabe
 // outside them — a plate whose controls were grouped used to name no compound at all.
 function _plNamedBlocks(p){
   var g=plateGroupBoxes(p);
+  // A well that says it is the vehicle, with no concentration, is not named by a compound a layout left on it: a real plate drew
+  // "Compound 1" … "Compound 4" over its DMSO column.
+  function vehicle(b){ for(var r=b.r1;r<=b.r2;r++) for(var c=b.c1;c<=b.c2;c++){ var w=(p.wells||{})[wellIdOf(r,c)];
+      if(!w||w.conc||!/^(dmso|vehicle)$/i.test(String(w.label||'').trim())||/^(dmso|vehicle)$/i.test(String(w.compound||'').trim())) return false; }
+    return true; }
   return g.concat(plateCompoundBoxes(p).filter(function(b){
-    return !g.some(function(z){ return b.r1<=z.r2&&z.r1<=b.r2&&b.c1<=z.c2&&z.c1<=b.c2; }); }))
+    return !vehicle(b)&&!g.some(function(z){ return b.r1<=z.r2&&z.r1<=b.r2&&b.c1<=z.c2&&z.c1<=b.c2; }); }))
     .sort(function(a,b){ return (a.r1-b.r1)||(a.c1-b.c1); }); }
 var PL_PNG_FONT='ui-sans-serif,system-ui,sans-serif';
 function _plPngFont(weight,size){ return weight+' '+size+'px '+PL_PNG_FONT; }
@@ -10967,49 +10999,63 @@ function plvToggle(key){ PLV_LAYOUT[key]=!PLV_LAYOUT[key]; renderAll(); }
 function platePreviewHtml(p,key,readonly){ if(!p) return ''; p=plateView(p);
   var _hasV=!!(p.values&&p.values.data), _hv=_hasV&&!PLV_LAYOUT[key];
   var d=plateDims(p), n=plateCount(p), wpx=PLATE_PREV_WPX[String(p.format)]||21, grid='';
-  var showText=wpx>=26, boxes=plateGroupBoxes(p), grouped={};
-  boxes.forEach(function(b){ grouped[b.gid]=1; });
+  var showText=wpx>=26, canWrite=d.c<=12, AX=_plAxes(p), _nos=plateHasNos(p);
+  // The blocks the picture and the paper name (_plNamedBlocks), named here too: groups drawn by hand and the compounds the wells carry.
+  var boxes=_plNamedBlocks(p), gAt={};
+  boxes.forEach(function(b){ b.dose=_plateBlockIsDose(p,b); });
   // A numbered plate draws its own blocks and its own numbers; the named block labels are then
   // one caption too many across the same wells, and the names are in the legend underneath.
   var nboxes=plateNumberBoxes(p), covered={};
   nboxes.forEach(function(b){ if(b.n>1) for(var r=b.r1;r<=b.r2;r++) for(var c=b.c1;c<=b.c2;c++) covered[wellIdOf(r,c)]=1; });
   // On a numbered plate the named block labels are one caption too many across the control
   // blocks — except a dose block, which the numbers cannot describe: it keeps its outline and
-  // its compound, written small at the top, with the concentration in every well.
-  if(nboxes.length){ boxes=boxes.filter(function(b){ return _plateBlockIsDose(p,b); }).map(function(b){ b.dose=true; return b; }); grouped={};
+  // its compound.
+  if(nboxes.length){ boxes=boxes.filter(function(b){ return b.dose; });
     // A dose block's wells are its own: no number box over them, whether or not every well has
     // its concentration written yet.
     var doseIds={}; boxes.forEach(function(b){ for(var r=b.r1;r<=b.r2;r++) for(var c=b.c1;c<=b.c2;c++) doseIds[wellIdOf(r,c)]=1; });
     nboxes=nboxes.filter(function(b){ return !doseIds[wellIdOf(b.r1,b.c1)]; });
     covered={}; nboxes.forEach(function(b){ if(b.n>1) for(var r=b.r1;r<=b.r2;r++) for(var c=b.c1;c<=b.c2;c++) covered[wellIdOf(r,c)]=1; });
     Object.keys(doseIds).forEach(function(id){ covered[id]=1; }); }
-  // Only draw the column headers if they can actually be read at this scale — otherwise the
-  // layout summary states them once, properly.
-  var hasCL=plateHasColLabels(p)&&wpx>=16;
-  var stag=hasCL&&wpx<30;
-  var glOff=hasCL?(stag?3:2):1;
-  var _nos=plateHasNos(p);
+  boxes.forEach(function(b,i){ b.i=i; for(var r=b.r1;r<=b.r2;r++) for(var c=b.c1;c<=b.c2;c++) gAt[r+':'+c]=b; });
+  // The two axes are the PNG's and the paper's (_plAxes): the column headers over the plate, the row doses beside it, and a well silent about
+  // what either says. All headers run one way — level, or all upright when one does not fit (_fitPlateCard decides on the drawn size).
+  var hasCL=AX.colKeys.length>0, hasRL=Object.keys(AX.rowL).length>0, RL=hasRL?1:0;
+  var glOff=hasCL?2:1;
   var NG=plateEdges(p), RO=NG.t, CO=NG.l;   // words beside the plate push everything else down and across
-  if(hasCL){ for(var ca=0;ca<d.c;ca++){ var hc=_plHdrCell(ca,d.c,stag,1+RO);
-    grid+='<div class="pp-cl'+hc.cls+'" style="grid-row:'+hc.row+';grid-column:'+_plColShift(hc.col,CO)+'">'+esc(stag?_plHdrCompact((p.colLabels||{})[ca]):((p.colLabels||{})[ca]||''))+'</div>'; } }
+  if(hasCL) AX.colKeys.forEach(function(ca){ ca=+ca;
+    grid+='<div class="pp-cl" data-c="'+ca+'" style="grid-row:'+(1+RO)+';grid-column:'+(ca+1+CO+RL)+'" title="'+esc(AX.colL[ca])+'"><span>'+esc(_plHdrCompact(AX.colL[ca]))+'</span></div>'; });
+  if(hasRL) Object.keys(AX.rowL).forEach(function(r){
+    grid+='<div class="pp-rl" data-r="'+r+'" style="grid-row:'+(+r+glOff+RO)+';grid-column:'+(1+CO)+'"><span>'+esc(_plHdrCompact(AX.rowL[r]))+'</span></div>'; });
+  var unsaid={}, loose={}, written={};
   for(var r=0;r<d.r;r++) for(var c=0;c<d.c;c++){ var id=wellIdOf(r,c), w=(p.wells||{})[id];
-    var col=(_hv&&plValueColor(p,id))||plateWellColor(p,w);
+    var col=(_hv&&plValueColor(p,id))||plateWellColor(p,w), bx=gAt[r+':'+c];
+    var said=!!w&&AX.says(r,c,w);
+    // A concentration no axis states: the well writes it if it can (up to 12 columns); otherwise, or when it does not fit, the key under the map does.
+    if(w&&w.conc&&w.typeId!=='blank'&&!said){ var rec={r:r,c:c,conc:String(w.conc),id:id};
+      if(bx) (unsaid[bx.i]=unsaid[bx.i]||[]).push(rec); else (loose[rec.conc]=loose[rec.conc]||[]).push(rec.id); }
     var inner=(function(){
+      var txt=function(t){ var m=/^([<>~≈]?\s*\d+(?:[.,]\d+)?)\s*([^\d.,\s]\S*)$/.exec(t);   // a value too wide breaks between the number and its unit only (.two)
+        written[id]=1; return '<span class="pp-wt'+((!m&&/\s/.test(t))?' w':'')+'">'+(m?('<i>'+esc(m[1])+'</i><i>'+esc(m[2])+'</i>'):esc(t))+'</span>'; };
       if(_nos){ // one number per block; a well of its own still gets one, centred in it
-        if(w&&w.conc) return (wpx>=18)?('<span class="pp-conc">'+esc(_plHdrCompact(w.conc))+'</span>'):'';
+        if(w&&w.conc) return (canWrite&&!said)?txt(String(w.conc)):'';
         if(covered[id]) return '';
         var nn=plateWellNo(p,w); return nn?('<span class="pp-no" style="font-size:'+_plNoFs(wpx,wpx,wpx,false)+'px">'+esc(nn)+'</span>'):''; }
-      if(w&&w.groupId&&grouped[w.groupId]) return '';
-      return showText?('<span>'+esc(plateWellShort(w))+'</span>'):''; })();
+      if(!canWrite||!w||said||(bx&&!bx.dose)) return '';
+      var t=w.conc?String(w.conc):(bx?(w.label||''):plateWellShort(w));
+      return t?txt(t):''; })();
     var wfl=plateWellFlags(w);
-    grid+='<div class="pp-w'+((w&&w.typeId!=='blank')?'':' empty')+(_nos?' pp-wn':'')+(wfl?(' '+wfl):'')+'" style="grid-row:'+(r+glOff+RO)+';grid-column:'+(c+1+CO)+';'+(col?'background:'+col:'')+'" title="'+esc(plateWellTip(p,id,w)+((_hasV&&p.values.data[id]!=null)?(' \u00b7 read '+_plTrim(p.values.data[id])):''))+'">'
+    grid+='<div class="pp-w'+((w&&w.typeId!=='blank')?'':' empty')+(_nos?' pp-wn':'')+(wfl?(' '+wfl):'')+'" data-w="'+id+'" style="grid-row:'+(r+glOff+RO)+';grid-column:'+(c+1+CO+RL)+';'+(col?'background:'+col:'')+'" title="'+esc(plateWellTip(p,id,w)+((_hasV&&p.values.data[id]!=null)?(' · read '+_plTrim(p.values.data[id])):''))+'">'
       +inner+'</div>'; }
+  var capKeys=[];
   // One number, once, over the wells that hold it.
   nboxes.forEach(function(b){ if(b.n<=1) return;
     var bw=(b.c2-b.c1+1)*wpx, bh=(b.r2-b.r1+1)*wpx;
     var sub=[].concat(b.flags?b.flags.split(' ').map(_plFlagLbl):[], b.cap?[b.cap]:[]).join(' · ');
-    var fs=_plNoFs(wpx,bw,bh,!!sub), ffs=Math.max(6,Math.round(fs*0.45));
-    grid+='<div class="pp-nb" style="grid-row:'+(b.r1+glOff+RO)+'/'+(b.r2+glOff+RO+1)+';grid-column:'+(b.c1+1+CO)+'/'+(b.c2+2+CO)+'"'
+    var fs=_plNoFs(wpx,bw,bh,!!sub), ffs=Math.max(8,Math.round(fs*0.45));
+    var at=wellIdOf(b.r1,b.c1)+'–'+wellIdOf(b.r2,b.c2);
+    if(sub) capKeys.push({at:at,text:b.no+' '+sub});
+    grid+='<div class="pp-nb" data-at="'+at+'" style="grid-row:'+(b.r1+glOff+RO)+'/'+(b.r2+glOff+RO+1)+';grid-column:'+(b.c1+1+CO+RL)+'/'+(b.c2+2+CO+RL)+'"'
       +' title="'+esc(b.no+' · '+b.name+(sub?(' · '+sub):''))+'">'
       +'<span style="font-size:'+fs+'px">'+esc(String(b.no))+'</span>'
       +(sub?('<em class="pp-nbf" style="font-size:'+ffs+'px">'+esc(sub)+'</em>'):'')
@@ -11019,10 +11065,17 @@ function platePreviewHtml(p,key,readonly){ if(!p) return ''; p=plateView(p);
   // what each number is — which is exactly how the sheet is read at the bench.
   boxes.forEach(function(b){
     var w0=(p.wells||{})[wellIdOf(b.r1,b.c1)], n=(_nos&&!b.dose)?plateWellNo(p,w0):'';
-    var lbl=b.dose?(b.label||(w0&&w0.compound)||''):b.label;
-    grid+='<div class="pp-gl'+(n?' pp-gl-n':'')+(b.dose?' pp-gl-dose':'')+'" style="grid-row:'+(b.r1+glOff+RO)+'/'+(b.r2+glOff+RO+1)+';grid-column:'+(b.c1+1+CO)+'/'+(b.c2+2+CO)+'" title="'+esc(lbl)+'"><span>'+esc(n||lbl)+'</span></div>'; });
-  var _no={RO:RO,CO:CO,hdr:glOff-1,c0:1,d:d};
+    var cp=null, one=true, hasW=false;
+    for(var r=b.r1;r<=b.r2;r++) for(var c=b.c1;c<=b.c2;c++){ var w=(p.wells||{})[wellIdOf(r,c)], x=(w&&w.compound)||'';
+      if(cp===null) cp=x; else if(x!==cp) one=false; if(written[wellIdOf(r,c)]) hasW=true; }
+    b.name=b.label||(one?cp:'')||'';
+    var edgeSays=!n&&NG.items.some(function(m){ var across=m.side==='t'||m.side==='b'; return String(m.text).trim()===String(b.name).trim()&&m.a===(across?b.c1:b.r1)&&m.b===(across?b.c2:b.r2); });
+    var show=edgeSays?'':(n||b.name), top=!!show&&b.dose&&hasW;   // a block whose wells print keeps its name along the top, clear of the figures
+    grid+='<div class="pp-gl'+(n?' pp-gl-n':'')+(top?' pp-gl-dose':'')+'" data-sz="'+(b.c2-b.c1+1)+'x'+(b.r2-b.r1+1)+'" data-at="'+wellIdOf(b.r1,b.c1)+'–'+wellIdOf(b.r2,b.c2)+'"'+(top?' data-top="1"':'')+' style="grid-row:'+(b.r1+glOff+RO)+'/'+(b.r2+glOff+RO+1)+';grid-column:'+(b.c1+1+CO+RL)+'/'+(b.c2+2+CO+RL)+'" title="'+esc(b.name||show)+'">'
+      +(show?('<span data-n="'+esc(show)+'">'+esc(show)+'</span>'):'')+'</div>'; });
+  var _no={RO:RO,CO:CO,hdr:glOff-1,c0:1+RL,d:d};
   NG.items.forEach(function(n){ grid+=_plEdgeHtml(n,_no,false); });
+  var keys=_ppKeysHtml(p,boxes,unsaid,loose,AX,capKeys,canWrite);
   var leg=plateUsedTypes(p).map(function(t){ return '<span class="pp-leg-i"><i style="'+_plSwatchCss(t)+'"></i>'
     +(t.no?('<b>'+t.no+'</b> '):'')+esc(t.name)+'</span>'; }).join('');
   var _ow=_plateOwner(key), _nb=(_ow&&_ow.exp&&_ow.exp.type==='NB');
@@ -11050,10 +11103,39 @@ function platePreviewHtml(p,key,readonly){ if(!p) return ''; p=plateView(p);
       : '<div class="pp-two">'
       // A map with dose blocks has a concentration to print in every well, so its wells grow
       // with the room they are given (up to 2× the base size); a plain map keeps its fixed pitch.
-      +'<div class="pp-grid-wrap"><div class="pp-grid'+(showText?' txt':'')+(hasCL?' cl':'')+(boxes.some(function(b){ return b.dose; })?' dose':'')+((NG.l||NG.r)?' sn':'')+'" style="--c:'+d.c+';grid-template-columns:'+(NG.l?'repeat('+NG.l+',auto) ':'')+'repeat('+d.c+',minmax('+(showText?wpx:0)+'px,1fr))'+(NG.r?' repeat('+NG.r+',auto)':'')+';max-width:'+_ppMax+'px">'+grid+'</div>'
+      +'<div class="pp-grid-wrap"><div class="pp-grid'+(showText?' txt':'')+(hasCL?' cl':'')+(boxes.some(function(b){ return b.dose; })?' dose':'')+((NG.l||NG.r||hasRL)?' sn':'')+'" style="--c:'+d.c+';grid-template-columns:'+(NG.l?'repeat('+NG.l+',auto) ':'')+(hasRL?'auto ':'')+'repeat('+d.c+',minmax('+(showText?wpx:0)+'px,1fr))'+(NG.r?' repeat('+NG.r+',auto)':'')+';max-width:'+_ppMax+'px">'+grid+'</div>'
+        +(AX.colTitle?('<div class="pp-ct">Column headers in '+esc(AX.colTitle)+'</div>'):'')+keys
         +(leg?'<div class="pp-leg">'+leg+'</div>':'')+'</div>'
       +(sum?'<div class="pp-sum">'+sum+'</div>':'')
     +'</div>')+'</div>'; }
+
+// Under the card's map, what the drawing itself cannot hold: the concentrations no axis and no well says (block by block, neighbours with one
+// series as one range), and — switched on by _fitPlateCard when the card is too narrow for them — the axes and the captions of the controls.
+function _ppKeysHtml(p,boxes,unsaid,loose,AX,capKeys,canWrite){
+  var ent=[];
+  boxes.forEach(function(b){ var ser=_pkSeriesText(unsaid[b.i]||[]); if(ser) ent.push({r1:b.r1,r2:b.r2,c1:b.c1,c2:b.c2,ser:ser}); });
+  ent.sort(function(a,b){ return (a.r1-b.r1)||(a.r2-b.r2)||(a.c1-b.c1); });
+  var m=[];
+  ent.forEach(function(e){ var last=m[m.length-1];
+    if(last&&last.ser===e.ser&&last.r1===e.r1&&last.r2===e.r2&&e.c1===last.c2+1) last.c2=e.c2; else m.push(e); });
+  // …and rows of blocks that line up become one rectangle.
+  var rect=[];
+  m.forEach(function(e){ var up=null; rect.forEach(function(o){ if(o.ser===e.ser&&o.c1===e.c1&&o.c2===e.c2&&e.r1===o.r2+1) up=o; });
+    if(up) up.r2=e.r2; else rect.push(e); });
+  function line(at,text,cls){ return '<span class="pp-k'+(cls?' '+cls:'')+'"><b>'+esc(at)+'</b> '+esc(text)+'</span>'; }
+  var out=rect.map(function(e){ var a=wellIdOf(e.r1,e.c1), z=wellIdOf(e.r2,e.c2); return line(a===z?a:(a+'–'+z),e.ser,canWrite?'k-wt':''); });
+  Object.keys(loose).forEach(function(conc){ var ids=loose[conc]; out.push(line(ids.join(', '),conc,canWrite?'k-wt':'')); });
+  function axis(map,keys,isCol){ var nums=[], words={};
+    keys.forEach(function(k){ var t=String(map[k]); if(isFinite(_parseConcAny(t))) nums.push({r:isCol?0:+k,c:isCol?+k:0,conc:t}); else (words[t]=words[t]||[]).push(+k); });
+    var name=function(i){ return isCol?String(i+1):PLATE_ROWS.charAt(i); }, pre=isCol?'Columns ':'Rows ', o='';
+    if(nums.length){ var at=nums.map(function(x){ return isCol?x.c:x.r; }).sort(function(a,b){ return a-b; });
+      o+=line(pre+name(at[0])+'–'+name(at[at.length-1]),_pkSeriesText(nums),isCol?'k-cl':'k-rl'); }
+    Object.keys(words).forEach(function(t){ o+=line(pre+words[t].map(name).join(', '),t,isCol?'k-cl':'k-rl'); });
+    return o; }
+  if(AX.colKeys.length) out.push(axis(AX.colL,AX.colKeys,true));
+  if(Object.keys(AX.rowL).length) out.push(axis(AX.rowL,Object.keys(AX.rowL),false));
+  capKeys.forEach(function(k){ out.push('<span class="pp-k k-cap" data-at="'+k.at+'"><b>'+esc(k.at)+'</b> '+esc(k.text)+'</span>'); });
+  return out.length?('<div class="pp-keys">'+out.join('')+'</div>'):''; }
 
 // ── Undo / redo ──────────────────────────────────────────────────────────────────────────────
 // ⌘Z on a Mac, Ctrl+Z on Windows, and Ctrl+Y / ⌘⇧Z for redo. Typing inside a field or a
@@ -11496,13 +11578,100 @@ function _fitBlockName(g){ var s=g.firstElementChild; if(!s||s.tagName!=='SPAN')
   if(g.classList.contains('pp-gl-dose')) return;
   if(s.scrollWidth>s.clientWidth+1 && h>w) g.classList.add('rot'); }
 function _fitBlockNames(root){ if(!root||!root.querySelectorAll) return;
-  if(root.matches&&root.matches('.pl-gl,.pp-gl')) _fitBlockName(root);
-  Array.prototype.forEach.call(root.querySelectorAll('.pl-gl,.pp-gl'),_fitBlockName); }
+  if(root.matches&&root.matches('.pl-gl')) _fitBlockName(root);
+  Array.prototype.forEach.call(root.querySelectorAll('.pl-gl'),_fitBlockName);
+  var own=root.closest&&root.closest('.pp-grid'); if(own) _fitPlateCard(own);
+  Array.prototype.forEach.call(root.querySelectorAll('.pp-grid'),_fitPlateCard); }
+// ── The card's map, fitted to the width it actually got ────────────────────────────────────────────────────────────────
+// The same rules as the plate PNG and the paper, on a card whose width is the page's: nothing over anything else and nothing cut.
+// In this order — headers all level or all upright; row doses beside the rows; every well writes its concentration or none does
+// (then the key says them); a block's name level, wrapped at its spaces or upright, one way for blocks of one size, and where no way
+// fits, without the beginning all the names share, or else a tag the key spells out. What a narrow card cannot hold goes to the key.
+function _ppEls(g,q){ return Array.prototype.slice.call(g.querySelectorAll(q)); }
+function _ppInside(el,box,tol){ var a=el.getBoundingClientRect(), b=box.getBoundingClientRect(); return a.left>=b.left-tol&&a.right<=b.right+tol&&a.top>=b.top-tol&&a.bottom<=b.bottom+tol; }
+function _ppHit(a,b){ var A=a.getBoundingClientRect(), B=b.getBoundingClientRect(); return A.width>0&&B.width>0&&Math.min(A.right,B.right)-Math.max(A.left,B.left)>0.5&&Math.min(A.bottom,B.bottom)-Math.max(A.top,B.top)>0.5; }
+// wrapped at spaces (or a hyphen) only: no word may stand on two lines
+function _ppWholeWords(el){ var tn=el.firstChild; if(!tn||tn.nodeType!==3) return true; var re=/[^\s-]+-?/g, m, rg=document.createRange();
+  while((m=re.exec(tn.nodeValue))){ rg.setStart(tn,m.index); rg.setEnd(tn,m.index+m[0].length); if(rg.getClientRects().length>1) return false; }
+  return true; }
+function _ppNameFits(gl){ var s=gl.firstElementChild; if(!s) return true;
+  if(s.scrollWidth>s.clientWidth+1||s.scrollHeight>s.clientHeight+1||!_ppInside(s,gl,1)) return false;
+  return !gl.classList.contains('wrap')||_ppWholeWords(s); }
+function _ppSetMode(gl,mode){ gl.classList.toggle('rot',mode.indexOf('rot')>=0); gl.classList.toggle('wrap',mode.indexOf('wrap')>=0); }
+// One way of writing for all the blocks of one size: the first that fits them all. False when some size has none.
+function _ppFitNames(gls){
+  var by={}; gls.forEach(function(gl){ var k=gl.getAttribute('data-sz'); (by[k]=by[k]||[]).push(gl); });
+  return Object.keys(by).every(function(k){ var L=by[k], tall=L[0].clientHeight>L[0].clientWidth;
+    var modes=tall?['','rot','rot wrap','wrap']:['','wrap','rot','rot wrap'];
+    return modes.some(function(md){ return L.every(function(gl){ _ppSetMode(gl,md); return _ppNameFits(gl); }); }); }); }
+function _fitPlateCard(g){
+  if(!g||!g.clientWidth) return;
+  if(window.ResizeObserver&&!g._ppRO){ g._ppRO=new ResizeObserver(function(){ if(g.clientWidth&&g.clientWidth!==g._ppW) _fitPlateCard(g); }); g._ppRO.observe(g); }
+  g._ppW=g.clientWidth;
+  var wrap=g.parentElement, nameKey=wrap&&wrap.querySelector('.pp-namekey'); if(nameKey) nameKey.remove();
+  ['chup','nocl','norl','nowt','two'].forEach(function(c){ g.classList.remove(c); });
+  var keys=wrap&&wrap.querySelector('.pp-keys'), show={};
+  var wells=_ppEls(g,'.pp-w'), gls=_ppEls(g,'.pp-gl');
+  gls.forEach(function(gl){ var s=gl.firstElementChild; if(s) s.textContent=s.getAttribute('data-n'); _ppSetMode(gl,''); gl.classList.remove('bare'); gl.classList.toggle('pp-gl-dose',gl.hasAttribute('data-top')); });
+  // 0 · words written over or under columns: whole words — smaller first, then every one of that side up its columns
+  ['t','b'].forEach(function(side){ g.classList.remove('nt9'+side,'ntup'+side);
+    var xs=_ppEls(g,'.pl-nt-'+side+' .pl-nt-x'), whole=function(){ return xs.every(_ppWholeWords); };
+    if(xs.length&&!whole()){ g.classList.add('nt9'+side); if(!whole()) g.classList.add('ntup'+side); } });
+  // 1 · column headers
+  var cl=_ppEls(g,'.pp-cl');
+  if(cl.some(function(e){ return e.firstElementChild.getBoundingClientRect().width>e.clientWidth+0.5; })){
+    g.classList.add('chup');
+    var xs=cl.slice().sort(function(a,b){ return (+a.getAttribute('data-c'))-(+b.getAttribute('data-c')); });
+    if(xs.some(function(e,i){ return i&&_ppHit(e.firstElementChild,xs[i-1].firstElementChild); })){ g.classList.add('nocl'); show.cl=1; } }
+  // 2 · row doses
+  var rl=_ppEls(g,'.pp-rl').sort(function(a,b){ return (+a.getAttribute('data-r'))-(+b.getAttribute('data-r')); });
+  if(rl.some(function(e,i){ return i&&_ppHit(e.firstElementChild,rl[i-1].firstElementChild); })){ g.classList.add('norl'); show.rl=1; }
+  // 3 · what the wells write, all of them or none
+  var wt=_ppEls(g,'.pp-wt');
+  function wtOk(){ return wt.every(function(s){ return _ppInside(s,s.parentElement,0.5)&&s.scrollWidth<=s.clientWidth+1&&(!s.classList.contains('w')||_ppWholeWords(s)); }); }
+  if(wt.length&&!wtOk()){ g.classList.add('two'); if(!wtOk()) g.classList.add('nowt'); }
+  // a name along a block's top must be whole and clear of the figures under it
+  var tops=gls.filter(function(gl){ return gl.hasAttribute('data-top')&&gl.firstElementChild; });
+  if(!g.classList.contains('nowt')&&tops.some(function(gl){ var s=gl.firstElementChild;
+      return !_ppNameFits(gl)||wt.some(function(t){ return _ppHit(s,t); }); })) g.classList.add('nowt');
+  if(g.classList.contains('nowt')){ g.classList.remove('two'); show.wt=1; gls.forEach(function(gl){ gl.classList.remove('pp-gl-dose'); }); }
+  // 4 · block names
+  var named=gls.filter(function(gl){ return gl.firstElementChild&&!gl.classList.contains('pp-gl-dose'); });
+  var note='';
+  if(named.length&&!_ppFitNames(named)){
+    var all=named.map(function(gl){ return gl.firstElementChild.getAttribute('data-n'); });
+    var distinct=all.filter(function(v,i){ return all.indexOf(v)===i; });
+    var pre=distinct.reduce(function(a,b){ var i=0; while(i<a.length&&i<b.length&&a.charAt(i)===b.charAt(i)) i++; return a.slice(0,i); },distinct[0]);
+    pre=(/^.*[\s\-_]/.exec(pre)||[''])[0];
+    var done=false;
+    if(distinct.length>1&&pre.length>=3){
+      // a bare number left over would read as a condition number (the same plate has a "1" for its first mix): it is written #1
+      var nums=distinct.every(function(v){ return /^\d+$/.test(v.slice(pre.length)); });
+      named.forEach(function(gl){ var s=gl.firstElementChild; s.textContent=(nums?'#':'')+s.getAttribute('data-n').slice(pre.length); });
+      done=_ppFitNames(named); if(done) note='<span class="pp-k">'+(nums?('In the block names, # stands for “'+esc(pre.trim())+'”'):('Block names without their shared “'+esc(pre.trim())+'”'))+'</span>'; }
+    if(!done){
+      named.forEach(function(gl){ var s=gl.firstElementChild; _ppSetMode(gl,''); s.textContent='#'+(distinct.indexOf(s.getAttribute('data-n'))+1); });
+      if(_ppFitNames(named)) note=distinct.map(function(nm,i){ return '<span class="pp-k"><b>#'+(i+1)+'</b> '+esc(nm)+'</span>'; }).join('');
+      else { // not even a tag fits: the blocks keep their outlines and the key names them by their wells
+        named.forEach(function(gl){ gl.firstElementChild.textContent=''; _ppSetMode(gl,''); gl.classList.add('bare'); });
+        note=named.map(function(gl){ return '<span class="pp-k"><b>'+esc(gl.getAttribute('data-at'))+'</b> '+esc(gl.firstElementChild.getAttribute('data-n'))+'</span>'; }).join(''); } } }
+  if(note&&wrap){ var box=document.createElement('div'); box.className='pp-keys pp-namekey on'; box.innerHTML=note; g.insertAdjacentElement('afterend',box); }
+  // 5 · a number and the caption under it stay inside their block: side by side in a flat one, else the caption goes to the key
+  var capOut={};
+  _ppEls(g,'.pp-nb').forEach(function(nb){ nb.classList.remove('inl','nocap'); var em=nb.querySelector('em'); if(!em) return;
+    var ok=function(){ var k=_ppEls(nb,'span,em'); return k.every(function(e){ return _ppInside(e,nb,0.5); })&&!_ppHit(k[0],k[1]); };
+    if(ok()) return; nb.classList.add('inl'); if(ok()) return; nb.classList.remove('inl'); nb.classList.add('nocap'); capOut[nb.getAttribute('data-at')]=1; });
+  if(keys){ var any=false;
+    _ppEls(keys,'.pp-k').forEach(function(k){
+      var on=k.classList.contains('k-wt')?!!show.wt:k.classList.contains('k-cl')?!!show.cl:k.classList.contains('k-rl')?!!show.rl:k.classList.contains('k-cap')?!!capOut[k.getAttribute('data-at')]:true;
+      k.classList.toggle('off',!on); if(on) any=true; });
+    keys.classList.toggle('on',any); } }
 (function(){ var q=[], t=0, rt=0;
   function flush(){ t=0; var l=q; q=[]; l.forEach(function(n){ if(n.isConnected) _fitBlockNames(n); }); }
   function go(){ new MutationObserver(function(ms){ ms.forEach(function(m){ Array.prototype.forEach.call(m.addedNodes,function(n){ if(n.nodeType===1) q.push(n); }); });
       if(q.length&&!t) t=setTimeout(flush,16); }).observe(document.body,{childList:true,subtree:true});
-    window.addEventListener('resize',function(){ clearTimeout(rt); rt=setTimeout(function(){ _fitBlockNames(document.body); },120); }); }
+    window.addEventListener('resize',function(){ clearTimeout(rt); rt=setTimeout(function(){ _fitBlockNames(document.body); },120); });
+    if(document.fonts&&document.fonts.ready) document.fonts.ready.then(function(){ _fitBlockNames(document.body); }); }
   if(document.body) go(); else document.addEventListener('DOMContentLoaded',go); })();
 // ── Writing on the plate ─────────────────────────────────────────────────────────────────────
 // Select wells, and a dashed + appears beside the plate on every side, over exactly the columns

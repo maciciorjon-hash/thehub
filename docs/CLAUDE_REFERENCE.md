@@ -9400,3 +9400,17 @@ The rules, shared with the PNG through `_plAxes(p)` (column headers, row concent
 Text widths are estimated with a canvas before layout (`_pkTw`, the fixed 170 mm table is `PK_TABLE_PX`). `#print-root .pk-g td{…}` (1,1,1) beats `.pk-g td.pk-nv{padding:0}`, so a side column's width has to include the cell padding.
 
 Guard: `tools/plate_png_invariants.mjs` now also measures every plate on paper in print media, on both sheets (PL1 overlap, PL2 outside its cell, PL3 word broken, PL4 cut, PL5 every well's dose said where the well is read, PL6 compounds named, PL7 headers one way). Against the old renderer PL1–PL6 fire; PL7 was proven by a per-column mutation. Its output shows five findings per plate: use `--all` to count. The on-screen card (`platePreviewHtml`, also the Report tab on screen) was not changed.
+
+## Labbook: the same plate rules on the card (PS1–PS8, 2026-12-01)
+
+`platePreviewHtml` — the card on the experiment page, the "View all plates" grid, the Designer and the on-screen Report — was the fourth drawing of a plate. A 384 said no dose at all, a D2B with a compound per column named none, twelve blocks read "Compou…", and "− ligand" hung out of a one-row block.
+
+It now reads the PNG's and the paper's `_plAxes` and `_plNamedBlocks`. Row doses have their own column beside the wells; column headers show on every format. What no axis says: wells write it up to 12 columns, otherwise `.pp-keys` under the map (`_ppKeysHtml`, neighbouring blocks with one series merged into one range).
+
+**The card's width is the page's, so the last step runs on the drawn card** (`_fitPlateCard`, from the same observer as `_fitBlockNames`, plus a `ResizeObserver` and `fonts.ready`), in this order: words over columns stay whole (9 px, then upright) · headers all level or all upright, else to the key · row doses, else to the key · every well writes or none does · block names: one way for blocks of one size (level / wrapped / upright), else without the shared prefix (a bare number is written `#7`, so it is not read as condition 7), else tags the key spells out, else the key names them by wells · a number's caption goes beside it, else to the key. The editor (`.pl-gl`) keeps `_fitBlockName`.
+
+**Bug class — an overlay that sizes the grid.** `.pp-gl` and `.pp-nb` are grid items lying over the wells. Without `contain:size` a two-line caption stretched its row, and then measured as fitting. PS7 holds the rows even.
+
+**A fix to the paper too.** `_plNamedBlocks` (from 3d74f3e) took every compound the wells carry; a real plate's DMSO column still carried the layout's "Compound 1…4", so the PDF captioned the vehicle with them. A well labelled DMSO/vehicle with no concentration is no longer named by it. The record is not changed. PL8 / PS8.
+
+Guard: `tools/plate_png_invariants.mjs` measures every plate as a card at 440 px light, 300 px dark and 640 px light. PS1–PS5 fire on the old card; PS6, PS7, PS8 and the key were each proven by putting the defect back. `--backup=` run on the real notebook: 336 cards, 0 findings.

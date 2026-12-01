@@ -238,7 +238,7 @@ devices that cannot hover. The experiment banner's actions are always visible on
 
 ## Small print that is allowed (2026-10-25)
 
-The type scale has a 10px floor and `--fs-*` steps only, with **one** documented exception: the text inside a plate well of Labbook's plate editor (`.pp-conc`, `.pp-gl-dose span`, `.pp-nbf`: 6 to 9px). A well is 21 to 34px wide and Jon wants plates small and side by side; a label that does not fit is worse than a small one. The exception is an allow-list in the type-scale invariant, so it cannot spread to anything that is not a well.
+The type scale has a 10px floor and `--fs-*` steps only, with **one** documented exception: the text inside a plate well of Labbook's plate editor (`.pp-conc`, `.pp-gl-dose span`, `.pp-nbf`: 6 to 9px) and, since the plate card says its doses (2026-12-01), the card's own picture text at 9px (`.pp-cl`, `.pp-rl`, `.pp-wt`, a block name turned or wrapped, a word over columns that would otherwise break). A well is 21 to 34px wide and Jon wants plates small and side by side; a label that does not fit is worse than a small one. The exception is an allow-list in the type-scale invariant, so it cannot spread to anything that is not a well.
 
 ## Protocol type: ten roles, one table (Archive, 2026-11-10, AR20)
 

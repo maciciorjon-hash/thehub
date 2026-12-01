@@ -12,6 +12,7 @@
 //   PP5  a name's white chip covers no text but its own
 //   PP6  column concentrations all run one way (all level or all upright)
 //   PP7  title, legend and key start on one left edge
+//   PP8  vehicle wells are not named by a compound a layout left on them (PL8, PS8 the same on paper and on the card)
 //
 // The same plates on paper (the PDF record and the bench sheet, printPlateHtml): a third drawing, a table, which printed a 384's
 // doses nowhere, headers over each other, "0.25ug/m" over "L" and a dose beside its row as "3.…". Measured in print media, laid out.
@@ -19,6 +20,15 @@
 //   PL3  no word or value broken mid-word   PL4  nothing cut by its box
 //   PL5  every well's concentration is said where that well is read: in it, over its column, beside its row, or in the key
 //   PL6  every dose compound is named       PL7  column concentrations all run one way
+//
+// And the card on the page (platePreviewHtml), the fourth drawing, whose width is the window's: a 384 said no dose at all, twelve names
+// read "Compou…", and a control's caption hung out of its block. Measured laid out, at three card widths, in both themes.
+//   PS1  no text over another text          PS2  no text outside its well or block, or off the card
+//   PS3  no name or value cut or broken mid-word
+//   PS4  every well's concentration is said where that well is read: in it, over its column, beside its row, or in the key
+//   PS5  every dose compound is named (on its block, over or beside it, or in the key)
+//   PS6  column concentrations all run one way, and so do block names of one size
+//   PS7  what lies over the wells does not push them apart (the rows keep one height)
 //
 //   node tools/plate_png_invariants.mjs [--file=apps/labbook/labbook.html] [--out=DIR] [--backup=labbook.json] [--all]
 //   --backup reads a notebook export (plain JSON) in a throwaway page and checks its plates too; nothing is written back.
@@ -87,6 +97,11 @@ const res = await page.evaluate(async ({ backup }) => {
   const loose = newPlate('384'); loose.groups = {}; loose.colLabels = {}; loose.types = L('echo384').build().types;
   [['B3', '3 µM'], ['E9', '750 nM'], ['K20', '12.5 µM']].forEach(([id, v]) => { loose.wells[id] = { typeId: 'treatment', conc: v }; });
   cases['single doses in a 384'] = loose;
+  // A vehicle column that kept the name a layout gave it: no drawing may call the DMSO "Compound 7".
+  const left = L('ctgdr96').build({ nCompounds: 4, nConc: 11, nReps: 2 });
+  Object.keys(left.wells).forEach(id => { const w = left.wells[id]; if (wellRC(id).c === 11) Object.assign(w, { label: 'DMSO', compound: 'Compound 7' }); });
+  cases['vehicle with a left-over name'] = left;
+  window.__never = { 'vehicle with a left-over name': 'Compound 7' };
   window.__cases = cases;
 
   // ── measure ────────────────────────────────────────────────────────────────────────────
@@ -128,6 +143,7 @@ const res = await page.evaluate(async ({ backup }) => {
     (typeof _plNamedBlocks === 'function' ? _plNamedBlocks(V) : (plateGroupBoxes(V).length ? plateGroupBoxes(V) : plateCompoundBoxes(V))).filter(b => _plateBlockIsDose(V, b)).forEach(b => { const w0 = pl.wells[wellIdOf(b.r1, b.c1)]; const n = b.label || (w0 && w0.compound); if (n) cpds.add(norm(n)); });
     concs.forEach(c => { if (!all.some(t => t.includes(c))) bad.push('PP4 concentration ' + c + ' is nowhere on the picture'); });
     cpds.forEach(c => { if (!all.some(t => t.includes(c))) bad.push('PP4 compound ' + c + ' is not named'); });
+    if (window.__never[name] && all.some(t => t.includes(norm(window.__never[name])))) bad.push('PP8 the vehicle wells are called ' + window.__never[name]);
     chips.forEach(ch => texts.forEach((q, i) => { if (i !== ch.at && hit(ch, q)) bad.push('PP5 a name chip covers "' + q.t + '"'); }));
     const heads = Object.values(V.colLabels || {}).map(norm);
     const gridTop = Math.min(...texts.filter(q => q.t === 'A').map(q => q.y0));
@@ -220,6 +236,7 @@ const paper = await page.evaluate(() => {
     const all = norm(box.textContent);
     (typeof _plNamedBlocks === 'function' ? _plNamedBlocks(V) : (plateGroupBoxes(V).length ? plateGroupBoxes(V) : plateCompoundBoxes(V))).filter(b => _plateBlockIsDose(V, b)).forEach(b => {
       const w0 = pl.wells[wellIdOf(b.r1, b.c1)], n = b.label || (w0 && w0.compound); if (n && !all.includes(norm(n))) bad.push('PL6 compound ' + n + ' is not named'); });
+    if (window.__never[name] && all.includes(norm(window.__never[name]))) bad.push('PL8 the vehicle wells are called ' + window.__never[name]);
     const ways = new Set([...box.querySelectorAll('.pk-g th.pk-ch')].filter(h => h.textContent.trim()).map(h => getComputedStyle(h.firstElementChild || h).writingMode));
     if (ways.size > 1) bad.push('PL7 column concentrations run two ways');
     out.push({ name: sheet + ' · ' + name, bad: [...new Set(bad)] });
@@ -227,6 +244,100 @@ const paper = await page.evaluate(() => {
   pr.innerHTML = ''; pr.removeAttribute('style');
   return out;
 });
+
+// ── the same plates, on the card ───────────────────────────────────────────────────────────
+await page.emulateMedia({ media: 'screen' });
+const screen = [];
+for (const [width, theme] of [[440, 'light'], [300, 'dark'], [640, 'light']]) {
+  screen.push(...await page.evaluate(async ({ width, theme }) => {
+    const out = [], norm = s => String(s).replace(/\s+/g, '').toLowerCase();
+    document.documentElement.setAttribute('data-theme', theme);
+    const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;background:var(--surface);padding:10px;width:' + width + 'px'; document.body.appendChild(host);
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    for (const name of Object.keys(window.__cases)) {
+      const pl = window.__cases[name];
+      host.innerHTML = platePreviewHtml(pl, 'ps', true);
+      await new Promise(r => setTimeout(r, 40)); await frame();
+      const grid = host.querySelector('.pp-grid'); if (!grid) continue;
+      const bad = [], card = host.querySelector('.blk-plate'), cardR = card.getBoundingClientRect();
+      const shown = e => { for (let x = e; x && x !== host; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden') return false; } return true; };
+      const body = [grid, ...card.querySelectorAll('.pp-keys,.pp-leg,.pp-ct')];
+      const texts = [];
+      body.forEach(root => { const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) {
+          if (!n.nodeValue.trim() || !shown(n.parentElement)) continue;
+          const rg = document.createRange(); rg.selectNodeContents(n);
+          const rects = [...rg.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5); if (!rects.length) continue;
+          const el = n.parentElement, t = n.nodeValue.trim();
+          texts.push({ n, t, rects, el });
+          const own = el.closest('.pp-w,.pp-gl,.pp-nb,.pp-cl'), lim = own ? own.getBoundingClientRect() : cardR;
+          const turned = getComputedStyle(el).writingMode !== 'horizontal-tb';
+          // a line box is a little taller than its ink: across the line the allowance is wider
+          const ax = turned ? 3 : 1.5, ay = turned ? 1.5 : 3;
+          if (rects.some(r => r.left < lim.left - ax || r.right > lim.right + ax || (!(own && own.matches('.pp-cl')) && (r.top < lim.top - ay || r.bottom > lim.bottom + ay)) || r.right > cardR.right + 1 || r.left < cardR.left - 1))
+            bad.push('PS2 "' + t + '" leaves its ' + (own ? own.className.split(' ')[0] : 'card'));
+          const re = /[^\s-]+-?/g;
+          for (let m; (m = re.exec(n.nodeValue));) { const w = document.createRange(); w.setStart(n, m.index); w.setEnd(n, m.index + m[0].length);
+            if ([...w.getClientRects()].filter(r => r.width > 0.5 && r.height > 0.5).length > 1) bad.push('PS3 "' + m[0] + '" is broken in two'); }
+        } });
+      for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+        const turned = e => getComputedStyle(e).writingMode !== 'horizontal-tb', both = turned(texts[i].el) && turned(texts[j].el);
+        const mx = both ? 2.5 : 1, my = both ? 1 : 2.5;
+        if (texts[i].rects.some(a => texts[j].rects.some(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > mx && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > my)))
+          bad.push('PS1 "' + texts[i].t + '" over "' + texts[j].t + '"');
+      }
+      grid.querySelectorAll('*').forEach(e => { if (!shown(e) || !e.textContent.trim()) return; const cs = getComputedStyle(e);
+        if (cs.overflow.startsWith('hidden') && !e.matches('.pp-w') && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2)) bad.push('PS3 "' + e.textContent.trim().slice(0, 30) + '" is cut'); });
+      // ── PS4: found by where things are, not by how the grid was built
+      const V = plateView(pl), d = plateDims(V);
+      const wells = {}; grid.querySelectorAll('.pp-w').forEach(e => { wells[e.getAttribute('data-w') || ''] = e; });
+      const all = [...grid.querySelectorAll('.pp-w')];
+      const at = (r, c) => all[r * d.c + c].getBoundingClientRect();
+      const gl = at(0, 0).left, gr = at(0, d.c - 1).right, gt = at(0, 0).top;
+      const keys = [...card.querySelectorAll('.pp-k')].filter(shown).map(k => ({ at: (k.querySelector('b') || {}).textContent || '', text: k.textContent }));
+      const covers = (a, r, c) => { let m = /^([A-P])(\d+)–([A-P])(\d+)$/.exec(a);
+        if (m) return r >= m[1].charCodeAt(0) - 65 && r <= m[3].charCodeAt(0) - 65 && c >= m[2] - 1 && c <= m[4] - 1;
+        m = /^Columns (\d+)–(\d+)$/.exec(a); if (m) return c >= m[1] - 1 && c <= m[2] - 1;
+        m = /^Rows ([A-P])–([A-P])$/.exec(a); if (m) return r >= m[1].charCodeAt(0) - 65 && r <= m[2].charCodeAt(0) - 65;
+        if (/^Columns /.test(a)) return a.slice(8).split(', ').includes(String(c + 1));
+        if (/^Rows /.test(a)) return a.slice(5).split(', ').includes(String.fromCharCode(65 + r));
+        return a.split(/, /).includes(wellIdOf(r, c)); };
+      Object.keys(pl.wells || {}).forEach(id => {
+        const w = pl.wells[id], x = wellRC(id); if (!w || !x || !w.conc || w.typeId === 'blank' || x.r >= d.r || x.c >= d.c) return;
+        const R = at(x.r, x.c), X = (R.left + R.right) / 2, Y = (R.top + R.bottom) / 2, want = norm(w.conc);
+        if (texts.some(q => { const el = q.el.closest('.pp-w,.pp-cl,.pp-rl,.pl-nt'); if (!el || !norm(el.textContent).includes(want)) return false;
+          const e = el.getBoundingClientRect();
+          return (e.left <= X && e.right >= X && (e.top <= Y && e.bottom >= Y || e.bottom <= gt + 1))     // the well itself, or over its column
+              || ((e.right <= gl + 1 || e.left >= gr - 1) && e.top <= Y + 1 && e.bottom >= Y - 1); })) return;   // beside its row
+        const v = _parseConcAny(w.conc);
+        if (keys.some(k => { if (!covers(k.at, x.r, x.c)) return false; if (norm(k.text).includes(want)) return true;
+          const m = /([\d.]+ ?[^\s\d·,]+) [→–] ([\d.]+ ?[^\s\d·,]+)/.exec(k.text.slice(k.at.length)); if (!m) return false;
+          const a = _parseConcAny(m[1]), b = _parseConcAny(m[2]); return v >= Math.min(a, b) * 0.999 && v <= Math.max(a, b) * 1.001; })) return;
+        bad.push('PS4 ' + id + ' holds ' + w.conc + ' and nothing there says so');
+      });
+      const said = norm(texts.map(q => q.t).join(' ')), cut = (/(?:Block names without their shared|# stands for) “([^”]+)”/.exec(card.textContent) || [])[1];
+      _plNamedBlocks(V).filter(b => _plateBlockIsDose(V, b)).forEach(b => {
+        const w0 = pl.wells[wellIdOf(b.r1, b.c1)], n = b.label || (w0 && w0.compound); if (!n) return;
+        if (said.includes(norm(n))) return;
+        if (cut && n.startsWith(cut)) { const rest = norm(n.slice(cut.length).replace(/^[\s\-_]+/, ''));
+          if (texts.some(q => q.el.closest('.pp-gl') && (norm(q.t) === rest || norm(q.t) === '#' + rest))) return; }
+        bad.push('PS5 compound ' + n + ' is not named'); });
+      // what is drawn: the folded Summary lists the record as it is
+      if (window.__never[name] && said.includes(norm(window.__never[name]))) bad.push('PS8 the vehicle wells are called ' + window.__never[name]);
+      const ways = q => new Set([...grid.querySelectorAll(q)].filter(shown).map(e => getComputedStyle(e).writingMode));
+      if (ways('.pp-cl span').size > 1) bad.push('PS6 column concentrations run two ways');
+      const sizes = {}; [...grid.querySelectorAll('.pp-gl:not(.pp-gl-dose):not(.pp-gl-n)')].forEach(g => { const s = g.querySelector('span'); if (s && shown(s) && s.textContent) (sizes[g.getAttribute('data-sz')] = sizes[g.getAttribute('data-sz')] || new Set()).add(getComputedStyle(s).writingMode); });
+      if (Object.values(sizes).some(s => s.size > 1)) bad.push('PS6 block names of one size run two ways');
+      const hs = []; for (let r = 0; r < d.r; r++) hs.push(at(r, 0).height);
+      const pitch = []; for (let r = 1; r < d.r; r++) pitch.push(at(r, 0).top - at(r - 1, 0).top);
+      // rows stand evenly, unless words written beside one row make it taller
+      if (!(pl.edges || []).length && Math.max(...pitch) - Math.min(...pitch) > 2) bad.push('PS7 the rows are ' + Math.round(Math.min(...pitch)) + ' to ' + Math.round(Math.max(...pitch)) + ' px apart');
+      out.push({ name: 'card ' + width + ' ' + theme + ' · ' + name, bad: [...new Set(bad)] });
+    }
+    host.remove(); document.documentElement.setAttribute('data-theme', 'light');
+    return out;
+  }, { width, theme }));
+}
 await browser.close();
 
 if (args.out) {
@@ -234,10 +345,11 @@ if (args.out) {
   res.forEach(r => { if (r.url) fs.writeFileSync(path.join(args.out, r.name.replace(/[^\w#-]+/g, '_') + '.png'), Buffer.from(r.url.split(',')[1], 'base64')); });
 }
 let failed = 0;
-res.concat(paper).forEach(r => { if (!r.bad.length) return; failed++; console.log('✗ ' + r.name); r.bad.slice(0, args.all ? 1e9 : 5).forEach(b => console.log('    ' + b)); if (!args.all && r.bad.length > 5) console.log('    … ' + (r.bad.length - 5) + ' more (--all)'); });
+res.concat(paper, screen).forEach(r => { if (!r.bad.length) return; failed++; console.log('✗ ' + r.name); r.bad.slice(0, args.all ? 1e9 : 5).forEach(b => console.log('    ' + b)); if (!args.all && r.bad.length > 5) console.log('    … ' + (r.bad.length - 5) + ' more (--all)'); });
 errors.forEach(e => console.log('page error: ' + e));
 const presets = res.filter(r => r.name.startsWith('preset ')).length;
 if (presets < 10) { console.log('✗ only ' + presets + ' preset plates were built — the check is not looking at them'); failed++; }
+if (screen.length < res.length) { console.log('✗ only ' + screen.length + ' plate cards were measured'); failed++; }
 if (paper.length < res.length) { console.log('✗ only ' + paper.length + ' printed plates were measured'); failed++; }
-console.log((failed || errors.length ? 'FAIL' : 'PASS') + ' — ' + res.length + ' plates (' + presets + ' from presets) as PNG, ' + paper.length + ' on paper, ' + failed + ' with findings');
+console.log((failed || errors.length ? 'FAIL' : 'PASS') + ' — ' + res.length + ' plates (' + presets + ' from presets) as PNG, ' + paper.length + ' on paper, ' + screen.length + ' as cards, ' + failed + ' with findings');
 process.exit(failed || errors.length ? 1 : 0);
