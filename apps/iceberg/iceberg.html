@@ -793,7 +793,12 @@ var PrintKit = (function(){
         var prev = col(th.rows[0]);
         for(var i = 0; i < rows.length; i++){
           var c = col(rows[i]), before = rows[i].previousElementSibling;
-          if(rows[i].classList.contains('pgv-rep')){ prev = c; continue; }
+          if(rows[i].classList.contains('pgv-rep')){
+            // a copy of the header with room left under it but not for the row it belongs to would be left alone at the foot of its page:
+            // the printer starts the page with the header, so the copy moves to the next column with its row
+            var nx = rows[i].nextElementSibling;
+            if(nx && col(nx) > c && !rows[i].style.breakBefore){ rows[i].style.breakBefore = 'column'; added++; return; }
+            prev = c; continue; }
           if(c > prev && !(before && before.classList.contains('pgv-rep'))){
             Array.prototype.forEach.call(th.rows, function(h){ var cl = h.cloneNode(true); cl.classList.add('pgv-rep'); rows[i].parentNode.insertBefore(cl, rows[i]); });
             added++; return; }

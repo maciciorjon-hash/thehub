@@ -9414,3 +9414,12 @@ It now reads the PNG's and the paper's `_plAxes` and `_plNamedBlocks`. Row doses
 **A fix to the paper too.** `_plNamedBlocks` (from 3d74f3e) took every compound the wells carry; a real plate's DMSO column still carried the layout's "Compound 1…4", so the PDF captioned the vehicle with them. A well labelled DMSO/vehicle with no concentration is no longer named by it. The record is not changed. PL8 / PS8.
 
 Guard: `tools/plate_png_invariants.mjs` measures every plate as a card at 440 px light, 300 px dark and 640 px light. PS1–PS5 fire on the old card; PS6, PS7, PS8 and the key were each proven by putting the defect back. `--backup=` run on the real notebook: 336 cards, 0 findings.
+
+## Print preview: PA2 red on CI's fonts, green on a Mac (PA5, 2026-12-02)
+
+`print_preview_apps_invariants` failed on every CI run (Hit Finder p1/p2: one row on the other page) and stopped the Labbook job there, so `labbook_header`, `archive_audit` and `media` never ran in CI. Two causes, found by moving the document down a few px (`#<root> > :first-child{margin-top}`, same in the preview and in `page.pdf`) and watching which page each row lands on:
+
+1. **A real engine bug.** `repeatHeads` put the copy of a table's header at the foot of page 1 when it fitted and the row after it did not (copy shorter than the row), leaving a header alone with its row on page 2 and no header there. Chrome starts the page with the header. The copy now gets `break-before:column` when its row is in a later column. Guard **PA5**: a 60-row table with a header shorter than its rows is laid out at 24 offsets; no `pgv-rep` row may sit in another column than the row after it (proven by turning the fix off: fires at offsets 5–8…).
+2. **A row on the edge.** Chrome's printer and the column preview round row heights differently by 1–2 px, so a row that fits a page's foot by under ~4 px lands on either page (Mac and CI disagree because fonts move the row onto the edge). PA2 now measures, in the preview, whether the last box that will not split (`break-inside:avoid`: row, li, figure) ends within 4 px of a page's foot or the room left is within 4 px of the box that began the next page; if so the document is laid out again `SHIFTS` = 0, 7, 13, 19, 29, 37, 47 px lower, in both, and the first offset with nothing on an edge is compared. The last one is compared as it is. A failing PA2 now names the words only the preview / only the PDF holds.
+
+Other apps' print preview: not changed; the same two guards apply to Archive and Tempo.

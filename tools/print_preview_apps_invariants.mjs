@@ -11,6 +11,8 @@
 //                the sheet and margins the app's @page asks for (Archive's, which had none, now states A4)
 //   PA3 freezer  the Freezer sheet shows in its own frame, one A4 page, and prints from that frame (a blocked pop-up cannot lose it)
 //   PA4 kit      the kit in every app is the kit in tools/printkit/ (sync_printkit.py --check), and no app opens a print pop-up
+//   PA5 heads    a table's header printed again on a page is never left alone at the foot of the page before the row it belongs to
+//                (a table laid out at every offset down a page: one of them puts the copy where the next row does not fit)
 //
 //   node tools/print_preview_apps_invariants.mjs      exit 1 on any finding
 import { chromium } from 'playwright';
@@ -24,6 +26,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const waitHttp = async u => { for (let i = 0; i < 60; i++) { try { if ((await fetch(u)).ok) return; } catch (e) {} await new Promise(r => setTimeout(r, 250)); } throw new Error('server did not start'); };
+// px the document is moved down by when a box that will not split ends on a page's foot (see PA2); the last one is compared as it is
+const SHIFTS = [0, 7, 13, 19, 29, 37, 47];
 const findings = []; let checks = 0;
 const bad = (inv, msg) => findings.push(`✗ ${inv} — ${msg}`);
 const eq = (inv, what, got, want) => { checks++; if (JSON.stringify(got) !== JSON.stringify(want)) bad(inv, `${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); };
@@ -62,7 +66,7 @@ try {
   await waitHttp(base + '/');
   const browser = await chromium.launch();
   const errs = [];
-  for (const A of APPS.filter(x => !process.env.PA_ONLY || x.name === process.env.PA_ONLY)) {
+  for (const A of APPS.filter(x => !process.env.PA_ONLY || x.name === process.env.PA_ONLY)) for (const shift of SHIFTS) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(() => { try { localStorage.setItem('lb_tour_done', '1'); } catch (e) {} });
     // only this server: fonts and libraries from elsewhere stay out
@@ -72,6 +76,7 @@ try {
     await page.goto(base + A.url); await page.waitForTimeout(900);
     if (A.ready) await page.waitForFunction(A.ready, null, { timeout: 20000 });
     if (A.setup) await page.evaluate(A.setup);
+    if (shift) await page.addStyleTag({ content: `#${A.root} > :first-child{margin-top:${shift}px!important}` });
     await page.evaluate(() => { window.__prints = 0; window.print = function () { window.__prints++; }; });
     const open = async () => {
       await page.evaluate(`PrintKit.close(true); ${A.flow}`);
@@ -89,7 +94,21 @@ try {
       while((n=tw.nextNode())){ var pe=n.parentElement; if(!pe||/^(STYLE|SCRIPT)$/.test(pe.tagName)) continue;
         var re=/\\S+/g, m; while((m=re.exec(n.nodeValue))){ var r=d.createRange(); r.setStart(n,m.index); r.setEnd(n,m.index+m[0].length); var b=r.getClientRects()[0]; if(!b||!b.width) continue;
           var c=Math.floor((b.left-G.ml*96/25.4)/G.cw+0.001); if(c>=0&&c<S.pages) out[c].push(m[0]); } }
-      f.remove(); return {pages:S.pages, g:{W:S.g.W,H:S.g.H,mt:S.g.mt,mr:S.g.mr,mb:S.g.mb,ml:S.g.ml}, words:out, root:S.o.root, body:S.o.bodyClass||''}; })()`);
+      // Where a box that will not split (a table row, a list item, a figure) ends within a few pixels of a page's foot, Chrome's printer and the
+      // preview can each be right about which page it goes on: they round row heights and line boxes differently, and fonts move the row onto the
+      // edge. The room left at the foot of a page is held against the box that began the next page.
+      var K=96/25.4, mt=G.mt*K, ch=G.ch, colOf=function(r){ return Math.floor((r.left-G.ml*K)/G.cw+0.001); }, maxB={}, maxA={}, firstAvoid={}, root=d.getElementById(S.o.root);
+      [].forEach.call(root.querySelectorAll('*'),function(e){ var cs=d.defaultView.getComputedStyle(e), av=cs.breakInside==='avoid'&&!e.classList.contains('pgv-rep');
+        [].forEach.call(e.getClientRects(),function(r){ if(!r.width&&!r.height) return; var c=colOf(r); if(c<0||c>=S.pages) return;
+          if((av||!e.children.length)&&r.bottom<=mt+ch+1) maxB[c]=Math.max(maxB[c]||0,r.bottom);   // boxes that end where their content ends, not a container cut by the column
+          if(av&&r.bottom<=mt+ch+1) maxA[c]=Math.max(maxA[c]||0,r.bottom);
+          if(av&&r.top-mt<ch&&(!(c in firstAvoid)||r.top<firstAvoid[c].top)) firstAvoid[c]={top:r.top,h:r.height}; }); });
+      var amb=[]; for(var c=0;c<S.pages;c++){
+        if(c in maxA&&mt+ch-maxA[c]<4) amb.push({page:c+1,last:'barely fits',free:+(mt+ch-maxA[c]).toFixed(1)});   // the last box that will not split only just fits
+        if(c<S.pages-1&&(c+1 in firstAvoid)&&(c in maxB)){ var free=mt+ch-maxB[c], h=firstAvoid[c+1].h; if(Math.abs(free-h)<4) amb.push({page:c+1,free:+free.toFixed(1),h:+h.toFixed(1)}); } }   // or only just does not
+      f.remove(); return {pages:S.pages, amb:amb, g:{W:S.g.W,H:S.g.H,mt:S.g.mt,mr:S.g.mr,mb:S.g.mb,ml:S.g.ml}, words:out, root:S.o.root, body:S.o.bodyClass||''}; })()`);
+    // on the edge: the document is laid out again a few pixels lower (the same shift in the preview and in the real print) until nothing sits on one
+    if (pv.amb.length && shift !== SHIFTS[SHIFTS.length - 1]) { await ctx.close(); continue; }
     // the real thing: the app's own print stylesheet, the app's own print root, Chromium's printer
     await page.evaluate(`PrintKit.close(true); ${A.body ? `document.body.classList.add('${A.body}')` : ''}`);
     await page.emulateMedia({ media: 'print' });
@@ -124,6 +143,7 @@ try {
     await page.evaluate(`document.querySelector('.prk-btn[data-a=print]').click()`); await page.waitForTimeout(200);
     eq('PA1', `${A.name}: "Print / save PDF" prints once and takes the dialog away`, [await page.evaluate(`window.__prints`), await page.evaluate(`!!document.querySelector('.prk-back')`)], [1, false]);
     await ctx.close();
+    break;
   }
 
   // PA3 the Freezer sheet
@@ -142,6 +162,30 @@ try {
     eq('PA3', 'no pop-up was opened', [f.popup, popups], [0, 0]);
     await page.evaluate(`document.querySelector('.prk-btn[data-a=print]').click()`); await page.waitForTimeout(200);
     eq('PA3', 'Print / save PDF prints the sheet\'s own frame, once', await page.evaluate(`window.__fprint||0`), 1);
+    await ctx.close();
+  }
+
+  // PA5 a repeated table header goes to the next page with its row
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.route(/^https?:/, r => r.request().url().startsWith(base) ? r.continue() : r.abort());
+    const page = await ctx.newPage(); page.on('pageerror', e => errs.push(`PA5: ${String(e)}`));
+    await page.goto(base + '/apps/archive/archive.html'); await page.waitForTimeout(900);
+    const orphans = [];
+    for (let n = 0; n < 24; n++) {
+      const rows = Array.from({ length: 60 }, (_, i) => `<tr><td>Row ${i + 1}</td><td>value</td></tr>`).join('');
+      const html = `<style>@page{size:A4;margin:15mm}#pa5 table{border-collapse:collapse;width:100%;font:12px/16px sans-serif}#pa5 th{padding:2px 4px;text-align:left}#pa5 td{padding:12px 4px;border-bottom:1px solid #999}#pa5 tr{break-inside:avoid}</style><div id="pa5"><div style="height:${n}px"></div><table><thead><tr><th>Head</th><th>Value</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      await page.evaluate(`PrintKit.close(true); PrintKit.show({ title: 'PA5', sub: 'x', html: ${JSON.stringify(html)}, root: 'pa5', onPrint: function () {} })`);
+      await page.waitForFunction(`(function(){ var h=document.querySelector('.prk-prev'); return h&&h._pgv&&h._pgv.pages>0&&!h.classList.contains('pgv-busy'); })()`, null, { timeout: 30000 });
+      const r = await page.evaluate(`(async function(){ var S=document.querySelector('.prk-prev')._pgv, G=S.G||S.g, f=document.createElement('iframe'); f.style.cssText='position:fixed;left:-30000px;top:0;border:0;width:'+G.sw+'px;height:'+G.sh+'px';
+        document.body.appendChild(f); await new Promise(function(r){ f.onload=r; f.srcdoc=PrintKit.doc(S,0); }); await new Promise(function(r){ setTimeout(r,200); });
+        var d=f.contentDocument, K=96/25.4, col=function(el){ return Math.floor((el.getBoundingClientRect().left-G.ml*K)/G.cw+0.001); }, bad=0, reps=0;
+        [].forEach.call(d.querySelectorAll('tr.pgv-rep'),function(t){ reps++; var nx=t.nextElementSibling; if(nx&&col(nx)!==col(t)) bad++; });
+        f.remove(); return {pages:S.pages, reps:reps, bad:bad}; })()`);
+      if (r.bad || r.pages < 2 || r.reps < 1) orphans.push(`offset ${n}px: ${r.pages} pages, ${r.reps} repeated headers, ${r.bad} left alone at a page's foot`);
+    }
+    yes('PA5', `a repeated header is left alone at a page's foot (${orphans.slice(0, 4).join('; ')})`, orphans.length === 0);
+    await page.evaluate(`PrintKit.close(true)`);
     await ctx.close();
   }
 
