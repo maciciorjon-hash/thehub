@@ -101,7 +101,7 @@
 //                          plate follows the chosen rule (first dash, last dash, whole barcode, own table) in the run, the Review and
 //                          the Protocol, and editing it in the Review writes the table.
 //   E34 n.d.               A curve flagged "No effect" has no midpoint: with the switch on (Setup › Output) its potency, logs, Hill and
-//                          confidence limits read n.d. in the table, the Curves stats, the summary CSV, Copy table, the workbook, Properties
+//                          confidence limits read n.d. in the table, the Curves stats and the Compare table, the summary CSV, Copy table, the workbook, Properties
 //                          and the rows sent to Labbook (nd:true, no potency); it is left off potency axes and says how many; Dmax and R²
 //                          stay numbers; with the switch off every number is printed as before; the data rows keep the fitted values.
 //   E35 keyboard and        Tabs are a tablist (one selected, arrows / Home / End move and select), sortable headers are reachable and sort
@@ -1468,6 +1468,16 @@ if (run('E34')) await guard('E34', async () => {
     renderProperties(_lastResultsData, cd); out.props = document.querySelector('#props-panel td.pp-aff') ? document.querySelector('#props-panel td.pp-aff').innerText.replace(/\s+/g, ' ') : null;
     // scatter: potency axes drop it, a Dmax-only plot keeps it
     window._scNd = 0; renderScatter(_lastResultsData); document.getElementById('sc-flags').checked = true; buildScatterChart(); out.scNd = window._scNd; out.scNote = document.getElementById('sc-nd-note') && document.getElementById('sc-nd-note').textContent;
+    // Curves › Compare: the legend table is a place a potency is read too
+    window._cvMode = 'compare'; window._cvColorIdx = window._cvColorIdx || new Map();
+    if (!document.getElementById('cv-stats')) { const d = document.createElement('div'); d.id = 'cv-stats'; document.body.appendChild(d); window._e34Stats = d; }
+    renderCvStats([nd0, ok]);
+    const cmpRows = [...document.querySelectorAll('#cv-stats .cv-cmp-tbl tbody tr')].map(tr => [...tr.children].map(c => c.textContent.trim()));
+    out.cmpNd = cmpRows[0] && cmpRows[0].filter(c => c === 'n.d.').length; out.cmpOk = cmpRows[1] && cmpRows[1].filter(c => c === 'n.d.').length;
+    out.cmpRow = cmpRows[0] && cmpRows[0].join('|');
+    _lastAnalysisParams.ndNoEffect = false; renderCvStats([nd0, ok]);
+    out.cmpOff = [...document.querySelectorAll('#cv-stats .cv-cmp-tbl tbody tr')][0].innerText.indexOf('n.d.') < 0;
+    _lastAnalysisParams.ndNoEffect = true; window._cvMode = 'single'; if (window._e34Stats) window._e34Stats.remove();
     // switch off
     _lastAnalysisParams.ndNoEffect = false; renderResults(_lastResultsData);
     out.offRow = cells(rowOf(nd0)).join('|'); out.offNd = _outVal(nd0, 'DC50_nM') === nd0.DC50_nM; _lastAnalysisParams.ndNoEffect = true;
@@ -1479,6 +1489,7 @@ if (run('E34')) await guard('E34', async () => {
   check('E34', 'Labbook gets nd:true and no potency for a flat curve, the numbers for the rest', r.lb.nd === true && r.lb.potency === null && r.lb.fit > 0 && r.lb.bound && r.lb.okNd === false && r.lb.okPotency > 0 && typeof r.lb.effect === 'number', r.lb);
   check('E34', 'Properties shows n.d. for it', r.props && /n\.d\./.test(r.props), r.props);
   check('E34', 'potency plots leave it out and say how many', r.scNd >= 1 && /no effect/.test(r.scNote || ''), { n: r.scNd, note: r.scNote });
+  check('E34', 'the Curves › Compare table prints n.d. for potency, Abs, pDC50 and Hill of a flat curve, numbers for a good one, numbers again with the switch off', r.cmpNd >= 3 && r.cmpOk === 0 && r.cmpOff, { row: r.cmpRow, nd: r.cmpNd, ok: r.cmpOk, off: r.cmpOff });
   check('E34', 'with the switch off the numbers come back everywhere', !/n\.d\./.test(r.offRow) && r.offNd, { off: r.offRow });
 });
 

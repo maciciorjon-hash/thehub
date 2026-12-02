@@ -10533,15 +10533,17 @@ function renderCvStats(compounds) {
       <tbody>${compounds.map(r=>{
         const st=_cvStyleOf(window._cvColorIdx.get(_cvKey(r))??0);
         const fl=r.Flag==='Yes';
+        // A flat curve has no midpoint: the fitter's placeholder (middle of the doses, Hill 1) reads n.d., as in every other table.
+        const ndTd=v=>_nd(r)?'<td class="nd" title="No effect: no midpoint to report">'+ND_TEXT+'</td>':'<td>'+(v??'—')+'</td>';
         return `<tr>
           <td><span class="cv-leg-sw${st.dash.length?' dashed':''}" style="--c:${st.col};"></span></td>
           <td class="nm">${esc(r.Sample_ID)}</td>
           <td class="grp">${esc(r.Protein)}${r._assayType&&_cvMultiAssay(compounds)?' · '+esc(r._assayType):''}</td>
-          <td>${r.DC50_nM??'—'}</td>
-          ${showAbs?`<td>${r.AbsDC50_nM??'—'}</td>`:''}
+          ${ndTd(r.DC50_nM)}
+          ${showAbs?ndTd(r.AbsDC50_nM):''}
           <td>${r.Dmax_pct!=null?r.Dmax_pct+(dmaxUnit?'%':''):'—'}</td>
-          <td>${r.pDC50??'—'}</td>
-          <td>${r.HillSlope??'—'}</td>
+          ${ndTd(r.pDC50)}
+          ${ndTd(r.HillSlope)}
           <td>${r.R2??'—'}</td>
           <td class="${fl?'fl':'ok'}"${fl&&r.Flag_Reason?` title="${esc(r.Flag_Reason)}"`:''}>${fl?'Yes':'No'}</td>
           <td><button class="cv-tbl-x" title="Remove from chart" aria-label="Remove ${esc(r.Sample_ID)}" data-key="${esc(_cvKey(r))}" onclick="toggleCvCompare(this.dataset.key,false)">×</button></td>
