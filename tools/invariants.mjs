@@ -3719,7 +3719,7 @@ async function suite(opts) {
         if (String(p.format) !== '6') bad('B68', 'plate ' + (i + 1) + ' format', p.format); });
       // the design: media, dox, biotin, MLN4924 of each condition (Jon's Proteomics List)
       const want = { b1: [0, 1, 0, 0], b2: [0, 1, 1, 0], b3: [0, 0, 1, 0], b4: [0, 1, 1, 1], b5: [1, 1, 1, 0], b6: [1, 1, 1, 1], c1: [0, 1, 1, 0], c2: [0, 1, 1, 1], c3: [1, 1, 1, 0], c4: [1, 1, 1, 1] };
-      _TID_CONDS.forEach(c => { if (J([c.cf, c.dox, c.bio, c.mln]) !== J(want[c.id])) bad('B68', 'condition ' + c.id, 'cys-free/dox/biotin/MLN is ' + [c.cf, c.dox, c.bio, c.mln] + ', the list says ' + want[c.id]); });
+      _TID_CONDS.forEach(c => { if (J([c.cf, c.dox, c.bio, c.mln]) !== J(want[c.id])) bad('B68', 'condition ' + c.id, 'cys-low/dox/biotin/MLN is ' + [c.cf, c.dox, c.bio, c.mln] + ', the list says ' + want[c.id]); });
       const wells = (pred) => { let n = 0; pl.forEach(p => Object.keys(p.wells).forEach(k => { if (pred(_TID_CONDS.find(c => c.id === p.wells[k].typeId))) n++; })); return n; };
       const blk = re => e.blocks.find(b => re.test(b.title)), nW = re => { const b = blk(re); return b && b.calc && b.calc.inputs && +b.calc.inputs.nWells; };
       const CNT = [[/Seeding, bait/, c => c.line === 'b', 24], [/Seeding, control/, c => c.line === 'c', 16], [/without dox, bait/, c => c.line === 'b' && !c.dox, 4],

@@ -4,7 +4,7 @@
 // Each check below is a CLASS of difference that was on screen at once — measured, not looked at — and each was proven by
 // putting the old rule back (see the notes in docs/CLAUDE_REFERENCE.md › *Labbook, one hand*):
 //
-//   T1  one tick            a step / week / protocol tick is a circle of one size per role, carries no ✓ glyph, and a
+//   T1  one tick            a step / week tick is a circle of one size per role, carries no ✓ glyph, and a
 //                           done one is accent-filled and draws the same mask check (it was three shapes, six sizes, and
 //                           a ✓ from whichever font was nearest, in a literal #5e87c5 that stayed light blue in dark)
 //   T2  one checkbox        every checkbox is the same 16px square drawn with the same check
@@ -43,8 +43,11 @@
 //                           sat 4px below the task text beside it; the code link's dashed border made it 1px taller than its neighbours (Jon, 2026-10-28)
 //   T21 one left edge       a carried-over step's tick stands where a due step's tick does — on a phone the due rows had their 10px inset and the
 //                           carried-over ones did not, so the two lists of ticks were 10px apart (Jon, 2026-10-28)
-//   T22 a tick stays in view  a step written from an Archive protocol and open on Today: every tick is whole inside its day card — the card clips what
-//                           leaves it and the ticks stand 38px left of their list, so on Today each was cut in half and read as ")" (Jon, 2026-11-11)
+//   T22 a protocol step is a step  a step written from an Archive protocol says its lines like any other step: its size, no tick on a line (the step's own
+//                           tick records it), its value boxes in the text's font, its notes and tables drawn. It sat outside `.rt`, so it came out at
+//                           15px with bare tables, monospace boxes and a circle on every line (Jon, 2026-11-30)
+//   T24 an Archive calculator opens  its boxes fold behind the same "Inputs" button as a native calculator's, headings and all. They were hidden by
+//                           the fold with no button to open them, so the BCA concentration could not be typed; the box headings stayed (Jon, 2026-11-30)
 //
 //   node tools/labbook_style_invariants.mjs [--url=URL] [--only=T1,T5]
 import { chromium } from 'playwright';
@@ -102,12 +105,12 @@ const SCENES = {
   exp_done: `openExp(window.__SW.bio)`,
   journal_day: `openDayPage(todayStr())`,
   planner_today: `selectNode('journal')`,
-  // an experiment made from an Archive protocol (steps with their own ticks), due today and open
+  // an experiment made from an Archive protocol due today and open
   planner_proto: `(function(){ var P=LB.data.projects.filter(function(x){ return (x.sections||[]).length; })[0], key='AL_SUREFIRE384', tpl=LB.data.presets[key], before={};
     Object.keys(LB.data.experiments).forEach(function(k){ before[k]=1; });
     buildExperimentFrom({pid:P.id,sid:P.sections[0].id,key:key,tpl:tpl,startDate:todayStr(),type:'EXP',title:'proto tick',code:'ST_PROTO',setup:setupDefaultsFor(key),plate:false});
     var e=Object.values(LB.data.experiments).filter(function(x){ return !before[x.id]; })[0], b=e.blocks[0];
-    b.proto={pid:'alphalisa',protoName:'AlphaLISA',stageId:'s2',v:1,name:b.title,variant:'inhouse',body:[{t:'steps',ordered:true,items:[
+    b.proto={pid:'alphalisa',protoName:'AlphaLISA',stageId:'s2',v:1,name:b.title,variant:'inhouse',body:[{t:'note',html:'A note.'},{t:'table',headers:['Reagent'],rows:[['Beads']]},{t:'steps',ordered:true,items:[
       {id:'a.1',html:'Replace the DMEM with <strong>{{p.treatVol}}</strong> of DMEM.',params:{treatVol:{type:'vol',value:36,unit:'\\u00b5L',label:'Treatment volume'}}},{id:'a.2',html:'Treat.',params:{}}]}]};
     delete b.tpl; b.html=''; selectNode('journal');
     /* one step due: Today opens it on its own */ })()`,
@@ -126,13 +129,17 @@ const SCENES = {
   setup_editor_plates: `(function(){ LB.data.experiments.x_plates={id:'x_plates',type:'D2B',name:'Plates fixture',blocks:[],
     setup:{format:'384',cellLine:'hela',cellsPerWell:4000,nPlates:10,nCompounds:20,nTotal:96,nConc:7,nReps:2,dmsoMax:0.25,treatH:6}}; openSetupEditor('x_plates'); })()`,
 };
+// an Archive calculator on a step of an experiment; the schema is stubbed, so the check does not depend on the Archive being in the page
+SCENES.exp_arc_calc = `(function(){ var e=LB.data.experiments[window.__SW.ctg], b=e.blocks[e.blocks.length-1];
+  _arcSchemaCache.stub=[{title:'Lysate',groups:[{label:'From your BCA',fields:[{id:'tk-conc',label:'Concentration',type:'number',value:'2'}]}]}];
+  b.calc={kind:'archive',pid:'stub',inputs:{},recipe:'<p>Lysate</p>'}; b.done=false; openExp(e.id); setTimeout(function(){ document.querySelectorAll('.bench-group').forEach(function(g){ g.classList.remove('closed'); }); },100); })()`;
 SCENES.planner_proto_phone = SCENES.planner_proto;   // the same screen at 390px
 
 // Each check: which scenes, and a function (run in the page) returning a list of findings.
 const CHECKS = [
   ['T1', ['exp_planned', 'exp_running', 'exp_done', 'journal_day', 'planner_today', 'week'], `(function(){ var S=__st, bad=[], html=document.documentElement, was=html.getAttribute('data-theme');
     ['light','dark'].forEach(function(th){ html.setAttribute('data-theme',th); S.quiet(); var ACC=S.color('var(--accent)');
-      S.all('.blk-done,.wk-cb,.pstep-tick').forEach(function(e){ var cs=getComputedStyle(e), r=e.getBoundingClientRect(), c=S.cls(e)+' ('+th+')';
+      S.all('.blk-done,.wk-cb').forEach(function(e){ var cs=getComputedStyle(e), r=e.getBoundingClientRect(), c=S.cls(e)+' ('+th+')';
         if(!(cs.borderTopLeftRadius==='50%'||parseFloat(cs.borderTopLeftRadius)>=r.width/2-.5)) bad.push(c+' is not a circle ('+cs.borderTopLeftRadius+')');
         if((e.textContent||'').trim()) bad.push(c+' carries a glyph "'+e.textContent.trim()+'" instead of the drawn check');
         var want=e.classList.contains('blk-done')?20:16;
@@ -256,11 +263,25 @@ const CHECKS = [
     var want=Math.round(due[0].getBoundingClientRect().left*10)/10;
     carry.forEach(function(e){ var l=Math.round(e.getBoundingClientRect().left*10)/10; if(Math.abs(l-want)>.6) bad.push('a carried-over tick stands at x='+l+' where a due step\\'s tick stands at x='+want); });
     return bad.slice(0,3); })()`],
-  ['T22', ['planner_proto', 'planner_proto_phone'], `(function(){ var S=__st, bad=[], ticks=S.all('.pstep-tick');
-    if(!ticks.length) return ['no step tick on this screen: the Archive-protocol step is not open on Today'];
-    ticks.forEach(function(t){ var card=t.closest('.day-exp'), a=t.getBoundingClientRect(), c=card&&card.getBoundingClientRect();
-      if(!c) return; if(a.left<c.left-0.5||a.right>c.right+0.5) bad.push('a step tick is cut by its day card: tick x='+Math.round(a.left)+'..'+Math.round(a.right)+', card x='+Math.round(c.left)+'..'+Math.round(c.right)); });
-    return bad.slice(0,3); })()`],
+  ['T22', ['planner_proto', 'planner_proto_phone'], `(function(){ var S=__st, bad=[], li=S.all('.pblk .psteps>li'), px=function(e){ return Math.round(parseFloat(getComputedStyle(e).fontSize)*10)/10; };
+    if(!li.length) return ['no protocol line on this screen: the Archive-protocol step is not open on Today'];
+    // the reference is an ordinary step's text, drawn beside it (a phone gives both another size)
+    var ref=document.createElement('div'); ref.className='rt dfx-blk'; ref.innerHTML='<ol><li>x</li></ol>'; li[0].closest('.pblk').parentNode.appendChild(ref); var want=px(ref.querySelector('li')); ref.remove();
+    li.forEach(function(l){ if(px(l)!==want) bad.push('a protocol line is '+px(l)+'px, the text of an ordinary step beside it is '+want);
+      [].forEach.call(l.querySelectorAll('button'),function(t){ var cs=getComputedStyle(t); if(parseFloat(cs.borderTopWidth)>0&&parseFloat(cs.borderTopLeftRadius)>=6) bad.push('a protocol line carries a tick'); });
+      [].forEach.call(l.querySelectorAll('input'),function(i){ if(getComputedStyle(i).fontFamily!==getComputedStyle(l).fontFamily) bad.push('a value box in a protocol line is in another font'); }); });
+    var n=S.all('.pblk .lb-note')[0], td=S.all('.pblk .lb-table td')[0];
+    if(!n||!td) return bad.concat(['the scene has no protocol note or table to measure']);
+    if(parseFloat(getComputedStyle(n).borderLeftWidth)<2) bad.push('a protocol note is drawn as bare text');
+    if(!(parseFloat(getComputedStyle(td).borderTopWidth)>0)||px(td)>13) bad.push('a protocol table is drawn bare ('+px(td)+'px)');
+    return bad.slice(0,5); })()`],
+  ['T24', ['exp_arc_calc'], `(function(){ var S=__st, bad=[], c=S.all('.bench .blk-calc.archive')[0];
+    if(!c) return ['no Archive calculator on this screen'];
+    if(S.all('.cc-box-t,.cc-grp',c).length) bad.push('a folded Archive calculator still shows the headings of its hidden boxes');
+    var btn=[].filter.call(c.querySelectorAll('.cc-hd button'),function(x){ return x.textContent.trim()==='Inputs'; })[0];
+    if(!btn) return bad.concat(['a folded Archive calculator has no "Inputs" button: its boxes cannot be reached']);
+    btn.click(); if(!S.all('input[data-k]',c).length) bad.push('"Inputs" does not show the boxes');
+    if(!S.all('.cc-box-t',c).length) bad.push('the open calculator lost its box headings'); btn.click(); return bad; })()`],
 ];
 
 const port = await freePort();
