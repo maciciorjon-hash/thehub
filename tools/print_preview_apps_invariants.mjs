@@ -11,6 +11,8 @@
 //                the sheet and margins the app's @page asks for (Archive's, which had none, now states A4)
 //   PA3 freezer  the Freezer sheet shows in its own frame, one A4 page, and prints from that frame (a blocked pop-up cannot lose it)
 //   PA4 kit      the kit in every app is the kit in tools/printkit/ (sync_printkit.py --check), and no app opens a print pop-up
+//   PA6 shrink   a page wider than its sheet is scaled down by the factor the printer uses, up to the most it allows (1.5 in Chromium; the preview
+//                capped it at 1.33, so on a machine whose fonts make a page 1.4 times too wide its pages held a different number of rows)
 //   PA5 heads    a table's header printed again on a page is never left alone at the foot of the page before the row it belongs to
 //                (a table laid out at every offset down a page: one of them puts the copy where the next row does not fit)
 //
@@ -185,6 +187,35 @@ try {
       if (r.bad || r.pages < 2 || r.reps < 1) orphans.push(`offset ${n}px: ${r.pages} pages, ${r.reps} repeated headers, ${r.bad} left alone at a page's foot`);
     }
     yes('PA5', `a repeated header is left alone at a page's foot (${orphans.slice(0, 4).join('; ')})`, orphans.length === 0);
+    await page.evaluate(`PrintKit.close(true)`);
+    await ctx.close();
+  }
+
+  // PA6 the shrink factor of a page wider than its sheet is the printer's
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.route(/^https?:/, r => r.request().url().startsWith(base) ? r.continue() : r.abort());
+    const page = await ctx.newPage(); page.on('pageerror', e => errs.push(`PA6: ${String(e)}`));
+    await page.goto(base + '/apps/archive/archive.html'); await page.waitForTimeout(900);
+    const probe = await ctx.newPage();
+    for (const w of [900, 1100, 1500]) {
+      const html = `<style>@page{size:A4;margin:15mm}#pa6 div{width:${w}px;height:100px;border:2px solid #000;box-sizing:border-box}</style><div id="pa6"><div></div></div>`;
+      await page.evaluate(`PrintKit.close(true); PrintKit.show({ title: 'PA6', sub: 'x', html: ${JSON.stringify(html)}, root: 'pa6', onPrint: function () {} })`);
+      await page.waitForFunction(`(function(){ var h=document.querySelector('.prk-prev'); return h&&h._pgv&&h._pgv.pages>0&&!h.classList.contains('pgv-busy'); })()`, null, { timeout: 30000 });
+      const mine = await page.evaluate(`document.querySelector('.prk-prev')._pgv.f`);
+      await probe.setContent(`<style>body{margin:0}@page{size:A4;margin:15mm}body{margin:0}#pa6 div{width:${w}px;height:100px;border:2px solid #000;box-sizing:border-box}</style><div id="pa6"><div></div></div>`);
+      const file = path.join(tmp, `pa6-${w}.pdf`); await probe.pdf({ path: file, format: 'A4', preferCSSPageSize: true, printBackground: true });
+      const pt = pyJson(execFileSync('python3', ['-I', '-c', `
+import sys, json
+try:
+    import pymupdf
+except ImportError:
+    import fitz as pymupdf
+p = pymupdf.open(sys.argv[1])[0]
+print('\\n@@JSON' + json.dumps(max(x['rect'].width for x in p.get_drawings())))`, file], { encoding: 'utf8' }));
+      const real = w * 0.75 / pt;   // layout px per paper px
+      yes('PA6', `a page ${w}px wide: the preview scales it by ${mine.toFixed(3)}, the printer by ${real.toFixed(3)}`, Math.abs(mine - real) / real < 0.01);
+    }
     await page.evaluate(`PrintKit.close(true)`);
     await ctx.close();
   }
