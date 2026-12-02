@@ -3323,6 +3323,51 @@ if (run('E85')) await guard('E85', async () => {
   check('E85', 'a stored structure is black ink with a bond that is not the tile', d && !d.yellow && !d.colour && d.mx > 0 && d.mx < 150, d);
 });
 
+// E86 — a group can be read from the Sample ID. Jon, 2026-12-02: every plate of a run carries one prefix (HB-BRD4-…), so
+// "Group plates by" put all 192 curves in one group, while the two conditions to compare were written only in the
+// compound names (BRD4_pre_A1 / BRD4_post_A1). Setup › Assay › Group by now offers the Sample ID: without its well, or
+// a table of `Sample ID = group` lines. It is read per ROW, so the merge, Results, the Review (groups, curve counts,
+// preview), the exports' "Grouped by" line and History all see the same groups. The fixture's EDA-0nn compounds are
+// renamed EDA_pre_<well> / EDA_post_<well> (odd / even n), every plate keeps its BRD prefix.
+if (run('E86')) await guard('E86', async () => {
+  await BACK_TO_ANALYSIS();
+  const T = await E(async () => {
+    const out = {}, savedEcho = echoFiles.slice(), g = document.getElementById('p-group-mode'), LET = 'ABCDEFGHIJKLMNOP';
+    const txt = new TextDecoder().decode(Uint8Array.from(atob(_TEST_ECHO_B64), c => c.charCodeAt(0)));
+    const lines = txt.split(/\r?\n/), hi = lines.findIndex(l => /destination.*well/i.test(l)), si = lines[hi].split(',').findIndex(h => /sample.?id/i.test(h));
+    const mod = lines.map((l, i) => { if (i <= hi || !l.trim()) return l; const c = l.split(','), m = /^EDA-(\d+)$/.exec(c[si]); if (!m) return l; const n = +m[1]; c[si] = 'EDA_' + (n % 2 ? 'pre' : 'post') + '_' + LET[n % 16] + (n % 24 + 1); return c.join(','); }).join('\n');
+    echoFiles = [new File([mod], 'sid.csv', { type: 'text/csv' })];
+    out.fn = [_groupOfRow('HB-BRD4-01', 'BRD4_post_A1', 'sid-nowell'), _groupOfRow('X', 'BRD4_pre_B12', 'sid-nowell'), _groupOfRow('X', 'BRD4', 'sid-nowell'), _groupOfRow('X', 'BRD4_B25', 'sid-nowell'), _groupOfRow('HB-BRD4-01', 'a', 'first')];
+    out.tab = [_groupOfRow('P', 'BRD4_pre_A1', 'sid-custom', 'BRD4_pre* = Before\nBRD4_post* = After'), _groupOfRow('P', 'zzz', 'sid-custom', 'BRD4_pre* = Before')];
+    g.value = 'sid-nowell'; onGroupModeChange();
+    const R = await echoReview();
+    out.review = { names: R.stats.groupNames, groups: R.stats.groups, curves: R.stats.curves, cells: R.plates.map(p => p.group).filter(x => x), warn: R.issues.filter(i => /one group/.test(i.msg)).length };
+    out.preview = document.getElementById('p-group-preview').textContent;
+    out.mapShown = document.getElementById('p-group-map').style.display !== 'none';
+    g.value = 'sid-custom'; onGroupModeChange(); out.mapShownCustom = document.getElementById('p-group-map').style.display !== 'none';
+    out.ph = document.getElementById('p-group-map').placeholder;
+    g.value = 'first'; onGroupModeChange(); window.__e86echo = savedEcho;   // the renamed file stays loaded for the run below
+    return out;
+  });
+  check('E86', 'Sample ID without its well: BRD4_post_A1 → BRD4_post, B12 too, a name with no well or a well beyond 24 is left whole, the barcode rules are untouched',
+    T.fn.join('|') === 'BRD4_post|BRD4_pre|BRD4|BRD4_B25|HB', T.fn);
+  check('E86', 'a table of Sample IDs maps them with * and puts an ID no line names in "Other"', T.tab.join('|') === 'Before|Other', T.tab);
+  check('E86', 'the Review counts two groups from the Sample IDs (not one from the plate prefix), counts one curve per compound (the three plates are replicates), and does not warn "one group"',
+    T.review.groups === 2 && T.review.names.join() === 'EDA_post,EDA_pre' && T.review.curves === 21 && !T.review.warn && T.review.cells.some(x => /EDA_post, EDA_pre/.test(x)), T.review);
+  check('E86', 'the preview under the selector counts compounds per group', /2 groups/.test(T.preview) && /EDA_post/.test(T.preview) && /EDA_pre/.test(T.preview) && /compounds/.test(T.preview), T.preview);
+  check('E86', 'the table box shows only for a table, with the Sample ID example', !T.mapShown && T.mapShownCustom && /Sample ID = group/.test(T.ph), { shown: T.mapShown, custom: T.mapShownCustom, ph: T.ph });
+  const run1 = await runWith({ 'p-group-mode': 'sid-nowell' });
+  const R1 = await E(() => {
+    const d = _lastResultsData || [], by = {}; d.forEach(r => { (by[r.Protein] = by[r.Protein] || new Set()).add(r.Sample_ID); });
+    const proto = (document.getElementById('tab-protocol')?.innerText || '').match(/Grouped by[^\n]*\n?[^\n]*/)?.[0] || '';
+    return { groups: Object.keys(by).sort(), wrong: d.filter(r => !(/_pre_/.test(r.Sample_ID || '') ? r.Protein === 'EDA_pre' : r.Protein === 'EDA_post')).length, n: d.length, mode: _lastAnalysisParams.groupMode, proto };
+  });
+  check('E86', 'the run itself groups by Sample ID: Results carry EDA_pre and EDA_post, every compound in the group its name says, and the Protocol tab names the rule',
+    run1.n === 21 && R1.groups.join() === 'EDA_post,EDA_pre' && R1.wrong === 0 && R1.mode === 'sid-nowell' && /Sample ID without its well/.test(R1.proto), { run1: run1.n, R1 });
+  await E(() => { document.getElementById('p-group-mode').value = 'first'; document.getElementById('p-group-map').value = ''; onGroupModeChange(); echoFiles = window.__e86echo; });
+  await runWith({});
+});
+
 await browser.close();
 const invs = [...new Set([...Object.keys(counts), ...out.map(x => x.inv)])].sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
 for (const inv of invs) {

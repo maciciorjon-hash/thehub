@@ -216,6 +216,7 @@ button.tab{background:none;border:0;border-bottom:2px solid transparent;font-fam
 .rv-na{color:var(--text3);}.rv-cv{color:var(--text3);font-size:var(--fs-1);}
 .rv-g{width:96px;height:24px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-1);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-2);}
 .rv-g:focus{border-color:var(--accent);outline:none;}
+.rv-gs{font-size:var(--fs-2);color:var(--text2);}
 .rv-pick{flex:none;max-width:190px;height:24px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-1);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-2);}
 .rv-pick:focus{border-color:var(--accent);outline:none;}
 .rv-cap{font-size:var(--fs-1);color:var(--text3);margin-top:6px;}
@@ -3016,14 +3017,20 @@ function acsSvg(mol, w, h, extra, keepTurn) {
           </div>
         </section>
         <section class="sx-group">
-          <div class="sx-ghd"><span class="sx-gt">Plate groups <span class="pinfo" data-tip="The group is what a curve is compared within and what colours its badge: the target, the cell line, the condition. Plates of one group are replicates of each other. Choose how the group is read from the plate barcode (the reader file name)." tabindex="0" role="img" aria-label="Explanation">?</span></span></div>
+          <div class="sx-ghd"><span class="sx-gt">Groups <span class="pinfo" data-tip="The group is what a curve is compared within and what colours its badge: the target, the cell line, the condition. Read it from the plate barcode (the reader file name), or, when every plate has the same prefix and the difference is in the compound names (BRD4_pre_A1, BRD4_post_A1), from the Sample ID." tabindex="0" role="img" aria-label="Explanation">?</span></span></div>
           <div class="sx-gb">
-            <div class="sx-f"><label for="p-group-mode">Group plates by</label>
+            <div class="sx-f"><label for="p-group-mode">Group by</label>
               <select id="p-group-mode" onchange="onGroupModeChange()">
-                <option value="first">Text before the first “-”  (BRD2-01 → BRD2)</option>
-                <option value="last">Text before the last “-”  (HEK-BRD4-01 → HEK-BRD4)</option>
-                <option value="whole">The whole barcode  (each plate its own group)</option>
-                <option value="custom">My own table…</option>
+                <optgroup label="The plate barcode">
+                  <option value="first">Text before the first “-”  (BRD2-01 → BRD2)</option>
+                  <option value="last">Text before the last “-”  (HEK-BRD4-01 → HEK-BRD4)</option>
+                  <option value="whole">The whole barcode  (each plate its own group)</option>
+                  <option value="custom">My own table…</option>
+                </optgroup>
+                <optgroup label="The Sample ID">
+                  <option value="sid-nowell">Sample ID without its well  (BRD4_post_A1 → BRD4_post)</option>
+                  <option value="sid-custom">Sample ID: my own table…</option>
+                </optgroup>
               </select>
               <textarea id="p-group-map" rows="4" spellcheck="false" placeholder="one per line:  barcode = group&#10;HEK-BRD4-* = BRD4 (HEK)&#10;JURKAT-BRD4-* = BRD4 (Jurkat)" style="display:none;" oninput="updateGroupPreview()"></textarea>
               <div id="p-group-preview" class="gp-prev">Shown here once the reader files are loaded.</div>
@@ -4023,7 +4030,7 @@ async function _runPipeline() {
   const _now = new Date();
   const _tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const _tsLocal = _now.toLocaleString('en-GB', { timeZone: _tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(',', '') + ' (' + _tz + ')';
-  window._lastAnalysisParams = { assayId, assayType, ctrlRange, skipRows, hookThr, hookEnabled, minR2, r2Enabled, maxSd, sdEnabled, topConstrain, topEnabled, fixBot, botVal, fixHill, hillVal, minBotEnabled, minBotVal, dmaxCapEnabled, dmaxCapVal, absdc50Enabled, skipNorm, rowNorm, viabNorm, edgeMode, ndNoEffect: document.getElementById('p-nd')?.checked !== false, groupMode: document.getElementById('p-group-mode')?.value || 'first', groupMap: (document.getElementById('p-group-mode')?.value === 'custom' ? (document.getElementById('p-group-map')?.value || '').trim() : ''), echoFileName: echoFile?.name, readerFileNames: Object.keys(readerFiles), timestamp: _now.toISOString(), timestampLocal: _tsLocal };
+  window._lastAnalysisParams = { assayId, assayType, ctrlRange, skipRows, hookThr, hookEnabled, minR2, r2Enabled, maxSd, sdEnabled, topConstrain, topEnabled, fixBot, botVal, fixHill, hillVal, minBotEnabled, minBotVal, dmaxCapEnabled, dmaxCapVal, absdc50Enabled, skipNorm, rowNorm, viabNorm, edgeMode, ndNoEffect: document.getElementById('p-nd')?.checked !== false, groupMode: document.getElementById('p-group-mode')?.value || 'first', groupMap: (['custom', 'sid-custom'].includes(document.getElementById('p-group-mode')?.value) ? (document.getElementById('p-group-map')?.value || '').trim() : ''), echoFileName: echoFile?.name, readerFileNames: Object.keys(readerFiles), timestamp: _now.toISOString(), timestampLocal: _tsLocal };
   const csvCols = [...document.querySelectorAll('.csv-col-cb:checked')].map(el=>el.dataset.col);
 
     // (The barcode pre-flight that lived here split every line on commas, so it was blind to semicolon and
@@ -4624,21 +4631,36 @@ function echoToast(msg, kind) {
 // within. It was always the text before the first "-" of the plate barcode, which is right for BRD2-01 and
 // wrong for HEK-BRD4-01 (every plate of every target became the group "HEK"). Four rules now, chosen in
 // Setup › Assay; "custom" is a table of `barcode = group` lines where * matches any run of characters.
+function _groupTable(text, map) {
+  for (const line of String(map || '').split(/\r?\n/)) {
+    const m = line.match(/^\s*([^=]+?)\s*=\s*(.+?)\s*$/); if (!m) continue;
+    const re = new RegExp('^' + m[1].replace(/[.+^${}()|[\]\\?]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i');
+    if (re.test(text)) return m[2];
+  }
+  return null;
+}
 function _groupOf(bc, mode, map) {
   bc = String(bc == null ? '' : bc).trim();
   const first = () => bc.split('-')[0] || bc;
   if (mode === 'whole') return bc;
   if (mode === 'last') { const i = bc.lastIndexOf('-'); return i > 0 ? bc.slice(0, i) : bc; }
-  if (mode === 'custom') {
-    for (const line of String(map || '').split(/\r?\n/)) {
-      const m = line.match(/^\s*([^=]+?)\s*=\s*(.+?)\s*$/); if (!m) continue;
-      const re = new RegExp('^' + m[1].replace(/[.+^${}()|[\]\\?]/g, '\\$&').replace(/\*/g, '.*') + '$', 'i');
-      if (re.test(bc)) return m[2];
-    }
-  }
+  if (mode === 'custom') { const g = _groupTable(bc, map); if (g != null) return g; }
   return first();
 }
-function _groupCfg() { const m = document.getElementById('p-group-mode')?.value || 'first'; return { mode: m, map: m === 'custom' ? (document.getElementById('p-group-map')?.value || '') : '' }; }
+// The group can also be read from the COMPOUND's Sample ID instead of the plate: two conditions on the same
+// plates (BRD4_pre_A1 … BRD4_post_A1) share every barcode prefix, so the plate says nothing and the Sample ID is
+// the only place the difference is written. "sid-nowell" drops the well the name ends with (the compound's
+// source well, `_A1`), which leaves what the person typed: BRD4_post_A1 → BRD4_post. "sid-custom" is a table
+// of `Sample ID = group` lines (`*` matches any text); an ID no line names is "Other".
+const _SID_WELL = /[\s_.\-]+[A-Pa-p]0*(?:[1-9]|1\d|2[0-4])$/;
+function _isSidMode(mode) { return mode === 'sid-nowell' || mode === 'sid-custom'; }
+function _groupOfRow(bc, sampleId, mode, map) {
+  if (!_isSidMode(mode)) return _groupOf(bc, mode, map);
+  const s = String(sampleId == null ? '' : sampleId).trim();
+  if (mode === 'sid-custom') { const g = _groupTable(s, map); return g != null ? g : 'Other'; }
+  return s.replace(_SID_WELL, '') || s;
+}
+function _groupCfg() { const m = document.getElementById('p-group-mode')?.value || 'first'; return { mode: m, map: (m === 'custom' || m === 'sid-custom') ? (document.getElementById('p-group-map')?.value || '') : '' }; }
 
 // ── Which reader file reads which destination plate ──────────────────────────────────────────────────────────
 // A reader file is named after its plate, and the Echo file's Destination Plate Barcode had to equal that name
@@ -4753,19 +4775,34 @@ function _applyPlateNames(readerRows, byPlate) {
   readerRows.forEach(w => { const n = to.get(w.barcodeKey); if (n != null) { w.barcode = n; w.barcodeKey = n.toLowerCase(); } });
   return to.size;
 }
-const _GROUP_LABELS = { first: 'Text before the first “-”  (BRD2-01 → BRD2)', last: 'Text before the last “-”  (HEK-BRD4-01 → HEK-BRD4)', whole: 'The whole barcode  (each plate is its own group)', custom: 'My own table…' };
+const _GROUP_LABELS = { first: 'Plate barcode: text before the first “-”  (BRD2-01 → BRD2)', last: 'Plate barcode: text before the last “-”  (HEK-BRD4-01 → HEK-BRD4)', whole: 'Plate barcode: the whole barcode  (each plate its own group)', custom: 'Plate barcode: my own table…',
+  'sid-nowell': 'Sample ID without its well  (BRD4_post_A1 → BRD4_post)', 'sid-custom': 'Sample ID: my own table…' };
+const _GROUP_PH = { custom: 'one per line:  barcode = group\nHEK-BRD4-* = BRD4 (HEK)\nJURKAT-BRD4-* = BRD4 (Jurkat)', 'sid-custom': 'one per line:  Sample ID = group\nBRD4_pre* = Pre\nBRD4_post* = Post' };
 function onGroupModeChange() {
   const m = document.getElementById('p-group-mode').value, t = document.getElementById('p-group-map');
-  if (t) t.style.display = m === 'custom' ? '' : 'none';
+  if (t) { t.style.display = (m === 'custom' || m === 'sid-custom') ? '' : 'none'; if (_GROUP_PH[m]) t.placeholder = _GROUP_PH[m]; }
   updateGroupPreview();
 }
 // The name a reader file's plate has in the run: the Echo barcode the Review paired it with, else its own name.
 function _plateNameOfFile(n) { const p = window._rv && window._rv.plates && window._rv.plates.find(x => x.file === n); return p ? p.plate : n.replace(/\.[^.]+$/, ''); }
 function updateGroupPreview() {
   const el = document.getElementById('p-group-preview'); if (!el) return;
+  const g0 = _groupCfg();
+  if (_isSidMode(g0.mode)) {
+    // By Sample ID the groups are made of compounds, not plates: count the distinct Sample IDs of each group, from the Echo file the Review has read.
+    const rows = window._rvEchoRows;
+    if (!rows || !rows.length) { el.textContent = 'Shown here once the Echo file is loaded.'; return; }
+    const by = {}, ids = new Set();
+    rows.forEach(r => { if (ids.has(r.sampleId)) return; ids.add(r.sampleId); const k = _groupOfRow(r.barcode, r.sampleId, g0.mode, g0.map); by[k] = (by[k] || 0) + 1; });
+    const ks = Object.keys(by).sort(natCmp);
+    el.innerHTML = ks.length + ' group' + (ks.length === 1 ? '' : 's') + ': ' + ks.slice(0, 6).map(k => '<b>' + esc(k) + '</b> <span>(' + by[k] + ' compound' + (by[k] === 1 ? '' : 's') + ')</span>').join(' · ') + (ks.length > 6 ? ' …' : '')
+      + (ks.length > 1 && ks.length === ids.size ? ' <span class="gp-warn">— every Sample ID is its own group; the rule found nothing in common (does the name end with its well?)</span>' : '')
+      + (ks.length === 1 && ids.size > 1 ? ' <span class="gp-warn">— every Sample ID is in one group; change the rule</span>' : '');
+    return;
+  }
   const names = _signalFileNames().map(_plateNameOfFile);
   if (!names.length) { el.textContent = 'Shown here once the reader files are loaded.'; return; }
-  const g = _groupCfg(), by = {};
+  const g = g0, by = {};
   names.forEach(n => { const k = _groupOf(n, g.mode, g.map); (by[k] = by[k] || []).push(n); });
   const ks = Object.keys(by);
   el.innerHTML = ks.length + ' group' + (ks.length === 1 ? '' : 's') + ': ' + ks.slice(0, 6).map(k => '<b>' + esc(k) + '</b> <span>(' + by[k].length + ' plate' + (by[k].length === 1 ? '' : 's') + ')</span>').join(' · ') + (ks.length > 6 ? ' …' : '')
@@ -5930,7 +5967,7 @@ async function runAnalysisJS(assayId, ctrlRange, skipRows, hookThr, hookEnabled,
       well: e.well, conc: e.conc, log10Conc: e.log10Conc,
       measurement: rw.measurementNorm, measurementRaw: rw.measurement, sigRaw: rw.signalRaw, viab: rw.viab,
       ref: rw.refUsed, refPlain: rw.refPlain, measurementPlain: rw.measurementPlain,
-      isCtrl: ctrlWells.has(e.well), proteinRaw: _groupOf(e.barcode, (window._lastAnalysisParams || {}).groupMode, (window._lastAnalysisParams || {}).groupMap)
+      isCtrl: ctrlWells.has(e.well), proteinRaw: _groupOfRow(e.barcode, e.sampleId, (window._lastAnalysisParams || {}).groupMode, (window._lastAnalysisParams || {}).groupMap)
     });
   }
   if (!merged.length) throw new Error('Merge = 0 rows after join. Check well format.');
@@ -6027,7 +6064,7 @@ async function runAnalysisJS(assayId, ctrlRange, skipRows, hookThr, hookEnabled,
   { const _nfSeen = new Set();
     for (const e of echoData) {
       if (!_matchedSet.has(e.barcodeKey) || readerMap[e.barcodeKey + '|' + e.well]) continue;
-      const g0 = _groupOf(e.barcode, (window._lastAnalysisParams || {}).groupMode, (window._lastAnalysisParams || {}).groupMap), g = proteinCanon[(g0 || '').toLowerCase()] || g0;
+      const g0 = _groupOfRow(e.barcode, e.sampleId, (window._lastAnalysisParams || {}).groupMode, (window._lastAnalysisParams || {}).groupMap), g = proteinCanon[(g0 || '').toLowerCase()] || g0;
       if (_byProteinSample.get(g) && _byProteinSample.get(g).has(e.sampleId)) continue;
       const k = g + '||' + e.sampleId; if (_nfSeen.has(k)) continue; _nfSeen.add(k);
       (window._notFitted = window._notFitted || []).push({ group: g, compound: e.sampleId, assay: assayType, why: 'no-readings', readings: 0 });
@@ -7226,7 +7263,7 @@ function generateOutputXLSX() {
     ['─── EXPERIMENT ─────────────────────────────', ''],
     ['Assay ID', params.assayId || ''],
     ['Assay type', atLabels[params.assayType] || params.assayType || ''],
-    ['Plates grouped by', _GROUP_LABELS[params.groupMode || 'first'].replace(/\s{2,}.*/, '') + (params.groupMode === 'custom' ? ' — ' + String(params.groupMap || '').split(/\r?\n/).filter(Boolean).join('; ') : '')],
+    ['Grouped by', _GROUP_LABELS[params.groupMode || 'first'].replace(/\s{2,}.*/, '') + (['custom', 'sid-custom'].includes(params.groupMode) ? ' — ' + String(params.groupMap || '').split(/\r?\n/).filter(Boolean).join('; ') : '')],
     [],
     ['─── CURVE FITTING ───────────────────────────', ''],
     ['Model', '4-Parameter Logistic (4PL)'],
@@ -7364,7 +7401,7 @@ function renderProtocol() {
   var html = sec('Data Analysis Protocol');
   html += row('Assay ID', esc(params.assayId || '—'));
   html += row('Assay type', esc(atLabels[params.assayType] || params.assayType || '—'));
-  html += row('Plates grouped by', esc(_GROUP_LABELS[params.groupMode || 'first'].replace(/\s{2,}.*/, '')) + (params.groupMode === 'custom' ? ' <span style="color:var(--text3)">— ' + esc(String(params.groupMap || '').split(/\r?\n/).filter(Boolean).join('; ')) + '</span>' : ''));
+  html += row('Grouped by', esc(_GROUP_LABELS[params.groupMode || 'first'].replace(/\s{2,}.*/, '')) + (['custom', 'sid-custom'].includes(params.groupMode) ? ' <span style="color:var(--text3)">— ' + esc(String(params.groupMap || '').split(/\r?\n/).filter(Boolean).join('; ')) + '</span>' : ''));
   html += row('Curve fitting', '4-Parameter Logistic (4PL)');
   html += row('Normalisation', params.skipNorm ? '<span style="color:var(--text3)">None — raw signal</span>' : (params.ctrlRange ? (params.rowNorm ? 'Smart DMSO control (outlier controls excluded; row / odd-even / drift corrected only where significant) · control wells: <strong>' : 'DMSO mean per plate · control wells: <strong>') + esc(params.ctrlRange) + '</strong>' : '<span style="color:var(--text3)">No control wells defined</span>' + (params.edgeMode === 'correct' ? ' · edge effect corrected from the control wells' : params.edgeMode === 'omit' ? ' · outer ring left out' : '')));
   if (params.viabNorm) html += row('Viability', 'Each well’s signal ÷ the viability reading (fluorescence) of the same well, before normalising to the control wells');
@@ -11962,7 +11999,7 @@ function _hxFp(data) { return _hxHashStr((data || []).map(r => [r.Protein, r.Sam
 // What a person would call a setting, and how to say it. An "enabled" box and its value read as one thing.
 const HX_PAIRS = [['hookEnabled', 'hookThr', 'Hook test', '%'], ['r2Enabled', 'minR2', 'Min R²', ''], ['sdEnabled', 'maxSd', 'Max replicate SD', '%'], ['topEnabled', 'topConstrain', 'Fixed top', '%'],
   ['fixBot', 'botVal', 'Fixed bottom', '%'], ['fixHill', 'hillVal', 'Fixed Hill', ''], ['minBotEnabled', 'minBotVal', 'Bottom floor', '%'], ['dmaxCapEnabled', 'dmaxCapVal', 'Dmax cap', '%']];
-const HX_PLAIN = [['ctrlRange', 'Control wells'], ['zeroPctCtrl', '0 % wells'], ['assayType', 'Assay type'], ['skipNorm', 'No normalisation'], ['viabNorm', 'Normalise to viability'], ['rowNorm', 'Smart DMSO control'], ['edgeMode', 'Edge effect'], ['groupMode', 'Plates grouped by'], ['groupMap', 'Group table'], ['ndNoEffect', '“n.d.” for flat curves'], ['absdc50', 'Abs DC50'], ['a1Loc', 'A01 cell']];
+const HX_PLAIN = [['ctrlRange', 'Control wells'], ['zeroPctCtrl', '0 % wells'], ['assayType', 'Assay type'], ['skipNorm', 'No normalisation'], ['viabNorm', 'Normalise to viability'], ['rowNorm', 'Smart DMSO control'], ['edgeMode', 'Edge effect'], ['groupMode', 'Grouped by'], ['groupMap', 'Group table'], ['ndNoEffect', '“n.d.” for flat curves'], ['absdc50', 'Abs DC50'], ['a1Loc', 'A01 cell']];
 function _hxShow(v) { return v === true ? 'on' : v === false ? 'off' : (v === undefined || v === null || v === '') ? '—' : String(v); }
 function _hxDiff(a, b) {
   const out = [];
@@ -16406,6 +16443,7 @@ async function echoReview() {
     }
   } catch (e) { add('error', String(e.message || e)); R.level = 'error'; return R; }
   if (seq !== _rvSeq) return null;
+  window._rvEchoRows = echoData; try { updateGroupPreview(); } catch (e) {}
   // reader plates
   const rd = {};   // barcodeKey → {name, wells: Map(well → value|null)}
   const viabOn = !!document.getElementById('p-viab')?.checked && !document.getElementById('multi-assay-chk')?.checked, vrd = {};   // vrd: files that are only the viability of a plate
@@ -16461,7 +16499,7 @@ async function echoReview() {
   const doseSet = new Map();             // group|compound → Set(log10 conc)
   byBc.forEach((p, bk) => {
     const pf = RES.byPlate.get(bk), r = pf ? rd[pf.stem.toLowerCase()] : null, shown = p.name;
-    const rec = { plate: shown, how: pf && pf.how !== 'exact' ? pf.how : null, key: bk, group: _groupOf(shown, g.mode, g.map), file: r ? r.file : null, dosed: new Set(p.rows.map(x => x.well)).size, compounds: new Set(p.rows.map(x => x.sampleId)).size, unread: 0, ctrlRead: null, ctrlN: ctrl.size, ctrlMean: null, ctrlCV: null, inter: !r && interRe.test(p.name), status: 'ok', notes: [] };
+    const rec = { plate: shown, how: pf && pf.how !== 'exact' ? pf.how : null, key: bk, group: _isSidMode(g.mode) ? '' : _groupOf(shown, g.mode, g.map), file: r ? r.file : null, dosed: new Set(p.rows.map(x => x.well)).size, compounds: new Set(p.rows.map(x => x.sampleId)).size, unread: 0, ctrlRead: null, ctrlN: ctrl.size, ctrlMean: null, ctrlCV: null, inter: !r && interRe.test(p.name), status: 'ok', notes: [] };
     if (rec.how) { rec.notes.push((rec.how === 'manual' ? 'file chosen by you' : 'file found by name') + ' · read from “' + r.file + '”'); if (rec.how === 'manual') add('info', 'Plate “' + p.name + '” is read from “' + r.file + '”, as you chose.', null, { undo: bk }); }
     if (!r) {
       if (rec.inter) { rec.status = 'skip'; rec.notes.push('intermediate plate — not read'); }
@@ -16478,13 +16516,14 @@ async function echoReview() {
         rec.notes.push(r.viab ? 'signal ÷ viability, one file' : 'signal ÷ viability · viability from “' + vp.file + '”');
       }
     }
-    const seen = new Set();
+    const seen = new Set(), rowGroups = new Set();
     p.rows.forEach(x => {
       const v = r.wells.get(x.well);
       if (ctrl.has(x.well)) ctrlOnCpd++;
       if (v === null || v === undefined || !isFinite(v)) { if (!seen.has(x.well)) { rec.unread++; seen.add(x.well); } return; }
       if (ctrl.has(x.well)) return;
-      const k = rec.group + '\u0001' + x.sampleId;
+      const xg = _groupOfRow(p.name, x.sampleId, g.mode, g.map); rowGroups.add(xg);
+      const k = xg + '\u0001' + x.sampleId;
       pts.set(k, (pts.get(k) || 0) + 1);
       if (!doseSet.has(k)) doseSet.set(k, new Set()); doseSet.get(k).add(+x.log10Conc.toFixed(4));
     });
@@ -16500,6 +16539,7 @@ async function echoReview() {
       }
     }
     if (rec.unread) { rec.status = rec.status === 'ok' ? 'warn' : rec.status; rec.notes.push(rec.unread + ' dosed well' + (rec.unread === 1 ? '' : 's') + ' unread'); }
+    if (_isSidMode(g.mode)) rec.group = [...rowGroups].sort(natCmp).join(', ');
     R.plates.push(rec);
   });
   const unusedReaders = RES.leftFiles.map(f => f.file);
@@ -16508,14 +16548,15 @@ async function echoReview() {
   // compounds and doses
   const counts = [...pts.values()].sort((a, b) => a - b);
   const few = [...pts.entries()].filter(([, n]) => n < 4), thin = [...pts.entries()].filter(([, n]) => n >= 4 && n < 6);
-  const nameOf = k => k.split('\u0001')[1] + (R.plates.some(p => p.group !== R.plates[0].group) ? ' (' + k.split('\u0001')[0] + ')' : '');
+  const gset = new Set([...pts.keys()].map(k => k.split('\u0001')[0])), manyG = _isSidMode(g.mode) ? gset.size > 1 : R.plates.some(p => p.group !== R.plates[0].group);
+  const nameOf = k => k.split('\u0001')[1] + (manyG ? ' (' + k.split('\u0001')[0] + ')' : '');
   if (few.length) add('error', few.length + ' curve' + (few.length === 1 ? '' : 's') + ' will be skipped: fewer than 4 readings (' + few.slice(0, 6).map(([k, n]) => nameOf(k) + ' ' + n).join(', ') + (few.length > 6 ? ', …' : '') + '). A four-parameter curve needs at least four points.');
   if (thin.length) add('warn', thin.length + ' curve' + (thin.length === 1 ? '' : 's') + ' have only 4–5 readings (' + thin.slice(0, 5).map(([k, n]) => nameOf(k) + ' ' + n).join(', ') + (thin.length > 5 ? ', …' : '') + '): the fit will have almost no spare degrees of freedom.');
   const concs = echoData.map(r => r.conc * 1e9).filter(v => v > 0);
   const nDoses = [...doseSet.values()].map(s => s.size).sort((a, b) => a - b);
-  const groups = [...new Set(R.plates.filter(p => p.status !== 'skip').map(p => p.group))];
-  if (groups.length === 1 && R.plates.filter(p => p.status !== 'skip').length > 2 && new Set(R.plates.map(p => p.plate.replace(/[-_ ]?\d+$/, ''))).size > 1)
-    add('warn', 'All ' + R.plates.length + ' plates fall into one group (“' + groups[0] + '”) although their names differ. If they are different targets or cell lines, change “Group plates by”.', { tab: 'assay', focus: 'p-group-mode' });
+  const groups = _isSidMode(g.mode) ? [...gset].sort(natCmp) : [...new Set(R.plates.filter(p => p.status !== 'skip').map(p => p.group))];
+  if (!_isSidMode(g.mode) && groups.length === 1 && R.plates.filter(p => p.status !== 'skip').length > 2 && new Set(R.plates.map(p => p.plate.replace(/[-_ ]?\d+$/, ''))).size > 1)
+    add('warn', 'All ' + R.plates.length + ' plates fall into one group (“' + groups[0] + '”) although their names differ. If they are different targets or cell lines, change “Group by”.', { tab: 'assay', focus: 'p-group-mode' });
   if (echoData.failed && echoData.failed.length) add('info', echoData.failed.length + ' failed transfer' + (echoData.failed.length === 1 ? '' : 's') + ' left out — those wells did not receive their compound.');
   R.stats = { transfers: echoData.length, plates: byBc.size, read: R.plates.filter(p => p.file).length, compounds: new Set(echoData.map(r => r.sampleId)).size, groups: groups.length, curves: pts.size - few.length,
     minPts: counts[0] || 0, medPts: counts.length ? counts[Math.floor(counts.length / 2)] : 0, doses: nDoses.length ? nDoses[Math.floor(nDoses.length / 2)] : 0, cMin: concs.length ? Math.min(...concs) : null, cMax: concs.length ? Math.max(...concs) : null, groupNames: groups };
@@ -16555,12 +16596,12 @@ async function renderReview(force) {
   let tb = '<div class="rv-tw"><table class="rv-t2"><thead><tr><th>Plate</th><th>Group</th><th class="n">Wells dosed</th><th class="n">Compounds</th><th class="n">Controls read</th><th class="n">Control mean</th><th>Notes</th></tr></thead><tbody>';
   R.plates.slice().sort((a, b) => natCmp(a.plate, b.plate)).forEach(p => {
     tb += '<tr class="rv-r ' + p.status + '"><td class="pl" title="' + (p.file ? 'Reader file: ' + esc(p.file) + '' : 'No reader file') + '"><span class="rv-dot ' + p.status + '" role="img" aria-label="' + p.status + '"></span>' + esc(p.plate) + '</td>'
-      + '<td>' + (p.file ? '<input class="rv-g" value="' + esc(p.group) + '" data-bc="' + esc(p.plate) + '" aria-label="Group of plate ' + esc(p.plate) + '" onchange="rvSetGroup(this)">' : '<span class="rv-na">—</span>') + '</td>'
+      + '<td>' + (p.file && _isSidMode(_groupCfg().mode) ? '<span class="rv-gs" title="Groups are read from the Sample IDs">' + esc(p.group || '—') + '</span>' : p.file ? '<input class="rv-g" value="' + esc(p.group) + '" data-bc="' + esc(p.plate) + '" aria-label="Group of plate ' + esc(p.plate) + '" onchange="rvSetGroup(this)">' : '<span class="rv-na">—</span>') + '</td>'
       + '<td class="n">' + p.dosed + '</td><td class="n">' + p.compounds + '</td>'
       + '<td class="n">' + (p.ctrlRead === null ? '—' : p.ctrlRead + ' / ' + p.ctrlN) + '</td><td class="n">' + (p.ctrlMean === null ? '—' : (Math.abs(p.ctrlMean) >= 100 ? Math.round(p.ctrlMean).toLocaleString() : +p.ctrlMean.toPrecision(3)) + (p.ctrlCV != null ? ' <span class="rv-cv">± ' + p.ctrlCV.toFixed(0) + ' %</span>' : '')) + '</td>'
       + '<td class="rv-nt">' + esc(p.notes.join(' · ')) + '</td></tr>';
   });
-  tb += '</tbody></table></div><div class="rv-cap">A plate is found by its barcode being in its reader file’s name, and keeps the Echo file’s barcode as its name. The group of a plate is editable here: typing one writes a line of “My own table” in Setup › Assay.</div>';
+  tb += '</tbody></table></div><div class="rv-cap">A plate is found by its barcode being in its reader file’s name, and keeps the Echo file’s barcode as its name. ' + (_isSidMode(_groupCfg().mode) ? 'The groups are read from the Sample IDs (Setup › Assay › Group by), so a plate can hold several.' : 'The group of a plate is editable here: typing one writes a line of “My own table” in Setup › Assay.') + '</div>';
   host.innerHTML = head + (iss ? '<ul class="rv-list">' + iss + '</ul>' : '') + tb;
   try { updateGroupPreview(); } catch (e) {}   // the preview names plates as the run will (the Echo barcode a file was paired with)
 }
@@ -16580,7 +16621,7 @@ function rvPickFile(el) {
 }
 function rvSetGroup(inp) {
   const bc = inp.getAttribute('data-bc'), grp = inp.value.trim(), sel = document.getElementById('p-group-mode'), map = document.getElementById('p-group-map');
-  if (!sel || !map || !grp) return;
+  if (!sel || !map || !grp || _isSidMode(sel.value)) return;
   // The current rule decides every other plate; this plate gets an exact line, replacing one it already had.
   const cur = _groupCfg();
   const lines = (cur.mode === 'custom' ? map.value : '').split(/\r?\n/).filter(l => l.trim() && l.split('=')[0].trim().toLowerCase() !== bc.toLowerCase());
@@ -17437,14 +17478,14 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         lead: 'What this run is: its name and type, what the screen is about, and how plates are grouped.',
         do: ['Give the run an **Assay ID** — a date or experiment code. A name must be given; an analysis with the same name in History is the next version of the same analysis.',
           'Choose the **Assay type** (HiBiT degradation, CellTiter-Glo viability, displacement, gain of signal) and, if you like, say what the screen is (**Role**, **Target**, **Cell line**, **Time point**) — Hit Finder reads it.',
-          'Choose **Group plates by**: the target or cell line a curve is compared within. The preview under it lists the groups found.'],
-        ref: [['Group plates by', 'Read from the plate barcode (the reader file name): the text before the first “-”, before the last “-”, the whole name, or **My own table** (one barcode = group per line, `*` matches any text).'],
+          'Choose **Group by**: the target or cell line a curve is compared within. The preview under it lists the groups found.'],
+        ref: [['Group by', 'Read from the plate barcode (the reader file name): the text before the first “-”, before the last “-”, the whole name, or **My own table** (one barcode = group per line, `*` matches any text). Or from the **Sample ID**: without its well (`BRD4_post_A1` → `BRD4_post`), or a table of Sample ID = group.'],
           ['Multiple assay types', 'Analyse HiBiT and viability plates of one transfer file together, with a panel each.']],
         steps: [
           { deep: true, sel: '#p-assay', t: 'Name the run', place: 'right',
             b: 'The **Assay ID** names the exports and the History entry. Run it again with the same name and it becomes the next **version** of one analysis, not a copy.' },
-          { deep: true, sel: '#p-group-mode', t: 'Group plates by', place: 'right',
-            b: 'The group is what a curve is compared within and what colours its badge — usually the target. It is read from the plate barcode; the preview lists what was found.' }] },
+          { deep: true, sel: '#p-group-mode', t: 'Group by', place: 'right',
+            b: 'The group is what a curve is compared within and what colours its badge — usually the target. It is read from the plate barcode, or from the Sample ID when the plates share a prefix and the names carry the difference (pre / post); the preview lists what was found.' }] },
 
       { id: 'setup-analysis', label: 'Setup › Analysis', tag: 'Setup', sel: '.setup-stab[data-tab="analysis"]', go: setupGo('analysis'), head: false, full: false,
         lead: 'What 100 % means on every plate, when a curve is flagged and how it is fitted. The control wells decide every number; the rest default to what suits a HiBiT degradation screen — change one at a time and look at the Review.',
