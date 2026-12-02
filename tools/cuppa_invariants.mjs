@@ -60,7 +60,7 @@ if (run('CU1')) await guard('CU1', async () => {
     rows.forEach(tr => {
       const cells = [...tr.querySelectorAll('td')].filter(td => !td.classList.contains('name') && !td.querySelector('.edit-btn'));
       if (cells.length !== heads.length) out.cellMismatch.push(tr.textContent.trim().slice(0, 20));
-      tr.querySelectorAll('button.pay').forEach(b => { const paid = !!memberPaid(b.dataset.m, b.dataset.mn); if (paid !== b.classList.contains('paid') || String(paid) !== b.getAttribute('aria-pressed')) out.paidMismatch.push(b.dataset.mn); });
+      tr.querySelectorAll('button.pay').forEach(b => { const paid = !!memberPaid(b.dataset.m, b.dataset.mn, +b.dataset.y); if (paid !== b.classList.contains('paid') || String(paid) !== b.getAttribute('aria-pressed')) out.paidMismatch.push(b.dataset.mn); });
     });
     const active = state.members.filter(m => m.drink !== 'none'); let col = 0, owe = 0;
     active.forEach(m => { const v = memberPriceMonthly(m); if (memberPaid(m.id, currentMonth)) col += v; else owe += v; });
