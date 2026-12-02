@@ -43,7 +43,7 @@ except ImportError:
     import fitz as pymupdf
 d = pymupdf.open(sys.argv[1]); out = []
 for p in d:
-    out.append({'w': [w[4] for w in p.get_text('words')], 'size': [round(p.rect.width / 72 * 25.4), round(p.rect.height / 72 * 25.4)]})
+    out.append({'w': [w[4] for w in p.get_text('words')], 'ymax': round(max([w[3] for w in p.get_text('words')] or [0]), 1), 'size': [round(p.rect.width / 72 * 25.4), round(p.rect.height / 72 * 25.4)]})
 print('\\n@@JSON' + json.dumps(out))
 `;
 // how many letters one page holds that the other does not (the PDF splits "2.5" and some axis ticks in two; a break one line off moves more than this)
@@ -106,7 +106,7 @@ try {
       var amb=[]; for(var c=0;c<S.pages;c++){
         if(c in maxA&&mt+ch-maxA[c]<4) amb.push({page:c+1,last:'barely fits',free:+(mt+ch-maxA[c]).toFixed(1)});   // the last box that will not split only just fits
         if(c<S.pages-1&&(c+1 in firstAvoid)&&(c in maxB)){ var free=mt+ch-maxB[c], h=firstAvoid[c+1].h; if(Math.abs(free-h)<4) amb.push({page:c+1,free:+free.toFixed(1),h:+h.toFixed(1)}); } }   // or only just does not
-      f.remove(); return {pages:S.pages, amb:amb, g:{W:S.g.W,H:S.g.H,mt:S.g.mt,mr:S.g.mr,mb:S.g.mb,ml:S.g.ml}, words:out, root:S.o.root, body:S.o.bodyClass||''}; })()`);
+      f.remove(); return {facts:{f:+(S.f||1).toFixed(4), ch:+ch.toFixed(1), mt:+mt.toFixed(1), maxA:maxA, maxB:maxB, first:firstAvoid}, pages:S.pages, amb:amb, g:{W:S.g.W,H:S.g.H,mt:S.g.mt,mr:S.g.mr,mb:S.g.mb,ml:S.g.ml}, words:out, root:S.o.root, body:S.o.bodyClass||''}; })()`);
     // on the edge: the document is laid out again a few pixels lower (the same shift in the preview and in the real print) until nothing sits on one
     if (pv.amb.length && shift !== SHIFTS[SHIFTS.length - 1]) { await ctx.close(); continue; }
     // the real thing: the app's own print stylesheet, the app's own print root, Chromium's printer
@@ -129,7 +129,7 @@ try {
       // a failure names the words one side holds and the other does not, so a red run says where to look (fonts differ between machines)
       let only = '';
       if (!ok) { const bag = ws => ws.reduce((m, w) => (m[w] = (m[w] || 0) + 1, m), {}), wa = bag(norm(pv.words[i]).filter(w => w.length >= 3)), wb = bag(norm(real[i].w).filter(w => w.length >= 3)), side = (x, y) => Object.keys(x).filter(w => (x[w] || 0) > (y[w] || 0)).slice(0, 25).join(' ');
-        only = `; only in the preview: [${side(wa, wb)}]; only in the PDF: [${side(wb, wa)}]`; }
+        only = `; only in the preview: [${side(wa, wb)}]; only in the PDF: [${side(wb, wa)}]; shift ${shift}px, preview ${JSON.stringify(pv.facts)}, PDF text ends at ${real[i].ymax}pt of ${Math.round((pv.g.H - pv.g.mb) / 25.4 * 7200) / 100}pt`; }
       yes('PA2', `${A.name} p${i + 1}: the page holds other text in the preview than in the PDF (${a.length} letters against ${b.length}, first difference at the sorted letter ${k})${only}`, ok);
     }
     // PA1 again: Cancel, Escape, Print
