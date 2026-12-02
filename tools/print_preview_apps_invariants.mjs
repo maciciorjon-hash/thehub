@@ -106,7 +106,12 @@ try {
       const a = norm(pv.words[i]).filter(w => w.length >= 3).join(''), b = norm(real[i].w).filter(w => w.length >= 3).join('');
       const sa = [...a].sort().join(''), sb = [...b].sort().join(''); let k = 0; while (k < sa.length && sa[k] === sb[k]) k++;
       if (process.env.PVDEBUG && sa !== sb) { const cnt = t => [...t].reduce((m, c) => (m[c] = (m[c] || 0) + 1, m), {}), ca = cnt(sa), cb = cnt(sb); console.log(`  [${A.name} p${i + 1}] letters that differ:`, Object.keys({ ...ca, ...cb }).filter(c => (ca[c] || 0) !== (cb[c] || 0)).map(c => `${c}: preview ${ca[c] || 0}, pdf ${cb[c] || 0}`).join(' | ')); }
-      yes('PA2', `${A.name} p${i + 1}: the page holds other text in the preview than in the PDF (${a.length} letters against ${b.length}, first difference at the sorted letter ${k})`, a.length > 20 && Math.abs(a.length - b.length) <= 4 && letterGap(sa, sb) <= 4);
+      const ok = a.length > 20 && Math.abs(a.length - b.length) <= 4 && letterGap(sa, sb) <= 4;
+      // a failure names the words one side holds and the other does not, so a red run says where to look (fonts differ between machines)
+      let only = '';
+      if (!ok) { const bag = ws => ws.reduce((m, w) => (m[w] = (m[w] || 0) + 1, m), {}), wa = bag(norm(pv.words[i]).filter(w => w.length >= 3)), wb = bag(norm(real[i].w).filter(w => w.length >= 3)), side = (x, y) => Object.keys(x).filter(w => (x[w] || 0) > (y[w] || 0)).slice(0, 25).join(' ');
+        only = `; only in the preview: [${side(wa, wb)}]; only in the PDF: [${side(wb, wa)}]`; }
+      yes('PA2', `${A.name} p${i + 1}: the page holds other text in the preview than in the PDF (${a.length} letters against ${b.length}, first difference at the sorted letter ${k})${only}`, ok);
     }
     // PA1 again: Cancel, Escape, Print
     await open();
