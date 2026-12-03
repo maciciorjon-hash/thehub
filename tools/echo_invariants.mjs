@@ -3432,6 +3432,73 @@ if (run('E87')) await guard('E87', async () => {
   await runWith({});
 });
 
+// E88 — the readings weigh the suggested groupings. Jon, 2026-12-03: yes to the suggestions looking at the readings too. A
+// grouping whose groups measure the same thing differently (the same compound on two plates, or the same Sample ID apart from
+// the grouping parts, source well included) is moved up and its chip says "N of M differ"; alike curves say so; a replicate
+// number never becomes a suggestion because its readings differ; and nothing is claimed where nothing can be compared.
+if (run('E88')) await guard('E88', async () => {
+  await BACK_TO_ANALYSIS();
+  const T = await E(() => {
+    const out = {}; let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - .5; };
+    const curve = (x, ic50) => 100 / (1 + Math.pow(10, x - ic50));
+    // two parts the names cannot tell apart (batch north/south, variant red/blue); the readings differ by the batch only
+    const make = (parts, shift, o) => {
+      o = o || {}; const rows = [], y = new Map();
+      parts.forEach((p, pi) => { for (let c = 0; c < 6; c++) for (let d = 0; d < 8; d++) for (let rp = 0; rp < (o.reps || 1); rp++) {
+        const r = { barcode: 'PL-01', sampleId: p.replace('#', 'cmpd' + (c + 1)) + '_' + 'ABCDEF'[c] + '3', log10Conc: -9 + d * .5 + (o.offset && pi % 2 ? o.offset : 0) };
+        rows.push(r); y.set(r, curve(-9 + d * .5, -7.25) + shift(p) + rnd() * (o.noise || 6));
+      } });
+      return { rows, y };
+    };
+    const NS = ['#_north_red', '#_north_blue', '#_south_red', '#_south_blue'];
+    const brief = L => L.map(x => ({ t: x.title, map: x.map, n: x.read && x.read.n, m: x.read && x.read.m, hi: x.read && x.read.higher, why: x.why }));
+    const A = make(NS, p => /south/.test(p) ? 35 : 0);
+    out.names = brief(_gkSuggest(A.rows.slice(), { mode: 'first', map: '' }));
+    out.diff = brief(_gkSuggest(A.rows, { mode: 'first', map: '' }, A.y));
+    const B = make(['#_pre', '#_post'], () => 0, { noise: 20 });
+    out.alike = brief(_gkSuggest(B.rows, { mode: 'first', map: '' }, B.y));
+    // replicate plates / numbers whose readings differ are still not a grouping
+    const C = make(['#_rep1', '#_rep2'], p => /rep2/.test(p) ? 40 : 0);
+    out.rep = brief(_gkSuggest(C.rows, { mode: 'first', map: '' }, C.y));
+    // doses a little apart are the same dose; a whole log apart there are fewer shared ones, five apart none
+    const D = make(['#_pre', '#_post'], p => /post/.test(p) ? 40 : 0, { offset: .05 }), F = make(['#_pre', '#_post'], p => /post/.test(p) ? 40 : 0, { offset: 5 });
+    out.near = brief(_gkSuggest(D.rows, { mode: 'first', map: '' }, D.y)); out.far = brief(_gkSuggest(F.rows, { mode: 'first', map: '' }, F.y));
+    // replicates that scatter more than the shift: not a difference
+    const dose = (vals, x) => ({ x, y: vals }), M = a => new Map([-9, -8, -7].map(x => [x, dose(a, x)]));
+    out.se = [_gkCompare(M([40, 120]), M([20, 100])).differs, _gkCompare(M([79, 81]), M([59, 61])).differs];
+    // plate groupings compare the same compound across plates
+    const rows = [], y = new Map(); ['BRD2-01', 'BRD2-02', 'BRD3-01', 'BRD3-02'].forEach(b => { for (let c = 0; c < 5; c++) for (let d = 0; d < 8; d++) { const r = { barcode: b, sampleId: 'EDA-0' + (13 + c), log10Conc: -9 + d * .5 }; rows.push(r); y.set(r, curve(r.log10Conc, /^BRD3/.test(b) && c < 3 ? -5.5 : -7.25)); } });
+    out.plate = brief(_gkSuggest(rows, { mode: 'whole', map: '' }, y));
+    out.raw = [_gkRawRef([10, 60, 100, 110]), _gkRawRef([1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000])];
+    return out;
+  });
+  const n0 = T.names[0] || {}, d0 = T.diff[0] || {};
+  check('E88', 'two parts the names rank alike: without readings the variant (part 3) comes first; with them the batch whose curves differ (part 2) does, 12 of 12, higher in south',
+    n0.map === '3' && d0.map === '2' && d0.n === 12 && d0.m === 12 && d0.hi === 'south' && /signal is higher in south/.test(d0.why) && /_north_.* with .*_south_|_south_.* with .*_north_/.test(d0.why), { names: T.names.map(x => x.map), diff: T.diff });
+  const bt = T.diff.find(x => x.map === '3') || {};
+  check('E88', 'the grouping whose curves are alike stays on offer and says none differs', bt.n === 12 && bt.m === 0 && /none differs/.test(bt.why), bt);
+  check('E88', 'noise alone is not a difference', T.alike[0] && T.alike[0].n === 6 && T.alike[0].m === 0, T.alike);
+  check('E88', 'replicate numbers whose readings differ are still never offered', !T.rep.length, T.rep);
+  check('E88', 'doses 0.05 log apart are the same dose; doses five logs apart are not compared, and the chip claims nothing',
+    T.near[0] && T.near[0].m === 6 && T.far[0] && T.far[0].n === 0 && /cannot be compared/.test(T.far[0].why), { near: T.near, far: T.far });
+  check('E88', 'a shift smaller than the scatter of its replicates does not count; the same shift with tight replicates does', T.se[0] === false && T.se[1] === true, T.se);
+  check('E88', 'a plate grouping compares the same compound across plates: 3 of 5 differ between BRD2 and BRD3', T.plate[0] && T.plate[0].n === 5 && T.plate[0].m === 3, T.plate);
+  check('E88', 'No normalisation: readings in % are used as they are, raw counts are scaled by the high readings', T.raw[0] === 100 && T.raw[1] === 10000, T.raw);
+  const U = await E(async () => {
+    document.getElementById('p-group-mode').value = 'first'; document.getElementById('p-group-map').value = ''; onGroupModeChange();
+    await echoReview();
+    const r = window._rvResp, v = r ? [...r.y.values()].sort((a, b) => a - b) : [];
+    const get = () => ({ head: document.querySelector('#p-group-suggest .gk-h')?.textContent || '', tags: [...document.querySelectorAll('#p-group-suggest .gk-r')].map(x => x.textContent), tip: document.querySelector('#p-group-suggest .gk-chip')?.title || '' });
+    const one = get();
+    const mc = document.getElementById('multi-assay-chk'), was = mc.checked; mc.checked = true; await echoReview(); const multi = get(); mc.checked = was; await echoReview();
+    return { n: v.length, med: v[v.length >> 1], max: v[v.length - 1], one, multi };
+  });
+  check('E88', 'in the app the Review feeds the chips: readings in % of each plate’s control, the chip says how many differ, the heading and tooltip say the readings were used',
+    U.n > 100 && U.med > 15 && U.med < 150 && /and the readings/.test(U.one.head) && U.one.tags.some(t => /differ|alike/.test(t)) && /Readings:/.test(U.one.tip), U);
+  check('E88', 'with several assay types the suggestions read the names only', !U.multi.tags.length && !/readings/.test(U.multi.head), U.multi);
+  await runWith({});
+});
+
 await browser.close();
 const invs = [...new Set([...Object.keys(counts), ...out.map(x => x.inv)])].sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
 for (const inv of invs) {

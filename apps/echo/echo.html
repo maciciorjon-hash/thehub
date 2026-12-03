@@ -227,6 +227,8 @@ button.tab{background:none;border:0;border-bottom:2px solid transparent;font-fam
 .gk-t{font-size:var(--fs-3);font-weight:600;flex:none;}
 .gk-t i{font-style:normal;font-weight:500;color:var(--accent);margin-left:6px;font-size:var(--fs-2);}
 .gk-g{font-size:var(--fs-2);color:var(--text2);overflow:hidden;text-overflow:ellipsis;min-width:0;}
+.gk-r{font-size:var(--fs-2);color:var(--text3);flex:none;padding-left:8px;border-left:1px solid var(--border);}
+.gk-r.dif{color:var(--accent);font-weight:600;}
 .rv-pick{flex:none;max-width:190px;height:24px;padding:0 6px;border:1px solid var(--border);border-radius:var(--r-1);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-2);}
 .rv-pick:focus{border-color:var(--accent);outline:none;}
 .rv-cap{font-size:var(--fs-1);color:var(--text3);margin-top:6px;}
@@ -4850,6 +4852,9 @@ function _updateGroupPreview0() {
 //     (10uM) are NOT groups — replicates are what a group pools — so they are never offered.
 // A part of the plate barcode and a part of the Sample ID that split the run the same way are one suggestion. The
 // one already in use is marked, not offered again. Nothing is applied until a chip is clicked.
+// The READINGS then weigh in (_gkRead): a grouping whose groups measure the same thing differently is moved up, and
+// every chip says what they showed. They only rank and annotate what the names offered — a difference between
+// replicate plates is noise, not a group — and groups whose curves are alike keep their place: that is a result too.
 const _GK_RE = {
   cond: /^(pre|post|before|after|ctrl|control|vehicle|veh|dmso|treated|untreated|ut|wt|wildtype|ko|kd|mut|mutant|parental|induced|uninduced|dox|nodox|plus|minus|neg|pos|baseline|d\d+|day\d+)$/i,
   cell: /^(hek\d*t?|hela|jurkat|mcf-?7|a549|k562|u2os|hct-?116|hepg2|ramos|molm-?13|mv-?4-?11|kelly|293t?|vcap|lncap|22rv1|thp-?1|hl-?60|a375|pc-?3|dld-?1|rpe-?1|cos-?7|raji|imr-?32)$/i,
@@ -4912,7 +4917,7 @@ function _gkBuild(rows) {
     const o = best.get(c.sig);
     if (!o || c.sc > o.sc || (c.sc === o.sc && ((c.src === 'sid' && o.src === 'bc') || (c.src === o.src && c.spec[0] > 0 && o.spec[0] < 0)))) best.set(c.sig, c);
   });
-  out.cands = [...best.values()].sort((a, b) => b.sc - a.sc).slice(0, 4).map(c => {
+  out.cands = [...best.values()].sort((a, b) => b.sc - a.sc).slice(0, 8).map(c => {
     const units = c.src === 'sid' ? sids : bcs, u0 = units.find(u => c.lab.get(u) != null);
     const groups = [...c.cnt.entries()].sort((a, b) => b[1] - a[1] || natCmp(a[0], b[0]));
     let mode, map = '';
@@ -4920,26 +4925,99 @@ function _gkBuild(rows) {
     else if (units.every(b => c.lab.get(b) === _groupOf(b, 'first'))) mode = 'first';
     else { mode = 'custom'; map = units.map(b => b + ' = ' + (c.lab.get(b) || 'Other')).join('\n'); }
     const e = (c.src === 'sid' ? 'Sample ID ' : 'Plate ') + u0 + ' → ' + c.lab.get(u0);
-    return { title: (c.src === 'sid' ? 'Sample ID, ' : 'Plate name, ') + _gkPartName(c.spec), mode, map, groups: groups.slice(0, 4), more: Math.max(0, groups.length - 4), k: c.k, sig: c.sig, sc: c.sc, kind: c.kind,
+    return { title: (c.src === 'sid' ? 'Sample ID, ' : 'Plate name, ') + _gkPartName(c.spec), mode, map, groups: groups.slice(0, 4), more: Math.max(0, groups.length - 4), k: c.k, sig: c.sig, sc: c.sc, kind: c.kind, src: c.src, spec: c.spec, rowLabel: c.rowLabel,
       why: e + (_GK_WORD[c.kind] ? ' · ' + _GK_WORD[c.kind] : '') + (c.cov < 1 ? ' · in ' + Math.round(c.cov * 100) + ' % of the names' : '') };
   });
   return out;
 }
-function _gkSuggest(rows, cur) {
+// What the readings say about a suggested grouping. The same thing measured in two of its groups — the same compound
+// (a plate grouping), or the same Sample ID apart from the parts that make the group, source well included
+// (BRD4_pre_A1 with BRD4_post_A1) — is compared dose by dose, in % of each plate's control. It differs when the
+// signed mean over the shared doses is 15 points or more (noise averages out; a shift of potency or Dmax does not)
+// and, where there are replicates, three standard errors of it.
+const _GK_DIFF = 15, _GK_MIN_DOSES = 3, _GK_DOSE_TOL = .15;
+function _gkRest(s, spec) {
+  s = String(s == null ? '' : s).trim();
+  const well = (s.match(_SID_WELL) || [''])[0].replace(/^[\s_.\-]+/, ''), t = _gkParts(s), out = spec.map(n => n > 0 ? n - 1 : t.length + n);
+  return t.filter((x, i) => !out.includes(i)).concat(well ? [well] : []).join('_').toLowerCase();
+}
+function _gkCompare(A, B) {
+  const diffs = [], se = []; let ss = 0, df = 0;
+  [A, B].forEach(M => M.forEach(d => { if (d.y.length > 1) { const m = d.y.reduce((p, q) => p + q, 0) / d.y.length; d.y.forEach(v => { ss += (v - m) ** 2; }); df += d.y.length - 1; } }));
+  const mean = d => d.y.reduce((p, q) => p + q, 0) / d.y.length, bs = [...B.values()];
+  A.forEach(a => {
+    let near = null; bs.forEach(b => { const g = Math.abs(a.x - b.x); if (g <= _GK_DOSE_TOL && (!near || g < Math.abs(a.x - near.x))) near = b; });
+    if (near) { diffs.push(mean(a) - mean(near)); se.push(1 / a.y.length + 1 / near.y.length); }
+  });
+  if (diffs.length < _GK_MIN_DOSES) return null;
+  const d = diffs.reduce((p, q) => p + q, 0) / diffs.length, err = df ? Math.sqrt(ss / df * se.reduce((p, q) => p + q, 0)) / diffs.length : 0;
+  return { d, differs: Math.abs(d) >= _GK_DIFF && Math.abs(d) > 3 * err };
+}
+function _gkRead(rows, c, y) {
+  const keys = new Map();   // what is being compared → group → dose → readings
+  rows.forEach(r => {
+    const v = y.get(r); if (v === undefined) return;
+    const l = c.rowLabel(r); if (l === 'Other') return;
+    const key = c.src === 'sid' ? _gkRest(r.sampleId, c.spec) : r.sampleId;
+    let G = keys.get(key); if (!G) keys.set(key, G = new Map());
+    let M = G.get(l); if (!M) { G.set(l, M = new Map()); M.sid = r.sampleId; }
+    const x = +r.log10Conc.toFixed(2); let d = M.get(x); if (!d) M.set(x, d = { x, y: [] }); d.y.push(v);
+  });
+  let n = 0, m = 0, cmp = 0, dif = 0, ex = null; const sizes = [], higher = new Map();
+  keys.forEach(G => {
+    if (G.size < 2) return;
+    const L = [...G.keys()].sort(natCmp); let seen = false, diff = false, big = null;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const A = G.get(L[i]), B = G.get(L[j]), q = _gkCompare(A, B); if (!q) continue;
+      seen = true; cmp++;
+      const e = { a: A.sid, b: B.sid, la: L[i], lb: L[j], d: q.d, differs: q.differs };
+      if (!ex || (e.differs && (!ex.differs || Math.abs(e.d) > Math.abs(ex.d)))) ex = e;
+      if (q.differs) { dif++; diff = true; if (!big || Math.abs(q.d) > Math.abs(big.d)) big = e; }
+    }
+    if (seen) n++;
+    if (diff) { m++; sizes.push(Math.abs(big.d)); const h = big.d > 0 ? big.la : big.lb; higher.set(h, (higher.get(h) || 0) + 1); }
+  });
+  sizes.sort((a, b) => a - b);
+  const top = [...higher.entries()].sort((a, b) => b[1] - a[1])[0];
+  return { n, m, frac: cmp ? dif / cmp : 0, med: m ? sizes[Math.floor(m / 2)] : 0, ex,
+    higher: c.k === 2 && m > 1 && top && top[1] >= .8 * m ? top[0] : null, higherN: top ? top[1] : 0 };
+}
+// Up to 30 points for a grouping whose groups differ: all of them when half of the comparisons do, less on the word of one or two compounds.
+function _gkBonus(q) { return q && q.n ? 30 * Math.min(1, q.frac * 2) * Math.min(1, q.n / 3) : 0; }
+function _gkWhy(c, q) {
+  if (!q) return '';
+  if (!q.n) return ' · Readings: nothing is measured in two of these groups at ' + _GK_MIN_DOSES + ' shared doses, so they cannot be compared.';
+  const e = q.ex, eg = e ? ' Compared, e.g., ' + (e.a === e.b ? e.a + ' in ' + e.la + ' and ' + e.lb : e.a + ' with ' + e.b) + '.' : '';
+  if (!q.m) return ' · Readings: ' + q.n + ' compared, none differs by ' + _GK_DIFF + ' % of control or more on average over the shared doses.' + eg;
+  return ' · Readings: ' + q.m + ' of ' + q.n + ' compared differ by ' + _GK_DIFF + ' % of control or more on average over the shared doses (median ' + Math.round(q.med) + ' %)'
+    + (q.higher ? '; the signal is higher in ' + q.higher + ' in ' + q.higherN + ' of ' + q.m : '') + '.' + eg;
+}
+// No normalisation: readings already in % are compared as they are; raw counts are put on a % scale by the plate's own high readings.
+function _gkRawRef(vals) {
+  if (!vals.length) return 0; const v = vals.slice().sort((a, b) => a - b);
+  return v[Math.floor(v.length / 2)] <= 250 ? 100 : v[Math.floor(.9 * (v.length - 1))];
+}
+function _gkSuggest(rows, cur, y) {
   if (!rows || !rows.length) return [];
   const B = rows._gkB || (rows._gkB = _gkBuild(rows));
   if (!B.cands.length) return [];
   const curSig = B.sigOf(r => _groupOfRow(r.barcode, r.sampleId, cur.mode, cur.map));
-  return B.cands.map(c => Object.assign({}, c, { same: c.sig === curSig }));
+  return B.cands.map(c => {
+    const q = y && y.size ? _gkRead(B.rows, c, y) : null;
+    return Object.assign({}, c, { same: c.sig === curSig, read: q, score: c.sc + _gkBonus(q), why: c.why + _gkWhy(c, q) });
+  }).sort((a, b) => b.score - a.score).slice(0, 4);
 }
 function updateGroupSuggest() {
   const el = document.getElementById('p-group-suggest'); if (!el) return;
-  const L = _gkSuggest(window._rvEchoRows, _groupCfg()); window._gkList = L;
+  const rows = window._rvEchoRows, resp = window._rvResp;
+  const L = _gkSuggest(rows, _groupCfg(), resp && resp.rows === rows ? resp.y : null); window._gkList = L;
   if (!L.length) { el.innerHTML = ''; return; }
-  const inUse = L.some(x => x.same);
-  el.innerHTML = '<div class="gk-h">Suggested groupings, from the names in your files</div>' + L.map((x, i) => '<button type="button" class="gk-chip' + (x.same ? ' on' : '') + '" onclick="gkApply(' + i + ')" title="' + esc(x.why) + '"' + (x.same ? ' aria-pressed="true"' : '') + '>'
+  const inUse = L.some(x => x.same), read = L.some(x => x.read && x.read.n);
+  el.innerHTML = '<div class="gk-h">Suggested groupings, from the names ' + (read ? 'and the readings' : 'in your files') + '</div>' + L.map((x, i) => '<button type="button" class="gk-chip' + (x.same ? ' on' : '') + '" onclick="gkApply(' + i + ')" title="' + esc(x.why) + '"' + (x.same ? ' aria-pressed="true"' : '') + '>'
     + '<span class="gk-t">' + esc(x.title) + (x.same ? '<i>in use</i>' : (i === 0 && !inUse ? '<i>best guess</i>' : '')) + '</span>'
-    + '<span class="gk-g">' + x.groups.map(g => '<b>' + esc(g[0]) + '</b> (' + g[1] + ')').join(' · ') + (x.more ? ' · +' + x.more + ' more' : '') + '</span></button>').join('');
+    + '<span class="gk-g">' + x.groups.map(g => '<b>' + esc(g[0]) + '</b> (' + g[1] + ')').join(' · ') + (x.more ? ' · +' + x.more + ' more' : '') + '</span>'
+    + (x.read && x.read.n ? '<span class="gk-r' + (x.read.m ? ' dif' : '') + '">' + (x.read.m ? x.read.m + ' of ' + x.read.n + (x.read.m === 1 ? ' differs' : ' differ') : x.read.n + ' alike') + '</span>' : '')
+    + '</button>').join('');
 }
 function gkApply(i) {
   const x = (window._gkList || [])[i]; if (!x || x.same) return;
@@ -16564,7 +16642,7 @@ async function echoReview() {
   const eFiles = echoFiles.length ? echoFiles : (echoFile ? [echoFile] : []), rNames = Object.keys(readerFiles);
   const R = { issues: [], plates: [], stats: {}, empty: false, level: 'ok' };
   const add = (level, msg, fix, extra) => R.issues.push(Object.assign({ level, msg, fix }, extra || {}));
-  if (!eFiles.length || !rNames.length) { R.empty = true; return R; }
+  if (!eFiles.length || !rNames.length) { R.empty = true; window._rvResp = null; return R; }
   const skip = (() => { const v = parseInt(document.getElementById('p-skip')?.value, 10); return isFinite(v) ? v : 8; })();
   const a1 = document.getElementById('p-a1-loc')?.value || '';
   let echoData;
@@ -16630,6 +16708,8 @@ async function echoReview() {
   R.freeFiles = RES.leftFiles.map(f => f.file);
   RES.ambiguous.forEach(a => add('warn', (a.files.length > 1 ? 'Files ' + a.files.join(', ') + ' all look like' : '“' + a.files[0] + '” looks like') + ' plate' + (a.plates.length > 1 ? 's ' + a.plates.join(', ') : ' ' + a.plates[0]) + ' — not paired, because a guess would put one plate’s readings under another’s compounds. Choose the file for each plate below.'));
   let ctrlOnCpd = 0;
+  const resp = new Map();                // transfer → its reading in % of the plate's control, for the grouping suggestions
+  const multi = !!document.getElementById('multi-assay-chk')?.checked;
   const pts = new Map();                 // group|compound → readings
   const doseSet = new Map();             // group|compound → Set(log10 conc)
   byBc.forEach((p, bk) => {
@@ -16673,10 +16753,16 @@ async function echoReview() {
         if (rec.ctrlCV !== null && rec.ctrlCV > 20) { rec.status = rec.status === 'ok' ? 'warn' : rec.status; rec.notes.push('control CV ' + rec.ctrlCV.toFixed(0) + ' %'); }
       }
     }
+    if (!multi) {   // with several assay types each has its own controls: the suggestions then read the names only
+      const got = p.rows.filter(x => !ctrl.has(x.well) && Number.isFinite(r.wells.get(x.well)));
+      const ref = skipNorm ? _gkRawRef(got.map(x => r.wells.get(x.well))) : rec.ctrlMean;
+      if (ref > 0) got.forEach(x => resp.set(x, r.wells.get(x.well) / ref * 100));
+    }
     if (rec.unread) { rec.status = rec.status === 'ok' ? 'warn' : rec.status; rec.notes.push(rec.unread + ' dosed well' + (rec.unread === 1 ? '' : 's') + ' unread'); }
     if (_isSidMode(g.mode)) rec.group = [...rowGroups].sort(natCmp).join(', ');
     R.plates.push(rec);
   });
+  window._rvResp = { rows: echoData, y: resp }; try { updateGroupSuggest(); } catch (e) { console.error(e); }
   const unusedReaders = RES.leftFiles.map(f => f.file);
   if (unusedReaders.length) add('warn', 'Reader file' + (unusedReaders.length > 1 ? 's' : '') + ' the Echo file does not mention: ' + unusedReaders.join(', ') + ' — not part of this analysis.');
   if (ctrlOnCpd && !skipNorm) add('warn', ctrlOnCpd + ' compound transfer' + (ctrlOnCpd === 1 ? '' : 's') + ' land in the control wells (' + ctrlRaw + '). Those wells are the 100 % reference, so they are not fitted as points. Are the control wells where the DMSO is?', { tab: 'analysis', focus: 'p-ctrl' });
