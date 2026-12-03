@@ -63,6 +63,8 @@
 //   L29 a day is the day here  A timestamp becomes a date in local time, never the UTC day: at 08:05 on 16 Nov in New Zealand (15 Nov 19:05 UTC) the version list, a file's "added" date,
 //                           an import's date and the Steps CSV's "Completed at" all say 16 Nov. (toISOString().slice(0,10): a version saved at 00:30 in British summer time read as yesterday)
 //   L7 an import is one undo step  Importing one experiment from a file is undone by one ⌘Z (the bundle had it; the single import did not)
+//   L37 a tick arrives on screen  What another device changes in the open entry is drawn at once (a caret in a text box holds it until it leaves), and a click
+//                                 before the first cloud read does not make this load's own rewording beat it.
 //   L34 the label is honest  Until the cloud notebook has been read, nothing says "Saved ✓": no answer or a refused read reads "Not synced" with a notice, it keeps retrying, and signed out says so.
 //   L35 seeded plates      "# plates" typed on the seeding step reaches the readouts made from them there and then (10 seeded, 5 + 5 read; typed 4: 2 + 2),
 //                            key by key without drift; a readout typed by hand or ticked keeps its number; Edit setup afterwards keeps them
@@ -478,6 +480,55 @@ try {
     if (!r.version) bad('L33', 'changed on both: the version that lost is not in Recover → Versions');
     if (r.leaked.length) bad('L33', 'device-only keys reached the cloud: ' + r.leaked.join(','));
     errs.forEach(m => bad('L33', 'page error: ' + m)); await ctx.close();
+  }
+  // ── L37 ──
+  if (run('L37')) {
+    counts.L37 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx, { settle: 2500 });
+    await page.evaluate(SEED); await page.waitForTimeout(600);
+    const r = await page.evaluate(async () => {
+      const clone = v => JSON.parse(JSON.stringify(v)), wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+      const e = Object.values(LB.data.experiments).find(x => (x.blocks || []).length > 3); const id = e.id;   // a step stays open, so the entry keeps its bench view
+      e.blocks.forEach(b => { b.done = false; b.completedAt = null; b.date = todayStr(); });   // one day, so the bench view keeps every row
+      window._lbFbRef = { update: () => Promise.resolve(), child: () => ({ on() {}, off() {}, transaction: () => Promise.resolve({ committed: false }) }) };
+      openExp(id); await wait(1600); _cloudSeen = _cloudFingerprint();
+      // the other computer ticks step n of the experiment that is open here
+      const remote = n => { const c = clone(LB.data.experiments[id]); c.blocks[n].done = true; c.blocks[n].completedAt = Date.now(); c.updated = Date.now() + n + 1; _applyRemote('experiments', id, _cnorm(c)); return c.blocks[n].id; };
+      const drawn = b => { const row = document.getElementById('blk-' + b); return !!row && /\bis-done\b/.test(row.className); };
+      let b = remote(0); await wait(100); out.open = drawn(b);
+      const box = document.createElement('input'); box.type = 'checkbox'; document.getElementById('pane-ed').appendChild(box); box.focus();
+      b = remote(1); await wait(100); out.tickFocused = drawn(b);
+      const ta = document.createElement('textarea'); document.body.appendChild(ta); ta.focus();
+      b = remote(2); await wait(100); out.typingHeld = !drawn(b) && document.activeElement === ta;
+      out.note = (document.getElementById('lb-remote') || {}).textContent || '';
+      ta.blur(); await wait(100); out.afterTyping = drawn(b);
+      // a load that rewords a record, one click before the cloud answers, and a tick made on the laptop
+      const P = [{ id: 'P1', name: 'SPARK', prefix: 'SP', color: '#5e87c5', sections: [{ id: 'S1', name: 'A' }] }];
+      const E = (title, updated) => ({ id: 'X1', projectId: 'P1', sectionId: 'S1', code: 'X1', title, blocks: [], updated });
+      async function run(editAfterTouch) {
+        const cloud = { updated: 1000, projects: clone(P), experiments: { X1: E('old wording', 100) }, _seeded: true };
+        const mock = { once: () => Promise.resolve({ val: () => clone(cloud) }), update: d => { Object.keys(d).forEach(k => { const a = k.split('/'); if (a[1]) { cloud[a[0]] = cloud[a[0]] || {}; if (d[k] === null) delete cloud[a[0]][a[1]]; else cloud[a[0]][a[1]] = clone(d[k]); } else cloud[k] = clone(d[k]); }); return Promise.resolve(); },
+          child: n => ({ on() {}, off() {}, transaction: fn => { const o = fn(clone(cloud[n] === undefined ? null : cloud[n])); cloud[n] = clone(o); return Promise.resolve({ committed: true, snapshot: { val: () => clone(cloud[n]) } }); } }) };
+        const dev = tree => { LB.data = Object.assign(lbBlank(), clone(tree)); _lbBootFix(); _diskJson = JSON.stringify(LB.data); _userTouched = false; _touchFp = null; };
+        const sync = async () => { window._lbFbRef = mock; _cloudSeen = null; _cloudOn = true; _pushWanted = false; _rootBusy = {}; _rootAgain = {}; lbInitSync(); await wait(600); };
+        dev(cloud); await sync(); const agreed = clone(LB.data);
+        cloud.experiments.X1 = E('ticked on the laptop', 1800); cloud.updated = 1800;
+        dev(agreed); LB.data.experiments.X1 = E('reworded by this load', Date.now() - 5);
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        if (editAfterTouch) LB.data.experiments.X1 = E('then edited here', Date.now());
+        await sync(); return [cloud.experiments.X1.title, LB.data.experiments.X1.title];
+      }
+      out.clicked = await run(false); out.edited = await run(true);
+      return out;
+    });
+    if (!r.open) bad('L37', 'a step ticked on another device stays unticked on the entry that is open here');
+    if (!r.tickFocused) bad('L37', 'a focused tick box holds back what another device ticked');
+    if (!r.typingHeld) bad('L37', 'the entry is redrawn under a caret');
+    if (!/another device/.test(r.note)) bad('L37', `nothing says a change is waiting for the text box: "${r.note}"`);
+    if (!r.afterTyping) bad('L37', 'the change is still not drawn after leaving the text box');
+    if (r.clicked.join('|') !== 'ticked on the laptop|ticked on the laptop') bad('L37', `a click before the cloud answered made this load's rewording beat the other device: ${r.clicked.join(' / ')}`);
+    if (r.edited.join('|') !== 'then edited here|then edited here') bad('L37', `an edit made here before the cloud answered was lost: ${r.edited.join(' / ')}`);
+    errs.forEach(m => bad('L37', 'page error: ' + m)); await ctx.close();
   }
   // ── L10 ──
   if (run('L14')) {
@@ -1202,7 +1253,7 @@ try {
     }
   }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

@@ -9529,3 +9529,12 @@ Jon (Spanish): turn the box plots into violin plots; make custom comparison grou
 - **My groups**: conditions AND-ed (`vioMatch`: is / is not on a variable, or typed text in the name); **One group for each** makes a set at once (a remade set replaces itself). Groups, *Violins by* and *Split by* live in `localStorage` `echoViolinV1` (rules, so they apply to the next run); **Filter** is per run. Not in History or the exports of the run.
 - `vioKde`: Gaussian, Silverman, tails 1.8 bandwidths, floored at 0 for concentrations, R² capped at 1; fewer than 3 values or all equal → points and median only. `boxStats` unchanged (E8), used for the inner bar and median.
 - Tested on synthetic names on the bundled run; **not yet on Jon's real screen**.
+
+## Sync: a tick arrives on screen (L37, 2026-12-03)
+
+Jon (Spanish): ticks on experiment steps do not sync to the second computer. A two-device simulation on a copy of the real backup: the tick reached the cloud and the other device's data every time, but with that experiment **open** there the screen was left as it was behind a 9 s "reopen this entry" notice, and a press on the stale tick toggled the new value off, for both machines.
+
+- `_applyRemote` ends in **`_remoteDraw`**: the open entry is redrawn too, with "Updated from another device." A caret in a text box (`_caretIn`; a focused tick or button is not one) holds the redraw until `focusout`; the same holds for changes to other records, which used to redraw under a caret.
+- Second path, found reading `_syncMerge`: one click before the first cloud read set `_userTouched`, and every record this load's migrations had stamped then counted as edited here and beat the other computer's ticks. `_noteTouch` keeps the fingerprint at the first touch (`_touchFp`); a record unchanged since is still the load's own.
+- Not changed: two devices editing the same experiment between syncs keep the later record, the other in Recover → Versions.
+- Guard L37 in `tools/labbook_audit_invariants.mjs` (5 findings on the old code). Not seen on Jon's second computer.

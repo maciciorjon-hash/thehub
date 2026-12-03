@@ -14679,13 +14679,31 @@ function _applyRemote(coll,id,val){
   else { LB.data[coll]=LB.data[coll]||{}; LB.data[coll][id]=val; }
   if(_cloudSeen) { if(incoming===undefined) delete _cloudSeen[path]; else _cloudSeen[path]=incoming; _baseNote(path,incoming); }
   _lsDirty=true; clearTimeout(_lsT); _lsT=setTimeout(_flushLocal,150);
-  if(_openRecordPath()===path){
-    _remoteNote='Updated elsewhere — reopen this entry to see the new version.';
-    _cloudBanner();
-  } else {
-    renderAll();
-  }
+  _remoteDraw(_openRecordPath()===path);
 }
+// A change from another device is drawn at once, on the entry that is open too: it used to stay as it was behind a
+// "reopen this entry" notice, so a step ticked on one computer looked unticked on the other, and clicking it there
+// unticked it (2026-12-03). Only a caret in a text box holds the redraw, until it leaves. A focused tick or button
+// is not a caret.
+var _remoteLate=false, _remoteLateOpen=false;
+function _caretIn(){ var a=document.activeElement; if(!a||a===document.body) return false;
+  if(a.isContentEditable||a.tagName==='TEXTAREA'||a.tagName==='SELECT') return true;
+  return a.tagName==='INPUT'&&!/^(checkbox|radio|button|submit|reset|range|color|file)$/.test(a.type); }
+function _remoteDraw(open){
+  if(open) _remoteLateOpen=true;
+  var held=_caretIn();
+  if(held){
+    _remoteLate=true;
+    if(open&&!_conflictUp()){ _remoteNote='Changed on another device. It shows when you click outside the text box.'; _cloudBanner(); }
+    return;
+  }
+  var wasOpen=_remoteLateOpen; _remoteLate=false; _remoteLateOpen=false;
+  renderAll();
+  if(wasOpen&&!_conflictUp()){ _remoteNote='Updated from another device.'; _cloudBanner(); }
+}
+function _conflictUp(){ return _cbSticky&&!!el('lb-remote'); }
+// At once on leaving, not a moment later: a press on a tick that is out of date must find it redrawn.
+document.addEventListener('focusout',function(){ if(!_remoteLate) return; setTimeout(function(){ if(_remoteLate&&!_caretIn()) _remoteDraw(false); },0); });
 var _cbSticky=false;
 function _cloudBanner(sticky){
   _cbSticky=!!sticky;
@@ -14756,8 +14774,11 @@ function _baseNote(path,json){
 }
 // The tree as this device had it on disk, before the migrations that run on every load touched it:
 // a step reworded by a newer build is not somebody's unsent edit.
-var _diskJson=_lbRaw||null, _userTouched=false;
-['pointerdown','keydown','input','paste','drop'].forEach(function(t){ window.addEventListener(t,function(){ _userTouched=true; },true); });
+var _diskJson=_lbRaw||null, _userTouched=false, _touchFp=null;
+// _touchFp is the notebook as it stood at the first touch, before the touch did anything, while the cloud has still not
+// been read: a record that has not moved since is as the load left it.
+function _noteTouch(){ if(_userTouched) return; _userTouched=true; _touchFp=null; if(_diskJson){ try{ _touchFp=_cloudFingerprint(); }catch(e){} } }
+['pointerdown','keydown','input','paste','drop'].forEach(function(t){ window.addEventListener(t,_noteTouch,true); });
 // Two copies of a table both devices changed: the winner's, plus whatever only the other one has.
 function _syncUnion(key,win,lose){
   if(key==='planner'){
@@ -14792,9 +14813,11 @@ function _syncMerge(v){
   function changedHere(p,l){
     if(base[p]===undefined) return true;
     if(base[p]===_syncHash(l)) return false;
-    // Different now, but as it came off the disk it was what the cloud held and nobody has touched
-    // the app since: the difference is this load's own migrations.
-    if(!_userTouched&&diskFp&&diskFp[p]!==undefined&&base[p]===_syncHash(diskFp[p])) return false;
+    // Different now, but as it came off the disk it was what the cloud held, and nobody has touched
+    // the app since (or this record has not moved since the first touch): the difference is this
+    // load's own migrations. Without the second half one click before the cloud answered made every
+    // record a load had reworded beat the other computer's ticks.
+    if(diskFp&&diskFp[p]!==undefined&&base[p]===_syncHash(diskFp[p])&&(!_userTouched||(_touchFp&&_touchFp[p]===l))) return false;
     return true;
   }
   // Anything about to be replaced or removed here is snapshotted first.
@@ -14903,7 +14926,7 @@ function lbInitSync(){
     _cloudSeen=_seen;
     Object.keys(_remote).forEach(function(k){ _baseNote(k,_remote[k]); });
     Object.keys(LB.data._syncBase||{}).forEach(function(k){ if(_remote[k]===undefined) _baseNote(k,undefined); });
-    _diskJson=null; if(LB.data._restored){ delete LB.data._restored; _lsDirty=true; }
+    _diskJson=null; _touchFp=null; if(LB.data._restored){ delete LB.data._restored; _lsDirty=true; }
     _rootsPush(true);   // projects, folders and notebooks: merged with what the cloud holds now, never written over it
     if(_pushWanted || _cloudDelta(_local)) _cloudPush();
     _syncTries=0;
