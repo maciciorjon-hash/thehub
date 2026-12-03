@@ -37,6 +37,8 @@
 //
 //   node tools/lumina_invariants.mjs [--url=URL] [--xlsx=PATH]      exit 1 on any finding
 // SheetJS comes from the page's own CDN tag; --xlsx serves a local copy for an offline run.
+//   L46 edge multiplier           Optional. The outer wells' readings × 0.80–1.20, set with a slider in Setup and on Results; the recorded reading is kept.
+//   L47 live on the plate         The slider over the plate redraws the wells while dragged; one drag is one undo step.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1221,6 +1223,86 @@ try {
   const near = (x, y) => Math.abs(x / y - 1) < 1e-9;
   check('L45 an exponent with no unit is molar; a plain number takes the unit chosen; units written are read', r.a.length === 6 && near(r.a[0], 1e-6) && near(r.a[1], 1e-7) && near(r.a[2], 5e-9) && near(r.a[3], 2.5e-6) && near(r.a[4], 3e-7) && near(r.a[5], 1e-7) && near(r.b[0], 5e-6) && near(r.b[1], 1e-9), JSON.stringify(r));
 } catch (err) { check('L45 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
+
+// L46 — Edge multiplier (2026-12-03). A slider, 0.80–1.20, that multiplies the readings of the outer wells (controls included) and nothing else.
+try {
+  const r = await ev(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), LET = 'ABCDEFGH', pos = (r, c) => LET[r] + (c + 1);
+    const ring = p => { const r = LET.indexOf(p[0]), c = +p.slice(1) - 1; return r === 0 || r === 7 || c === 0 || c === 11; };
+    const build = lose => {
+      lmMark(); state.format = 96; state.rows = 8; state.cols = 12; document.getElementById('assay-type').value = 'hibit'; onAssayTypeChange(); state.viabNorm = false; state.edgeMode = 'off'; state.edgeMul = 1;
+      const idx = {}; for (let r = 0; r < 8; r++) for (let c = 1; c <= 9; c++) idx[pos(r, c)] = c - 1;
+      state.layout = { grads: [{ id: 'g', top: 1000, unitMul: 1e-9, fac: 3, dir: 'right', idx }], zones: [] };
+      for (let z = 0; z < 4; z++) { const w = []; [2 * z, 2 * z + 1].forEach(r => { for (let c = 1; c <= 9; c++) w.push(pos(r, c)); }); state.layout.zones.push(w); }
+      state.ctrlWells = new Set(); state.zeroCtrlWells = new Set(); state.excluded = new Set(); state.names = ['Cpd-17', 'Ref-A', 'Cpd-42', 'Cpd-08'];
+      [0, 10, 11].forEach(c => { for (let r = 0; r < 8; r++) state.ctrlWells.add(pos(r, c)); });
+      state.plates = [_lmNewPlate()]; state.plate = 0; state.assayId = '';
+      const sig = state.plates[0].signal, f = p => ring(p) ? 1 / lose : 1;
+      state.layout.zones.forEach((zw, zi) => zw.forEach(p => { sig[p] = 1000 * _4plVal4(Math.log10(lmConcAt(p)), 3, Math.log10([5e-8, 2e-7, 8e-7, 3e-6][zi]), 1, 97) * f(p); }));
+      state.ctrlWells.forEach(p => { sig[p] = 100000 * f(p); });
+      lmAfterChange();
+    };
+    const run = () => { state.fitSig = null; runLuminaAnalysis({ quiet: true }); const m = {}; (state.rawRows || []).forEach(r => { m[r.well] = r.measurement; }); return { m, rows: (state.rawRows || []).slice() }; };
+    const diff = (a, b) => Math.max(...Object.keys(a).map(k => Math.abs(a[k] - b[k])));
+    const o = {};
+    build(1); const truth = run();
+    build(1.1); const off = run(); o.offErr = diff(off.m, truth.m);
+    lmSetEdge('manual'); const one = run(); o.oneSame = diff(one.m, off.m);
+    const id1 = lmDataId(), sg1 = _lmFitSig(); lmSetEdgeMul(1.1); const on = run(); o.onErr = diff(on.m, truth.m); o.moved = lmDataId() !== id1 && _lmFitSig() !== sg1;
+    const edge = on.rows.find(r => r.well === 'A3'), inner = on.rows.find(r => r.well === 'B3');
+    o.kept = edge.measurementRaw === state.plates[0].signal.A3 && edge.edgeK === 1.1 && inner.edgeK === undefined;
+    const h = _rawHeader(), i = h.indexOf('Edge_multiplier'); o.exp = i > 0 && _rawRow(edge)[i] === 1.1 && _rawRow(inner)[i] === '';
+    o.proto = lmEdgeProtocolText(); o.ctrl = _lmCtrlStat(lmReadData(0), state.ctrlWells).mean; o.ctrlTruth = 100000;
+    const sess = JSON.parse(JSON.stringify(lmSession()));
+    lmSetEdgeMul(5); o.hi = state.edgeMul; lmSetEdgeMul(0.1); o.lo = state.edgeMul; lmUndo(); o.undone = state.edgeMul;
+    state.edgeMul = 1; lmLoadSession(sess); o.loaded = [state.edgeMode, state.edgeMul];
+    document.getElementById('assay-type').value = 'gain'; onAssayTypeChange(); o.gain = lmEdgeEff(); document.getElementById('assay-type').value = 'hibit'; onAssayTypeChange();
+    build(1.1); lsOpen(2); await wait(250); lsK.render(); await wait(100);
+    o.hidden = !document.querySelector('#ls-edge-mul');
+    document.querySelector('#ls-edge [data-v="manual"]').click(); await wait(150);
+    const sl = document.querySelector('#ls-edge-mul input'); o.range = sl && [sl.min, sl.max, sl.value].join();
+    sl.value = '1.15'; sl.dispatchEvent(new Event('input', { bubbles: true })); o.live = [sl.nextElementSibling.textContent, state.edgeMul];
+    sl.dispatchEvent(new Event('change', { bubbles: true })); await wait(150); o.set = state.edgeMul; o.note = document.getElementById('ls-edge-note').textContent;
+    lsClose(); state.fitSig = null; _lmEnsureFit(true); switchTab('results'); await wait(300);
+    const rs = document.querySelector('#rs-note .lm-mul input'), before = JSON.stringify(state.fitResults.map(x => +x.bottom.toFixed(3) + ':' + +x.logEC50.toFixed(4)));
+    if (rs) { rs.focus(); rs.value = '1.02'; rs.dispatchEvent(new Event('change', { bubbles: true })); await wait(300); }
+    o.res = { had: !!rs, mul: state.edgeMul, refit: JSON.stringify(state.fitResults.map(x => +x.bottom.toFixed(3) + ':' + +x.logEC50.toFixed(4))) !== before, focus: !!document.activeElement.closest('#rs-note .lm-mul') };
+    state.edgeMode = 'off'; state.edgeMul = 1; switchTab('input');
+    return o;
+  });
+  check('L46 the multiplier at 1.00 changes nothing; at 1.10 a plate whose outer wells read 1/1.1 is the undistorted one, controls included', r.offErr > 1 && r.oneSame < 1e-9 && r.onErr < 1e-6 && Math.abs(r.ctrl - r.ctrlTruth) < 1e-6, JSON.stringify([r.offErr, r.oneSame, r.onErr, r.ctrl]));
+  check('L46 only outer wells are multiplied, the reading itself is kept, and the raw export and protocol say the value', r.kept && r.exp && /1\.10/.test(r.proto), JSON.stringify([r.kept, r.exp, r.proto]));
+  check('L46 the value stays within 0.80–1.20, is part of the analysis (data id, fit), travels with the session and ⌘Z; it also works on an additive baseline', r.moved && r.hi === 1.2 && r.lo === 0.8 && r.undone === 1.2 && r.loaded.join() === 'manual,1.1' && r.gain === 'manual', JSON.stringify([r.moved, r.hi, r.lo, r.undone, r.loaded, r.gain]));
+  check('L46 Setup shows the slider only for Multiplier; dragging shows the number, letting go sets it', r.hidden && r.range === '0.8,1.2,1' && r.live.join() === '× 1.15,1' && r.set === 1.15 && /1\.15/.test(r.note), JSON.stringify([r.hidden, r.range, r.live, r.set, r.note]));
+  check('L46 the slider on Results refits the curves and keeps the keyboard', r.res.had && r.res.mul === 1.02 && r.res.refit && r.res.focus, JSON.stringify(r.res));
+} catch (err) { check('L46 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
+
+// L47 — The multiplier is live on the plate (2026-12-03): the wells say the new values while the slider is dragged.
+try {
+  const r = await ev(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms)), LET = 'ABCDEFGH', pos = (r, c) => LET[r] + (c + 1);
+    const ring = p => { const r = LET.indexOf(p[0]), c = +p.slice(1) - 1; return r === 0 || r === 7 || c === 0 || c === 11; };
+    lmMark(); state.format = 96; state.rows = 8; state.cols = 12; document.getElementById('assay-type').value = 'hibit'; onAssayTypeChange(); state.viabNorm = false; state.edgeMode = 'off'; state.edgeMul = 1; LM_VALS = null;
+    state.layout = { grads: [], zones: [] }; state.ctrlWells = new Set(); state.zeroCtrlWells = new Set(); state.excluded = new Set(); state.plates = [_lmNewPlate()]; state.plate = 0;
+    [1, 2, 11].forEach(c => { for (let r = 0; r < 8; r++) state.ctrlWells.add(pos(r, c - 1)); });
+    const sig = state.plates[0].signal; for (let r = 0; r < 8; r++) for (let c = 0; c < 12; c++) sig[pos(r, c)] = ring(pos(r, c)) ? 100000 : 110000;
+    switchTab('input'); switchSubtab('layout'); await wait(200);
+    const bar = document.getElementById('lm-edgebar'), sl = document.getElementById('lm-ebr'), val = p => document.querySelector('.well[data-pos="' + p + '"] .w-val');
+    _lmUndo.length = 0; const o = { shown: bar.offsetHeight > 0, before: JSON.stringify(sig), undo: 0 };
+    const drag = v => { sl.value = v; sl.dispatchEvent(new Event('input', { bubbles: true })); };
+    drag('1.05'); await wait(50); o.mid = [state.activeSubtab, state.edgeMode, val('A5').textContent, val('B5').textContent, sl === document.getElementById('lm-ebr')];
+    drag('1.1'); await wait(50); o.end = [val('A5').textContent, val('B5').textContent, document.getElementById('lm-ebnote').textContent];
+    o.marked = [document.querySelector('.well[data-pos="A5"]').classList.contains('edgemul'), document.querySelector('.well[data-pos="B5"]').classList.contains('edgemul')];
+    sl.dispatchEvent(new Event('change', { bubbles: true })); await wait(50); o.steps = _lmUndo.length - o.undo; o.same = JSON.stringify(state.plates[0].signal) === o.before;
+    document.querySelector('#lm-ebv [data-v="raw"]').click(); await wait(50); o.raw = [val('A5').textContent, val('B5').textContent];
+    drag('0.8'); await wait(50); o.low = val('A5').textContent; sl.dispatchEvent(new Event('change', { bubbles: true }));
+    lmUndo(); lmUndo(); await wait(50); o.back = [state.edgeMode, state.edgeMul, sl.value];
+    lmSetEdge('correct'); await wait(50); o.corr = bar.offsetHeight; lmSetEdge('off'); LM_VALS = null; switchSubtab('layout');
+    return o;
+  });
+  check('L47 the slider over the plate redraws the wells while it is dragged: Readings view, % of vehicle, outer wells only, the slider itself stays', r.shown && r.mid[0] === 'signal' && r.mid[1] === 'manual' && r.mid[4] && r.mid[2] !== r.end[0] && r.end[0] === '100%' && r.end[1] === '100%' && r.marked.join() === 'true,false', JSON.stringify([r.shown, r.mid, r.end, r.marked]));
+  check('L47 counts show the multiplied outer well, the stored readings are untouched, one drag is one ⌘Z step; hidden while the edge is corrected from the controls', r.steps === 1 && r.same && /110/.test(r.raw[0]) && r.raw[0] === r.raw[1] && /80/.test(r.low) && r.back.join() === 'off,1,1' && r.corr === 0, JSON.stringify([r.steps, r.same, r.raw, r.low, r.back, r.corr]));
+} catch (err) { check('L47 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
 check('no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 await browser.close();

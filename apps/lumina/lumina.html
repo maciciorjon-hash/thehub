@@ -300,6 +300,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .lm-read{contain:inline-size;}
 /* The plate's own controls sit right above it: its size, then the readings strip. */
 .lg-empty{display:none;margin:6px 0 14px;font-size:var(--fs-4);color:var(--text2);}
+.lm-mul{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.lm-mul input[type=range]{width:200px;max-width:100%;height:24px;margin:0;accent-color:var(--accent);cursor:pointer;}
+.lm-mul output{font-variant-numeric:tabular-nums;font-weight:600;color:var(--text);min-width:48px;}
+#ls-edge-mul{margin:0 0 8px;}
+@media (pointer:coarse){.lm-mul input[type=range]{height:40px;}}
+.lm-edgebar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:32px;margin-bottom:8px;font-size:var(--fs-3);color:var(--text2);}
+.lm-edgebar[hidden],.lm-edgebar .seg[hidden]{display:none;}
+.lm-edgebar b{color:var(--text);}
+.lm-edgebar .nm-sd{flex:1 1 240px;min-width:0;}
+.well.edgemul .w-val{color:var(--accent-ink);}
 .lm-platebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:10px;}
 .lm-platebar .lm-read{flex:1 1 300px;margin-bottom:0;min-width:0;}
 .lm-assay.lm-fmt{min-width:0;height:32px;}   /* the select of the assay, smaller: it only says 96 or 384, and 32px is the height of a box (docs/UI.md; Beacon's bar is the same) */
@@ -2375,6 +2385,12 @@ var NewKit = (function(){
               <option value="384">384-well plate</option>
             </select>
             <div class="lm-read" id="lm-read"></div>
+          </div>
+          <div class="lm-edgebar" id="lm-edgebar" hidden>
+            <b>Edge multiplier</b>
+            <span class="lm-mul"><input id="lm-ebr" type="range" min="0.8" max="1.2" step="0.01" value="1" aria-label="Edge multiplier" oninput="lmPlateMulInput(this.value)" onchange="lmPlateMulDrop()" onpointerup="lmPlateMulDrop()"><output id="lm-ebo">× 1.00</output><button type="button" class="lm-link" onclick="lmSetEdgeMul(1)">Reset</button></span>
+            <div class="seg" id="lm-ebv" role="group" aria-label="Values on the plate"><button type="button" data-v="raw" onclick="lmPlateVals('raw')">Counts</button><button type="button" data-v="pct" onclick="lmPlateVals('pct')">% of vehicle</button></div>
+            <span class="nm-sd" id="lm-ebnote"></span>
           </div></div>
           <div class="well-grid-wrap"><div id="well-grid" class="well-grid"></div></div>
         </div>
@@ -2588,7 +2604,8 @@ var state = {
   // and compound zones [[pos,…]] in reading order. Zone z on plate p is compound p*S+z+1.
   layout: { grads: [], zones: [] },
   viabView: 'rel',          // with viabNorm on, what Results shows: 'signal' (the luminescence as it is) · 'viab' (the fluorescence itself) · 'rel' (signal ÷ fluorescence, the default)
-  edgeMode: 'off',          // Edge effect: 'off' · 'correct' (each plate's vehicle wells say how much its edge reads off; EdgeKit) · 'omit' (the outer ring is left out of the fit and of the controls)
+  edgeMode: 'off',          // Edge effect: 'off' · 'correct' (each plate's vehicle wells say how much its edge reads off; EdgeKit) · 'manual' (the outer wells are multiplied by edgeMul) · 'omit' (the outer ring is left out of the fit and of the controls)
+  edgeMul: 1,               // 'manual': what every outer-well reading is multiplied by, 0.8–1.2
   edgeInfo: [],             // per plate, from the last fit: {plate, fit (EdgeKit result), ring, uncovered}
   viabNorm: false,          // Normalise to viability: each reading is divided by the fluorescence of the same well (plate.viab) before the controls are applied
   plates: [{ signal: {}, file: '', name: '' }],   // what each plate owns: its reader values, and its name (empty = "Plate N"; nameSrc 'file' = taken from the reader file, 'user' = typed)
@@ -2690,7 +2707,7 @@ function lmSession(){
     v: 1, assay: document.getElementById('assay-type').value, assayId: state.assayId || '', format: state.format,
     layout: JSON.parse(JSON.stringify(state.layout)),
     plates: state.plates.map(function(p){ var o = { signal: Object.assign({}, p.signal), file: p.file || '', name: p.name || '', nameSrc: p.nameSrc || '' }; if (p.viab) { o.viab = Object.assign({}, p.viab); o.viabFile = p.viabFile || ''; } return o; }),
-    viabNorm: !!state.viabNorm, viabView: state.viabView, edge: lmEdgeMode(),
+    viabNorm: !!state.viabNorm, viabView: state.viabView, edge: lmEdgeMode(), edgeMul: lmEdgeMul(),
     names: state.names.map(function(n){ return n == null ? '' : String(n); }),
     ctrl: Array.from(state.ctrlWells), zero: Array.from(state.zeroCtrlWells), excluded: Array.from(state.excluded),
     settings: _rsVals(), units: { u: state.units.u, log: !!state.units.log }
@@ -2700,7 +2717,7 @@ function lmSession(){
 // moving a fit setting is still the same analysis, so sending again updates it in Labbook instead of
 // adding a second copy; a different plate is a different result.
 function lmDataId(){
-  var str = JSON.stringify([state.format, state.layout, state.plates.map(function(p){ var k = Object.keys(p.signal).sort(); return k.map(function(q){ return q + '=' + p.signal[q]; }); }), (lmViabOn() ? state.plates.map(function(p){ var v = p.viab || {}; return Object.keys(v).sort().map(function(q){ return q + '=' + v[q]; }); }) : 0), Array.from(state.ctrlWells).sort(), Array.from(state.zeroCtrlWells).sort()].concat(lmViabOn() && state.viabView !== 'rel' ? ['view ' + state.viabView] : []).concat(lmEdgeEff() !== 'off' ? ['edge ' + lmEdgeEff()] : []));
+  var str = JSON.stringify([state.format, state.layout, state.plates.map(function(p){ var k = Object.keys(p.signal).sort(); return k.map(function(q){ return q + '=' + p.signal[q]; }); }), (lmViabOn() ? state.plates.map(function(p){ var v = p.viab || {}; return Object.keys(v).sort().map(function(q){ return q + '=' + v[q]; }); }) : 0), Array.from(state.ctrlWells).sort(), Array.from(state.zeroCtrlWells).sort()].concat(lmViabOn() && state.viabView !== 'rel' ? ['view ' + state.viabView] : []).concat(lmEdgeEff() !== 'off' ? ['edge ' + lmEdgeEff() + (lmEdgeEff() === 'manual' ? ' ' + lmEdgeMul() : '')] : []));
   var h = 5381; for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
   return 'lumina-' + (h >>> 0).toString(36);
 }
@@ -2721,7 +2738,7 @@ function lmLoadSession(sess, link){
   var pls = _lmArr(sess.plates).map(function(p){ var o = { signal: Object.assign({}, p && p.signal), file: (p && p.file) || '', name: (p && p.name) || '', nameSrc: (p && p.nameSrc) || undefined }; if (p && p.viab) { o.viab = Object.assign({}, p.viab); o.viabFile = p.viabFile || ''; } return o; });
   state.plates = pls.length ? pls : [_lmNewPlate()];
   state.viabNorm = !!sess.viabNorm; state.viabView = _lmViabViewOk(sess.viabView) ? sess.viabView : (sess.viabAlone ? 'viab' : 'rel');
-  state.edgeMode = LM_EDGE_MODES.indexOf(sess.edge) >= 0 ? sess.edge : 'off';
+  state.edgeMode = LM_EDGE_MODES.indexOf(sess.edge) >= 0 ? sess.edge : 'off'; state.edgeMul = _lmMulOk(sess.edgeMul);
   state.plate = 0;
   state.names = _lmArr(sess.names).map(function(n){ return n == null ? '' : String(n); });
   state.assayId = typeof sess.assayId === 'string' ? sess.assayId : '';
@@ -2956,7 +2973,7 @@ function _snapshotState(){
   return {
     format: state.format, rows: state.rows, cols: state.cols,
     layout: JSON.parse(JSON.stringify(state.layout)),
-    plates: JSON.parse(JSON.stringify(state.plates)), viabNorm: !!state.viabNorm, viabView: state.viabView, edgeMode: lmEdgeMode(),
+    plates: JSON.parse(JSON.stringify(state.plates)), viabNorm: !!state.viabNorm, viabView: state.viabView, edgeMode: lmEdgeMode(), edgeMul: lmEdgeMul(),
     names: state.names.slice(), plate: state.plate,
     ctrlWells: new Set(state.ctrlWells),
     zeroCtrlWells: new Set(state.zeroCtrlWells),
@@ -2965,7 +2982,7 @@ function _snapshotState(){
 }
 function _restoreSnapshot(snap){
   state.format = snap.format; state.rows = snap.rows; state.cols = snap.cols;
-  state.layout = snap.layout; state.plates = snap.plates; state.names = snap.names; state.plate = snap.plate; state.viabNorm = !!snap.viabNorm; state.viabView = _lmViabViewOk(snap.viabView) ? snap.viabView : 'rel'; state.edgeMode = LM_EDGE_MODES.indexOf(snap.edgeMode) >= 0 ? snap.edgeMode : 'off';
+  state.layout = snap.layout; state.plates = snap.plates; state.names = snap.names; state.plate = snap.plate; state.viabNorm = !!snap.viabNorm; state.viabView = _lmViabViewOk(snap.viabView) ? snap.viabView : 'rel'; state.edgeMode = LM_EDGE_MODES.indexOf(snap.edgeMode) >= 0 ? snap.edgeMode : 'off'; state.edgeMul = _lmMulOk(snap.edgeMul);
   state.ctrlWells = snap.ctrlWells;
   state.zeroCtrlWells = snap.zeroCtrlWells;
   state.excluded = snap.excluded || new Set(); LM_NX = null;
@@ -3335,7 +3352,7 @@ function _lmCtrlStat(wd, set){
 function _lmNormCell(st){ return st.n ? esc(_num(st.mean)) + ' <span class="nm-sd">± ' + esc(_num(st.sd)) + ' · n=' + st.n + '</span>' : '<span class="nm-sd">no readings</span>'; }
 function renderNorm(){
   var el = document.getElementById('nm-root'); if (!el) return;
-  var at = document.getElementById('assay-type').value, rules = lmRules(), wds = state.plates.map(function(pl, i){ return lmPlateWellData(i); });
+  var at = document.getElementById('assay-type').value, rules = lmRules(), wds = state.plates.map(function(pl, i){ return lmReadData(i); });
   var h = '<div class="nm-head"><b>Normalisation</b><span class="nm-note">Each well is divided by the mean of its control wells on its own plate; potencies are fitted to these values. A rule changes which wells it is divided by.</span></div>';
   h += '<div class="rs-tbl bare"><table class="nm-tbl"><thead><tr><th>#</th><th>Wells normalised</th><th>Divided by</th>' + state.plates.map(function(pl, i){ return '<th>' + esc(lmPlateName(i)) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>';
   rules.forEach(function(r, i){
@@ -3349,7 +3366,7 @@ function renderNorm(){
   h += '<tr class="nm-rest"><td></td><td>Every other well</td><td>' + (state.ctrlWells.size ? esc(_lmRange(state.ctrlWells)) + ' <span class="nm-sd">the 100% control</span>' : '<span class="nm-sd">no 100% control marked</span>') + '</td>' +
     wds.map(function(wd){ return '<td>' + _lmNormCell(_lmCtrlStat(wd, state.ctrlWells)) + '</td>'; }).join('') + '<td></td></tr>';
   h += '</tbody></table></div>';
-  var en = lmEdgeEff() !== 'off' ? lmEdgeResultsNote().replace(/<button.*<\/button>/, '') : '';
+  var en = lmEdgeEff() !== 'off' ? lmEdgeResultsNote(true) : '';
   if (en) h += '<div class="nm-head" style="margin-top:12px">' + en + '</div>';
   el.innerHTML = h;
 }
@@ -3364,7 +3381,7 @@ function _lmNormAoa(){
   var head = ['Rule', 'Wells normalised', 'Count', 'Divided by', 'Count'];
   state.plates.forEach(function(pl, i){ head.push(lmPlateName(i) + ' control mean', lmPlateName(i) + ' SD', lmPlateName(i) + ' n'); });
   aoa.push(head);
-  var wds = state.plates.map(function(pl, i){ return lmPlateWellData(i); });
+  var wds = state.plates.map(function(pl, i){ return lmReadData(i); });
   lmRules().forEach(function(r, i){
     var row = [i + 1, _lmRange(new Set(r.x)), r.x.length, _lmRange(new Set(r.y)), r.y.length];
     wds.forEach(function(wd){ var m = lmRuleMean(wd, r, at); row.push(m.n ? m.mean : '', m.n ? m.sd : '', m.n); });
@@ -3377,7 +3394,7 @@ function _lmNormAoa(){
 }
 // The same, for the workbook: read down the sheet — the rules first, then one table of control means for each plate (nothing beside anything).
 function _lmNormBlocks(){
-  var at = document.getElementById('assay-type').value, wds = state.plates.map(function(pl, i){ return lmPlateWellData(i); });
+  var at = document.getElementById('assay-type').value, wds = state.plates.map(function(pl, i){ return lmReadData(i); });
   var rules = [['Rule', 'Wells normalised', 'Count', 'Divided by', 'Count']];
   lmRules().forEach(function(r, i){ rules.push([i + 1, _lmRange(new Set(r.x)), r.x.length, _lmRange(new Set(r.y)), r.y.length]); });
   rules.push(['Every other well', '', '', state.ctrlWells.size ? _lmRange(state.ctrlWells) + ' (100% control)' : '(no 100% control)', state.ctrlWells.size]);
@@ -3388,7 +3405,7 @@ function _lmNormBlocks(){
     var m = _lmCtrlStat(wds[i], state.ctrlWells); t.push(['Every other well', m.n ? m.mean : '', m.n ? m.sd : '', m.n]);
     out.push({ title: 'CONTROL MEANS \u2014 ' + lmPlateName(i), aoa: t });
   });
-  if (state.rawEdge) out.push({ title: 'EDGE EFFECT', note: lmEdgeEff() === 'omit' ? 'Outer ring left out' : 'Measured from the vehicle wells of each plate; nothing imputed', aoa: [['Plate', 'Finding']].concat(lmEdgeEff() === 'omit' ? [['All plates', lmEdgeProtocolText()]] : (state.edgeInfo || []).filter(Boolean).map(function(x){ return [x.plate, lmEdgeWords(x)]; })) });
+  if (state.rawEdge) out.push({ title: 'EDGE EFFECT', note: lmEdgeEff() === 'omit' ? 'Outer ring left out' : lmEdgeEff() === 'manual' ? 'Outer wells multiplied by ' + lmEdgeMul().toFixed(2) : 'Measured from the vehicle wells of each plate; nothing imputed', aoa: [['Plate', 'Finding']].concat(lmEdgeEff() !== 'correct' ? [['All plates', lmEdgeProtocolText()]] : (state.edgeInfo || []).filter(Boolean).map(function(x){ return [x.plate, lmEdgeWords(x)]; })) });
   return out;
 }
 // Plates that hold readings but no viability while "Normalise to viability" is on — the analysis leaves them out and says so.
@@ -3405,7 +3422,75 @@ function lmViabMissing(){
 //    inside the plate and on the edge; if the layout cannot tell them apart nothing is changed and Results says why.
 //  · omit — the outer ring is left out of the fit and out of the controls (and said how many wells that costs).
 // A correction rescales the signal; it cannot undo the higher compound concentration of a well that lost volume — only 'omit' does.
-var LM_EDGE_MODES = ['off', 'correct', 'omit'];
+var LM_EDGE_MODES = ['off', 'correct', 'manual', 'omit'];
+var LM_MUL_MIN = 0.8, LM_MUL_MAX = 1.2;
+function _lmMulOk(v){ v = parseFloat(v); return isFinite(v) ? Math.min(LM_MUL_MAX, Math.max(LM_MUL_MIN, Math.round(v * 100) / 100)) : 1; }
+function lmEdgeMul(){ return _lmMulOk(state.edgeMul); }
+// A plate's wells as the analysis reads them: with the multiplier on, an outer well's value is multiplied (asRead keeps what the reader said).
+function lmReadData(p){
+  var wd = lmPlateWellData(p); if (lmEdgeEff() !== 'manual') return wd;
+  var k = lmEdgeMul();
+  Object.keys(wd).forEach(function(pos){ var d = wd[pos]; if (typeof d.measurement === 'number' && lmEdgeRing(pos)) { d.asRead = d.measurement; d.measurement = d.asRead * k; d.edgeK = k; } });
+  return wd;
+}
+function lmMulHtml(){
+  var v = lmEdgeMul();
+  return '<span class="lm-mul"><input type="range" min="' + LM_MUL_MIN + '" max="' + LM_MUL_MAX + '" step="0.01" value="' + v + '" aria-label="Edge multiplier" oninput="lmMulShow(this)" onchange="lmSetEdgeMul(this.value)"><output>× ' + v.toFixed(2) + '</output><button type="button" class="lm-link" onclick="lmSetEdgeMul(1)">Reset</button></span>';
+}
+function lmMulShow(inp){ inp.nextElementSibling.textContent = '× ' + _lmMulOk(inp.value).toFixed(2); }
+// ── The multiplier on the plate ──
+// The slider over the plate redraws the wells while it is dragged; the whole drag is one ⌘Z step.
+var LM_MULDRAG = false, LM_VALS = null;   // LM_VALS: 'raw' | 'pct'; null = % of vehicle while the multiplier is on
+function lmEdgeBarOn(){ var m = lmEdgeMode(), pl = state.plates[state.plate]; return (m === 'off' || m === 'manual') && !!pl && Object.keys(pl.signal).length > 0; }
+function lmPlatePct(){ if (!lmEdgeBarOn() || !state.ctrlWells.size || document.getElementById('assay-type').value === 'gain') return false; return LM_VALS ? LM_VALS === 'pct' : lmEdgeMode() === 'manual'; }
+// What the Readings view writes in each well: the count (an outer one multiplied), or the % of its control the fit would use.
+function lmPlateShown(p){
+  var out = {}, sgl = (state.plates[p] || { signal: {} }).signal, k = lmEdgeEff() === 'manual' ? lmEdgeMul() : 1;
+  if (!lmPlatePct()) { Object.keys(sgl).forEach(function(pos){ var v = sgl[pos]; if (v === '' || v === null || !isFinite(+v)) return; out[pos] = +v * (k !== 1 && lmEdgeRing(pos) ? k : 1); }); return out; }
+  var wd = lmReadData(p), at = document.getElementById('assay-type').value, c = _lmCtrlStat(wd, state.ctrlWells), z = _lmCtrlStat(wd, state.zeroCtrlWells), rules = lmRules().map(function(r){ return lmRuleMean(wd, r, at); });
+  Object.keys(wd).forEach(function(pos){
+    var v = wd[pos].measurement, ri = lmRuleIdx(pos), ref = ri >= 0 ? (rules[ri].ok ? rules[ri].mean : NaN) : c.mean, base = at === 'displacement' && z.n ? z.mean : 0;
+    if (typeof v === 'number' && isFinite(v) && ref > 0 && ref !== base) out[pos] = (v - base) / (ref - base) * 100;
+  });
+  return out;
+}
+function lmEdgeBar(){
+  var bar = document.getElementById('lm-edgebar'); if (!bar) return;
+  bar.hidden = !lmEdgeBarOn(); if (bar.hidden) return;
+  var v = lmEdgeMode() === 'manual' ? lmEdgeMul() : 1, pct = lmPlatePct(), seg = document.getElementById('lm-ebv'), sig = state.activeSubtab === 'signal';
+  document.getElementById('lm-ebr').value = v; document.getElementById('lm-ebo').textContent = '× ' + v.toFixed(2);
+  seg.hidden = !sig || !state.ctrlWells.size || document.getElementById('assay-type').value === 'gain';
+  Array.prototype.forEach.call(seg.children, function(b){ b.classList.toggle('active', (b.dataset.v === 'pct') === pct); });
+  document.getElementById('lm-ebnote').innerHTML = lmEdgeBalance(state.plate);
+}
+function lmPlateVals(v){ LM_VALS = v; renderGrid(); }
+function lmPlateMulInput(v){
+  v = _lmMulOk(v);
+  if (!LM_MULDRAG) { if (v === (lmEdgeMode() === 'manual' ? lmEdgeMul() : 1)) return; lmMark(); LM_MULDRAG = true; }
+  state.edgeMode = 'manual'; state.edgeMul = v;
+  if (state.activeSubtab !== 'signal') switchSubtab('signal'); else renderGrid();
+}
+function lmPlateMulDrop(){ if (!LM_MULDRAG) return; LM_MULDRAG = false; lmAfterChange(); lsEdgeFill(); }
+// Letting go of the slider sets the value (one ⌘Z step) and remakes whatever is on screen from it.
+function lmSetEdgeMul(v){
+  v = _lmMulOk(v); if (v === lmEdgeMul()) return;
+  var at = document.activeElement, inRes = !!(at && at.closest && at.closest('#rs-note'));
+  lmMark(); state.edgeMul = v; lmAfterChange(); lsEdgeFill();
+  if (document.getElementById('pane-results').classList.contains('active')) { _lmEnsureFit(true); renderResults(); if (inRes) { var el = document.querySelector('#rs-note .lm-mul input'); if (el) el.focus(); } }
+}
+// How the vehicle wells on the edge read against those inside, as read and with the multiplier: what the slider is set by.
+function lmEdgeBalance(only){
+  var out = [];
+  state.plates.forEach(function(pl, i){
+    if (only !== undefined && i !== only) return;
+    var pts = lmEdgePts(lmPlateWellData(i), state.ctrlWells), s = [0, 0], n = [0, 0];
+    pts.forEach(function(q){ var e = lmEdgeRing(q.well) ? 1 : 0; s[e] += q.v; n[e]++; });
+    if (!n[0] || !n[1] || !(s[0] > 0)) return;
+    var pc = (s[1] / n[1]) / (s[0] / n[0]) * 100;
+    out.push((state.plates.length > 1 && only === undefined ? esc(lmPlateName(i)) + ': ' : '') + 'Vehicle on the edge reads ' + pc.toFixed(0) + ' % of inside' + (lmEdgeEff() === 'manual' && lmEdgeMul() !== 1 ? ', ' + (pc * lmEdgeMul()).toFixed(0) + ' % with the multiplier.' : '.'));
+  });
+  return out.join(' ');
+}
 function lmEdgeMode(){ return LM_EDGE_MODES.indexOf(state.edgeMode) >= 0 ? state.edgeMode : 'off'; }
 // What is actually applied: an additive baseline (gain) has no multiplicative edge to divide out.
 function lmEdgeEff(){ var m = lmEdgeMode(), a = document.getElementById('assay-type'); return m === 'correct' && a && a.value === 'gain' ? 'off' : m; }
@@ -3418,7 +3503,7 @@ function lmEdgePts(wd, set){
 function lmSetEdge(m){
   if (LM_EDGE_MODES.indexOf(m) < 0 || m === lmEdgeMode()) return;
   lmMark(); state.edgeMode = m; lmAfterChange();
-  toast(m === 'correct' ? 'Edge effect: how much the outer wells read off will be measured from each plate’s vehicle wells. See Results.' : m === 'omit' ? 'Edge effect: the outer ring of the plate is left out of the fit and of the controls.' : 'Edge effect: off — the wells are used as they are.');
+  toast(m === 'manual' ? 'Edge effect: the readings of the outer wells are multiplied. Set the value with the slider.' : m === 'correct' ? 'Edge effect: how much the outer wells read off will be measured from each plate’s vehicle wells. See Results.' : m === 'omit' ? 'Edge effect: the outer ring of the plate is left out of the fit and of the controls.' : 'Edge effect: off — the wells are used as they are.');
 }
 var _lmPct = function(x){ return (x > 0 ? '+' : '−') + Math.abs(x).toFixed(1) + ' %'; };
 // One plate's finding in words: what was measured, with its 95 % interval, and what was done with it.
@@ -3439,6 +3524,7 @@ var LM_EDGE_CAVEAT = 'Dividing by a local vehicle level rescales the signal; it 
 function lmEdgePreviewHtml(){
   var mode = lmEdgeMode(), geom = lmEdgeGeom(), out = [];
   if (mode === 'off') return '';
+  if (mode === 'manual') return 'Rows A and ' + EdgeKit.rowName(state.rows - 1) + ', columns 1 and ' + state.cols + ' are multiplied by ' + lmEdgeMul().toFixed(2) + '. ' + lmEdgeBalance();
   var withData = state.plates.map(function(pl, i){ return i; }).filter(function(i){ return Object.keys(state.plates[i].signal).length; });
   if (!state.ctrlWells.size) return 'Mark the vehicle wells first.';
   if (mode === 'omit') {
@@ -3455,20 +3541,23 @@ function lmEdgePreviewHtml(){
   return groups.map(function(g){ return (withData.length > 1 ? '<b>' + esc(g.p.length === withData.length ? 'All plates' : g.p.join(', ')) + '</b>: ' : '') + g.t; }).join('<br>');
 }
 // Results: one line per plate; empty when the option is off.
-function lmEdgeResultsNote(){
+function lmEdgeResultsNote(plain){
   var mode = lmEdgeEff(); if (mode === 'off') return '';
+  var set = plain ? '' : '<button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Edge settings</button>';
+  if (mode === 'manual') return '<span><b>Edge effect: outer wells × ' + lmEdgeMul().toFixed(2) + '</b> <span class="nm-sd">' + lmEdgeBalance() + '</span></span>' + (plain ? '' : lmMulHtml()) + set;
   var info = (state.edgeInfo || []).filter(Boolean);
   if (mode === 'omit') { var n = state.rawRows ? state.rawRows.filter(function(r){ return r.edgeOut && !r.isCtrl; }).length : 0;
-    return '<span><b>Edge effect: outer ring left out</b> — ' + n + ' compound well' + (n === 1 ? '' : 's') + ' on the outer ring, vehicle included, are not used. This also removes edge wells concentrated by evaporation.</span><button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Edge settings</button>'; }
+    return '<span><b>Edge effect: outer ring left out</b> — ' + n + ' compound well' + (n === 1 ? '' : 's') + ' on the outer ring, vehicle included, are not used. This also removes edge wells concentrated by evaporation.</span>' + set; }
   if (!info.length) return '';
   var groups = [];   // plates that say the same thing are one sentence
   info.forEach(function(x){ var t = lmEdgeWords(x) + (x.fit && x.fit.ok && x.uncovered ? ' ' + x.uncovered + ' compound well' + (x.uncovered > 1 ? 's' : '') + ' on an uncorrected side.' : ''), g = groups.filter(function(y){ return y.t === t; })[0]; if (g) g.p.push(x.plate); else groups.push({ t: t, p: [x.plate] }); });
   var anyOk = info.some(function(x){ return x.fit && x.fit.ok && x.fit.applied; });
-  return '<span><b>Edge effect</b> — ' + groups.map(function(g){ return (info.length > 1 ? esc(g.p.length === info.length ? 'All plates' : g.p.join(', ')) + ': ' : '') + esc(g.t); }).join(' ') + (anyOk ? ' <span class="nm-sd">' + esc(LM_EDGE_CAVEAT) + '</span>' : '') + '</span><button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Edge settings</button>';
+  return '<span><b>Edge effect</b> — ' + groups.map(function(g){ return (info.length > 1 ? esc(g.p.length === info.length ? 'All plates' : g.p.join(', ')) + ': ' : '') + esc(g.t); }).join(' ') + (anyOk ? ' <span class="nm-sd">' + esc(LM_EDGE_CAVEAT) + '</span>' : '') + '</span>' + set;
 }
 // Plain text for the workbook's protocol sheet.
 function lmEdgeProtocolText(){
   var mode = lmEdgeEff();
+  if (mode === 'manual') return 'The readings of the outer wells (rows A and ' + EdgeKit.rowName(state.rows - 1) + ', columns 1 and ' + state.cols + '), controls included, were multiplied by ' + lmEdgeMul().toFixed(2) + ' before normalisation.';
   if (mode === 'omit') return 'The outer ring of the plate (rows A and ' + EdgeKit.rowName(state.rows - 1) + ', columns 1 and ' + state.cols + ') was left out of the fit and of the controls.';
   return 'Edge effect corrected from the vehicle wells of each plate (log-additive model with one term per side; a joint F-test and then a t-test for each side at p < 0.05, an effect of at least 2 % to be kept). ' + (state.edgeInfo || []).filter(Boolean).map(function(x){ return x.plate + ': ' + lmEdgeWords(x); }).join(' ') + ' ' + LM_EDGE_CAVEAT;
 }
@@ -4271,6 +4360,7 @@ function wellPos(r, c){ return String.fromCharCode(65 + r) + (c + 1); }
 function renderGrid(){
   var grid = document.getElementById('well-grid');
   var rows = state.rows, cols = state.cols;
+  lmEdgeBar();
   var cellPx = _lmCellPx(cols, rows);
   var sig = state.activeSubtab === 'signal';
   var P = state.plate, zm = _lmZoneMap(), sgl = (state.plates[P] || { signal: {} }).signal;
@@ -4278,7 +4368,8 @@ function renderGrid(){
   // is what makes a dead column or an edge effect obvious. (It replaces the separate plate
   // heatmap the Visualization tab used to draw from the same numbers.)
   var rfont = Math.min(15, Math.max(9, cellPx * .24)), rfit = Math.max(2, Math.floor((cellPx - 10) / (rfont * .68)));   // how many characters a reading may take
-  var sv = sig ? Object.keys(sgl).map(function(k){ return +sgl[k]; }).filter(isFinite) : [];
+  var shownV = sig ? lmPlateShown(P) : {}, asPct = sig && lmPlatePct(), mulOn = sig && lmEdgeEff() === 'manual' && lmEdgeMul() !== 1;
+  var sv = Object.keys(shownV).map(function(k){ return shownV[k]; }).filter(isFinite);
   var rforce = sv.some(function(v){ return String(Math.round(v * 100) / 100).length > rfit; });
   var vLo = sv.length ? Math.min.apply(null, sv) : 0, vHi = sv.length ? Math.max.apply(null, sv) : 1;
   // A header carries a concentration when every gradient well under it shares one — which is
@@ -4302,6 +4393,7 @@ function renderGrid(){
   grid.classList.toggle('vh', anyCol && cols <= 12 && cellPx < 46);
   grid.classList.toggle('vconc', anyRow);
   cellPx = _lmCellPx(cols, rows);   // again, now the header it has to leave room for is known
+  if (anyCol && cols <= 12 && cellPx < 46 && !grid.classList.contains('vh')) { grid.classList.add('vh'); cellPx = _lmCellPx(cols, rows); }   // the taller header can narrow the wells under the width a label needs
   grid.style.gridTemplateColumns = (anyRow ? 58 : 24) + 'px repeat(' + cols + ', ' + cellPx + 'px)';
   // Shade by point index: the highest concentration darkest, so each series' direction is
   // visible without a number.
@@ -4332,7 +4424,8 @@ function renderGrid(){
       var isCtrl = state.ctrlWells.has(pos), isZero = state.zeroCtrlWells.has(pos);
       var m = sgl[pos], hasM = m !== undefined && m !== null && m !== '';
       var cellHtml = '', bg = '';
-      if (sig) { if (hasM && isFinite(+m)) bg = 'background:rgba(94,135,197,' + (0.08 + 0.5 * (vHi > vLo ? (+m - vLo) / (vHi - vLo) : 0.5)).toFixed(2) + ');'; }
+      var sval = shownV[pos], isMul = mulOn && hasM && lmEdgeRing(pos);
+      if (sig) { if (sval !== undefined) bg = 'background:rgba(94,135,197,' + (0.08 + 0.5 * (vHi > vLo ? (sval - vLo) / (vHi - vLo) : 0.5)).toFixed(2) + ');'; }
       else if (zi !== undefined) bg = 'background:rgba(' + _lmColor(zi).join(',') + ',' + alphaFor(pos).toFixed(2) + ');';
       else if (conc !== undefined) bg = 'background:rgba(' + LM_GREY.join(',') + ',' + (alphaFor(pos) * 0.45).toFixed(2) + ');';
       if (!sig) {
@@ -4342,10 +4435,12 @@ function renderGrid(){
         else if (isZero) cellHtml = '<div class="w-ctl">0' + pc + '</div>';
         else if (conc !== undefined && !shown) cellHtml = '<div class="w-conc">' + fmtConc(conc).replace(' ', '<br>') + '</div>';
       } else if (hasM) {
-        cellHtml = '<div class="w-val">' + esc(_lmReadFmt(m, rfit, rforce)) + '</div>';
+        cellHtml = '<div class="w-val">' + esc(asPct ? (sval === undefined ? '–' : Math.round(sval) + (cellPx < 34 ? '' : '%')) : _lmReadFmt(sval === undefined ? m : sval, rfit, rforce)) + '</div>';
       }
       var n = zi !== undefined ? lmCpdNo(P, zi) : 0;
       var tip = pos + (n ? ' · #' + n + ' ' + lmCpdName(n) : '') + (conc !== undefined ? ' · ' + fmtConc(conc) : '') + (isCtrl ? ' · 100% control' : '') + (isZero ? ' · 0% control' : '') + (hasM ? ' · signal ' + m : '');
+      if (isMul) tip += ' · × ' + lmEdgeMul().toFixed(2) + (asPct ? '' : ' = ' + _num(+m * lmEdgeMul()));
+      if (asPct && sval !== undefined) tip += ' · ' + sval.toFixed(1) + ' % of its control';
       var isEx = sig && state.excluded.has(P + ':' + pos);
       if (isEx) tip += ' · left out of its curve';
       var nrCls = '', nrSty = '';
@@ -4357,7 +4452,7 @@ function renderGrid(){
       }
       var nri = lmRuleIdx(pos), nrs = lmRules(), nrYi = -1; nrs.forEach(function(rr, qi){ if (nrYi < 0 && rr.y.indexOf(pos) >= 0) nrYi = qi; });
       if (nri >= 0) tip += ' · divided by ' + _lmRange(new Set(nrs[nri].y)) + ' (rule ' + (nri + 1) + ')'; else if (nrYi >= 0) tip += ' · the control of rule ' + (nrYi + 1);
-      var wellClass = 'well' + nrCls + (isCtrl ? ' has-ctrl' : '') + (isZero ? ' has-zero' : '') + (isEx ? ' has-ex' : '') + (LM_SEL.has(pos) ? ' sel' : '');
+      var wellClass = 'well' + nrCls + (isCtrl ? ' has-ctrl' : '') + (isZero ? ' has-zero' : '') + (isEx ? ' has-ex' : '') + (isMul ? ' edgemul' : '') + (LM_SEL.has(pos) ? ' sel' : '');
       html += '<div class="' + wellClass + '" data-pos="' + pos + '" title="' + esc(tip) + '" style="' + at(r + 2, c2 + 2) + nrSty + 'width:' + cellPx + 'px;height:' + cellPx + 'px;' + bg + '">' + cellHtml + '</div>';
     }
   }
@@ -4372,6 +4467,7 @@ function renderGrid(){
   grid.style.setProperty('--wpx', cellPx + 'px');
   grid.classList.toggle('lm-tiny', cellPx < 24);
   grid.innerHTML = html;
+  lmEdgeBar();
 }
 // The plate takes the room it has (Jon, 2026-09-28: "hay márgenes vacíos"). It used to be a fixed
 // 38 px a well — a 470 px plate with the rest of a wide screen empty beside the panel. The well
@@ -5187,12 +5283,12 @@ function lsControls(){
 }
 // Long assays read low on the outer wells. Off by default; the finding is shown here as soon as the controls are marked.
 function lsEdgeGroup(){
-  var gain = lsEl('assay-type').value === 'gain', m = lmEdgeMode(), items = [['off', 'Off'], ['correct', 'Correct from the controls', gain ? 'Not for an additive baseline' : 'Divide edge wells by the vehicle level for their own place'], ['omit', 'Leave out the outer ring', 'Do not use rows A and H, columns 1 and 12']];
-  return SetupKit.group('Edge effect', '<span class="sx-opt">long assays</span>', SetupKit.field('', '', SetupKit.seg('ls-edge', gain ? [items[0], items[2]] : items, m === 'correct' && gain ? 'off' : m, 'v', 'Edge effect'),
-    'Outer wells often read low after days in the incubator (evaporation). <b>Correct</b> measures each side’s offset from <i>your vehicle wells</i> (needed both inside and on the edge) and removes it. <b>Leave out</b> ignores the outer wells.') +
-    '<div class="sx-hint" id="ls-edge-note"></div>');
+  var gain = lsEl('assay-type').value === 'gain', m = lmEdgeMode(), items = [['off', 'Off'], ['correct', 'Correct from the controls', gain ? 'Not for an additive baseline' : 'Divide edge wells by the vehicle level for their own place'], ['manual', 'Multiplier', 'Multiply the readings of the outer wells'], ['omit', 'Leave out the outer ring', 'Do not use rows A and H, columns 1 and 12']];
+  return SetupKit.group('Edge effect', '<span class="sx-opt">long assays</span>', SetupKit.field('', '', SetupKit.seg('ls-edge', gain ? [items[0], items[2], items[3]] : items, m === 'correct' && gain ? 'off' : m, 'v', 'Edge effect'),
+    'Outer wells often read low after days in the incubator (evaporation). <b>Correct</b> measures each side’s offset from <i>your vehicle wells</i> (needed both inside and on the edge) and removes it. <b>Multiplier</b> multiplies the outer wells by the value you set. <b>Leave out</b> ignores the outer wells.') +
+    (m === 'manual' ? '<div id="ls-edge-mul">' + lmMulHtml() + '</div>' : '') + '<div class="sx-hint" id="ls-edge-note"></div>');
 }
-function lsEdgeFill(){ var el = lsEl('ls-edge-note'); if (el) el.innerHTML = lmEdgePreviewHtml(); }
+function lsEdgeFill(){ var el = lsEl('ls-edge-note'); if (el) el.innerHTML = lmEdgePreviewHtml(); var s = document.querySelector('#ls-edge-mul input'); if (s) { s.value = lmEdgeMul(); lmMulShow(s); } }
 // The control a drag on the plate paints: one of the rows, highlighted; clicking a row or its box picks it.
 function lsBrushKey(){ return LS.brush === 'zero' && lsCtlTexts().z ? 'zero' : 'ctrl'; }
 function lsBrush(k){
@@ -5695,7 +5791,7 @@ function _numFieldOr(id, fallback){
 function _lmFitSig(){
   var qc = Array.prototype.map.call(document.querySelectorAll('#rs-set input'), function(el){ return el.type === 'checkbox' ? el.checked : el.value; });
   return JSON.stringify([document.getElementById('assay-type').value, state.format, state.layout, state.plates.map(function(p, i){ return [lmPlateName(i), p.signal, lmViabOn() ? (p.viab || null) : 0]; }), lmViabOn() ? state.viabView : 0,
-    state.names, Array.from(state.ctrlWells), Array.from(state.zeroCtrlWells), Array.from(state.excluded).sort(), qc, lmEdgeEff()]);
+    state.names, Array.from(state.ctrlWells), Array.from(state.zeroCtrlWells), Array.from(state.excluded).sort(), qc, lmEdgeEff(), lmEdgeEff() === 'manual' ? lmEdgeMul() : 0]);
 }
 function _lmFitFail(msg, quiet){
   resetAnalysisOutputs();
@@ -5738,12 +5834,12 @@ function runLuminaAnalysis(opts){
   // Every vehicle well on the ring and the ring left out: there is no 100 % — say so instead of quietly fitting raw counts.
   if (omitEdge && ctrlWells.size && !ctrlSet.size) return _lmFitFail('Every vehicle well is on the outer ring, which is left out, so there is no 100 %. Put vehicle wells inside the plate, or turn the option off.', quiet);
   state.plates.forEach(function(pl, p){
-    var wd = lmPlateWellData(p), prow = [];
+    var wd = lmReadData(p), prow = [];
     Object.keys(wd).forEach(function(pos){
       var d = wd[pos];
       if (!d.sampleId || d.conc === undefined || d.conc === null || isNaN(d.conc) || d.conc <= 0) return;
       if (d.measurement === undefined || d.measurement === null || isNaN(d.measurement)) return;
-      prow.push({ sigRaw: d.signalRaw, viab: d.viab, plate: p + 1, plateName: lmPlateName(p), well: pos, sampleId: d.sampleId, conc: d.conc, log10Conc: Math.log10(d.conc), measurement: d.measurement, measurementRaw: d.measurement, isCtrl: ctrlWells.has(pos), excl: state.excluded.has(p + ':' + pos) || (omitEdge && lmEdgeRing(pos)), edgeOut: omitEdge && lmEdgeRing(pos) });
+      prow.push({ sigRaw: d.signalRaw, viab: d.viab, plate: p + 1, plateName: lmPlateName(p), well: pos, sampleId: d.sampleId, conc: d.conc, log10Conc: Math.log10(d.conc), measurement: d.measurement, measurementRaw: d.asRead !== undefined ? d.asRead : d.measurement, read: d.measurement, edgeK: d.edgeK, isCtrl: ctrlWells.has(pos), excl: state.excluded.has(p + ':' + pos) || (omitEdge && lmEdgeRing(pos)), edgeOut: omitEdge && lmEdgeRing(pos) });
     });
     // 2. Control normalization (mirrors Echo's runAnalysisJS control-normalization branch)
     var ctrlSum=0, ctrlN=0, zpSum=0, zpN=0;
@@ -5785,12 +5881,12 @@ function runLuminaAnalysis(opts){
     if (plateGood) { okPlate[p] = true; anyCtrl = true; prow.forEach(function(r){
       if (r.ref === undefined) return;
       if (assayType === 'gain') {
-        r.measurement = r.measurementRaw - r.ref;
+        r.measurement = r.read - r.ref;
       } else if (assayType === 'displacement' && !isNaN(zpMean)) {
         var zE = zpMean * (r.edgeF || 1), denom = r.ref - zE;   // whatever makes an edge well read lower scales its background too
-        r.measurement = denom !== 0 ? ((r.measurementRaw - zE)/denom)*100 : (r.measurementRaw/r.ref)*100;
+        r.measurement = denom !== 0 ? ((r.read - zE)/denom)*100 : (r.read/r.ref)*100;
       } else {
-        r.measurement = (r.measurementRaw/r.ref)*100;
+        r.measurement = (r.read/r.ref)*100;
       }
     }); }
     if (state.edgeInfo[p]) { var ef = state.edgeInfo[p].fit; prow.forEach(function(r){ if (r.isCtrl) return; var qq = EdgeKit.wellRC(r.well); if (!qq || !EdgeKit.isEdge(qq.r, qq.c, geomE.R, geomE.C)) return; state.edgeInfo[p].ring++; if (edge && !ef.covered(qq.r, qq.c)) state.edgeInfo[p].uncovered++; }); }
@@ -5807,7 +5903,7 @@ function runLuminaAnalysis(opts){
   var noViab = lmViabMissing();
   if (!rows.length) return _lmFitFail(noViab.length ? 'Normalise to viability is on, but ' + noViab.join(', ') + (noViab.length > 1 ? ' have' : ' has') + ' no viability reading. Drop the fluorescence (a GloMax file named like the plate), or switch it off.' : 'No well holds a compound, a concentration and a reading yet.', quiet);
   if (noViab.length && !quiet) toast('Left out — no viability reading: ' + noViab.join(', ') + '.');
-  state.rawViab = lmViabOn(); state.rawViabView = lmViabOn() ? state.viabView : ''; state.rawEdge = edgeMode !== 'off';
+  state.rawViab = lmViabOn(); state.rawViabView = lmViabOn() ? state.viabView : ''; state.rawEdge = edgeMode !== 'off' ? edgeMode : false;
   var doNormalize = anyCtrl;
   state.normalised = doNormalize;
   // Without a control the readings are raw counts. The percentage settings (fixed top and bottom, the
@@ -6376,9 +6472,9 @@ function lmPlateQC(){
   var host = document.getElementById('rs-qc'); if (!host) return;
   var rows = state.plates.map(function(pl, i){
     // With the edge corrected, the 100 % wells are shown restated at the interior level (their spread is then what is left, not the edge); with the ring left out, without its wells.
-    var wd = lmPlateWellData(i), eff = lmEdgeEff(), ei = state.edgeInfo && state.edgeInfo[i], ef = eff === 'correct' && ei && ei.fit && ei.fit.ok && ei.fit.applied ? ei.fit : null,
+    var wd = lmReadData(i), eff = lmEdgeEff(), ei = state.edgeInfo && state.edgeInfo[i], ef = eff === 'correct' && ei && ei.fit && ei.fit.ok && ei.fit.applied ? ei.fit : null,
       get = function(set, restate){ var v = []; set.forEach(function(pos){ var d = wd[pos]; if (!d || d.measurement === undefined || d.measurement === null || !isFinite(d.measurement)) return; if (restate && eff === 'omit' && lmEdgeRing(pos)) return; var q = restate && ef ? EdgeKit.wellRC(pos) : null; v.push(+d.measurement / (q ? ef.factor(q.r, q.c) : 1)); }); return v; };
-    return { name: lmPlateName(i) + (ef ? ' · edge-corrected' : eff === 'omit' ? ' · inside wells' : ''), w: StatsKit.controlWindow(get(state.ctrlWells, true), get(state.zeroCtrlWells), { minN: 3 }) };
+    return { name: lmPlateName(i) + (ef ? ' · edge-corrected' : eff === 'omit' ? ' · inside wells' : eff === 'manual' ? ' · edge × ' + lmEdgeMul().toFixed(2) : ''), w: StatsKit.controlWindow(get(state.ctrlWells, true), get(state.zeroCtrlWells), { minN: 3 }) };
   }).filter(function(r){ return r.w.pos.n > 0; });
   if (!rows.length) { host.hidden = true; return; }
   var f = function(v, d){ return v == null || !isFinite(v) ? '–' : (+v).toFixed(d === undefined ? 1 : d); }, ms = function(a){ return a.n ? _statNum(a.mean) + (a.n > 1 ? ' <span class="sd">± ' + _statNum(a.sd) + '</span>' : '') + ' <span class="sd">(' + a.n + ')</span>' : '–'; };
@@ -6539,11 +6635,11 @@ function exportResultsCSV(){
 // ══════════════════════════════════════════════════════════════
 function _rawHeader(){
   var u = state.units, hu = UNITS[lmUnit()].hdr;
-  return ['Sample_ID', 'Plate', 'Well', u.log ? 'Log10_Conc_' + hu : 'Concentration_' + hu].concat(u.log ? [] : ['Log10_Conc_M']).concat(['Measurement_normalised', 'Measurement_raw', 'Is_Control', 'Excluded_from_fit']).concat(state.rawEdge ? ['Reference_used', 'Edge_factor', 'Edge'] : []).concat(state.rawViab ? ['Signal', 'Viability_Reading'] : []).concat(lmHasRules() ? ['Normalised_against', 'Control_mean'] : []);
+  return ['Sample_ID', 'Plate', 'Well', u.log ? 'Log10_Conc_' + hu : 'Concentration_' + hu].concat(u.log ? [] : ['Log10_Conc_M']).concat(['Measurement_normalised', 'Measurement_raw', 'Is_Control', 'Excluded_from_fit']).concat(state.rawEdge ? ['Reference_used', state.rawEdge === 'manual' ? 'Edge_multiplier' : 'Edge_factor', 'Edge'] : []).concat(state.rawViab ? ['Signal', 'Viability_Reading'] : []).concat(lmHasRules() ? ['Normalised_against', 'Control_mean'] : []);
 }
 function _rawRow(r){
   var u = state.units;
-  return [r.sampleId, r.plateName, r.well, _concNum(r.conc)].concat(u.log ? [] : [+r.log10Conc.toFixed(4)]).concat([r.measurement, r.measurementRaw, r.isCtrl ? 'Yes' : 'No', r.excl ? 'Yes' : '']).concat(state.rawEdge ? [r.ref === undefined ? '' : r.ref, r.edgeF === undefined ? '' : +r.edgeF.toFixed(4), r.edgeOut ? 'left out (outer ring)' : (r.edgeF !== undefined && Math.abs(r.edgeF - 1) > 1e-9 ? 'corrected' : '')] : []).concat(state.rawViab ? [r.sigRaw === undefined ? '' : r.sigRaw, r.viab === undefined ? '' : r.viab] : []).concat(lmHasRules() ? [r.ruleNo && lmRules()[r.ruleNo - 1] ? 'Rule ' + r.ruleNo + ' (' + _lmRange(new Set(lmRules()[r.ruleNo - 1].y)) + ')' : '100% control', r.ref === undefined ? '' : r.ref] : []);
+  return [r.sampleId, r.plateName, r.well, _concNum(r.conc)].concat(u.log ? [] : [+r.log10Conc.toFixed(4)]).concat([r.measurement, r.measurementRaw, r.isCtrl ? 'Yes' : 'No', r.excl ? 'Yes' : '']).concat(state.rawEdge === 'manual' ? [r.ref === undefined ? '' : r.ref, r.edgeK === undefined ? '' : r.edgeK, r.edgeK !== undefined && r.edgeK !== 1 ? 'multiplied' : ''] : state.rawEdge ? [r.ref === undefined ? '' : r.ref, r.edgeF === undefined ? '' : +r.edgeF.toFixed(4), r.edgeOut ? 'left out (outer ring)' : (r.edgeF !== undefined && Math.abs(r.edgeF - 1) > 1e-9 ? 'corrected' : '')] : []).concat(state.rawViab ? [r.sigRaw === undefined ? '' : r.sigRaw, r.viab === undefined ? '' : r.viab] : []).concat(lmHasRules() ? [r.ruleNo && lmRules()[r.ruleNo - 1] ? 'Rule ' + r.ruleNo + ' (' + _lmRange(new Set(lmRules()[r.ruleNo - 1].y)) + ')' : '100% control', r.ref === undefined ? '' : r.ref] : []);
 }
 // A double read has three views (Results shows one at a time). The Excel export carries all of them: each view is fitted in turn, with its own
 // labels (DC50 or IC50…), and the view on screen is fitted again at the end. A view that cannot be fitted (a plate without viability) is named in the protocol.
