@@ -3368,6 +3368,70 @@ if (run('E86')) await guard('E86', async () => {
   await runWith({});
 });
 
+// E87 — the software suggests the grouping. Jon, 2026-12-02: "que el software mire todos los datos, busque patrones lógicos y sugiera
+// groupings". _gkSuggest reads every plate barcode and Sample ID, splits them into parts and offers the parts (and pairs of parts) that
+// divide the run into groups worth comparing — conditions first (pre/post, wt/ko, cell lines, time points) — and never a replicate
+// number, a concentration or the compound's own name. One click applies it; the one already in use is marked.
+if (run('E87')) await guard('E87', async () => {
+  await BACK_TO_ANALYSIS();
+  const T = await E(async () => {
+    const out = {}, LET = 'ABCDEFGHIJKLMNOP', mk = (plates, sids) => { const r = []; plates.forEach(b => sids.forEach(s => r.push({ barcode: b, sampleId: s }))); return r; };
+    const tops = (rows, cur) => _gkSuggest(rows, cur || { mode: 'first', map: '' }).map(x => ({ t: x.title, mode: x.mode, map: x.map, same: x.same, g: x.groups.map(g => g[0] + ':' + g[1]).join(',') }));
+    // Jon's run: one prefix on every plate, the condition only in the compound names
+    const jon = []; for (let i = 0; i < 21; i++) jon.push('BRD4_' + (i % 2 ? 'pre' : 'post') + '_' + LET[i % 16] + (i % 24 + 1));
+    out.jon = tops(mk(['HB-BRD4-01', 'HB-BRD4-02', 'HB-BRD4-03', 'HB-BRD4-04'], jon));
+    // targets by plate name, compounds named EDA-013 (an identifier), the rule already in use
+    const eda = []; for (let i = 13; i < 30; i++) eda.push('EDA-0' + i);
+    out.targets = tops(mk(['BRD2-01', 'BRD2-02', 'BRD3-01', 'BRD3-02', 'BRD4-01', 'BRD4-02'], eda));
+    // cell line × time × compound: the cell line, the time, the pair — not the compound
+    const ct = []; ['HEK293', 'Jurkat'].forEach(c => ['24h', '72h'].forEach(h => { for (let i = 1; i <= 6; i++) ct.push(c + '_' + h + '_cmpd' + i + '_' + LET[i] + (i + 2)); }));
+    out.ct = tops(mk(['P-01', 'P-02'], ct));
+    // replicate numbers and concentrations are not groups
+    const rep = []; ['rep1', 'rep2', 'rep3'].forEach(r => { for (let i = 1; i <= 8; i++) rep.push('cpd' + i + '_' + r + '_' + LET[i] + '3'); });
+    const dose = []; ['10uM', '1uM', '100nM'].forEach(r => { for (let i = 1; i <= 8; i++) dose.push('cpd' + i + '_' + r + '_' + LET[i] + '3'); });
+    out.rep = tops(mk(['X-01'], rep)); out.dose = tops(mk(['X-01'], dose));
+    // a name with no structure at all offers nothing
+    out.none = tops(mk(['P1', 'P2', 'P3'], ['alpha', 'beta', 'gamma', 'delta', 'eps', 'zeta']));
+    // the user's current choice is marked and a pair of rules that split the run alike is one suggestion
+    out.inuse = tops(mk(['HB-BRD4-01', 'HB-BRD4-02', 'HB-BRD4-03', 'HB-BRD4-04'], jon), { mode: 'sid-part', map: '2' });
+    return out;
+  });
+  const j0 = T.jon[0] || {};
+  check('E87', "Jon's run (one plate prefix, pre/post in the Sample ID): the best suggestion is part 2 of the Sample ID with pre and post; the plate number (01–04) is not offered",
+    j0.mode === 'sid-part' && j0.map === '2' && /pre:10/.test(j0.g) && /post:11/.test(j0.g) && !j0.same && T.jon.every(x => x.mode === 'sid-part'), T.jon);
+  check('E87', 'targets in the plate name: part 1 of the plate name, recognised as the rule already in use, and no compound identifier suggested', T.targets.length === 1 && T.targets[0].mode === 'first' && T.targets[0].same && /BRD2:2/.test(T.targets[0].g), T.targets);
+  const ts = T.ct.map(x => x.t).join('|');
+  check('E87', 'cell line × time × compound: the cell line, the time and the pair are offered, the compound name (part 3) is not', /part 1\b/.test(ts) && /part 2\b/.test(ts) && /part 1 \+ part 2/.test(ts) && !/part 3/.test(ts), T.ct);
+  check('E87', 'replicate numbers (rep1…rep3) and concentrations (10uM, 1uM, 100nM) are never offered as groups', !T.rep.length && !T.dose.length, { rep: T.rep, dose: T.dose });
+  check('E87', 'names with no structure offer nothing', !T.none.length, T.none);
+  check('E87', 'the rule in use is marked, not offered as new', T.inuse[0] && T.inuse[0].same && T.inuse.filter(x => x.same).length === 1, T.inuse);
+  // the chip in the Setup dialog
+  const U = await E(async () => {
+    const out = {}, LET = 'ABCDEFGHIJKLMNOP', savedEcho = echoFiles.slice();
+    const txt = new TextDecoder().decode(Uint8Array.from(atob(_TEST_ECHO_B64), c => c.charCodeAt(0)));
+    const lines = txt.split(/\r?\n/), hi = lines.findIndex(l => /destination.*well/i.test(l)), si = lines[hi].split(',').findIndex(h => /sample.?id/i.test(h));
+    const mod = lines.map((l, i) => { if (i <= hi || !l.trim()) return l; const c = l.split(','), m = /^EDA-(\d+)$/.exec(c[si]); if (!m) return l; const n = +m[1]; c[si] = 'BRD4_' + (n % 2 ? 'pre' : 'post') + '_' + LET[n % 16] + (n % 24 + 1); return c.join(','); }).join('\n');
+    echoFiles = [new File([mod], 'sid.csv', { type: 'text/csv' })];
+    document.getElementById('p-group-mode').value = 'first'; onGroupModeChange();
+    await echoReview();
+    const chips = [...document.querySelectorAll('#p-group-suggest .gk-chip')];
+    out.chips = chips.map(c => c.querySelector('.gk-t').textContent + ' | ' + c.querySelector('.gk-g').textContent);
+    chips[0] && chips[0].click();
+    out.mode = document.getElementById('p-group-mode').value; out.map = document.getElementById('p-group-map').value;
+    out.preview = document.getElementById('p-group-preview').textContent;
+    out.after = [...document.querySelectorAll('#p-group-suggest .gk-chip')].map(c => c.classList.contains('on') + ':' + c.querySelector('.gk-t').textContent);
+    window.__e87echo = savedEcho;
+    return out;
+  });
+  check('E87', 'the Setup dialog shows the chips; clicking the first applies the mode and its parts, the preview shows the two groups, and the chip is then marked in use',
+    U.chips.length >= 1 && /part 2/.test(U.chips[0]) && U.mode === 'sid-part' && U.map === '2' && /2 groups/.test(U.preview) && /BRD4_post|post/.test(U.preview) && /^true:Sample ID, part 2/.test(U.after[0] || ''), U);
+  const run2 = await runWith({ 'p-group-mode': 'sid-part', 'p-group-map': '2' });
+  const R2 = await E(() => ({ groups: [...new Set(_lastResultsData.map(x => x.Protein))].sort(), wrong: _lastResultsData.filter(r => (/_pre_/.test(r.Sample_ID) ? r.Protein !== 'pre' : r.Protein !== 'post')).length }));
+  check('E87', 'a run on "Sample ID, part 2" groups into pre and post', run2.n === 21 && R2.groups.join() === 'post,pre' && R2.wrong === 0, { n: run2.n, R2 });
+  await E(() => { document.getElementById('p-group-mode').value = 'first'; document.getElementById('p-group-map').value = ''; onGroupModeChange(); echoFiles = window.__e87echo; });
+  await runWith({});
+});
+
 await browser.close();
 const invs = [...new Set([...Object.keys(counts), ...out.map(x => x.inv)])].sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
 for (const inv of invs) {
