@@ -6,6 +6,7 @@
 <title>Echo Dose Response</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+:root{accent-color:var(--accent);}
 /* Tokens — see docs/UI.md. Light is the default and dark is the override: the Hub opens light,
    so writing dark-first meant every new rule was authored against the theme almost nobody sees. */
 :root {
@@ -409,6 +410,7 @@ td.nd{color:var(--text3);font-style:italic;text-decoration:underline dotted var(
 .strow select,.strow input[type="text"],.strow input[type="number"]{background:var(--surface3);border:1px solid var(--border2);border-radius:var(--r-1);padding:5px 8px;color:var(--text);font-family:var(--sans);font-size:var(--fs-2);outline:none;transition:border-color .2s;}
 .strow select:focus,.strow input:focus{border-color:var(--accent);}
 .strow input[type="number"]{width:70px;}
+.strow .sc-u{font-size:var(--fs-2);color:var(--text3);font-variant-numeric:tabular-nums;}
 /* One control height per toolbar row (docs/UI.md: 32px, 40px under the phone breakpoint). The
    Plots toolbar mixed 27px inputs, 29px selects and 36px buttons in one line. */
 .scatter-toolbar{--st-h:30px;}
@@ -416,7 +418,7 @@ td.nd{color:var(--text3);font-style:italic;text-decoration:underline dotted var(
 .cv-toolbar,.plate-toolbar{--st-h:30px;}
 .cv-toolbar select,.cv-toolbar .stbtn,.cv-toolbar input[type="number"],.plate-toolbar select,.plate-toolbar button{height:var(--st-h);min-height:var(--st-h);box-sizing:border-box;}
 @media(max-width:640px){.scatter-toolbar,.cv-toolbar,.plate-toolbar{--st-h:40px;}}
-.stbtn{padding:0 11px;height:28px;min-height:36px;border-radius:var(--r-1);background:var(--surface3);border:1px solid var(--border2);color:var(--text2);font-size:var(--fs-2);font-family:var(--sans);cursor:pointer;transition:all .2s;white-space:nowrap;display:inline-flex;align-items:center;}
+.stbtn{padding:0 11px;height:28px;min-height:36px;border-radius:var(--r-1);background:var(--surface3);border:1px solid var(--border2);color:var(--text2);font-size:var(--fs-2);font-family:var(--sans);cursor:pointer;transition:all .2s;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
 .stbtn:hover{background:var(--surface);color:var(--text);}
 .stbtn.active{background:var(--accent-dim);border-color:var(--accent);color:var(--text);font-weight:600;}
 .sc-clear{padding:0 8px;height:28px;border-radius:var(--r-1);background:none;border:1px solid var(--border2);color:var(--text3);font-size:var(--fs-2);cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;}
@@ -597,6 +599,20 @@ rect.pq-ok{fill:var(--accent);opacity:.55;}rect.pq-warn{fill:var(--warn);opacity
 .field input[type="checkbox"],.field input[type="radio"]{width:auto!important;min-width:0!important;background:none!important;border:none!important;padding:0!important;border-radius:0!important;box-shadow:none!important;cursor:pointer;}
 /* CURVES TAB */
 .cv-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface);flex-shrink:0;}
+.cv-toolbar select,.cv-toolbar input[type="number"],.cv-opts select{background:var(--surface3);border:1px solid var(--border2);border-radius:var(--r-1);padding:0 8px;color:var(--text);font-family:var(--sans);font-size:var(--fs-3);box-sizing:border-box;}
+.cv-toolbar select:focus-visible,.cv-toolbar input:focus-visible,.cv-opts select:focus-visible{border-color:var(--accent);}
+#cv-compound{min-width:190px;}
+.cv-toolbar input[type="number"]{width:76px;}
+.cv-chk{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-3);color:var(--text2);cursor:pointer;white-space:nowrap;}
+.cv-chk input{margin:0;}
+/* The Style panel: every field is a label over one 32px row, so selects, the slider and the checkbox sit on one line (2026-12-03). */
+.cv-opts{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface2);flex-shrink:0;}
+.cv-opt{display:flex;flex-direction:column;gap:4px;}
+.cv-opt-l{font-size:var(--fs-2);line-height:16px;color:var(--text3);white-space:nowrap;}
+.cv-opt-c{display:flex;align-items:center;gap:8px;height:32px;font-size:var(--fs-3);color:var(--text2);}
+.cv-opts select{height:32px;}
+.cv-opt-c input[type="range"]{width:90px;margin:0;}
+.cv-opt-c .cv-num{min-width:2ch;font-variant-numeric:tabular-nums;}
 .cv-stats{display:flex;gap:18px;padding:10px 20px;border-top:1px solid var(--border);background:var(--surface);flex-shrink:0;flex-wrap:wrap;}
 .cv-stat .csl{font-size:var(--fs-1);color:var(--text3);letter-spacing:.2px;margin-bottom:1px;}
 .cv-stat .csv{font-size:var(--fs-5);font-weight:500;color:var(--text);}
@@ -1154,11 +1170,9 @@ th[tabindex]:focus-visible{outline-offset:-2px;}
   .field input,.field select,.eg-srow input,.eg-srow select,.eg-in input,.eg-in select,.eg-selsm,.grad-wrap .field input,.grad-wrap .field select,.cv-toolbar select,.cv-toolbar input[type="number"],.cv-side-hd input,.cv-side-hd select,.plate-toolbar select,.pl-find,.scatter-toolbar select,.scatter-toolbar input[type="text"],.strow select,.strow input[type="text"],.strow input[type="number"],.hx-q,.sel-bar select,.sel-bar input[type="text"]{height:32px;min-height:32px;border-radius:var(--r-1);font-size:var(--fs-3);box-sizing:border-box;}
   .pl-find input{font-size:var(--fs-3);height:100%;min-height:24px;}
   .eg-x{border-radius:var(--r-1);}
-  #cv-prot,#cv-compound,#cv-ymin-fixed,#cv-ymax-fixed{border-radius:var(--r-1) !important;font-size:var(--fs-3) !important;}
   .sx-link{min-height:24px;}
   .hx-ic{width:32px;height:32px;}
   .hx-bar select,.hx-cmp select,.hx-sa select{height:32px;min-height:32px;border-radius:var(--r-1);font-size:var(--fs-3);box-sizing:border-box;}
-  #cv-ymin-fixed,#cv-ymax-fixed{width:76px !important;}
 }
 .hx-tg{font-size:var(--fs-3);}
 sub,sup{font-size:var(--fs-1);line-height:0;}
@@ -1590,7 +1604,7 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
 .sx-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border:1px solid var(--border2);border-radius:var(--r-1);background:var(--surface2);color:var(--text2);font-family:var(--sans);font-size:var(--fs-3);font-weight:600;white-space:nowrap;cursor:pointer;}
 .sx-btn:hover{border-color:var(--accent);color:var(--text);}
 .sx-link{border:none;background:none;min-height:24px;padding:2px 4px;border-radius:var(--r-1);color:var(--accent-ink,var(--accent));font-family:var(--sans);font-size:var(--fs-3);font-weight:500;cursor:pointer;}
-.sx-link{display:inline-flex;align-items:center;text-decoration:underline;text-decoration-color:var(--border2);text-underline-offset:3px;}
+.sx-link{display:inline-flex;align-items:center;gap:6px;text-decoration:underline;text-decoration-color:var(--border2);text-underline-offset:3px;}
 .sx-link:hover{text-decoration-color:currentColor;}
 .sx-inline .sx-link{min-height:32px;}
 .sx-ghost{height:32px;padding:0 10px;border:none;border-radius:var(--r-1);background:none;color:var(--text3);font-family:var(--sans);font-size:var(--fs-3);cursor:pointer;}
@@ -7929,9 +7943,9 @@ function renderBoxPlot(data) {
   // Row 3: Y axis range  (mirrors scatter row 4 but only Y since X is categorical)
   html += `<div class="strow">`;
   html += `<label style="min-width:52px;flex:none;">Y axis</label>`;
-  html += `<span style="font-size:10px;color:var(--text3);">min</span>`;
+  html += `<span class="sc-u">min</span>`;
   html += `<input type="number" id="bp-ymin" step="1" placeholder="auto" value="${prevYmin}" oninput="this.dataset.userSet=this.value?'1':'';renderBoxPlotVar()" style="${numStyle}">`;
-  html += `<span style="font-size:10px;color:var(--text3);">max</span>`;
+  html += `<span class="sc-u">max</span>`;
   html += `<input type="number" id="bp-ymax" step="1" placeholder="auto" value="${prevYmax}" oninput="this.dataset.userSet=this.value?'1':'';renderBoxPlotVar()" style="${numStyle}">`;
   html += `<button class="sc-clear" onclick="resetBpYRange()" title="Reset Y">↺</button>`;
   html += `</div>`;
@@ -8335,7 +8349,7 @@ function renderScatter(data) {
 
   panel.innerHTML = `
     <div class="strow" style="margin-bottom:6px;border-bottom:1px solid var(--border);padding-bottom:8px;">
-      <span style="font-size:11px;color:var(--text3);font-weight:500;letter-spacing:.5px;margin-right:8px;">PLOT TYPE</span>
+      <span class="rl">Plot type</span>
       <button class="stbtn active" id="ptype-scatter" onclick="switchPlotType('scatter')">Scatter</button>
       <button class="stbtn" id="ptype-box" onclick="switchPlotType('box')">Box plot</button>
       <button class="stbtn" id="ptype-sel" onclick="switchPlotType('selectivity')">Selectivity</button>
@@ -8344,7 +8358,7 @@ function renderScatter(data) {
     <div class="scatter-toolbar">
       <div class="strow" style="flex-wrap:wrap;gap:6px 10px;">
         <label>Unit</label>
-        <select id="sc-xunit" onchange="buildScatterChart()" style="font-size:11px;">
+        <select id="sc-xunit" onchange="buildScatterChart()">
           <option value="M">M</option>
           <option value="uM">µM</option>
           <option value="nM">nM</option>
@@ -8377,62 +8391,54 @@ function renderScatter(data) {
         <span style="width:1px;background:var(--border);align-self:stretch;margin:0 2px;"></span>
         <label>Dot</label>
         <input id="sc-dotsize" type="range" min="1" max="18" value="3" step="1" oninput="updateDotSize(this.value)" style="width:70px;cursor:pointer;">
-        <span id="sc-dotsize-val" style="font-family:var(--sans);font-size:11px;color:var(--text2);min-width:14px;">3</span>
+        <span id="sc-dotsize-val" class="sc-u" style="min-width:14px;">3</span>
         <label>Color</label>
-        <select id="sc-colorby" onchange="buildScatterChart()" style="font-size:11px;">
+        <select id="sc-colorby" onchange="buildScatterChart()">
           <option value="">Group</option>
           ${window._scatterAxisOpts.map(o=>`<option value="${o.value}">${o.label}</option>`).join('')}
         </select>
         <label>Size</label>
-        <select id="sc-sizeby" onchange="buildScatterChart()" style="font-size:11px;">
+        <select id="sc-sizeby" onchange="buildScatterChart()">
           <option value="">Fixed</option>
           ${window._scatterAxisOpts.map(o=>`<option value="${o.value}">${o.label}</option>`).join('')}
         </select>
         <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" id="sc-showcurve" onchange="buildScatterChart()"> Curve↗</label>
-        <button class="stbtn" style="margin-left:auto;font-size:11px;" onclick="(function(){var d=document.getElementById('sc-filters-wrap');var open=d.style.display!=='none';d.style.display=open?'none':'flex';this.classList.toggle('active',!open);}).call(this)">Filters <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.05em"><path d="M5 9l7 7 7-7"/></svg></button>
+        <button class="stbtn" style="margin-left:auto;" onclick="(function(){var d=document.getElementById('sc-filters-wrap');var open=d.style.display!=='none';d.style.display=open?'none':'flex';this.classList.toggle('active',!open);}).call(this)">Filters <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.05em"><path d="M5 9l7 7 7-7"/></svg></button>
       </div>
       <div id="sc-filters-wrap" style="display:none;flex-direction:column;gap:6px;">
         <div class="strow">
           <label style="min-width:52px;flex:none;">X axis</label>
-          <span style="font-size:10px;color:var(--text3);">min</span>
+          <span class="sc-u">min</span>
           <input type="number" id="sc-xmin" step="0.1" placeholder="auto"
-            oninput="debounceUpdateScatter(this)"
-            style="width:60px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
-          <span style="font-size:10px;color:var(--text3);">max</span>
+            oninput="debounceUpdateScatter(this)">
+          <span class="sc-u">max</span>
           <input type="number" id="sc-xmax" step="0.1" placeholder="auto"
-            oninput="debounceUpdateScatter(this)"
-            style="width:60px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
+            oninput="debounceUpdateScatter(this)">
           <button class="sc-clear" onclick="resetAxisRange('x')" title="Reset X">↺</button>
           <label style="margin-left:6px;">Y</label>
-          <span style="font-size:10px;color:var(--text3);">min</span>
+          <span class="sc-u">min</span>
           <input type="number" id="sc-ymin" step="1" placeholder="auto"
-            oninput="debounceUpdateScatter(this)"
-            style="width:60px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
-          <span style="font-size:10px;color:var(--text3);">max</span>
+            oninput="debounceUpdateScatter(this)">
+          <span class="sc-u">max</span>
           <input type="number" id="sc-ymax" step="1" placeholder="auto"
-            oninput="debounceUpdateScatter(this)"
-            style="width:60px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
+            oninput="debounceUpdateScatter(this)">
           <button class="sc-clear" onclick="resetAxisRange('y')" title="Reset Y">↺</button>
         </div>
         <div class="strow">
           ${_assayT!=='displacement'?`<label style="min-width:52px;flex:none;">${_scDmaxLbl} ≥</label>
           <input type="number" id="sc-dmax-min" step="1" placeholder="0" min="0" max="100"
-            oninput="debounceUpdateScatter(this)"
-            style="width:58px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
-          <span style="font-size:10px;color:var(--text3);">≤</span>
+            oninput="debounceUpdateScatter(this)">
+          <span class="sc-u">≤</span>
           <input type="number" id="sc-dmax-max" step="1" placeholder="100" min="0" max="100"
-            oninput="debounceUpdateScatter(this)"
-            style="width:58px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
-          <span style="font-size:10px;color:var(--text3);">%</span>`:''}
-          <label style="font-size:10px;color:var(--text3);margin-left:${_assayT!=='displacement'?'4':'0'}px;">DC₅₀</label>
+            oninput="debounceUpdateScatter(this)">
+          <span class="sc-u">%</span>`:''}
+          <label style="margin-left:${_assayT!=='displacement'?'4':'0'}px;">DC₅₀</label>
           <input type="number" id="sc-dc50-min" step="1" placeholder="0" min="0"
-            oninput="debounceUpdateScatter(this)"
-            style="width:68px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
-          <span style="font-size:10px;color:var(--text3);">–</span>
+            oninput="debounceUpdateScatter(this)">
+          <span class="sc-u">–</span>
           <input type="number" id="sc-dc50-max" step="1" placeholder="∞" min="0"
-            oninput="debounceUpdateScatter(this)"
-            style="width:68px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);">
-          <span style="font-size:10px;color:var(--text3);">nM</span>
+            oninput="debounceUpdateScatter(this)">
+          <span class="sc-u">nM</span>
           <button class="sc-clear" onclick="clearHitFilters()" title="Reset hit filters">↺</button>
         </div>
       </div>
@@ -10312,72 +10318,81 @@ function renderCurvesTab(data) {
       <button id="cv-mode-single" onclick="setCvMode('single')" class="stbtn active" style="border-radius:0;border:none;padding:5px 12px;">Single</button>
       <button id="cv-mode-compare" onclick="setCvMode('compare')" class="stbtn" style="border-radius:0;border:none;border-left:1px solid var(--border2);padding:5px 12px;">Compare</button>
     </div>
-    <select id="cv-prot" onchange="onCvFilterChange()" style="background:var(--surface3);border:1px solid var(--border2);border-radius:5px;padding:4px 8px;color:var(--text);font-family:var(--sans);font-size:11px;outline:none;">
+    <select id="cv-prot" onchange="onCvFilterChange()" aria-label="Group">
       <option value="all">All groups</option>
       ${proteins.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('')}
     </select>
-    <select id="cv-compound" aria-label="Compound" onchange="cvNav(0)" style="background:var(--surface3);border:1px solid var(--border2);border-radius:5px;padding:4px 8px;color:var(--text);font-family:var(--sans);font-size:11px;outline:none;min-width:190px;display:block;"></select>
+    <select id="cv-compound" aria-label="Compound" onchange="cvNav(0)"></select>
     <button class="stbtn" onclick="cvNav(-1)" id="cv-prev"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="vertical-align:-.15em"><path d="M14.5 5l-7 7 7 7"/></svg></button>
     <button class="stbtn" onclick="cvNav(+1)" id="cv-next"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="vertical-align:-.15em"><path d="M9.5 5l7 7-7 7"/></svg></button>
-    <button class="stbtn" id="cv-cust-btn" onclick="toggleCvCustom()" style="margin-left:4px;"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="vertical-align:-.15em"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.6l1.5 2.6 3-.4.5 3 2.6 1.5-1.6 2.7 1.6 2.7-2.6 1.5-.5 3-3-.4L12 21.4l-1.5-2.6-3 .4-.5-3L4.4 14.7 6 12 4.4 9.3l2.6-1.5.5-3 3 .4z"/></svg> Style</button>
-    <button class="stbtn" id="cv-struct-btn" onclick="toggleCvStructure()" style="" title="Show molecular structure on hover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;vertical-align:-2px;"><circle cx="12" cy="6" r="2.2"/><circle cx="5.5" cy="16.5" r="2.2"/><circle cx="18.5" cy="16.5" r="2.2"/><path d="M10.8 8L6.7 14.5M13.2 8l4.1 6.5M7.7 16.5h8.6"/></svg></button>
+    <button class="stbtn" id="cv-cust-btn" onclick="toggleCvCustom()"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="vertical-align:-.15em"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.6l1.5 2.6 3-.4.5 3 2.6 1.5-1.6 2.7 1.6 2.7-2.6 1.5-.5 3-3-.4L12 21.4l-1.5-2.6-3 .4-.5-3L4.4 14.7 6 12 4.4 9.3l2.6-1.5.5-3 3 .4z"/></svg> Style</button>
+    <button class="stbtn" id="cv-struct-btn" onclick="toggleCvStructure()" title="Show molecular structure on hover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;vertical-align:-2px;"><circle cx="12" cy="6" r="2.2"/><circle cx="5.5" cy="16.5" r="2.2"/><circle cx="18.5" cy="16.5" r="2.2"/><path d="M10.8 8L6.7 14.5M13.2 8l4.1 6.5M7.7 16.5h8.6"/></svg></button>
     <button class="stbtn" id="cv-ref-btn" onclick="cvPinRef()" title="Pin current compound as reference (shown as gray dashed in Single mode)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;vertical-align:-2px;"><path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z"/><path d="M12 15v6"/></svg> Ref</button>
     <button class="stbtn" id="cv-zoom-reset" onclick="cvResetZoom()" style="opacity:0.4;" title="Reset zoom (double-click canvas)">⊙ Zoom</button>
-    <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text2);cursor:pointer;white-space:nowrap;margin-left:8px;">
-      <input type="checkbox" id="cv-fix-y" onchange="_onCvFixYChange(this)"> Fix Y
-    </label>
-    <input type="number" id="cv-ymin-fixed" placeholder="Y min" aria-label="Fixed Y minimum" title="Fixed Y minimum" oninput="if(document.getElementById('cv-fix-y')?.checked)renderCvCurve(document.getElementById('cv-canvas')?._cvCompounds||[])" style="width:60px;background:var(--surface3);border:1px solid var(--border2);border-radius:5px;padding:3px 6px;color:var(--text);font-family:var(--sans);font-size:11px;outline:none;">
-    <input type="number" id="cv-ymax-fixed" placeholder="Y max" aria-label="Fixed Y maximum" title="Fixed Y maximum" oninput="if(document.getElementById('cv-fix-y')?.checked)renderCvCurve(document.getElementById('cv-canvas')?._cvCompounds||[])" style="width:60px;background:var(--surface3);border:1px solid var(--border2);border-radius:5px;padding:3px 6px;color:var(--text);font-family:var(--sans);font-size:11px;outline:none;">
+    <label class="cv-chk"><input type="checkbox" id="cv-fix-y" onchange="_onCvFixYChange(this)"> Fix Y</label>
+    <input type="number" id="cv-ymin-fixed" placeholder="Y min" aria-label="Fixed Y minimum" title="Fixed Y minimum" oninput="if(document.getElementById('cv-fix-y')?.checked)renderCvCurve(document.getElementById('cv-canvas')?._cvCompounds||[])">
+    <input type="number" id="cv-ymax-fixed" placeholder="Y max" aria-label="Fixed Y maximum" title="Fixed Y maximum" oninput="if(document.getElementById('cv-fix-y')?.checked)renderCvCurve(document.getElementById('cv-canvas')?._cvCompounds||[])">
     <button class="stbtn" id="cv-dl-btn" onclick="cvShowDownloadPicker()"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="vertical-align:-.15em"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg> Download</button>
   </div>
 
   <!-- CUSTOMISATION PANEL (collapsed by default) -->
-  <div id="cv-custom-panel" style="display:none;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface2);flex-shrink:0;">
-    <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;">
-      <div>
-        <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">Mode</div>
-        <select onchange="window._cvCfg.showReps=(this.value==='reps');renderCvCurve()" style="${_cvInputStyle()}" title="Switch between mean±SD and individual replicate points">
+  <div id="cv-custom-panel" class="cv-opts" style="display:none;">
+    <div class="cv-opt">
+      <span class="cv-opt-l">Mode</span>
+      <div class="cv-opt-c">
+        <select aria-label="Mode" onchange="window._cvCfg.showReps=(this.value==='reps');renderCvCurve()" title="Switch between mean±SD and individual replicate points">
           <option value="mean" ${!window._cvCfg.showReps?'selected':''}>Mean ± SD</option>
           <option value="reps" ${window._cvCfg.showReps?'selected':''}>Individual reps</option>
         </select>
       </div>
-      <div>
-        <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">Line</div>
-        <select onchange="window._cvCfg.lineStyle=this.value;renderCvCurve()" style="${_cvInputStyle()}">
+    </div>
+    <div class="cv-opt">
+      <span class="cv-opt-l">Line</span>
+      <div class="cv-opt-c">
+        <select aria-label="Line" onchange="window._cvCfg.lineStyle=this.value;renderCvCurve()">
           ${Object.keys(CV_LINE_STYLES).map(s=>`<option value="${s}"${(window._cvCfg.lineStyle||'solid')===s?' selected':''}>${s}</option>`).join('')}
         </select>
       </div>
-      <div>
-        <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">Points</div>
-        <select onchange="window._cvCfg.pointShape=this.value;renderCvCurve()" style="${_cvInputStyle()}">
+    </div>
+    <div class="cv-opt">
+      <span class="cv-opt-l">Points</span>
+      <div class="cv-opt-c">
+        <select aria-label="Points" onchange="window._cvCfg.pointShape=this.value;renderCvCurve()">
           ${CV_POINT_SHAPES.map(s=>`<option value="${s}"${(window._cvCfg.pointShape||'circle')===s?' selected':''}>${s}</option>`).join('')}
         </select>
       </div>
-      <div>
-        <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">Point size</div>
-        <input type="range" min="2" max="12" value="${window._cvCfg.pointSize||5}" aria-label="Point size" oninput="window._cvCfg.pointSize=+this.value;document.getElementById('cv-ptlbl').textContent=this.value;renderCvCurve()" style="width:80px;"> <span id="cv-ptlbl">${window._cvCfg.pointSize||5}</span>
+    </div>
+    <div class="cv-opt">
+      <span class="cv-opt-l">Point size</span>
+      <div class="cv-opt-c">
+        <input type="range" min="2" max="12" value="${window._cvCfg.pointSize||5}" aria-label="Point size" oninput="window._cvCfg.pointSize=+this.value;document.getElementById('cv-ptlbl').textContent=this.value;renderCvCurve()"> <span id="cv-ptlbl" class="cv-num">${window._cvCfg.pointSize||5}</span>
       </div>
-      <div>
-        <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">SD display</div>
-        <select onchange="window._cvCfg.sdStyle=this.value;renderCvCurve()" style="${_cvInputStyle()}">
+    </div>
+    <div class="cv-opt">
+      <span class="cv-opt-l">SD display</span>
+      <div class="cv-opt-c">
+        <select aria-label="SD display" onchange="window._cvCfg.sdStyle=this.value;renderCvCurve()">
           <option value="band" ${window._cvCfg.sdStyle==='band'?'selected':''}>Shaded band</option>
           <option value="bars" ${window._cvCfg.sdStyle==='bars'?'selected':''}>Error bars</option>
           <option value="none" ${window._cvCfg.sdStyle==='none'?'selected':''}>None</option>
         </select>
       </div>
-      <div>
-        <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">Background</div>
-        <select onchange="window._cvCfg.bgStyle=this.value;renderCvCurve()" style="${_cvInputStyle()}">
+    </div>
+    <div class="cv-opt">
+      <span class="cv-opt-l">Background</span>
+      <div class="cv-opt-c">
+        <select aria-label="Background" onchange="window._cvCfg.bgStyle=this.value;renderCvCurve()">
           <option value="theme"${(window._cvCfg.bgStyle||'theme')==='theme'?' selected':''}>Theme</option>
           <option value="white"${window._cvCfg.bgStyle==='white'?' selected':''}>White</option>
           <option value="dark"${window._cvCfg.bgStyle==='dark'?' selected':''}>Dark</option>
         </select>
       </div>
-      <div>
-        <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;">Grid</div>
-        <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text2);"><input type="checkbox"${window._cvCfg.showGrid!==false?' checked':''} onchange="window._cvCfg.showGrid=this.checked;renderCvCurve()"> Visible</label>
+    </div>
+    <div class="cv-opt">
+      <span class="cv-opt-l">Grid</span>
+      <div class="cv-opt-c">
+        <label class="cv-chk"><input type="checkbox"${window._cvCfg.showGrid!==false?' checked':''} onchange="window._cvCfg.showGrid=this.checked;renderCvCurve()"> Visible</label>
       </div>
-
     </div>
   </div>
 
@@ -10421,13 +10436,9 @@ function renderCurvesTab(data) {
   });
 }
 
-function _cvInputStyle() {
-  return "background:var(--surface3);border:1px solid var(--border2);border-radius:5px;padding:3px 7px;color:var(--text);font-family:var(--sans);font-size:11px;outline:none;";
-}
-
 function toggleCvCustom() {
   const p=document.getElementById('cv-custom-panel');
-  if(p) p.style.display = p.style.display==='none' ? 'block' : 'none';
+  if(p) p.style.display = p.style.display==='none' ? '' : 'none';
 }
 
 function setCvMode(mode) {
