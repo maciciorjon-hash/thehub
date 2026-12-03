@@ -2113,11 +2113,11 @@ var EdgeKit = (function () {
     if (R < 4 || C < 4) { o.why = 'The plate is too small to have an inner region.'; return o; }
     if (!all.length) { o.why = 'No control well is marked.'; return o; }
     if (inner.length < 2) {
-      o.why = !inner.length ? 'Every control well is on the outer ring of the plate (' + edge.length + ' of ' + edge.length + '). A control on the edge cannot say how much the edge reads low, because there is nothing inside the plate to compare it with. Put at least 3 vehicle wells inside the plate (and keep some on the edge).'
+      o.why = !inner.length ? 'Every control well is on the outer ring of the plate (' + edge.length + ' of ' + edge.length + '). Put at least 3 vehicle wells inside the plate (and keep some on the edge).'
         : 'Only one control well is inside the plate. Put at least 3 vehicle wells inside the plate (and keep some on the edge) so the edge can be told apart from noise.';
       return o;
     }
-    if (!cand.length) { o.why = 'No control well sits on the edge (or only in corners), so there is nothing to measure the edge with. Keep some vehicle wells on the outer rows and columns as well as inside.'; return o; }
+    if (!cand.length) { o.why = 'No control well sits on the edge (or only in corners). Keep vehicle wells on the outer rows and columns too.'; return o; }
     var dropped = all.length - o.used.length;
     if (dropped) o.notes.push(dropped + ' control well' + (dropped > 1 ? 's' : '') + ' on a side that no other control tells apart ' + (dropped > 1 ? 'were' : 'was') + ' left out of the edge model.');
     SIDES.forEach(function (s) { if (cand.indexOf(s) < 0) o.notes.push(onSide[s] ? sideLabel(s, R, C) + ' only has controls in the corners, so it cannot be told apart from the neighbouring side: its wells are not corrected.' : sideLabel(s, R, C) + ' has no control well, so its wells are not corrected.'); });
@@ -2273,7 +2273,7 @@ var NewKit = (function(){
       back.innerHTML = '<div class="nk-dlg" role="dialog" aria-modal="true" aria-label="New ' + esc(noun) + '"><h3>New ' + esc(noun) + '</h3>' +
         '<p>' + (from ? '“' + esc(from) + '”' : 'This ' + esc(noun)) + ' is kept in History as it is now.</p>' +
         '<div class="nk-opts"><button type="button" class="nk-opt" data-k="blank">' + IC.blank + '<div><b>Start empty</b><span>Back to the beginning with Setup open.</span></div></button>' +
-        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A copy with the same readings, layout and settings, to change only what is different. It is saved on its own.</span></div></button></div>' +
+        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A separate copy with the same readings, layout and settings.</span></div></button></div>' +
         '<div class="nk-foot"><button type="button" class="nk-cancel" data-k="cancel">Cancel</button></div></div>';
       var prev = document.activeElement;
       function done(k){
@@ -2364,7 +2364,7 @@ var NewKit = (function(){
       <div class="lm-steps" id="lm-steps"></div>
       <div class="rotate-note" id="lm-rotate" role="note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="8" height="13" rx="1.6"/><rect x="12.5" y="13.5" width="9" height="6" rx="1.4"/><path d="M14 7.2c2.7.3 4.6 1.8 5.2 4.2"/><path d="M19.6 8.6l-.4 3.2-3-.9"/></svg>
-        <div><b>Turn your phone sideways</b>A 384-well plate is 24 columns wide, too many to read or tap on a portrait screen. Turn the phone to landscape to lay it out — or switch to 96-well with the dropdown below.</div>
+        <div><b>Turn your phone sideways</b>Turn the phone to landscape to lay out a 384-well plate, or switch to 96-well below.</div>
       </div>
 
       <div class="lm-body" id="lm-body">
@@ -2996,7 +2996,7 @@ var _lmPrevAssay = 'hibit';
 function onAssayTypeChange(){
   var t = document.getElementById('assay-type').value;
   // Relative to viability means nothing when the assay is the viability: say it is set aside (and that it comes back).
-  if (state.viabNorm && t === 'ctg' && _lmPrevAssay !== 'ctg') toast('Viability is the assay itself, so “relative to viability” is set aside. It comes back if you choose another assay type.');
+  if (state.viabNorm && t === 'ctg' && _lmPrevAssay !== 'ctg') toast('Viability is the assay itself, so “relative to viability” is off. It returns with another assay type.');
   _lmPrevAssay = t;
   lmRenderViewSeg(); lmRenderRead();
   document.getElementById('lm-zero').style.display = (t === 'displacement') ? '' : 'none';
@@ -3336,7 +3336,7 @@ function _lmNormCell(st){ return st.n ? esc(_num(st.mean)) + ' <span class="nm-s
 function renderNorm(){
   var el = document.getElementById('nm-root'); if (!el) return;
   var at = document.getElementById('assay-type').value, rules = lmRules(), wds = state.plates.map(function(pl, i){ return lmPlateWellData(i); });
-  var h = '<div class="nm-head"><b>Normalisation</b><span class="nm-note">Each well is divided by the mean of its control wells on its own plate. Potencies and fits are on the normalised values; a rule changes only what the wells are divided by.</span></div>';
+  var h = '<div class="nm-head"><b>Normalisation</b><span class="nm-note">Each well is divided by the mean of its control wells on its own plate; potencies are fitted to these values. A rule changes which wells it is divided by.</span></div>';
   h += '<div class="rs-tbl bare"><table class="nm-tbl"><thead><tr><th>#</th><th>Wells normalised</th><th>Divided by</th>' + state.plates.map(function(pl, i){ return '<th>' + esc(lmPlateName(i)) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>';
   rules.forEach(function(r, i){
     var c = NM_COL[i % NM_COL.length].join(',');
@@ -3372,7 +3372,7 @@ function _lmNormAoa(){
   });
   var rest = ['Every other well', '', '', state.ctrlWells.size ? _lmRange(state.ctrlWells) + ' (100% control)' : '(no 100% control)', state.ctrlWells.size];
   wds.forEach(function(wd){ var m = _lmCtrlStat(wd, state.ctrlWells); rest.push(m.n ? m.mean : '', m.n ? m.sd : '', m.n); });
-  aoa.push(rest, [], ['A well is divided by the mean of its control wells on its own plate (viability-normalised first when that is on). Potencies and fits use the normalised values.']);
+  aoa.push(rest, [], ['Each well is divided by the mean of its control wells on its own plate (after viability, if on). Fits use these values.']);
   return aoa;
 }
 // The same, for the workbook: read down the sheet — the rules first, then one table of control means for each plate (nothing beside anything).
@@ -3381,7 +3381,7 @@ function _lmNormBlocks(){
   var rules = [['Rule', 'Wells normalised', 'Count', 'Divided by', 'Count']];
   lmRules().forEach(function(r, i){ rules.push([i + 1, _lmRange(new Set(r.x)), r.x.length, _lmRange(new Set(r.y)), r.y.length]); });
   rules.push(['Every other well', '', '', state.ctrlWells.size ? _lmRange(state.ctrlWells) + ' (100% control)' : '(no 100% control)', state.ctrlWells.size]);
-  var out = [{ title: 'NORMALISATION \u2014 what each well is divided by', note: 'A well is divided by the mean of its control wells on its own plate (viability-normalised first when that is on). Potencies and fits use the normalised values.', aoa: rules }];
+  var out = [{ title: 'NORMALISATION \u2014 what each well is divided by', note: 'Each well is divided by the mean of its control wells on its own plate (after viability, if on). Fits use these values.', aoa: rules }];
   state.plates.forEach(function(pl, i){
     var t = [['Rule', 'Control mean', 'SD', 'n']];
     lmRules().forEach(function(r, k){ var m = lmRuleMean(wds[i], r, at); t.push([k + 1, m.n ? m.mean : '', m.n ? m.sd : '', m.n]); });
@@ -3418,7 +3418,7 @@ function lmEdgePts(wd, set){
 function lmSetEdge(m){
   if (LM_EDGE_MODES.indexOf(m) < 0 || m === lmEdgeMode()) return;
   lmMark(); state.edgeMode = m; lmAfterChange();
-  toast(m === 'correct' ? 'Edge effect: each plate’s vehicle wells will say how much its edge reads off. Results tells what was found and what was changed.' : m === 'omit' ? 'Edge effect: the outer ring of the plate is left out of the fit and of the controls.' : 'Edge effect: off — the wells are used as they are.');
+  toast(m === 'correct' ? 'Edge effect: how much the outer wells read off will be measured from each plate’s vehicle wells. See Results.' : m === 'omit' ? 'Edge effect: the outer ring of the plate is left out of the fit and of the controls.' : 'Edge effect: off — the wells are used as they are.');
 }
 var _lmPct = function(x){ return (x > 0 ? '+' : '−') + Math.abs(x).toFixed(1) + ' %'; };
 // One plate's finding in words: what was measured, with its 95 % interval, and what was done with it.
@@ -3444,7 +3444,7 @@ function lmEdgePreviewHtml(){
   if (mode === 'omit') {
     var inner = Array.from(state.ctrlWells).filter(function(p){ return !lmEdgeRing(p); }).length, ring = state.rows * state.cols - (state.rows - 2) * (state.cols - 2);
     return inner ? ring + ' wells on the outer ring are left out of the fit; the ' + inner + ' vehicle well' + (inner > 1 ? 's' : '') + ' inside the plate (' + (state.ctrlWells.size - inner) + ' on the ring left out) set the 100 %.'
-      : '<b>Every vehicle well is on the outer ring</b>, which this option leaves out — there would be no 100 % left. Put vehicle wells inside the plate.';
+      : '<b>Every vehicle well is on the outer ring</b>, which is left out, so there is no 100 %. Put vehicle wells inside the plate.';
   }
   if (!withData.length) {
     var pts = Array.from(state.ctrlWells).map(function(w){ var q = EdgeKit.wellRC(w); return q ? { r: q.r, c: q.c } : null; }).filter(Boolean), L = EdgeKit.layout(pts, geom);
@@ -3459,7 +3459,7 @@ function lmEdgeResultsNote(){
   var mode = lmEdgeEff(); if (mode === 'off') return '';
   var info = (state.edgeInfo || []).filter(Boolean);
   if (mode === 'omit') { var n = state.rawRows ? state.rawRows.filter(function(r){ return r.edgeOut && !r.isCtrl; }).length : 0;
-    return '<span><b>Edge effect: outer ring left out</b> — ' + n + ' compound well' + (n === 1 ? '' : 's') + ' on the outer ring (and any vehicle wells there) are not used, so no edge well can pull a curve. This costs those wells; it is the only option that also removes the extra compound concentration of an edge well that lost volume.</span><button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Edge settings</button>'; }
+    return '<span><b>Edge effect: outer ring left out</b> — ' + n + ' compound well' + (n === 1 ? '' : 's') + ' on the outer ring, vehicle included, are not used. This also removes edge wells concentrated by evaporation.</span><button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Edge settings</button>'; }
   if (!info.length) return '';
   var groups = [];   // plates that say the same thing are one sentence
   info.forEach(function(x){ var t = lmEdgeWords(x) + (x.fit && x.fit.ok && x.uncovered ? ' ' + x.uncovered + ' compound well' + (x.uncovered > 1 ? 's' : '') + ' on an uncorrected side.' : ''), g = groups.filter(function(y){ return y.t === t; })[0]; if (g) g.p.push(x.plate); else groups.push({ t: t, p: [x.plate] }); });
@@ -3470,7 +3470,7 @@ function lmEdgeResultsNote(){
 function lmEdgeProtocolText(){
   var mode = lmEdgeEff();
   if (mode === 'omit') return 'The outer ring of the plate (rows A and ' + EdgeKit.rowName(state.rows - 1) + ', columns 1 and ' + state.cols + ') was left out of the fit and of the controls.';
-  return 'Edge effect corrected from the vehicle wells of each plate (log-additive model with one term per side; a joint F-test and then a t-test for each side at p < 0.05, an effect of at least 2 % to be kept; nothing was imputed). ' + (state.edgeInfo || []).filter(Boolean).map(function(x){ return x.plate + ': ' + lmEdgeWords(x); }).join(' ') + ' ' + LM_EDGE_CAVEAT;
+  return 'Edge effect corrected from the vehicle wells of each plate (log-additive model with one term per side; a joint F-test and then a t-test for each side at p < 0.05, an effect of at least 2 % to be kept). ' + (state.edgeInfo || []).filter(Boolean).map(function(x){ return x.plate + ': ' + lmEdgeWords(x); }).join(' ') + ' ' + LM_EDGE_CAVEAT;
 }
 // Switch the option; ⌘Z puts it back. The fit is remade from what the plates now say.
 function lmSetViab(on){
@@ -3993,13 +3993,13 @@ function lmRenderPanel(){
 function _lmIdleHtml(){
   var sig = state.activeSubtab === 'signal', disp = document.getElementById('assay-type').value === 'displacement';
   if (LM_NX) return '<b>Now drag across the wells they are normalised against.</b>' + LM_NX.length + ' well' + (LM_NX.length === 1 ? '' : 's') + ' (' + _lmRange(new Set(LM_NX)) + ') will be divided by the mean of those wells on each plate.<button class="btn" onclick="lmNormCancel()">Cancel</button>';
-  if (sig) return '<b>Double-click a well to type or correct a reading.</b>The colour follows the reading, so a dead row or column shows at a glance. Select wells and press Delete to clear their readings.';
+  if (sig) return '<b>Double-click a well to type or correct a reading.</b>Wells are coloured by reading. Select wells and press Delete to clear them.';
   var empty = !state.layout.grads.length && !_lmS() && !state.ctrlWells.size && !_lmReadCount();
   var step = LM_MODE ? { grad: 1, cpd: 2, ctl: 3, nrm: 6 }[LM_MODE] : _lmNextStep(), t;
-  if (step === 6) t = '<b>Drag across the wells to normalise.</b>For example one condition of a compound. You then drag the wells they are divided by; everything outside a rule keeps the plate&#8217;s 100% control.';
-  if (step === 1) t = '<b>Drag across the wells the dilution series covers.</b>Any shape, any direction — divide the plate into as many gradients as it holds.';
+  if (step === 6) t = '<b>Drag across the wells to normalise.</b>Then drag the wells they are divided by. Other wells keep the plate&#8217;s 100% control.';
+  if (step === 1) t = '<b>Drag across the wells the dilution series covers.</b>Any shape or direction; a plate can hold several.';
   else if (step === 2) t = !state.layout.grads.length ? '<b>Set a gradient first.</b>Compounds sit on a dilution series.'
-    : '<b>Drag across the area the compounds go in.</b>It is split into bands of replicates across the gradient, numbered in reading order. More compounds than fit continue on the next plate.';
+    : '<b>Drag across the area the compounds go in.</b>It is split into replicate bands, numbered in reading order. Extra compounds go on the next plate.';
   else if (step === 6) { /* above */ }
   else if (step === 3) t = '<b>Drag across the control wells.</b>' + (disp ? 'The 100% and the 0% control' : 'The 100% control, the vehicle') + ' — the same wells on every plate. Each plate is normalised to its own.';
   else if (step === 4) t = '<b>Name the compounds.</b>Type them, or paste a column from Excel.<button class="btn" onclick="switchSubtab(\'cpds\')">Name them</button>';
@@ -5123,7 +5123,7 @@ function lsAssay(){
   var t = lsEl('assay-type').value;
   lsK.pane('assay').innerHTML =
     SetupKit.group('Assay', '', '<div class="sx-grid">' +
-      SetupKit.field('Assay ID', 'ls-assayid', '<input type="text" id="ls-assayid" value="' + esc(state.assayId || '') + '" placeholder="e.g. VIAB20261022_72h" autocomplete="off" spellcheck="false">', 'Names this run. It goes in the name of every file you export and on the result set in Labbook. Two reads of one plate (72 h, 144 h) are two runs: give each its own.', 'ls-assayid-hint') +
+      SetupKit.field('Assay ID', 'ls-assayid', '<input type="text" id="ls-assayid" value="' + esc(state.assayId || '') + '" placeholder="e.g. VIAB20261022_72h" autocomplete="off" spellcheck="false">', 'Names this run. It goes in the name of every file you export and on the result set in Labbook. Give each read of a plate (72 h, 144 h) its own.', 'ls-assayid-hint') +
       SetupKit.field('Assay type', 'ls-assay', '<select id="ls-assay">' + ['hibit', 'ctg', 'displacement', 'gain'].map(function(k){ return '<option value="' + k + '"' + (k === t ? ' selected' : '') + '>' + ASSAY_NAMES[k] + '</option>'; }).join('') + '</select>', esc(lsAssayHint(t)), 'ls-assay-hint') +
       SetupKit.field('Plate format', '', SetupKit.seg('ls-fmt', [[96, '96-well'], [384, '384-well']], state.format, 'f', 'Plate format'), 'Changing it clears the layout and the readings (⌘Z brings them back).') +
     '</div>') +
@@ -5138,7 +5138,7 @@ function lsReadings(){
       SetupKit.drop('ls-drop', 'Drop the reader files or click to choose them', 'One file per plate (.xlsx, .xls, .csv, .txt); a workbook with several plates is read as several. Several files fill Plate 1, 2, 3… in name order.') +
       '<div class="sx-plates" id="ls-plates"></div>') +
     (!lmViabApplies() ? '' : SetupKit.group('Viability', '<span class="sx-opt">optional</span>', SetupKit.field('', '', SetupKit.seg('ls-viab', [['off', 'No'], ['on', 'Yes — choose the view in Results']], state.viabNorm ? 'on' : 'off', 'v', 'Relative to viability'),
-      'For a double read — luminescence and fluorescence (CellTiter-Fluor) of the same plate. Say Yes and Results offers three views of it: the luminescence on its own, the viability (the fluorescence) on its own, and the luminescence relative to viability (each reading divided by the fluorescence of the same well, then normalised to the controls). The Excel export carries all three. A GloMax file with both readings is used as it is; a GloMax file with only fluorescence is added as the viability of the plate it is named for (drop it with the others).'))) +
+      'For luminescence plus fluorescence (CellTiter-Fluor) on one plate. Results and Excel then show luminescence, viability (fluorescence) and luminescence ÷ viability per well, each normalised to the controls. A GloMax fluorescence-only file is matched to its plate by name.'))) +
     SetupKit.group('Paste from Excel', '<span id="ls-paste-for"></span>', SetupKit.field('', '', '<textarea id="ls-paste" rows="3" spellcheck="false" placeholder="Copy the grid of values in Excel, click here and paste (⌘V). With or without the row letters."></textarea>', 'A block that is smaller than the plate goes where the first well of a selection on the Plate tab is, else at A1.')) +
     SetupKit.group('Or type the values', '<button class="sx-link" id="ls-hand-tog">' + (LS.hand ? 'Hide the grid' : 'Show the grid') + '</button>', '<div class="sx-hand' + (LS.hand ? ' open' : '') + '" id="ls-hand"></div>');
   lsPlatesList(); if (LS.hand) lsHand();
@@ -5179,7 +5179,7 @@ function lsControls(){
     SetupKit.group('Where the controls are', 'the same wells on every plate',
       '<div id="ls-ctls">' + SetupKit.ctlRow('ctrl', 'var(--accent)', tx.c[0], tx.c[1]) + (tx.z ? SetupKit.ctlRow('zero', 'var(--text3)', tx.z[0], tx.z[1]) : '') + '</div>' +
       '<div class="sx-hint">Type wells or ranges — <b>A1:D1</b>, <b>E1:F1, H2</b> — and press Enter or leave the box. Empty clears that control. Without a control the readings stay raw counts.</div>' +
-      '<div class="sx-hint"><b>Drag on the plate</b> to mark wells: pick a control on the left, then drag a box over its wells (a row letter or a column number takes the whole line; a drag that starts on a well already marked clears them; Esc cancels the drag).</div>') +
+      '<div class="sx-hint"><b>Drag on the plate</b> to mark wells: pick a control on the left, then drag a box over its wells (a row letter or column number takes the line; dragging from a marked well clears; Esc cancels).</div>') +
     lsEdgeGroup() +
     '</div><div class="sx-side"><div class="sx-hint" id="ls-brush" style="margin:0 0 8px"></div><div class="sx-mini-wrap" id="ls-mini-c"></div></div></div>';
   lsCtlFill(); lsMiniInto('ls-mini-c'); lsBrush(LS.brush); lsEdgeFill();
@@ -5189,7 +5189,7 @@ function lsControls(){
 function lsEdgeGroup(){
   var gain = lsEl('assay-type').value === 'gain', m = lmEdgeMode(), items = [['off', 'Off'], ['correct', 'Correct from the controls', gain ? 'Not for an additive baseline' : 'Divide edge wells by the vehicle level for their own place'], ['omit', 'Leave out the outer ring', 'Do not use rows A and H, columns 1 and 12']];
   return SetupKit.group('Edge effect', '<span class="sx-opt">long assays</span>', SetupKit.field('', '', SetupKit.seg('ls-edge', gain ? [items[0], items[2]] : items, m === 'correct' && gain ? 'off' : m, 'v', 'Edge effect'),
-    'Outer wells of a plate often read low after days in the incubator (evaporation), which makes a vehicle column on the edge a bad 100 % and edge replicates scatter. <b>Correct</b> measures how much each side reads off from <i>your vehicle wells</i> (needs some inside the plate and some on the edge; nothing is invented, and if the layout cannot tell, nothing changes). <b>Leave out</b> does not use the outer wells at all.') +
+    'Outer wells often read low after days in the incubator (evaporation). <b>Correct</b> measures each side’s offset from <i>your vehicle wells</i> (needed both inside and on the edge) and removes it. <b>Leave out</b> ignores the outer wells.') +
     '<div class="sx-hint" id="ls-edge-note"></div>');
 }
 function lsEdgeFill(){ var el = lsEl('ls-edge-note'); if (el) el.innerHTML = lmEdgePreviewHtml(); }
@@ -5369,12 +5369,12 @@ function lsReview(){
   lmViabMissing().forEach(function(nm){ issues.push([1, '<b>' + esc(nm) + '</b> has no <b>viability</b> reading: Normalise to viability is on, so it would be left out. Drop its fluorescence file in Readings.']); });
   if (!state.layout.grads.length) issues.push([1, 'No <b>dilution series</b> yet — compounds sit on a gradient. Place them in Compounds, or drag one on the plate.']);
   else if (!S) issues.push([1, 'The gradient has no <b>compounds</b> on it yet — make them in Compounds.']);
-  if (!state.ctrlWells.size) issues.push([2, 'No <b>' + esc(lsCtlTexts().c[0].toLowerCase()) + '</b> wells: the readings stay raw counts, and the % settings of the fit stand aside.']);
+  if (!state.ctrlWells.size) issues.push([2, 'No <b>' + esc(lsCtlTexts().c[0].toLowerCase()) + '</b> wells: readings stay as raw counts.']);
   if (state.ctrlWells.size && lmEdgeEff() !== 'off') { var eg = lmEdgeEff(), eptsL = Array.from(state.ctrlWells).map(function(w){ var q = EdgeKit.wellRC(w); return q ? { r: q.r, c: q.c } : null; }).filter(Boolean), eL = EdgeKit.layout(eptsL, lmEdgeGeom());
     if (eg === 'correct' && !eL.ok) issues.push([2, '<b>Edge effect</b> is on, but this layout cannot measure it, so nothing will be corrected. ' + esc(eL.why)]);
     if (eg === 'omit' && !eptsL.some(function(q){ return !EdgeKit.isEdge(q.r, q.c, state.rows, state.cols); })) issues.push([2, '<b>Edge effect</b>: every vehicle well is on the outer ring, which is left out, so there would be no 100 %. Put vehicle wells inside the plate.']); }
   if (disp && !state.zeroCtrlWells.size) issues.push([2, 'A displacement assay needs <b>0 % control</b> wells to scale the readings between the two controls.']);
-  if (!state.assayId) issues.push([3, 'No <b>Assay ID</b>: the exports are named after the plate. Name the run in Assay (e.g. VIAB20261022_72h) so a 72 h and a 144 h read of one plate stay apart.']);
+  if (!state.assayId) issues.push([3, 'No <b>Assay ID</b>: the exports are named after the plate. Name the run in Assay (e.g. VIAB20261022_72h).']);
   if (S && _lmNamedCount() < S * P) issues.push([3, '<b>' + (S * P - _lmNamedCount()) + '</b> of ' + S * P + ' compounds have no name (they are called Compound 1, 2, 3…). Name them in the list on the Plate tab.']);
   state.layout.grads.forEach(function(g){ var r = _lmGradRange(g); if (r.n < 4) issues.push([3, 'A gradient of <b>' + r.n + ' points</b> is too short for a fitted ' + L.ec50Name + '.']); });
   var seen = {}; issues = issues.filter(function(x){ if (seen[x[1]]) return false; seen[x[1]] = 1; return true; });
@@ -5736,7 +5736,7 @@ function runLuminaAnalysis(opts){
   if (omitEdge) { ctrlSet = new Set(Array.from(ctrlWells).filter(function(q){ return !lmEdgeRing(q); })); zeroSet = new Set(Array.from(zeroPctWells).filter(function(q){ return !lmEdgeRing(q); })); }
   state.edgeInfo = [];
   // Every vehicle well on the ring and the ring left out: there is no 100 % — say so instead of quietly fitting raw counts.
-  if (omitEdge && ctrlWells.size && !ctrlSet.size) return _lmFitFail('Every vehicle well is on the outer ring, and “Leave out the outer ring” does not use it, so there is no 100 % left. Put vehicle wells inside the plate, or turn the option off.', quiet);
+  if (omitEdge && ctrlWells.size && !ctrlSet.size) return _lmFitFail('Every vehicle well is on the outer ring, which is left out, so there is no 100 %. Put vehicle wells inside the plate, or turn the option off.', quiet);
   state.plates.forEach(function(pl, p){
     var wd = lmPlateWellData(p), prow = [];
     Object.keys(wd).forEach(function(pos){
@@ -6424,7 +6424,7 @@ function renderResults(){
   note.hidden = !raw && !sk.length;
   if (sk.length) { var skW = sk.filter(function(k){ return !k.part; }), skP = sk.filter(function(k){ return k.part; });
     note.innerHTML = '<span>' + (skW.length ? '<b>' + esc(skW.map(function(k){ return k.plate; }).join(', ')) + ' left out of the fit</b> — ' + esc(skW.map(function(k){ return k.plate + ': ' + k.why; }).join('; ')) + '. Percentages need a control on every plate.' : '') + (skP.length ? (skW.length ? ' ' : '') + '<b>Wells left out of the fit</b> — ' + esc(skP.map(function(k){ return k.plate + ': ' + k.why; }).join('; ')) + '.' : '') + '</span><button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Check the controls</button>'; }
-  else if (raw) note.innerHTML = '<span><b>No 100% control is marked</b>, so these are raw counts: the effect is the span in counts, and the percentage settings above are set aside.</span><button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Mark a control</button>';
+  else if (raw) note.innerHTML = '<span><b>No 100% control is marked</b>, so results are in raw counts and the percentage settings above do not apply.</span><button class="lm-link" onclick="switchTab(\'input\');lmStepGo(3)">Mark a control</button>';
   var en = lmEdgeResultsNote();
   if (en) { note.hidden = false; note.innerHTML = (raw || sk.length ? note.innerHTML : '') + en; }
   body.classList.remove('empty');
@@ -6587,7 +6587,7 @@ function exportXLSX(){
   ].concat(state.rawEdge ? [['Edge effect', lmEdgeProtocolText()]] : [], [['Generated', new Date().toISOString()]]);
   if (state.rawViab) {
     protoAoA.splice(4, 0,
-      ['Viability', 'A double read, three views, each fitted on its own; Results, Raw Data and the two Prism sheets hold all three, one under the other, each under a title naming the view: Luminescence = the signal as it is; Viability = the fluorescence of each well is what was read; Relative = each reading divided by the fluorescence of the same well. All three are then normalised to the controls. In Raw Data, Measurement_raw is the value that was read in that view, Signal the luminescence and Viability_Reading the fluorescence of the same well.']);
+      ['Viability', 'Double read: Results, Raw Data and the Prism sheets list the three views under their titles, each fitted separately and normalised to the controls: Luminescence; Viability (fluorescence); Relative (luminescence ÷ fluorescence per well). In Raw Data, Measurement_raw is the value that was read in that view, Signal the luminescence and Viability_Reading the fluorescence of the same well.']);
     if (views.failed && views.failed.length) protoAoA.splice(5, 0, ['Not fitted', views.failed.map(function(v){ return LM_VIEW_SHEET[v]; }).join(', ') + ' — see the Review step (a plate without viability, or no usable control).']);
   }
   // Six sheets, whatever the number of views: Results · Raw Data · Prism (percent) · Prism (fraction) · Normalisation · Data Analysis Protocol. Each reads from the top down: a double read
@@ -7927,7 +7927,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
                 '**Controls:** drag across the control wells and mark them.',
                 '**Names:** type the compound names, or paste a column from Excel.',
                 '**Readings:** drop the reader file on the plate, then press **Fit curves**.'],
-        tip: 'Nothing is lost if you do them in a different order; the steps only say what is still missing.',
+        tip: 'Any order works; each step shows what is missing.',
         prep: plate,
         show: [{ sel: '#assay-type', say: 'Choose the **assay type**. It decides how readings are normalised.' }, { sel: '#plate-format', say: 'The **plate size** — 96 or 384 wells — is the dropdown just above the plate.' },
                { sel: '#lm-steps', say: 'These five steps track your progress. Click one to go there.' }, { sel: '#well-grid', say: 'Then **drag across wells** on the plate to say what they are.' }],
@@ -7952,7 +7952,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         q: ['make compounds', 'compounds', 'zones', 'replicates', 'how many replicates', 'replicate rows or columns', 'compuestos', 'replicados', 'hacer compuestos', 'duplicates', 'triplicates', 'duplicados', 'triplicados', 'more compounds'],
         a: 'Once a gradient exists, tell Lumina how the replicates lie: the area you select is cut into bands of replicates across the gradient, one compound per band, numbered in reading order.',
         steps: ['Drag across the whole area the compounds occupy.', 'Choose the replicates per compound (1–4).', 'Off a gradient it also asks whether replicates are **rows** or **columns**.', 'Press **Make compounds**.'],
-        tip: 'A compound never straddles two gradients, so two half-plate gradients give compounds per half. More compounds than fit continue on the next plate.',
+        tip: 'Compounds stay within one gradient, so two half-plate gradients give compounds per half. More compounds than fit continue on the next plate.',
         prep: plate, show: [{ sel: '#well-grid', say: 'Select the area the compounds go in.' }], see: ['names', 'more-plates'] },
       { id: 'controls', t: 'Mark the controls', group: 'The plate', on: ['plate'],
         q: ['controls', '100% control', '0% control', 'vehicle', 'dmso', 'untreated', 'normalise', 'normalize', 'normalization', 'controles', 'control 100', 'control 0', 'normalizar', 'positive control', 'negative control'],
@@ -7962,7 +7962,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         prep: plate, show: [{ sel: '#well-grid', say: 'Select the control wells here.' }] },
       { id: 'names', t: 'Name your compounds', group: 'The plate', on: ['plate'],
         q: ['name compounds', 'compound names', 'rename compound', 'paste names', 'names', 'nombres', 'nombrar compuestos', 'nombre de compuestos', 'labels', 'list of compounds'],
-        a: 'Compounds are numbered by position and named separately, so the layout never depends on what a compound is called.',
+        a: 'Compounds are numbered by position and named separately, so renaming keeps the layout.',
         steps: ['Open the **Names** step.', 'Type a name for each number, or paste a column from Excel; a pasted list fills downwards and adds plates as needed.'],
         go: [{ l: 'Open Names', fn: 'lmStepGo', args: [4] }], prep: plate, show: [{ sel: '#lm-steps', say: 'Click **Names**.' }] },
       { id: 'readings', t: 'Add the reader values', group: 'The plate', on: ['plate'],
@@ -7996,7 +7996,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         prep: plate, show: [{ sel: '#lm-fit', say: 'The reason is written next to this button.' }] },
       { id: 'fit', t: 'Fit the curves', group: 'Fitting', on: ['plate'],
         q: ['fit curves', 'fit', 'run analysis', 'calculate', 'get results', 'analyse', 'analyze', 'ajustar curvas', 'analizar', 'calcular', 'ajuste', '4pl', 'four parameter'],
-        a: 'Press **Fit curves →** when the steps are done. Each compound gets a four-parameter logistic fit. Results never go stale: change the plate or a fit setting and the table refits itself.',
+        a: 'Press **Fit curves →** when the steps are done. Each compound gets a four-parameter logistic fit. The table refits when the plate or a fit setting changes.',
         prep: plate, show: [{ sel: '#lm-fit', say: 'Press this when the steps are done.' }] },
       { id: 'results-table', t: 'Reading the results table', group: 'Results', on: ['results'],
         q: ['results table', 'results', 'read results', 'what do the columns mean', 'ci', 'confidence interval', 'r2', 'hill', 'span', 'tabla de resultados', 'resultados', 'columnas', 'intervalo de confianza', 'potency', 'potencia'],
@@ -8012,11 +8012,11 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
       { id: 'fit-settings', t: 'Fit settings', group: 'Results', on: ['results'],
         q: ['fit settings', 'constrain fit', 'fix top', 'fix bottom', 'fix hill', 'qc limits', 'thresholds', 'settings', 'ajustes del ajuste', 'fijar', 'limites', 'umbral'],
         a: 'The panel has two groups: **Flag a curve when…** sets the QC limits, and **Constrain the fit** fixes the top, the bottom or the Hill slope. A dot on the button means something differs from the defaults.',
-        tip: 'Rows that do not apply to the assay type, or that a choice above has switched off, are dimmed rather than hidden, so nothing moves under the pointer.',
+        tip: 'Rows that do not apply to the assay type, or that a choice above has switched off, are dimmed.',
         prep: results, show: [{ sel: '#rs-set-btn', say: 'Fit settings open here.', miss: FIT1 }] },
       { id: 'edge-effect', t: 'Edge effect on a long assay', group: 'The plate', on: ['plate', 'results'],
         q: ['edge effect', 'edge', 'evaporation', 'outer wells', 'column 12', 'column 1', 'row a', 'corners', 'dmso high', 'over 100', 'more than 100', 'efecto borde', 'efecto de borde', 'bordes', 'esquinas', 'evaporacion', 'mas del 100', 'sd alto'],
-        a: 'Long assays read low on the outer wells. A vehicle column on the edge is then a low 100 %, so every compound reads above 100 %, and edge replicates scatter. **Setup › Controls › Edge effect** has two honest options. **Correct from the controls** measures how much each side of the plate reads off from your own vehicle wells and divides an edge well by the vehicle level for its own place; it needs vehicle wells **inside** the plate and **on** the edge, and if your layout cannot tell the two apart (for example the vehicle only on column 12) it changes nothing and says why. **Leave out the outer ring** simply does not use rows A and H and columns 1 and 12. Correcting rescales the signal; it cannot remove the higher compound concentration of a well that lost volume, only leaving the ring out does.',
+        a: 'Long assays read low on the outer wells. A vehicle column on the edge is then a low 100 %, so every compound reads above 100 %, and edge replicates scatter. **Setup › Controls › Edge effect** has two options. **Correct from the controls** measures how much each side of the plate reads off from your own vehicle wells and divides an edge well by the vehicle level for its own place; it needs vehicle wells **inside** the plate and **on** the edge (vehicle only on column 12 is not enough). **Leave out the outer ring** simply does not use rows A and H and columns 1 and 12. Correcting rescales the signal; it cannot remove the higher compound concentration of a well that lost volume, only leaving the ring out does.',
         tip: 'For the next plate: a few vehicle wells inside, a few on each side, and PBS or medium in the outer ring if the assay runs for days.',
         prep: function(w){ w.switchTab('input'); w.lsOpen(2); }, show: [{ sel: '#ls-edge', say: 'Edge effect is here, in Setup › Controls.' }] },
       { id: 'exclude-point', t: 'Leave out a bad point', group: 'Results', on: ['results'],
@@ -8442,13 +8442,13 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       'Press **Fit curves →**. The Results tab has the potencies, the curves, a plot, and every export.'],
     tabs: [
       { id: 'plate', label: 'Plate', sel: '.tab[data-tab="input"]', go: plate,
-        lead: 'Where you describe the experiment. One card, laid out in the order the work is done: what the assay is, then five steps, then the plate itself — with its size (96 or 384 wells) in a dropdown right above it — with a panel beside it that only appears when you select wells.',
+        lead: 'Describe the experiment here: assay type, five steps, then the plate, with its size (96 or 384) above it. Selecting wells opens a side panel.',
         do: ['Choose the **assay type** — it sets how readings are normalised and what the potency is called. The **dropdown above the plate** switches it between 96 and 384 wells.',
           '**Drag across wells** on the plate to say what they are: a rectangle, **Shift** to extend, `⌘` / `Ctrl` to add, a row or column label for a whole line, the corner for the whole plate. Or type a range such as `B2:C11`.',
           'The panel beside the plate asks what the selection is — a gradient, compounds, a control — and shows only that form. Press **Enter** to apply.',
           'More compounds than one plate holds? Press **+** to add a plate: the layout is shared, the compounds continue, and each plate is normalised to its own controls.'],
         ref: [['Assay type', '**HiBiT degradation** — DC50 and Dmax. **Viability** — IC50 and Span. **Displacement** — IC50; needs both a 100 % and a 0 % control. **Gain of signal** — EC50 and Emax. The name follows the assay everywhere: table, curve, plot, exports.'],
-          ['Five steps', 'Each says what is done (“11 pts · 1 µM → 16.9 pM”) and what is not; click one to select that part of the layout. They can be done in any order.'],
+          ['Five steps', 'Each shows its status (“11 pts · 1 µM → 16.9 pM”); click one to select that part of the layout. Any order works.'],
           ['Plates', 'Tabs of one experiment. Wells read as `P2:C3` once there are several plates. Double-click a tab or press `F2` to rename it; a plate loaded from a file is named after the file.'],
           ['Undo', '`⌘Z` / `Ctrl+Z` or the **Undo** button takes back a layout change. `Delete` clears the selected wells; **Clear layout** starts the plate over.'],
           ['Copy a block', '`⌘C` / `⌘X`, click where the top-left corner should go, `⌘V` — the same shortcut pastes values copied from Excel, whichever you copied last.']],
@@ -8459,7 +8459,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { sel: '#plate-format', t: 'Plate size', place: 'bottom',
             b: 'Right above the plate: **96 or 384 wells**. Changing it clears this layout and its readings — `⌘Z` brings them back.' },
           { sel: '#lm-steps', t: 'Five steps, in any order', place: 'bottom',
-            b: 'Gradient · Compounds · Controls · Names · Readings. Each says what is done and what is not; **click one** to select that part of the layout. Nothing is lost if you do them in a different order.' },
+            b: 'Gradient · Compounds · Controls · Names · Readings. Each shows its status; **click one** to select that part of the layout. Any order works.' },
           { deep: true, sel: '#well-grid', t: 'Drag to say what wells are', place: 'right',
             b: '**Drag** a rectangle; **Shift** extends it, `⌘` / `Ctrl` adds or removes wells, a row or column label takes the whole line. The panel on the right asks what the selection is.' }] },
 
@@ -8469,7 +8469,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           'In the panel give the **Top conc.**, its unit and the **Dilution** (the fold between neighbouring points).',
           'Choose **Highest at** — ← → ↑ ↓ — and press **Set gradient**.',
           'Not a constant fold? Switch to **Type the values** and write one concentration per line — 1 µM, 100 nM, 33.3 nM… — with **First value at** choosing the end the first line goes to.'],
-        ref: [['Points and replicates', 'Read off the shape of your selection — you never type them. The preview says “11 points × 2 replicates · 1 µM → 16.9 pM” before you apply.'],
+        ref: [['Points and replicates', 'Read from the shape of your selection. The preview says “11 points × 2 replicates · 1 µM → 16.9 pM” before you apply.'],
           ['Shading', 'Wells are shaded dark to light, so the end that holds the top concentration is visible.']],
         watch: [{ k: 'tip', t: 'Column and row headers print the concentration when every gradient well under them shares it; otherwise the well prints it.' }],
         steps: [{ sel: '#lm-sel', t: '1 · Gradient', place: 'left',
@@ -8495,7 +8495,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         lead: 'Compounds are numbered by position and named separately, so the layout never depends on what a compound is called.',
         do: ['Open **Names**.', 'Type a name for each number, or paste a column from Excel: a pasted list fills downwards and adds plates as needed.'],
         steps: [{ sel: '#lm-body', t: '4 · Names', place: 'top',
-          b: 'Type a name for each compound, or **paste a column from Excel** — it fills downwards and adds plates as needed. Names attach to numbers, so renaming never touches the layout.' }] },
+          b: 'Type a name for each compound, or **paste a column from Excel** — it fills downwards and adds plates as needed. Renaming keeps the layout.' }] },
 
       { id: 'readings', label: 'Plate › 5 Readings', tag: 'Plate', sel: stepBtn(5), go: step(5), head: false,
         lead: 'The reader’s numbers, onto the plate. Drop the export anywhere on the plate card, one file per plate — or paste values copied from any spreadsheet.',
@@ -8509,17 +8509,17 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           b: 'Drop the reader file **anywhere on the plate card** — one file per plate — or paste values from Excel with `⌘V`. The wells take the colour of the reading, so a bad row shows at once.' }] },
 
       { id: 'results', label: 'Results', sel: '.tab[data-tab="results"]', go: function(){ switchTab('results'); }, needs: 'data',
-        lead: 'One row per compound, and the curve beside it. Results never go stale: change the plate or a fit setting and the table refits itself.',
+        lead: 'One row per compound, and the curve beside it. The table refits when the plate or a fit setting changes.',
         do: ['Read the table: potency (DC50, IC50 or EC50, following the assay), its 95 % confidence interval, the effect (Dmax, Span or Emax), Hill slope, R². A QC chip appears only when something is flagged.',
           'Click a row, or step with `↑` `↓`. `←` `→` switch the curve between **Fit** and **Raw signal**; `P` and `C` switch **Plot** and **Curve**.',
           'On the curve, **click a point to leave it out** — the fit updates at once and a cross marks where it was. Click or right-click the cross to put it back.',
           '**Plot** draws any fitted quantity against any other; **Units** sets the unit and linear or log; **Export** takes everything out.'],
         ref: [['Flags', '**R² below the limit** · **Replicates differ** beyond the SD limit · **Hook** (top doses rise again) · **>range / <range**: the potency sits outside the doses tested, so it is an extrapolation. A flagged curve keeps its number, visibly flagged.'],
-          ['Fit settings', 'Two groups: **Flag a curve when…** (QC limits) and **Constrain the fit** (fix top, bottom or Hill). A dot on the button means something differs from the defaults. Rows that do not apply are dimmed, never hidden.'],
+          ['Fit settings', 'Two groups: **Flag a curve when…** (QC limits) and **Constrain the fit** (fix top, bottom or Hill). A dot on the button means something differs from the defaults. Rows that do not apply are dimmed.'],
           ['Units', 'Auto, or M to pM, linear or log₁₀ — it drives the table, the plot, copies and every export, so they always agree.'],
           ['Export', '**Excel** (results, raw data, Prism tables and the fit settings) · **Results (.csv)** · **Copy table** · **Raw data (.csv)** · **Plot as image (.png)**. Inside dHUB, **Send to Labbook** attaches the potencies to an experiment.'],
           ['Plot', 'Default is potency against Dmax. Hollow red points are flagged; colour can follow the plate; search a compound to dim the rest. Click a point to select it, double-click for its curve. **Export PNG** always uses a light background.']],
-        watch: [{ k: 'tip', t: '`⌘Z` on Results undoes curve edits only — layout edits are undone on the Plate tab, and the toast says so. A curve is never left with fewer than three points.' }],
+        watch: [{ k: 'tip', t: '`⌘Z` on Results undoes curve edits only — layout edits are undone on the Plate tab, and the toast says so. A curve keeps at least three points.' }],
         steps: [
           { sel: '#results-table-wrap', t: 'One row per compound', place: 'right', miss: MISS,
             b: 'Potency with its 95 % interval, the effect, Hill and R², and a QC chip only when something is flagged. **Click a row** or step with `↑` `↓`.' },
@@ -8548,14 +8548,14 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       ['DC50 · IC50 · EC50', 'The concentration giving half of the effect. The name follows the assay type.'],
       ['Dmax · Span · Emax', 'The size of the effect: Dmax for degradation, Span for viability, Emax for gain of signal.'],
       ['Hook', 'Signal that rises again at the top doses; those points are left out of the fit.'],
-      ['>range · <range', 'The midpoint sits outside the doses tested — an extrapolation, not a measurement.'],
+      ['>range · <range', 'The midpoint is outside the doses tested: an extrapolation.'],
       ['Raw counts', 'What the results show when no control is marked: no number is a percentage.']],
     faq: [
       ['“Fit curves” is greyed out', 'It waits until the layout and readings are complete, and says what is missing beside the button: **Set a gradient**, **Make compounds** or **Add the readings**.'],
       ['The numbers look huge or negative', 'No control is marked, so everything is in raw counts. Mark the 100 % wells on step 3.'],
       ['My readings landed in the wrong wells', 'The file’s grid must match the plate size; Lumina says when it does not. If a file has titles above the numbers, paste the block instead and click the well where its top-left corner should go.'],
       ['A potency says “>range”', 'The midpoint is higher than the highest dose tested — the compound is weaker than the series reaches. Extend the series, or report it as a bound.'],
-      ['I changed the layout and the results changed', 'On purpose: results never go stale. They are refitted whenever the plate or a setting changes.'],
+      ['I changed the layout and the results changed', 'Results are refitted whenever the plate or a setting changes.'],
       ['Which assay type?', 'HiBiT degradation for a degrader screen (DC50, Dmax); Viability for cell viability, whatever the readout (IC50, Span); Displacement for a tracer displaced by your compound; Gain of signal for an assay that rises with dose.'],
       ['Can I use a reader other than PHERAstar?', 'Yes. Copy the 96- or 384-well block from any spreadsheet and press `⌘V` with the plate in view.']],
     keys: [['Drag', 'Select a rectangle of wells'], ['Shift · ⌘ / Ctrl', 'Extend · add or remove wells'], ['Enter', 'Apply the panel (and advance the compound name)'], ['Delete', 'Clear the selected wells'],
@@ -9814,7 +9814,7 @@ var ChartKit = (function(){
     function scaleNote(){
       var el = panel.querySelector('#ck-scalenote'); if (!el || !scene) return;
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
-      el.innerHTML = spec.scale ? 'Everything in the figure is drawn in proportion to its width, so the page can be resized without changing how it looks. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are real points: a smaller page holds the same type and lines, so they take more of it.';
+      el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
     function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){

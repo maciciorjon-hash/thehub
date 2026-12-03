@@ -81,11 +81,11 @@ var EdgeKit = (function () {
     if (R < 4 || C < 4) { o.why = 'The plate is too small to have an inner region.'; return o; }
     if (!all.length) { o.why = 'No control well is marked.'; return o; }
     if (inner.length < 2) {
-      o.why = !inner.length ? 'Every control well is on the outer ring of the plate (' + edge.length + ' of ' + edge.length + '). A control on the edge cannot say how much the edge reads low, because there is nothing inside the plate to compare it with. Put at least 3 vehicle wells inside the plate (and keep some on the edge).'
+      o.why = !inner.length ? 'Every control well is on the outer ring of the plate (' + edge.length + ' of ' + edge.length + '). Put at least 3 vehicle wells inside the plate (and keep some on the edge).'
         : 'Only one control well is inside the plate. Put at least 3 vehicle wells inside the plate (and keep some on the edge) so the edge can be told apart from noise.';
       return o;
     }
-    if (!cand.length) { o.why = 'No control well sits on the edge (or only in corners), so there is nothing to measure the edge with. Keep some vehicle wells on the outer rows and columns as well as inside.'; return o; }
+    if (!cand.length) { o.why = 'No control well sits on the edge (or only in corners). Keep vehicle wells on the outer rows and columns too.'; return o; }
     var dropped = all.length - o.used.length;
     if (dropped) o.notes.push(dropped + ' control well' + (dropped > 1 ? 's' : '') + ' on a side that no other control tells apart ' + (dropped > 1 ? 'were' : 'was') + ' left out of the edge model.');
     SIDES.forEach(function (s) { if (cand.indexOf(s) < 0) o.notes.push(onSide[s] ? sideLabel(s, R, C) + ' only has controls in the corners, so it cannot be told apart from the neighbouring side: its wells are not corrected.' : sideLabel(s, R, C) + ' has no control well, so its wells are not corrected.'); });

@@ -1811,7 +1811,7 @@ var NewKit = (function(){
       back.innerHTML = '<div class="nk-dlg" role="dialog" aria-modal="true" aria-label="New ' + esc(noun) + '"><h3>New ' + esc(noun) + '</h3>' +
         '<p>' + (from ? '“' + esc(from) + '”' : 'This ' + esc(noun)) + ' is kept in History as it is now.</p>' +
         '<div class="nk-opts"><button type="button" class="nk-opt" data-k="blank">' + IC.blank + '<div><b>Start empty</b><span>Back to the beginning with Setup open.</span></div></button>' +
-        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A copy with the same readings, layout and settings, to change only what is different. It is saved on its own.</span></div></button></div>' +
+        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A separate copy with the same readings, layout and settings.</span></div></button></div>' +
         '<div class="nk-foot"><button type="button" class="nk-cancel" data-k="cancel">Cancel</button></div></div>';
       var prev = document.activeElement;
       function done(k){
@@ -3924,7 +3924,7 @@ async function tpAddFiles(files) {
 // plates just read: the last one on screen, fitted; a reader file has no layout, so Setup asks for it
 async function tpShowNew() { TP.pi = TP.plates.length - 1; TP.sel.comp = null; TP.wsel = new Set(); await tpRunPlate(tpPlate()); tpAfterLoad(); const sm = tpsSummary(tpPlate()); if (sm && sm.n && sm.none === sm.n && !(tpsK && tpsK.isOpen())) tpsOpen(2); else tpsLive(); }
 function tpAskTimeUnit(tables) {
-  tpDialog('<h3>What unit is the time axis in?</h3><div class="bd">The column of times has no unit in its header, and the spacing does not say. Choose it and the reads are placed on that time axis.<div style="margin-top:12px"><span class="segw"><button onclick="tpRetryUnit(1/60)">Seconds</button><button onclick="tpRetryUnit(1)">Minutes</button><button onclick="tpRetryUnit(60)">Hours</button></span></div></div><div class="ft"><button class="btn" onclick="tpCloseDialog()">Cancel</button></div>');
+  tpDialog('<h3>What unit is the time axis in?</h3><div class="bd">The time column has no unit in its header. Choose it.<div style="margin-top:12px"><span class="segw"><button onclick="tpRetryUnit(1/60)">Seconds</button><button onclick="tpRetryUnit(1)">Minutes</button><button onclick="tpRetryUnit(60)">Hours</button></span></div></div><div class="ft"><button class="btn" onclick="tpCloseDialog()">Cancel</button></div>');
   tpAskTimeUnit._tables = tables;
 }
 // only the tables that were waiting are read again: a workbook's other sheets are already on screen
@@ -3992,7 +3992,7 @@ async function tpLoadExample(k) {
   const tc = tpTC(), ps = tc ? tpSynthDemoTC() : tpSynthDemo(); ps.forEach(p => { delete p.truth; });
   ps.forEach(p => { p.name = tpUniqueName(p.name); TP.plates.push(p); });
   TP.pi = TP.plates.length - ps.length; TP.sel.comp = null;
-  await tpRunAll(); tpAfterLoad(); tpToast(tc ? 'An example time course: doxycycline doses, a heat shock, starvation, a compound and an untreated condition, made from a model — not your data' : 'Two example plates: ten kinds of curve, made from a model — not your data');
+  await tpRunAll(); tpAfterLoad(); tpToast(tc ? 'An example time course (doxycycline, heat shock, starvation, a compound, untreated), simulated from a model' : 'Two example plates with ten kinds of curve (simulated)');
 }
 // AUDIT-KEEP: the name the sweeps and audits call to put an example on screen
 function loadTestData() { return tpLoadExample(); }
@@ -4280,7 +4280,7 @@ function tpRenderRaw(p, res) {
   h += tpCvOpts(segs('y', [['rlu', 'RLU'], ['fold', 'Fold over T0']]) + segs('by', [['auto', 'Auto'], ['cond', 'Condition'], ['well', 'Each well'], ['row', 'Row'], ['col', 'Column']]) + chk('bkg', 'Subtract background') + chk('veh', 'Show the ' + TP_ROLE_L.veh.toLowerCase()) + chk('wells', 'Show single wells'));
   const rawSvg = tpChartRaw(M, { view: 'raw', W: W, H: Math.round(W * .5) });
   h += tpAxBar('raw') + '<div class="chart" id="tp-rawchart">' + rawSvg + '</div>';
-  h += '<p class="hint" style="margin:8px 0 0">' + (noCmp ? 'No compound wells yet, so only this view is available — say what each well holds on the Plate tab or in Setup to get the curves, fits and dose–response. ' : '') + esc(p.name) + ' · ' + (M.groups.length ? M.groups.length + ' line' + (M.groups.length === 1 ? '' : 's') + '. ' : '') + 'Every read as the reader wrote it' + (R.bkg ? ', the background wells subtracted' : '') + '; a shaded band is ± SD of the wells in a line' + (M.cpds.length > 1 && comp ? '; the lines of the ' + esc(tpTC() ? tpWd().item : 'compound') + ' picked on the left are drawn thicker' : '') + '. The dotted vertical line is the read chosen below.</p></div>';
+  h += '<p class="hint" style="margin:8px 0 0">' + (noCmp ? 'No compound wells yet: assign them on the Plate tab or in Setup to get curves, fits and dose–response. ' : '') + esc(p.name) + ' · ' + (M.groups.length ? M.groups.length + ' line' + (M.groups.length === 1 ? '' : 's') + '. ' : '') + 'Every read as the reader wrote it' + (R.bkg ? ', the background wells subtracted' : '') + '; a shaded band is ± SD of the wells in a line' + (M.cpds.length > 1 && comp ? '; the lines of the ' + esc(tpTC() ? tpWd().item : 'compound') + ' picked on the left are drawn thicker' : '') + '. The dotted vertical line is the read chosen below.</p></div>';
   h += '<div class="card"><h3>The plate at a read<span class="sub" id="tp-rawlbl">' + esc(tpRawReadLabel(M)) + '</span></h3><div class="scrub" style="margin-bottom:10px"><input type="range" id="tp-rawk" min="0" max="' + (M.N - 1) + '" value="' + Math.max(0, Math.min(M.N - 1, R.k == null ? M.k0 : R.k)) + '" oninput="tpRawTime(this.value)" aria-label="Read"><span class="mono">' + esc(tpFmtT(M.t[0], 3)) + ' → ' + esc(tpFmtT(M.t[M.N - 1], 3)) + '</span></div><div id="tp-rawplate">' + tpRawGrid(M) + '</div></div></div></div>';
   pane.innerHTML = h;
 }
@@ -4420,14 +4420,14 @@ const ICO_TC = '<svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M6.5 17c
 function tpKindCard(k) {
   const on = TP.S.kind === k, tc = k === 'timecourse';
   return '<div class="kind' + (on ? ' on' : '') + '" data-kind="' + k + '"' + (on ? ' aria-current="true"' : '') + '>' + (tc ? ICO_TC : ICO.curve) + '<h3>' + TP_KINDS[k].name + '</h3>' +
-    (tc ? '<p>The level of a HiBiT-tagged protein over time — the endogenous protein, or after doxycycline, a stress or any treatment. No degradation is fitted — nothing is being degraded — but a rise or a fall that settles gets a one-phase fit (rate k, plateau, delay).</p><p class="gets">You get: <b>fold over the start</b> (and over the control), <b>the largest change and when</b>, <b>time to half of it</b>, <b>onset</b>, <b>fastest change</b>, <b>level at the end</b>, <b>area</b>, the level at set times. Doses may be in nM, µM… or in ng/mL, µg/mL, mg/mL.</p>'
+    (tc ? '<p>The level of a HiBiT-tagged protein over time, endogenous or after a treatment (doxycycline, stress…). A rise or fall to a plateau gets a one-phase fit (k, plateau, delay).</p><p class="gets">You get: <b>fold over the start</b> (and over the control), <b>the largest change and when</b>, <b>time to half of it</b>, <b>onset</b>, <b>fastest change</b>, <b>level at the end</b>, <b>area</b>, the level at set times. Doses may be in nM, µM… or in ng/mL, µg/mL, mg/mL.</p>'
       : '<p>A HiBiT-tagged protein and a degrader: how the level falls after the compound goes on, one decay per concentration.</p><p class="gets">You get: <b>DC50 and Dmax</b> (Promega), <b>KDegMax, KDeg50 and their efficiency</b> (Michaelis–Menten on K), t½, onset, recovery.</p>') +
     '<div class="es-a"><button class="btn primary" onclick="tpStartKind(\'' + k + '\')">Set up a plate</button><button class="btn" onclick="tpPickFiles(\'' + k + '\')">' + ICO.up + 'Choose files</button><button class="btn" onclick="tpLoadExample(\'' + k + '\')">Load an example plate</button></div></div>';
 }
 function tpEmptyPlate() {
   return '<div class="card"><div class="empty-state">' + ICO.curve +
     '<div class="es-t">What did you measure?</div>' +
-    '<div class="es-s">Both read the same plate: a GloMax time-course file (.csv or .xlsx) is read as it comes and Setup then asks which wells hold what; a ProNect export brings its layout with it; any table of reads works, or paste one from Excel. What you choose here is what the numbers mean — you can change it later from the Plate tab, and the plate stays as it is.</div>' +
+    'Both read the same plate: a GloMax time-course file (.csv or .xlsx), a ProNect export, or any table of reads, also pasted from Excel. The choice sets the analysis; you can change it later on the Plate tab.' +
     '<div class="kinds">' + tpKindCard('degradation') + tpKindCard('timecourse') + '</div>' +
     '<div class="es-a"><button class="btn" onclick="tpOpenProjectDlg()">Open a project</button></div></div></div>';
 }
@@ -4544,7 +4544,7 @@ function tpPlateCard(p) {
     (tpTC() ? [['layout', 'Layout'], ['signal', 'Signal at t'], ['frac', 'Level at t']] : [['layout', 'Layout'], ['signal', 'Signal at t'], ['frac', 'Fractional at t'], ['fit', 'Fit']]).map(a => '<button aria-pressed="' + (vw === a[0]) + '" onclick="tpPView(\'' + a[0] + '\')">' + a[1] + '</button>').join('') + '</div>' +
     ((vw === 'signal' || vw === 'frac') && nT ? '<div class="scrub"><input type="range" min="0" max="' + (nT - 1) + '" value="' + Math.min(TP.ui.ptime, nT - 1) + '" oninput="tpPTime(this.value)" aria-label="Time"><span class="mono" id="tp-ptl">' + tpFmtT(res.t[Math.min(TP.ui.ptime, nT - 1)]) + '</span></div>' : '') +
     '<button class="btn sm" onclick="tpPasteLayoutDlg()">Paste layout</button></div>';
-  h += '<div class="rotate-note for-plate"><b>Turn your phone sideways</b>A 384-well plate cannot be drawn honestly in portrait. The tables and curves work as they are.</div>';
+  h += '<div class="rotate-note for-plate"><b>Turn your phone sideways</b>A 384-well plate needs landscape.</div>';
   h += tpPlateGrid(p);
   if (vw === 'layout') { const pal = tpPal(); h += '<div class="plate-leg" style="margin-top:10px">' + tpCompNames(p).map(n => '<span><i style="--c:' + tpCompColor(p, n, pal) + ';border:1px solid var(--border2)"></i>' + esc(n) + '</span>').join('') + '</div>'; }
   h += '<div class="plate-leg"><span><i style="--c:var(--surface3)"></i>' + (tpTC() ? 'control' : 'vehicle') + '</span><span><i style="--c:color-mix(in srgb,var(--warn) 40%,var(--surface))"></i>background</span><span><i style="--c:var(--surface)"></i>blank / unused</span><span><i style="--c:var(--danger)"></i>left out</span></div>';
@@ -4615,7 +4615,7 @@ function tpSelPanel(p) {
   if (TP.nx) return '<div class="lay-panel" id="tp-sel"><div class="sec-hd" style="margin-bottom:8px"><h2 style="font-size:var(--fs-5)">Normalise ' + TP.nx.length + ' well' + (TP.nx.length === 1 ? '' : 's') + '</h2><span class="sec-sub mono">' + esc(tpRangeText(TP.nx)) + '</span></div>' +
     '<p class="hint" style="margin:0">' + (ids.length ? ids.length + ' well' + (ids.length === 1 ? '' : 's') + ' selected as their control (the mean of them, read by read).' : 'Now drag across the wells they are normalised against — the vehicle of this condition.') + '</p>' +
     '<div class="acts"><button class="btn primary sm" onclick="tpNormSet()"' + (ids.length ? '' : ' disabled') + '>Normalise against these wells</button><button class="btn sm" onclick="tpNormCancel()">Cancel</button></div></div>';
-  if (!ids.length) return '<div class="lay-panel" id="tp-sel"><p class="hint" style="margin:0">Drag across the plate to pick wells (shift extends, ⌘/Ctrl adds, a row or column label takes the line). Then say what they hold, or leave them out of the analysis.</p></div>';
+  if (!ids.length) return '<div class="lay-panel" id="tp-sel"><p class="hint" style="margin:0">Drag across the plate to select wells (Shift extends, ⌘/Ctrl adds, a row or column label takes the line). Then assign their contents, or leave them out.</p></div>';
   const ws = ids.map(id => p.wells[id]), roles = new Set(ws.map(tpRole)), cpd = new Set(ws.map(w => w.compound)), tg = new Set(ws.map(w => w.target)), cc = new Set(ws.map(w => w.conc));
   const ex = new Set(tpEx(p).wells), allOut = ids.every(i => ex.has(i));
   const r0 = roles.size === 1 ? [...roles][0] : '';
@@ -4772,11 +4772,11 @@ function tpsSeed() {
 function tpsReads() {
   const p = tpPlate();
   tpsK.pane('reads').innerHTML =
-    SetupKit.group('Experiment', 'what the numbers mean', SetupKit.field('', '', SetupKit.seg('tps-kind', [['degradation', 'Kinetic degradation'], ['timecourse', 'Time course']], TP.S.kind, 'k', 'Experiment'), TP.S.kind === 'timecourse' ? 'The level of a protein over time — endogenous, or after doxycycline, a stress, any treatment. No DC50, Dmax or KDeg: you get the fold, the largest change and when, the time to half of it, the onset, the rate, the level at the end and the area — and, for a rise or a fall that settles, a one-phase fit with its rate constant k, plateau and delay.' : 'A degrader added to a HiBiT-tagged protein: a decay is fitted to every concentration, giving DC50 and Dmax (Promega) and KDegMax, KDeg50 and the efficiency (Michaelis–Menten on K).')) +
+    SetupKit.group('Experiment', 'what the numbers mean', SetupKit.field('', '', SetupKit.seg('tps-kind', [['degradation', 'Kinetic degradation'], ['timecourse', 'Time course']], TP.S.kind, 'k', 'Experiment'), TP.S.kind === 'timecourse' ? 'Protein level over time: fold change, largest change and its time, t½, onset, rate, final level and area, plus a one-phase fit (k, plateau, delay) when it reaches a plateau.' : 'Degradation of a HiBiT-tagged protein over time: one decay fit per concentration, giving DC50, Dmax, KDegMax, KDeg50 and efficiency.')) +
     SetupKit.group('Reader files', '<button class="sx-link" id="tps-demo">Load an example plate</button>',
-      SetupKit.drop('tps-drop', 'Drop the reader files or click to choose them', 'A GloMax time-course export (.csv or .xlsx) or a ProNect export (normalized_data.json, raw_kinetic.csv). Any table with a row of well labels and a time column works too. A file with several readouts, or a workbook with several sheets, is read as several plates.') +
+      SetupKit.drop('tps-drop', 'Drop the reader files or click to choose them', 'A GloMax time-course export (.csv, .xlsx), a ProNect export (normalized_data.json, raw_kinetic.csv), or any table with a row of well labels and a time column. Several readouts or sheets are read as several plates.') +
       '<div class="sx-plates" id="tps-plates"></div>') +
-    SetupKit.group('Assay ID', '', SetupKit.field('', 'tps-name', '<input type="text" id="tps-name" value="' + esc(p ? p.name : '') + '" placeholder="e.g. TC20261020" autocomplete="off" spellcheck="false"' + (p ? '' : ' disabled') + '>', 'Names this plate: it is in the name of every file you export. A reader file brings only its own file name.', 'tps-name-hint')) +
+    SetupKit.group('Assay ID', '', SetupKit.field('', 'tps-name', '<input type="text" id="tps-name" value="' + esc(p ? p.name : '') + '" placeholder="e.g. TC20261020" autocomplete="off" spellcheck="false"' + (p ? '' : ' disabled') + '>', 'Names this plate and every file you export from it.', 'tps-name-hint')) +
     SetupKit.group('Paste from Excel', '', SetupKit.field('', '', '<textarea id="tps-paste" rows="3" spellcheck="false" placeholder="Copy the table of reads in Excel — a row of well labels with a time column, or a column of well labels with the time along the top — click here and paste (⌘V)."></textarea>', 'It is added as a new plate.'));
   tpsPlates();
 }
@@ -4801,24 +4801,24 @@ function tpsTime() {
     SetupKit.group('Time zero', esc(p.name), '<div class="sx-grid">' +
       SetupKit.field('Time zero', 'tps-tzero', '<select id="tps-tzero">' + opts + '</select>', 'The read at which the ' + (tpTC() ? 'treatment' : 'compound') + ' was added (or the first one after it). Reads before it are kept out of ' + (tpTC() ? 'the analysis.' : 'every fit.')) +
       SetupKit.field('T0 for each well', 'tps-t0n', '<input id="tps-t0n" type="number" min="1" max="20" step="1" value="' + S.t0n + '">', 'The mean of the first … reads from time zero. Every well is divided by its own T0.') + '</div>') +
-    SetupKit.group('Background', 'every plate', SetupKit.field('', '', SetupKit.seg('tps-bkg', [['on', 'Subtract the background wells'], ['off', 'Leave the signal as it is']], S.bkg ? 'on' : 'off', 'b', 'Background'), 'The mean of the background wells is taken off every well at every read (what ProNect does). Which wells those are is the next step but one.')) +
-    (tpTC() ? SetupKit.group('Control', 'every plate', SetupKit.field('', '', SetupKit.seg('tps-veh', [['ratioOfMeans', 'Divide by the control wells'], ['none', 'No control step: the level at its own start only']], TP.S.norm.veh === 'none' ? 'none' : 'ratioOfMeans', 'v', 'Control step'), 'With a control (untreated or vehicle wells) each trace is read against it, so what is left is the effect of the treatment. For the endogenous protein over time, with nothing to compare to, choose no control step: the level is then relative to its own start, and the control wells (if any) are shown as a condition of their own.')) : '') +
+    SetupKit.group('Background', 'every plate', SetupKit.field('', '', SetupKit.seg('tps-bkg', [['on', 'Subtract the background wells'], ['off', 'Leave the signal as it is']], S.bkg ? 'on' : 'off', 'b', 'Background'), 'The mean of the background wells is subtracted from every well at every read. Mark those wells below.')) +
+    (tpTC() ? SetupKit.group('Control', 'every plate', SetupKit.field('', '', SetupKit.seg('tps-veh', [['ratioOfMeans', 'Divide by the control wells'], ['none', 'No control step: the level at its own start only']], TP.S.norm.veh === 'none' ? 'none' : 'ratioOfMeans', 'v', 'Control step'), 'With a control (untreated or vehicle wells), each trace is read relative to it. With no control, each trace is relative to its own start.')) : '') +
     SetupKit.group('What I read', '', '<dl class="kv">' + kv.map(x => '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>').join('') + '</dl>' + (p.notes && p.notes.length ? '<ul class="note-list">' + p.notes.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '')) +
     SetupKit.group('How it runs', 'the same walk in every dHUB analysis', '<div class="sx-hint" style="font-size:var(--fs-3);line-height:1.55"><b>Reads</b> — the reader files or a pasted table.<br><b>Time</b> — time zero, background' + (tpTC() ? ' and the control step' : '') + '.<br><b>Controls</b> — the ' + (tpTC() ? 'control' : 'vehicle') + ', background and blank wells.<br><b>' + tpWd().Items + '</b> — their names and ' + (tpTC() ? 'doses' : 'the dilution series') + '; Tempo puts them on the plate.<br><b>Review</b> — what is missing before the ' + (tpTC() ? 'curves are described' : 'curves are fitted') + '.<br>' + (tpTC() ? 'Smoothing, the smallest change counted, units and exports' : 'Fit rules, units and exports') + ' stay in Analysis settings, where their effect is.</div>');
 }
 /* — 3 · Controls — */
-const TPS_CTL = { get veh() { return tpTC() ? ['var(--accent)', 'Control', 'Untreated or vehicle only: every curve is read against these wells (unless you choose no control step in Time)'] : ['var(--accent)', 'Vehicle', 'DMSO only: every curve is read against these wells']; }, bkg: ['var(--warn)', 'Background', 'No cells or no substrate: taken off every well'], blank: ['var(--text3)', 'Blank', 'Kept apart: not subtracted, not analysed'], out: ['var(--danger)', 'Left out', 'Wells to leave out of every fit (a dead well)'] };
+const TPS_CTL = { get veh() { return tpTC() ? ['var(--accent)', 'Control', 'Untreated or vehicle: every curve is read against these wells'] : ['var(--accent)', 'Vehicle', 'DMSO only: every curve is read against these wells']; }, bkg: ['var(--warn)', 'Background', 'No cells or no substrate: taken off every well'], blank: ['var(--text3)', 'Blank', 'Kept apart: not subtracted, not analysed'], out: ['var(--danger)', 'Left out', 'Wells to leave out of every fit (a dead well)'] };
 function tpsControls() {
   const p = tpPlate();
   if (!p) { tpsK.pane('controls').innerHTML = SetupKit.group('Where the controls are', '', '<div class="sx-hint">Load the reads first (step 1).</div>'); return; }
   tpsK.pane('controls').innerHTML = '<div class="sx-two"><div>' +
     SetupKit.group('Where the controls are', 'the wells of ' + esc(p.name),
       '<div id="tps-ctls">' + ['veh', 'bkg', 'blank', 'out'].map(k => SetupKit.ctlRow(k, TPS_CTL[k][0], TPS_CTL[k][1], TPS_CTL[k][2])).join('') + '</div>' +
-      '<div class="sx-hint" style="margin-top:14px"><b>A condition with a vehicle of its own?</b> Wells normalised against other wells instead of the plate-wide vehicle (for example the same compound with and without a second drug, each with its own DMSO wells):</div>' +
+      '<div class="sx-hint" style="margin-top:14px"><b>A condition with its own vehicle?</b> Normalise chosen wells against their own vehicle wells (e.g. a compound with and without a second drug):</div>' +
       '<div id="tps-rules"></div>' +
       '<div class="sx-ctl nox"><div class="t"><b>Normalise</b><span>these wells…</span></div><input type="text" id="tps-rx" placeholder="e.g. A2:D6" aria-label="Wells to normalise"><span class="n"></span></div>' +
       '<div class="sx-ctl nox"><div class="t"><b>against</b><span>these control wells…</span></div><input type="text" id="tps-ry" placeholder="e.g. A1:D1" aria-label="Wells they are normalised against"><button class="btn sm" id="tps-radd">Add</button></div>' +
-      '<div class="sx-hint"><b>Drag on the plate</b> to mark wells: pick a control on the left, then drag a box over its wells (a row letter or a column number takes the whole line; a drag that starts on a well already marked clears them). Or type wells or ranges — <b>A1:H2</b>, <b>E1:F1, H2</b>, <b>B</b>, <b>11</b> — and press Enter. Empty clears that control. Anything that is not a control or a compound is counted as vehicle until you say what it is. For a layout that is not a block, paste it (Paste a layout, below).</div>') +
+      '<div class="sx-hint"><b>Drag on the plate</b> to mark wells: pick a control on the left, then drag a box (a row or column label takes the line; dragging from a marked well clears). Or type ranges (<b>A1:H2</b>, <b>E1:F1, H2</b>, <b>B</b>, <b>11</b>) and press Enter. Other non-compound wells count as vehicle. For irregular layouts, use Paste a layout below.</div>') +
     '</div><div class="sx-side"><div class="sx-hint" id="tps-brush" style="margin:0 0 8px"></div><div class="sx-mini-wrap" id="tps-mini-c"></div></div></div>';
   tpsCtlFill(); tpsRulesFill(); tpsMini('tps-mini-c'); tpsBrush(TPS.brush || 'veh');
   SetupKit.paint(tpsEl('tps-mini-c'), { rows: p.fmt.rows, cols: p.fmt.cols, exists: id => !!p.wells[id], has: id => (tpsSummary(p).ids[TPS.brush || 'veh'] || []).indexOf(id) >= 0, apply: (ids, add) => tpsPaint(ids, add) });
@@ -5138,13 +5138,13 @@ function tpCompStats(comp, cc) {
   const A = comp.A, B = comp.B, ref = comp.ref, fam = [];
   const aOK = A && !A.fail, nd = aOK && /No effect/.test(A.Flag_Reason), rngHi = aOK && /EC50>range/.test(A.Flag_Reason), rngLo = aOK && /EC50<range/.test(A.Flag_Reason);
   fam.push('<div class="fam">Promega · Dmax and DC50</div><div class="statrow">' +
-    tpStatV('DC50 (Dmax50)', aOK ? (nd ? 'n.d.' : tpQ(rngHi ? '>' : rngLo ? '<' : '', tpFmtNM(A.DC50_nM))) : '—', aOK && A.CI_DC50_lower != null && !nd ? '95% CI ' + tpFmtNM(A.CI_DC50_lower) + ' – ' + tpFmtNM(A.CI_DC50_upper) : (A && A.fail ? 'needs 4 concentrations' : ''), 'The concentration at half of the maximal degradation, read from the Dmax of every concentration: independent of how long each one took to get there.') +
+    tpStatV('DC50 (Dmax50)', aOK ? (nd ? 'n.d.' : tpQ(rngHi ? '>' : rngLo ? '<' : '', tpFmtNM(A.DC50_nM))) : '—', aOK && A.CI_DC50_lower != null && !nd ? '95% CI ' + tpFmtNM(A.CI_DC50_lower) + ' – ' + tpFmtNM(A.CI_DC50_upper) : (A && A.fail ? 'needs 4 concentrations' : ''), 'The concentration giving half of the maximal degradation, from the Dmax at every concentration.') +
     tpStatV('Dmax', aOK ? Math.round(A.Dmax_pct) + '<small>%</small>' : '—', aOK ? 'hill ' + tpF(A.HillSlope, 2) + ' · R² ' + tpF(A.R2, 3) : '', 'The depth of the curve fitted to the plateau of every well (top 100 %).') +
     tpStatV('Hook', aOK && A._is_hook ? (A._hook_concs.length + ' conc.') : 'none', aOK && A._is_hook ? 'left out of the fit' : 'not seen') + '</div>');
   fam.push('<div class="fam">Michaelis–Menten · K against concentration</div><div class="statrow">' +
-    tpStatV('KDegMax (h⁻¹)', B && B.ok ? tpQ(B.saturated ? '' : '≥', tpF(tpKV(B.Kmax), 3)) : '—', B && B.ok && B.KmaxCI ? tpF(tpKV(B.KmaxCI[0]), 2) + ' – ' + tpF(tpKV(B.KmaxCI[1]), 2) : (B && !B.ok ? esc(B.why) : ''), 'The maximal rate of degradation: what the ubiquitin–proteasome machinery does once the ternary complex exists.') +
+    tpStatV('KDegMax (h⁻¹)', B && B.ok ? tpQ(B.saturated ? '' : '≥', tpF(tpKV(B.Kmax), 3)) : '—', B && B.ok && B.KmaxCI ? tpF(tpKV(B.KmaxCI[0]), 2) + ' – ' + tpF(tpKV(B.KmaxCI[1]), 2) : (B && !B.ok ? esc(B.why) : ''), 'The maximal degradation rate.') +
     tpStatV('KDeg50 (nM)', B && B.ok ? tpQ(B.K50q === '=' ? '' : B.K50q, tpF(B.K50, 3)) : '—', B && B.ok && B.K50CI ? tpF(B.K50CI[0], 2) + ' – ' + tpF(B.K50CI[1], 2) : '', 'The concentration that gives half of KDegMax: the potency of the compound for the rate.') +
-    tpStatV('KDegMax/KDeg50', B && B.ok ? tpQ(B.effq === '≥' ? '≥' : '', tpF(B.Eff, 3)) + '<small>nM⁻¹h⁻¹</small>' : '—', B && B.ok && B.EffCI ? tpF(B.EffCI[0], 2) + ' – ' + tpF(B.EffCI[1], 2) : '', 'The efficiency, like kcat/Km: potency and speed in one number. It is the initial slope of K against concentration, so it is defined even when K does not saturate.') +
+    tpStatV('KDegMax/KDeg50', B && B.ok ? tpQ(B.effq === '≥' ? '≥' : '', tpF(B.Eff, 3)) + '<small>nM⁻¹h⁻¹</small>' : '—', B && B.ok && B.EffCI ? tpF(B.EffCI[0], 2) + ' – ' + tpF(B.EffCI[1], 2) : '', 'Degradation efficiency, comparable to kcat/Km: the initial slope of K against concentration.') +
     tpStatV('Log[KDegMax/KDeg50]', B && B.ok ? tpQ(B.effq === '≥' ? '≥' : '', tpF(B.LogEff, 3)) : '—', B && B.ok ? 'n = ' + B.n + ' · R² ' + tpF(B.r2, 3) : '', 'The number to rank compounds by.') + '</div>' +
     (B && B.note ? '<p class="hint" style="margin:8px 0 0">' + esc(B.note) + '</p>' : '') + (B && B.si ? '<p class="hint" style="margin:8px 0 0">With substrate inhibition (the hook modelled): KDegMax ' + tpF(tpKV(B.si.Kmax), 3) + ' h⁻¹ · KDeg50 ' + tpF(B.si.K50, 3) + ' nM · Ki ' + tpFmtNM(B.si.Ki) + ' · best at ' + tpFmtNM(B.si.copt) + '.</p>' : ''));
   if (ref) fam.push('<div class="fam">' + (comp.cref > 0 ? 'Kinetics at ' + esc(tpAxConc(comp.cref)) + ' <span class="muted" style="font-weight:400">· the lowest concentration within 20% of the best initial rate</span>' : 'Kinetics <span class="muted" style="font-weight:400">· the trace with no concentration</span>') + '</div><div class="statrow">' +
@@ -5161,7 +5161,7 @@ function tpRenderCurves() {
   if (!p || !res) { pane.innerHTML = '<div class="card">' + (p ? '<div class="empty-state"><div class="es-t">Fitting…</div></div>' : '<div class="empty-state">' + ICO.curve + '<div class="es-t">Nothing to show yet</div><div class="es-s">Load a plate first; its curves appear here.</div><div class="es-a"><button class="btn primary" onclick="tpTab(\'plate\')">Go to Plate</button></div></div>') + '</div>'; return; }
   if (tpTC()) { tpRenderCurvesTC(p, res); return; }
   if (TP.sel.sub === 'raw' || !res.compounds.length) { tpRenderRaw(p, res); return; }
-  if (!res.compounds.length) { pane.innerHTML = '<div class="card"><div class="empty-state">' + ICO.plate + '<div class="es-t">No compound wells</div><div class="es-s">Tempo needs wells with a compound and a concentration, and vehicle wells to normalise against. Say which are which on the Plate tab.</div><div class="es-a"><button class="btn primary" onclick="tpTab(\'plate\')">Go to Plate</button></div></div></div>'; return; }
+  if (!res.compounds.length) { pane.innerHTML = '<div class="card"><div class="empty-state">' + ICO.plate + '<div class="es-t">No compound wells</div><div class="es-s">Mark compound wells (with concentration) and vehicle wells on the Plate tab.</div><div class="es-a"><button class="btn primary" onclick="tpTab(\'plate\')">Go to Plate</button></div></div></div>'; return; }
   const comp = tpCurComp(res), ci = tpCurConc(comp), sub = TP.sel.sub, cc = comp.concs[ci], ex = tpEx(p);
   let h = '<div class="cv-grid">' + tpCvList(res, comp) + '<div class="cv-main">' + tpCvHead(p, res, comp, sub);
   h += tpCvOpts(sub === 'kin' || sub === 'res' || sub === 'fo' ? '<div class="segw" role="group" aria-label="Concentration">' + comp.concs.map((c, i) => '<button aria-pressed="' + (i === ci) + '" onclick="tpPickConc(' + i + ')">' + esc(tpAxConc(c.c)) + '</button>').join('') + '</div>' : '');
@@ -5176,7 +5176,7 @@ function tpRenderCurves() {
   else if (sub === 'res') svg = tpChartRes(res, comp, ci, { view: 'res', W: W, H: Math.round(W * .38) });
   else svg = tpChartFO(res, comp, ci, { view: 'fo', W: W, H: Math.round(W * .38) });
   h += (tpAxBar(sub) || '<div class="chart-tools ax-bar" aria-hidden="true"></div>') + '<div class="chart" id="tp-chart">' + svg + '</div>';
-  h += '<p class="hint" style="margin:8px 0 0">' + ({ kin: 'The dashed line is the fit; dotted lines = plateau (orange), t½ (blue), delay (green). Click a read to leave it out, a red cross to put it back. A dashed trace is a concentration past the optimum (hook). Shift-drag across the plot to leave a time range out for the whole plate.', dr: 'One dot per well at its fitted plateau; a hollow dot with an arrow reached no plateau (Dmax is then a lower bound); a diamond is a hooked concentration, left out of the fit.', k: 'K of every concentration with its 95 % interval; filled = in the fit, hollow = left out (hover for why), diamond = hook. The hyperbola is the Michaelis–Menten fit.', t: 'The same dose–response read off the plate at each reporting time (Settings → Analysis).', heat: 'Percent degradation over time for every concentration.', res: 'Residuals of the fit: they should scatter around zero with no streaks.', fo: 'If the decay is first order, ln of the fraction left to lose against time is a straight line with slope −K.' })[sub] + '</p></div>';
+  h += '<p class="hint" style="margin:8px 0 0">' + ({ kin: 'Dashed line: fit. Dotted: plateau (orange), t½ (blue), delay (green). Dashed trace: past the optimum (hook). Click a read to leave it out, a red cross to restore it. Shift-drag to exclude a time range for the whole plate.', dr: 'One dot per well at its fitted plateau. Hollow dot with arrow: no plateau reached (Dmax is a lower bound). Diamond: hook, left out of the fit.', k: 'K at every concentration with its 95 % interval, fitted to a Michaelis–Menten hyperbola. Filled: in the fit. Hollow: left out (hover for why). Diamond: hook.', t: 'The same dose–response read off the plate at each reporting time (Settings → Analysis).', heat: 'Percent degradation over time for every concentration.', res: 'Residuals of the fit: they should scatter around zero with no streaks.', fo: 'If the decay is first order, ln of the fraction left to lose against time is a straight line with slope −K.' })[sub] + '</p></div>';
   h += '<div class="card">' + tpCompStats(comp, cc) + '</div>';
   h += '<div class="card"><h3>Every concentration<span class="sub">click a well to leave it out · a click on a row picks it</span></h3>' + tpConcTable(res, comp, ci) + '</div>';
   h += '</div></div>';
@@ -5277,29 +5277,29 @@ function tpChartTCHeat(res, comp, o) {
   s += '<text x="' + (m.l + iw / 2) + '" y="' + (H - 20) + '" text-anchor="middle" font-size="11.5" fill="' + pal.text2 + '" font-family="IBM Plex Sans,Arial,sans-serif">' + esc(tpTimeLabel()) + '</text><text x="' + (m.l + iw / 2) + '" y="' + (H - 5) + '" text-anchor="middle" font-size="10.5" fill="' + pal.text2 + '" font-family="IBM Plex Sans,Arial,sans-serif">' + esc(W < 520 ? 'blue = lower · orange = higher than 1' : 'blue = lower, orange = higher than 1 (colours on a log2 scale, full at ' + tpF(Math.pow(2, mx), 2) + '×)') + '</text>';
   return tpSvg(W, H, s, pal, 'data-chart="heat"');
 }
-const TP_TC_WHY = { 'few-points': 'too few reads', 'off': 'the fit is switched off in Analysis settings › Time course', 'no-change': 'the trace does not move, so there is nothing to fit', 'not-one-phase': 'this trace does not settle into a plateau (it peaks and returns, dips and recovers, or changes direction): one phase does not describe it' };
+const TP_TC_WHY = { 'few-points': 'too few reads', 'off': 'the fit is switched off in Analysis settings › Time course', 'no-change': 'the trace does not move, so there is nothing to fit', 'not-one-phase': 'no one-phase fit: the trace does not settle into a plateau' };
 function tpTCFitStats(cc) {
   const f = cc.m && cc.m.fit, ku = tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹'; if (!f) return '';
   if (!f.ok) return '<div class="fam">One-phase fit <span class="muted" style="font-weight:400">· ' + esc(TP_TC_WHY[f.why] || f.why) + '</span></div>';
   const ci = (lo, hi, fmt) => lo != null && hi != null && isFinite(hi) ? '95 % CI ' + fmt(lo) + ' – ' + fmt(hi) : (lo != null ? '95 % CI from ' + fmt(lo) : '');
   const kf = v => tpF(tpKV(v), 3), pf = v => tpF(v, 3), dirw = f.A >= 0 ? 'higher' : 'lower';
   return '<div class="fam">One-phase fit <span class="muted" style="font-weight:400">· level = start·(1 + A·(1 − e<sup>−k·(t − delay)</sup>)) · R² ' + tpF(f.r2, 3) + (f.grade === 'excellent' ? ' excellent' : f.grade === 'acceptable' ? ' acceptable' : ' — ' + f.grade) + '</span></div><div class="statrow">' +
-    tpStatV('Rate constant k', tpQ(f.kq === '=' ? '' : f.kq, kf(f.k)) + '<small>' + ku + '</small>', ci(f.kLo, f.kHi, kf) + (f.kq === '>' ? 'faster than the read interval' : f.fixed ? 'plateau fixed: k is biased high' : ''), 'How fast the level goes to its plateau. The 95 % interval is the profile likelihood, widened for the autocorrelation of the residuals.') +
-    tpStatV('Plateau', tpQ(f.platq === '=' ? '' : f.platq, pf(f.plat)) + '×', f.fixed ? 'not reached: set to the end level' : ci(f.platLo, f.platHi, pf), 'The level the trace settles at (1 = the start). “≥” / “≤”: the trace had not reached it, so it is at least this ' + dirw + '.') +
+    tpStatV('Rate constant k', tpQ(f.kq === '=' ? '' : f.kq, kf(f.k)) + '<small>' + ku + '</small>', ci(f.kLo, f.kHi, kf) + (f.kq === '>' ? 'faster than the read interval' : f.fixed ? 'plateau fixed: k is biased high' : ''), 'How fast the level approaches its plateau. 95 % interval: profile likelihood, widened for autocorrelated residuals.') +
+    tpStatV('Plateau', tpQ(f.platq === '=' ? '' : f.platq, pf(f.plat)) + '×', f.fixed ? 'not reached: set to the end level' : ci(f.platLo, f.platHi, pf), 'The plateau level (1 = the start). “≥” / “≤”: not reached yet, so this is a bound ' + dirw + '.') +
     tpStatV('Delay', f.lag != null ? tpFmtT(f.lag, 2) : 'none', f.lag != null ? 'before the change starts' : 'a delay did not improve the fit', 'A delay is kept only when it lowers AICc by at least 6.') +
     tpStatV('t½ of the fit', tpFmtT(f.t12, 3), 'to half of the plateau (t90 ' + tpFmtT(f.t90, 3) + ')', 'delay + ln 2 / k: unlike the t½ read off the trace, it comes from the fit.') +
-    tpStatV('Initial rate', (f.v0 >= 0 ? '+' : '−') + tpF(Math.abs(tpKV(f.v0)), 3) + '<small>× ' + ku + '</small>', 'A · k', 'The slope at the start of the change (A · k). Like k, it is biased when the plateau is fixed.') + '</div>' + (f.fixed ? '<p class="hint" style="margin:8px 0 0">The trace has not reached a plateau, so a plateau and a slower k cannot be told apart: the plateau is fixed to where the trace ends and k is the fastest that fits. Read the fastest change above: it is taken from the trace and does not depend on the fit.</p>' : '');
+    tpStatV('Initial rate', (f.v0 >= 0 ? '+' : '−') + tpF(Math.abs(tpKV(f.v0)), 3) + '<small>× ' + ku + '</small>', 'A · k', 'The slope at the start of the change (A · k). Like k, it is biased when the plateau is fixed.') + '</div>' + (f.fixed ? '<p class="hint" style="margin:8px 0 0">No plateau reached: it is fixed at the last level and k is the fastest that fits. The fastest change above comes straight from the trace.</p>' : '');
 }
 function tpTCStats(comp, cc) {
   const m = cc && cc.m; if (!m || !m.ok) return '<p class="hint" style="margin:0">' + (cc && cc.live && !cc.live.length ? 'Every well of this dose is left out.' : 'Too few reads to describe this trace.') + '</p>';
   const lab = cc.c == null ? '' : ' at ' + esc(tpAxConc(cc.c, cc.cu));
   let h = '<div class="fam">What the trace does' + lab + ' <span class="muted" style="font-weight:400">· read off the smoothed mean, no model</span></div><div class="statrow">' +
-    tpStatV(m.dir > 0 ? 'Highest level' : 'Lowest level', m.cls === 'tc-flat' ? 'no change' : tpQ(m.extQ === '=' ? '' : m.extQ, tpFold(m.ext)), m.cls === 'tc-flat' ? 'moves less than ' + Math.round(m.theta * 100) + ' %' : 'at ' + tpFmtT(m.tExt, 3) + (m.sdExt != null ? ' · SD ' + tpF(m.sdExt, 2) : '') + (m.atEnd ? ' · still changing' : ''), 'The largest departure from 1 of the smoothed mean trace (1 = the level at the start, over the control), and when it happens. A “≥” or “≤” means it was still changing at the last read.') +
+    tpStatV(m.dir > 0 ? 'Highest level' : 'Lowest level', m.cls === 'tc-flat' ? 'no change' : tpQ(m.extQ === '=' ? '' : m.extQ, tpFold(m.ext)), m.cls === 'tc-flat' ? 'moves less than ' + Math.round(m.theta * 100) + ' %' : 'at ' + tpFmtT(m.tExt, 3) + (m.sdExt != null ? ' · SD ' + tpF(m.sdExt, 2) : '') + (m.atEnd ? ' · still changing' : ''), 'The largest departure from 1 of the smoothed mean trace (1 = the start level, over the control), and its time. “≥” or “≤”: still changing at the last read.') +
     tpStatV('Level at the end', tpFold(m.fin), m.cls === 'tc-peak' || m.cls === 'tc-dip' ? Math.round((1 - Math.max(0, Math.min(1, m.retained))) * 100) + ' % of the change undone' : '', 'The mean of the last ' + TP.S.tc.finalN + ' reads.') +
     tpStatV('t½ of the change', m.t12 != null ? tpFmtT(m.t12, 3) : '—', m.t12 != null ? 'to half of the largest change' : 'not defined', 'When the trace first reaches the level halfway between 1 and its largest departure from 1.') +
-    tpStatV('Onset', m.onset != null ? tpFmtT(m.onset, 2) : '—', m.onset != null ? 'first read beyond ± ' + Math.round(m.theta * 100) + ' %' : 'no sustained change', 'The first read from which the trace stays out of the band of the smallest change counted (Settings → Time course) for three reads.') +
+    tpStatV('Onset', m.onset != null ? tpFmtT(m.onset, 2) : '—', m.onset != null ? 'first read beyond ± ' + Math.round(m.theta * 100) + ' %' : 'no sustained change', 'The first read from which the trace stays beyond the smallest change counted (Settings → Time course) for three reads.') +
     tpStatV('Fastest change', m.rate ? (m.rate.v >= 0 ? '+' : '−') + tpF(Math.abs(tpKV(m.rate.v)), 3) + '<small>× ' + (TP.ui.units.time === 'min' ? 'min⁻¹' : 'h⁻¹') + '</small>' : '—', m.rate ? 'around ' + tpFmtT(m.rate.t, 3) : '', 'The steepest slope of the smoothed trace, in fold per hour (or minute).') +
-    tpStatV('Mean change', m.auc && m.auc.mean != null ? (m.auc.mean >= 0 ? '+' : '−') + tpF(Math.abs(m.auc.mean) * 100, 3) + '<small>%</small>' : '—', m.auc ? 'area ' + tpF(m.auc.h, 3) + ' × h' : '', 'The time-averaged level above (or below) 1: the area between the trace and 1, divided by the length of the read.') + '</div>';
+    tpStatV('Mean change', m.auc && m.auc.mean != null ? (m.auc.mean >= 0 ? '+' : '−') + tpF(Math.abs(m.auc.mean) * 100, 3) + '<small>%</small>' : '—', m.auc ? 'area ' + tpF(m.auc.h, 3) + ' × h' : '', 'The area between the trace and 1, divided by the read length.') + '</div>';
   h += tpTCFitStats(cc);
   if (m.at && m.at.length) h += '<div class="fam">Level at set times <span class="muted" style="font-weight:400">· Settings → Report</span></div><div class="statrow">' + m.at.map(a => tpStatV(tpFmtT(a.t, 3), tpFold(a.v), '')).join('') + '</div>';
   return h;
@@ -5332,7 +5332,7 @@ function tpRenderCurvesTC(p, res) {
   else if (sub === 'dose') svg = tpChartDose(res, comp, { view: 'dose', W: W, H: Math.round(W * .5) });
   else svg = tpChartTCHeat(res, comp, { W: W });
   h += (view ? tpAxBar(view) : tpHeatKey()) + '<div class="chart" id="tp-chart">' + svg + '</div>';
-  h += '<p class="hint" style="margin:8px 0 0">' + ({ tc: 'Mean of the replicate wells with their SD (shaded) and each well (thin lines) for the dose picked; the grey band is the smallest change counted. The ring is the largest change, the dotted line t½, the green tick the onset; the dashed line is the one-phase fit of a rise or a fall.', dose: 'The level reached at one time against the dose: the mean with its SD, and every well as a hollow dot. No curve is fitted to it, so there is no EC50 here.', heat: 'The level over time for every dose: orange above 1, blue below it.' })[sub] + '</p></div>';
+  h += '<p class="hint" style="margin:8px 0 0">' + ({ tc: 'Mean of replicate wells ± SD (shading), with each well (thin lines). Grey band: smallest change counted. Ring: largest change. Dotted: t½. Green tick: onset. Dashed: one-phase fit.', dose: 'The level at one time against dose: mean ± SD, each well as a hollow dot.', heat: 'The level over time for every dose: orange above 1, blue below it.' })[sub] + '</p></div>';
   h += '<div class="card">' + tpTCStats(comp, cc) + '</div>';
   h += '<div class="card"><h3>Every ' + (comp.concs.length > 1 ? 'dose' : 'trace') + '<span class="sub">click a well to leave it out · a click on a row picks it</span></h3>' + tpTCConcTable(res, comp, focus) + '</div>';
   h += '</div></div>'; pane.innerHTML = h;
@@ -5424,7 +5424,7 @@ function tpRenderResults() {
     }).join('') + '<td data-h="Flags">' + (tpFlagsOf(r.comp) ? '<span class="hint" style="display:block;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-tip="' + esc(tpFlagWords(tpFlagsOf(r.comp))) + '">' + esc(tpFlagWords(tpFlagsOf(r.comp))) + '</span>' : '') + '</td></tr>';
     void ref;
   });
-  h += '</tbody></table></div><p class="hint" style="margin:10px 0 0">A bound is written as such (&gt; ≥ &lt;) and never as a plain number. “n.d.” is a curve that does not move enough to have a midpoint. K at c_ref, t½, onset and recovery belong to the reference concentration: the lowest one within 20% of the best initial rate. Click a row to see its curves.</p></div>';
+  h += '</tbody></table></div><p class="hint" style="margin:10px 0 0">&gt; ≥ &lt; mark bounds. “n.d.”: too little change for a midpoint. K at c_ref, t½, onset and recovery are at the reference concentration, the lowest within 20% of the best initial rate. Click a row to see its curves.</p></div>';
   h += '<div class="card mth" id="tp-method"><h3>How this was calculated<span class="sub">normalisation · equations · what was left out</span></h3><div class="mth-short">' + tpMethodShort().map(t => '<p>' + esc(t) + '</p>').join('') + '</div>' +
     '<details' + (TP.ui.mthOpen ? ' open' : '') + ' ontoggle="TP.ui.mthOpen=this.open"><summary>Every step, equation and setting</summary>' + tpMethodHTML() + '<div class="mth-bt"><button class="btn" onclick="tpCopyMethod()">Copy</button><button class="btn" onclick="tpSaveMethod()">Save as text</button></div></details></div>';
   pane.innerHTML = h + tpPlateQCHtml();
@@ -5508,13 +5508,13 @@ function tpCmpSet(k, v) { TP.ui[k] = v; tpRenderCompare(); }
 function tpCmpCards(rows, W) {
   const sel = (k, cur) => '<select class="inp" style="flex:1 1 150px;min-width:0" onchange="tpCmpSet(\'' + k + '\',this.value)" aria-label="' + k + '">' + Object.keys(TP_METRICS).map(m => '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + esc(TP_METRICS[m].l) + '</option>').join('') + '</select>';
   return '<div class="card"><h3>Ranking<span class="sub">' + sel('cmpR', TP.ui.cmpR || 'logeff') + '</span></h3><div class="chart">' + tpBars(rows, TP.ui.cmpR || 'logeff', { W: W }) + '</div></div>' +
-    '<div class="card"><h3>Rate against depth<span class="sub" style="display:flex;gap:6px;flex-wrap:wrap;min-width:0">' + sel('cmpX', TP.ui.cmpX) + sel('cmpY', TP.ui.cmpY) + '</span></h3>' + tpAxCard('cmpS', tpScatter(rows, TP.ui.cmpX, TP.ui.cmpY, { view: 'cmpS', W: W, H: Math.round(W * .72) })) + '<p class="hint" style="margin:8px 0 0">A hollow dot has a bound on one of its numbers; an orange ring carries a warning. Click a dot to open its curves.</p></div>';
+    '<div class="card"><h3>Rate against depth<span class="sub" style="display:flex;gap:6px;flex-wrap:wrap;min-width:0">' + sel('cmpX', TP.ui.cmpX) + sel('cmpY', TP.ui.cmpY) + '</span></h3>' + tpAxCard('cmpS', tpScatter(rows, TP.ui.cmpX, TP.ui.cmpY, { view: 'cmpS', W: W, H: Math.round(W * .72) })) + '<p class="hint" style="margin:8px 0 0">Hollow dot: one of its numbers is a bound. Orange ring: warning. Click a dot to open its curves.</p></div>';
 }
 function tpCmpCardsTC(rows, W) {
   const MM = tpTCMetricMap(), U = TP.ui, keys = Object.keys(MM); ['tcR', 'tcX', 'tcY'].forEach((k, i) => { if (!MM[U[k]]) U[k] = ['mag', 'tExt', 'ext'][i]; });
   const sel = (k, cur) => '<select class="inp" style="flex:1 1 150px;min-width:0" onchange="tpCmpSet(\'' + k + '\',this.value)" aria-label="' + k + '">' + keys.map(m => '<option value="' + m + '"' + (m === cur ? ' selected' : '') + '>' + esc(MM[m].l) + '</option>').join('') + '</select>', common = { M: MM, get: tpTCM, name: tpTCRowLabel };
   return '<div class="card"><h3>Ranking<span class="sub">' + sel('tcR', U.tcR) + '</span></h3><div class="chart">' + tpBars(rows, U.tcR, Object.assign({ W: W, lx: 178, cut: 28, none: 'No trace has this number.' }, common)) + '</div></div>' +
-    '<div class="card"><h3>Two measures against each other<span class="sub" style="display:flex;gap:6px;flex-wrap:wrap;min-width:0">' + sel('tcX', U.tcX) + sel('tcY', U.tcY) + '</span></h3>' + tpAxCard('cmpS', tpScatter(rows, U.tcX, U.tcY, Object.assign({ view: 'cmpS', W: W, H: Math.round(W * .72), group: r => r.comp.compound, cut: 26, cell: (r, k) => tpTCText(r, k) || '—', none: 'No trace has both numbers.' }, common))) + '<p class="hint" style="margin:8px 0 0">One dot per condition and dose, a colour per condition; a hollow dot has a bound on one of its numbers. Click a dot to open its curve.</p></div>';
+    '<div class="card"><h3>Two measures against each other<span class="sub" style="display:flex;gap:6px;flex-wrap:wrap;min-width:0">' + sel('tcX', U.tcX) + sel('tcY', U.tcY) + '</span></h3>' + tpAxCard('cmpS', tpScatter(rows, U.tcX, U.tcY, Object.assign({ view: 'cmpS', W: W, H: Math.round(W * .72), group: r => r.comp.compound, cut: 26, cell: (r, k) => tpTCText(r, k) || '—', none: 'No trace has both numbers.' }, common))) + '<p class="hint" style="margin:8px 0 0">One dot per condition and dose, coloured by condition. Hollow dot: one of its numbers is a bound. Click a dot to open its curve.</p></div>';
 }
 function tpRenderCompare() {
   const pane = $('#pane-compare'); if (!pane) return; const tc = tpTC(), rows = tpAllRows();
@@ -5588,7 +5588,7 @@ function tpResultsTableTC(rows) {
 }
 function tpRenderResultsTC() {
   const pane = $('#pane-results'); const rows = tpAllRows();
-  if (!rows.length) { pane.innerHTML = '<div class="card"><div class="empty-state">' + ICO.plate + '<div class="es-t">No results yet</div><div class="es-s">Load a plate and say which wells are conditions: each dose is described as soon as the reads are in.</div><div class="es-a"><button class="btn primary" onclick="tpTab(\'plate\')">Go to Plate</button></div></div></div>'; return; }
+  if (!rows.length) { pane.innerHTML = '<div class="card"><div class="empty-state">' + ICO.plate + '<div class="es-t">No results yet</div><div class="es-s">Load a plate and mark the condition wells.</div><div class="es-a"><button class="btn primary" onclick="tpTab(\'plate\')">Go to Plate</button></div></div></div>'; return; }
   const multi = TP.plates.length > 1, cols = tpResultsColsTC(multi), sorted = tpSortRowsTC(rows, cols), s = TP.ui.tsort, nC = new Set(rows.map(r => r.plate.id + r.comp.key)).size;
   let h = '<div class="card res-card"><div class="res-tools"><div class="sec-hd" style="margin:0"><h2>Results</h2><span class="sec-sub">' + nC + ' condition' + (nC > 1 ? 's' : '') + ' · ' + rows.length + ' trace' + (rows.length > 1 ? 's' : '') + ' · time course</span></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" onclick="tpCopyResults()">Copy table</button><button class="btn sm" onclick="tpExportXLSX()">Excel</button></div></div>';
   h += '<div class="tbl-wrap"><table class="tbl rk" data-density="roomy" id="tp-restbl"><thead><tr>' + cols.map(c => '<th data-k="' + c.k + '" class="' + (c.num ? 'num' : '') + '" tabindex="0" onclick="tpSortByTC(\'' + c.k + '\')" aria-sort="' + (s.k === c.k ? (s.d > 0 ? 'ascending' : 'descending') : 'none') + '">' + esc(c.h) + (s.k === c.k ? '<span class="ar">' + (s.d > 0 ? '▲' : '▼') + '</span>' : '') + '</th>').join('') + '<th>Flags</th></tr></thead><tbody>';
@@ -5603,7 +5603,7 @@ function tpRenderResultsTC() {
       return '<td class="num" data-h="' + esc(c.h) + '">' + (tpTCText(r, c.k) ? esc(tpTCText(r, c.k)) : '<span class="muted">—</span>') + '</td>';
     }).join('') + '<td data-h="Flags">' + (tpFlagsOfTC(r) ? '<span class="hint" style="display:block;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" data-tip="' + esc(tpFlagsOfTC(r)) + '">' + esc(tpFlagsOfTC(r)) + '</span>' : '') + '</td></tr>';
   });
-  h += '</tbody></table></div><p class="hint" style="margin:10px 0 0">1× is the level at the start (over the control, when there is one). The largest change is read off the smoothed mean trace; “≥” or “≤” means it was still changing at the last read. t½ is the time to half of that change, onset the first read beyond the smallest change counted. k, plateau and delay come from the one-phase fit of a rise or a fall that settles (a peak that returns is not fitted). There is no DC50, Dmax or KDeg; Send to Labbook and Hit Finder are for dose–response analyses and are not offered. Click a row to see its curve.</p></div>';
+  h += '</tbody></table></div><p class="hint" style="margin:10px 0 0">1× = start level (over the control, if any). Largest change: from the smoothed mean trace (“≥” “≤”: still changing at the last read). t½: time to half of it. Onset: first read beyond the smallest change counted. k, plateau, delay: one-phase fit of a rise or fall that settles. Click a row to see its curve.</p></div>';
   h += '<div class="card mth" id="tp-method"><h3>How this was calculated<span class="sub">normalisation · definitions · what was left out</span></h3><div class="mth-short">' + tpMethodShort().map(t => '<p>' + esc(t) + '</p>').join('') + '</div>' +
     '<details' + (TP.ui.mthOpen ? ' open' : '') + ' ontoggle="TP.ui.mthOpen=this.open"><summary>Every step, definition and setting</summary>' + tpMethodHTML() + '<div class="mth-bt"><button class="btn" onclick="tpCopyMethod()">Copy</button><button class="btn" onclick="tpSaveMethod()">Save as text</button></div></details></div>';
   pane.innerHTML = h + tpPlateQCHtml();
@@ -5819,8 +5819,8 @@ function tpFigCaption(plan, R) {
     L.push(tpFigQL(q) + ' against time.' + (F.lines === 'wells' ? ' Each line is one well.' : ' Each line is the mean of the wells of one ' + (tc ? 'dose' : 'concentration') + (F.lines === 'both' ? '; thin lines are the single wells' : '') + (F.err !== 'none' && F.lines !== 'wells' ? '; the band is ' + errW : '') + '.') + (nTxt ? ' ' + nTxt + '.' : ''));
   } else {
     const dq = R.D ? R.D.dq : 'at';
-    if (dq === 'plateau') L.push('Degradation at the plateau of each concentration (%), from the one-phase fit of each well; the curve is the four-parameter logistic fit of Analysis A (DC50 and Dmax in the legend). Dots: mean' + (F.err !== 'none' ? ' ' + errW : '') + (F.lines === 'both' || F.lines === 'wells' ? '; open circles: single wells' : '') + '. Open circles with a plateau not reached are bounds.' + (nTxt ? ' ' + nTxt + '.' : ''));
-    else if (dq === 'k') L.push('K of each concentration from the one-phase fit of its mean trace (bars: 95 % interval of that fit); the curve is the K-response model of Analysis B (KDegMax in the legend). Open dots are concentrations left out of it.');
+    if (dq === 'plateau') L.push('Degradation at the plateau of each concentration (%), from the one-phase fit of each well; curve: four-parameter logistic fit (DC50 and Dmax in the legend). Dots: mean' + (F.err !== 'none' ? ' ' + errW : '') + (F.lines === 'both' || F.lines === 'wells' ? '; open circles: single wells' : '') + '. Open circles with a plateau not reached are bounds.' + (nTxt ? ' ' + nTxt + '.' : ''));
+    else if (dq === 'k') L.push('K of each concentration from the one-phase fit of its mean trace (bars: 95 % interval of that fit); curve: Michaelis–Menten fit (KDegMax in the legend). Open dots are left out of it.');
     else L.push(tpFigQL(q) + ' at ' + (R.D && R.D.items.length ? tpFmtT(tpFigT(R.D.items[0].g.res), 3) : 'one time') + ' against dose: the mean of the three reads around that time, for each well. Dots: mean' + (F.err !== 'none' && F.lines !== 'wells' ? ' ' + errW : '') + (F.lines !== 'mean' ? '; open circles: single wells' : '') + '. No curve is fitted' + (tc ? '' : ' (the fits are in Plateau and K views)') + '.' + (nTxt ? ' ' + nTxt + '.' : ''));
   }
   if (F.view === 'time' || (R.D && R.D.dq === 'at')) L.push(norm);
@@ -5952,7 +5952,7 @@ function tpMethod() {
   const nl = [['t', tpTC() ? 'Every well becomes a relative level y(t): 1 = the level at its own start and, when there is a control, the level of the control. x is the well after background, x0 its own start, V the control trace.' : 'Every well becomes a fractional signal y(t): 1 = the signal it would have without degradation, 0 = no signal left. x is the well after background, x0 its own start, V the vehicle trace.'],
     ['eq', 'Time', 't = (read time − time zero) / 60    [h]'],
     ['eq', '1 · Background', N.bkg ? 'x(w,t) = RLU(w,t) − mean of the background wells at t' : 'x(w,t) = RLU(w,t)    (background not subtracted)'],
-    ['t', (N.bkg ? 'A reading at or below the background cannot be a denominator: it is treated as missing, never as 0. ' : '') + 'A blank or overflow reading is missing, never 0. BLANK wells are not used.']];
+    ['t', (N.bkg ? 'A reading at or below the background cannot be a denominator: it is treated as missing. ' : '') + 'Blank and overflow readings are missing. BLANK wells are not used.']];
   if (N.veh === 'perTime') {
     nl.push(['eq', '2 · Vehicle at each read', 'y(w,t) = x(w,t) / mean of the vehicle wells v of x(v,t)']);
     nl.push(['t', 'Each read is divided by the vehicle read of the same time (AN331); the well’s own T0 is not used.' + (N.smooth === 'med3' ? ' The vehicle trace is smoothed with a running median of 3 reads.' : '')]);
@@ -5979,14 +5979,14 @@ function tpMethod() {
   add('Kinetic fit of every concentration', [
     ['eq', 'Model', 'y(t) = P + (' + y0 + ' − P)·exp(−K·τ),   τ = max(0, t − delay)   [t in h, K in h-1]'],
     ['kv', 'Parameters', 'y0 ' + (F.y0 === 'free' ? 'free' : 'fixed at 1 (the normalisation puts the start at 1)') + '; P ≥ 0 (the plateau, as a fraction of the vehicle); K > 0, searched between 0.3 / (length of the read) and 3 / (read interval)'],
-    ['kv', 'What is fitted', 'the mean of the replicate wells of a concentration, read by read, over the whole trace' + (F.skip === 'auto' ? '; a dip below the start that recovers within the first 16 reads is skipped as an artefact, otherwise nothing is skipped' : '; the first ' + F.skip + ' read' + (+F.skip === 1 ? ' is' : 's are') + ' skipped') + '. The same model is also fitted to every well on its own (no delay): those plateaus feed Analysis A.'],
+    ['kv', 'What is fitted', 'the mean of the replicate wells of a concentration, read by read, over the whole trace' + (F.skip === 'auto' ? '; an early dip that recovers within the first 16 reads is skipped as an artefact' : '; the first ' + F.skip + ' read' + (+F.skip === 1 ? ' is' : 's are') + ' skipped') + '. The same model is also fitted to every well on its own (no delay): those plateaus feed Analysis A.'],
     ['kv', 'Method', 'variable projection: for a fixed K the model is linear in P (and y0), so K is scanned on a log grid, the linear part is solved in closed form and the best cell is refined'],
     ['kv', 'Delay', F.lag ? 'a delay before the decay starts is fitted and kept only if it lowers AICc by at least 6 (and P < 0.98)' : 'not allowed (τ = t)'],
     ['kv', 'Plateau', F.plateau === 'auto' ? 'free; when it is not reached (K·T < 2.3, or the interval of P wider than 0.35) P is fixed to the mean of the last ' + F.lastN + ' reads and the result is marked: Dmax ≥, K biased high' : 'free always'],
     ['kv', 'Degradation counted when', 'a decay beats a flat line by ΔAICc ≥ 10 and the drop is at least max(' + F.minEffect + ', 4 standard errors), or the last quarter of the trace sits at least 15 % (and 6 noise SD) below 1; otherwise “no degradation resolved”'],
     ['kv', 'After the plateau', 'if the signal recovers (rebound) or falls again late, the fit window ends there and a flag says where'],
     ['kv', 'Interval of K', '95 %, exact profile likelihood (the SSE profile is walked to the threshold on both sides; no bound = no interval), widened by (1 + ρ)/(1 − ρ), ρ = lag-1 autocorrelation of the residuals, at most 25 ×'],
-    ['kv', 'Bounds', 'K “>” = faster than the read interval (1/Δt is then a lower bound); Dmax “≥” = plateau not reached. A bound is never written as a plain number.'],
+    ['kv', 'Bounds', 'K “>” = faster than the read interval (1/Δt is then a lower bound); Dmax “≥” = plateau not reached.'],
     ['eq', 'Dmax of a concentration', 'Dmax = 1 − P'],
     ['eq', 't½, t90', 't½ = ln 2 / K + delay,   t90 = ln 10 / K + delay'],
     ['eq', 'Initial rate', 'v0 = K · Dmax'],
@@ -6023,7 +6023,7 @@ function tpMethod() {
   } else {
     const T = S.tc, th = 'max(' + T.minChange + ', 3σ)', sm = T.smooth > 1;
     add('Time course: what is read off each trace', [
-      ['t', 'No degradation is modelled, so there is no DC50, Dmax or KDeg. Each dose is a mean trace: the numbers below are read off it, and a rise or a fall that settles is then fitted (next section).'],
+      ['t', 'Each dose is a mean trace: its metrics are read from it, and a rise or fall that reaches a plateau is also fitted (next section).'],
       ['kv', 'What is described', 'the mean of the replicate wells of a dose (wells and reads left out are not in it), read by read from time zero: L(t) = y(t), the relative level (1 = the start' + (N.veh === 'none' ? '' : ' and the control') + ')'],
       ['kv', 'Smoothing', sm ? 'a running median of ' + T.smooth + ' reads, applied before the largest change, t½ and onset are read; the end and the area use the reads as they are' : 'none: the largest change, t½ and onset are read from the mean trace as it is'],
       ['kv', 'Noise and the smallest change', 'σ = 1.4826 · MAD of the read-to-read differences / √2. A trace is “no change” when it never leaves 1 by ' + th + '; the same band defines the onset'],
@@ -6035,11 +6035,11 @@ function tpMethod() {
       ['eq', 'Area, mean change', 'area = ∫ (L − 1) dt by trapezoids from the first read [× · h];  mean change = area / (length of the read), in %'],
       ['kv', 'Level at set times', 'the mean of L over the 3 reads around each time: ' + ((S.report.times || []).join(', ') || '—') + ' h'],
       ['kv', 'Class', 'Rises / Falls: most of the change is still there at the end · Peaks, then returns / Dips, then recovers: less than half of it is left at the end · Changes direction: the end is beyond 1 on the other side · No change: see above'],
-      ['kv', 'Doses', 'a molar dose is in nM, a dose by mass in µg/mL as typed; doses are only labels: no curve is fitted across them (no EC50)']
+      ['kv', 'Doses', 'a molar dose is in nM, a dose by mass in µg/mL as typed']
     ]);
     if (T.fit) add('Time course: one-phase fit of a rise or a fall', [
       ['eq', 'Model', 'L(t) = y0·(1 + A·(1 − exp(−k·τ))),   τ = max(0, t − delay)   [t in h, k in h-1];   plateau = 1 + A, a fold over the fitted start y0'],
-      ['kv', 'Which traces', 'only a rise or a fall that settles (class Rises or Falls). A peak that returns, a dip that recovers, a change of direction and a trace with no change are not one phase and are not fitted; the table says why'],
+      ['kv', 'Which traces', 'only a rise or a fall that settles (class Rises or Falls). For other shapes the table says why there is no fit'],
       ['kv', 'What is fitted', 'the mean of the replicate wells of a dose, every read from time zero; A is signed (A > 0 a rise, A < 0 a fall, 1 + A kept above 0). The start level y0 is fitted too, because every well was divided by one noisy first read: “1” is the start only to within that read, and the plateau interval would otherwise be far too narrow'],
       ['kv', 'Method', 'variable projection: for a fixed k and delay the model is linear in A, so k is scanned on a log grid between 0.3 / (length of the read) and 3 / (read interval), A is solved in closed form and the best cell is refined'],
       ['kv', 'Delay', T.lag ? 'a delay is searched between 0 and a third of the read and kept only if it lowers AICc by at least 6' : 'not allowed (τ = t)'],
@@ -6071,7 +6071,7 @@ function tpMethodShort() {
   if (tpTC()) { const T = S.tc;
     return ['Normalised: ' + (N.veh === 'perTime' ? (N.bkg ? 'background subtracted, ' : '') + 'each read ÷ the control read of the same time.' : (N.bkg ? 'background (mean of the background wells at each read) subtracted, ' : '') + 'each well ÷ its own T0' + (N.veh === 'none' ? ' (no control step).' : ', ÷ the control trace treated the same way (' + (N.veh === 'ratioOfMeans' ? 'ratio of means' : 'mean of ratios') + '), so the level is 1 at T0.')) + (pre ? ' (a plate whose file holds ProNect’s normalised traces is used as supplied)' : ''),
       'Time course: the mean of the replicate wells of each dose' + (T.smooth > 1 ? ', smoothed with a running median of ' + T.smooth + ' reads' : '') + '.',
-      'Largest change (farthest from 1) and when; t½ of that change; onset (first read beyond 1 ± max(' + T.minChange + ', 3σ) for three reads); fastest change; level at the end (last ' + T.finalN + ' reads); area.'].concat(T.fit ? ['One-phase fit of a rise or a fall that settles: level = start·(1 + A·(1 − e^(−k·(t − delay)))); k and the plateau 1 + A (a fold over the fitted start) with 95 % profile-likelihood intervals' + (T.lag ? ', a delay kept when it lowers AICc by 6' : '') + '.'] : []); }
+      'Largest change (farthest from 1) and when; t½ of that change; onset (first read beyond 1 ± max(' + T.minChange + ', 3σ) for three reads); fastest change; level at the end (last ' + T.finalN + ' reads); area.'].concat(T.fit ? ['One-phase fit of a rise or fall that reaches a plateau: level = start·(1 + A·(1 − e^(−k·(t − delay)))); k and the plateau 1 + A (fold over the fitted start) with 95 % profile-likelihood intervals' + (T.lag ? ', a delay kept when it lowers AICc by 6' : '') + '.'] : []); }
   return ['Normalised: ' + (N.veh === 'perTime' ? (N.bkg ? 'background subtracted, ' : '') + 'each read ÷ the vehicle read of the same time.' : (N.bkg ? 'background (mean of the background wells at each read) subtracted, ' : '') + 'each well ÷ its own T0' + (N.veh === 'none' ? '.' : ', ÷ the vehicle trace treated the same way (' + (N.veh === 'ratioOfMeans' ? 'ratio of means' : 'mean of ratios') + '), so Y0 = 1.')) + (pre ? ' (a plate whose file holds ProNect’s normalised traces is used as supplied)' : ''),
     'K: y = P + (' + (F.y0 === 'free' ? 'y0' : '1') + ' − P)·e^(−K·t)' + (F.lag ? ', delay allowed' : '') + ', fitted to the mean trace of each concentration; 95 % profile-likelihood interval; Dmax = 1 − P.',
     'Analysis A: 4PL on the well plateaus, top ' + (D.topFree ? 'free' : 'fixed at 100 %') + ' → DC50 (Dmax50), Dmax. Analysis B: K = KDegMax·c/(KDeg50 + c) → KDegMax, KDeg50, KDegMax/KDeg50.'];
@@ -6212,7 +6212,7 @@ function tpExportProNect() {
   p.times.forEach(t => raw.push([t])); bk.concat(samp).forEach(id => { const w = p.wells[id]; p.times.forEach((t, k) => raw[7 + k].push(w.raw ? w.raw[k] : '')); });
   const nm = [['Wells', ''].concat(samp)].concat(tpPNMeta(p, samp).map(r => [r[0], ''].concat(r.slice(1)))); nm.push(['Time (min)', 'Time (h)'].concat(new Array(samp.length).fill('')));
   res.t.forEach((t, k) => nm.push([tpSigF(t * 60, 8), tpSigF(t, 9)].concat(samp.map(id => tpSigF(res.nm.frac[id] ? res.nm.frac[id][k] : null, 9)))));
-  const js = tpToProNectJSON(p); js.Name = p.name; js.Results = tpResultsJSON(p); js.NormKineticNote = 'NormKinetic in this file is always the ProNect-compatible normalisation (background − own T0 − vehicle, ratio of means) whatever the settings in Tempo; norm_kinetic.csv and Results.method follow the settings in use.';
+  const js = tpToProNectJSON(p); js.Name = p.name; js.Results = tpResultsJSON(p); js.NormKineticNote = 'NormKinetic in this file is always the ProNect-compatible normalisation (background − own T0 − vehicle, ratio of means), independent of Tempo’s settings; norm_kinetic.csv and Results.method follow the current settings.';
   const dl = (n, b, d) => setTimeout(() => tpDownload(n, b), d); const b = tpBase();
   dl(b + '_raw_kinetic.csv', tpBlob(tpCSV(raw)), 0); dl(b + '_norm_kinetic.csv', tpBlob(tpCSV(nm)), 350); dl(b + '_normalized_data.json', new Blob([JSON.stringify(js)], { type: 'application/json' }), 700);
   tpToast('Three files written: raw_kinetic.csv, norm_kinetic.csv, normalized_data.json (same layout ProNect writes)' + (tpRules(p).length ? ' — wells under a normalisation rule are read against their own control, which ProNect cannot reproduce' : ''));
@@ -6366,14 +6366,14 @@ function tpSettingsHTML() {
   const ex = tpEx(); const masks = ex && ex.masks.length ? ex.masks.map(m => tpF(m[0], 3) + '–' + tpF(m[1], 3) + ' h').join(', ') : '';
   const panes = {
     norm: sec('Normalisation <span class="muted">· ' + esc(tpNormName()) + '</span>',
-      row('st-veh', 'Vehicle reference', sel('st-veh', N.veh, [['ratioOfMeans', 'Ratio of means'], ['meanOfRatios', 'Mean of ratios'], ['perTime', 'Vehicle at each time']]), 'Ratio of means is what ProNect does; “vehicle at each time” is the Promega AN331 recipe.') +
+      row('st-veh', 'Vehicle reference', sel('st-veh', N.veh, [['ratioOfMeans', 'Ratio of means'], ['meanOfRatios', 'Mean of ratios'], ['perTime', 'Vehicle at each time']]), 'Ratio of means: as ProNect. Vehicle at each time: Promega AN331.') +
       row('st-sm', 'Smooth the reference', sel('st-sm', N.smooth, [['none', 'No'], ['med3', 'Running median of 3']]), 'Helps when only a few vehicle wells carry the noise.') +
       row('st-bk', 'Subtract background', sel('st-bk', N.bkg ? '1' : '0', [['1', 'Yes'], ['0', 'No']]), 'The mean of the background wells at every read.') +
-      row('st-vo', 'Leave out discordant vehicle wells', sel('st-vo', N.vehOutlier ? '1' : '0', [['0', 'No'], ['1', 'Yes']]), 'ProNect keeps them; “Yes” drops a vehicle well whose trace sits far from the rest.')),
+      row('st-vo', 'Leave out discordant vehicle wells', sel('st-vo', N.vehOutlier ? '1' : '0', [['0', 'No'], ['1', 'Yes']]), '“Yes” drops vehicle wells whose trace sits far from the rest. ProNect keeps them.')),
     fit: sec('One-phase decay, per concentration',
       row('st-skip', 'Skip the first reads', sel('st-skip', F.skip, [['auto', 'Auto'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['8', '8'], ['10', '10']]), 'Auto skips an early dip that comes back up; Promega recommends skipping such reads.') +
       row('st-y0', 'Starting level y0', sel('st-y0', F.y0, [['fixed', 'Fixed at 1'], ['free', 'Free']]), 'Fixed at 1 because every curve is normalised to its own T0.') +
-      row('st-pl', 'Plateau not reached', sel('st-pl', F.plateau, [['auto', 'Fix to the last reads'], ['free', 'Leave free']]), 'Your rule: a curve that has not flattened gets the mean of its last reads as its plateau.') +
+      row('st-pl', 'Plateau not reached', sel('st-pl', F.plateau, [['auto', 'Fix to the last reads'], ['free', 'Leave free']]), 'A curve that has not flattened takes the mean of its last reads as its plateau.') +
       row('st-ln', '… last N reads', num('st-ln', F.lastN, '1'), 'Default 25.') +
       row('st-me', 'Smallest degradation counted (fraction)', num('st-me', F.minEffect, '0.01'), 'A curve that moves less than this is “no degradation”.') +
       row('st-lag', 'Allow a delay before the decline', sel('st-lag', F.lag ? '1' : '0', [['1', 'Yes'], ['0', 'No']]))),
@@ -6397,14 +6397,14 @@ function tpSettingsHTML() {
   if (tpTC()) {
     const T = S.tc;
     panes.norm = sec('Normalisation <span class="muted">· ' + esc(tpNormName()) + '</span>',
-      row('st-veh', 'Control step', sel('st-veh', N.veh, [['ratioOfMeans', 'Divide by the control wells'], ['meanOfRatios', 'Mean of ratios'], ['perTime', 'Control at each time'], ['none', 'No control step']]), 'Each trace is read against the control wells (untreated or vehicle), so what is left is the effect of the treatment. “No control step” leaves the level relative to its own start only — for the endogenous protein over time.') +
+      row('st-veh', 'Control step', sel('st-veh', N.veh, [['ratioOfMeans', 'Divide by the control wells'], ['meanOfRatios', 'Mean of ratios'], ['perTime', 'Control at each time'], ['none', 'No control step']]), 'Each trace is read against the control wells (untreated or vehicle). “No control step”: each trace is relative to its own start.') +
       row('st-sm', 'Smooth the reference', sel('st-sm', N.smooth, [['none', 'No'], ['med3', 'Running median of 3']]), 'Helps when only a few control wells carry the noise.') +
       row('st-bk', 'Subtract background', sel('st-bk', N.bkg ? '1' : '0', [['1', 'Yes'], ['0', 'No']]), 'The mean of the background wells at every read.') +
       row('st-vo', 'Leave out discordant control wells', sel('st-vo', N.vehOutlier ? '1' : '0', [['0', 'No'], ['1', 'Yes']]), 'Drops a control well whose trace sits far from the rest.'));
-    panes.tc = sec('Reading the trace', row('st-tmc', 'Smallest change counted (fraction)', num('st-tmc', T.minChange, '0.01'), 'A trace that never leaves 1 by this much (or by 3 × its read-to-read noise) is “no change”; it is also the band for the onset.') +
+    panes.tc = sec('Reading the trace', row('st-tmc', 'Smallest change counted (fraction)', num('st-tmc', T.minChange, '0.01'), 'A trace that never leaves 1 by this much (or 3 × its read-to-read noise) is “no change”. Also the onset band.') +
       row('st-tsm', 'Smooth the trace over (reads)', sel('st-tsm', T.smooth, [['1', '1 (not smoothed)'], ['3', '3'], ['5', '5'], ['7', '7'], ['9', '9']]), 'A running median, applied before the largest change, t½ and onset are read.') +
       row('st-tfn', 'The end is the mean of the last … reads', num('st-tfn', T.finalN, '1'), 'Default 3.') +
-      row('st-tfit', 'Fit a rise or a fall to a plateau', sel('st-tfit', T.fit ? '1' : '0', [['1', 'Yes'], ['0', 'No']]), 'One phase: level = start·(1 + A·(1 − e^(−k·t))), for a trace that rises or falls and settles. A peak that returns is not fitted.') +
+      row('st-tfit', 'Fit a rise or a fall to a plateau', sel('st-tfit', T.fit ? '1' : '0', [['1', 'Yes'], ['0', 'No']]), 'One phase: level = start·(1 + A·(1 − e^(−k·t))), for a trace that rises or falls to a plateau.') +
       row('st-tlag', 'Allow a delay in the fit', sel('st-tlag', T.lag ? '1' : '0', [['1', 'Yes'], ['0', 'No']]), 'Kept only when it lowers AICc by at least 6.'), 'These three set what is read off the trace; the next two the one-phase fit.');
     panes.report = sec('Reporting times &amp; units',
       row('st-rt', 'Level at (h)', '<input class="inp mono" id="st-rt" value="' + esc((S.report.times || []).join(', ')) + '">', 'Comma separated: a column of the Results table for each.') +
@@ -6478,13 +6478,13 @@ function tpLabbookRows(p, res) {
   return rows;
 }
 async function tpSendToLabbook() {
-  if (tpTC()) { tpToast('A time course has no DC50 or Dmax to send: Labbook takes dose–response results. Export the workbook instead.', 'warn'); return; }
+  if (tpTC()) { tpToast('Labbook takes dose–response results. For a time course, export the workbook.', 'warn'); return; }
   const p = tpPlate(), res = tpRes(p); if (!p || !res) { tpToast('Nothing to send yet', 'warn'); return; }
   if (!tpInHub()) { tpToast('Open Tempo inside dHUB to send results to Labbook.', 'warn'); return; }
   const rows = tpLabbookRows(p, res); if (!rows.length) { tpToast('No compound has a dose–response to send yet (a compound needs four concentrations with a measurable plateau).', 'warn'); return; }
   const id = (TP.lbLink && TP.lbLink.setId) || tpDataId(p), N = TP.S.norm;
   let session = null; try { const z = await tpPack(tpSession(p)); if (z.length < 650000) session = { v: 1, z: z }; } catch (e) { session = null; }
-  if (!session) tpToast('The raw reads are too large to store in the notebook: the numbers and curves go, “Edit in Tempo” will not be offered. The project file keeps everything.', 'warn');
+  if (!session) tpToast('Raw reads are too large for the notebook: only numbers and curves are sent, without “Edit in Tempo”. Save the project file to keep everything.', 'warn');
   const vn = res.nm.vehUsed.length;
   const ctx = { source: 'tempo', experiment: TP.lbLink && TP.lbLink.expId ? { id: TP.lbLink.expId } : null, cellLines: [], plateMaps: [], protocols: [], compounds: rows.map(r => ({ name: r.compound })),
     results: [{ id: id, source: 'Tempo', origin: 'tempo', session: session || undefined, label: 'Kinetic degradation · ' + rows.length + ' compound' + (rows.length === 1 ? '' : 's') + (p.name ? ' · ' + p.name : ''), assay: 'kd',
@@ -6535,9 +6535,9 @@ function tpScreenTable(plates) {
   (plates || TP.plates).forEach(p => { const res = tpRes(p); if (res) res.compounds.forEach(c => kin.push(tpKinCells(c))); });
   return [SCR_COLS.concat(TP_KIN_COLS)].concat(recs.map((r, i) => SCR_COLS.map(k => r[k] === undefined ? null : r[k]).concat(kin[i] || TP_KIN_COLS.map(() => null))));
 }
-function tpExportScreenCSV() { if (tpTC()) { tpToast('A time course has no screen table: it has no DC50 or Dmax.', 'warn'); return; } const t = tpScreenTable(); if (t.length < 2) { tpToast('Nothing to export yet', 'warn'); return; } tpDownload(tpFile('Screen', 'csv'), tpBlob(tpCSV(t))); tpToast('Screen table written: drop it on Hit Finder'); }
+function tpExportScreenCSV() { if (tpTC()) { tpToast('The screen table is for dose–response analyses.', 'warn'); return; } const t = tpScreenTable(); if (t.length < 2) { tpToast('Nothing to export yet', 'warn'); return; } tpDownload(tpFile('Screen', 'csv'), tpBlob(tpCSV(t))); tpToast('Screen table written: drop it on Hit Finder'); }
 function tpSendToHitFinder() {
-  if (tpTC()) { tpToast('Hit Finder takes degradation screens (DC50, Dmax): a time course has none.', 'warn'); return; }
+  if (tpTC()) { tpToast('Hit Finder takes degradation screens (DC50, Dmax).', 'warn'); return; }
   const t = tpScreenTable(); if (t.length < 2) { tpToast('Nothing to send yet', 'warn'); return; }
   let ok = false; try { ok = !!(window.parent && window.parent !== window && window.parent.APP_INFO && window.parent.APP_INFO.hitfinder); } catch (e) {}
   if (!ok) { tpExportScreenCSV(); return; }
@@ -7153,12 +7153,12 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
   var MISS = 'This fills in once a plate is loaded.';
   tourRegister({
     id: 'tempo', name: 'Tempo',
-    blurb: 'Tempo reads the **time course of a plate** — a live-cell HiBiT kinetic of a degrader, or the level of a protein over time — normalises it, fits it, and gives the numbers: DC50 and Dmax, the rate constant K and its efficiency, or the largest change, its time and where it settles.',
+    blurb: 'Tempo analyses the **time course of a plate**: degradation of a HiBiT-tagged protein (DC50, Dmax, K and efficiency) or a protein level over time (largest change, its time, plateau).',
     where: function(){ return (window.TP && TP.ui && TP.ui.tab) || 'plate'; },
     data: { label: 'Load an example plate', has: function(){ return !!(window.TP && TP.plates && TP.plates.length); }, load: function(){ tpLoadExample('degradation'); } },
     intro: [{ t: 'Welcome to Tempo',
-      b: 'Load a plate of reads over time and Tempo normalises it the way ProNect does, fits every concentration, and reports **two analyses side by side** — or, for a protein level over time, what changed, when and how far. About a minute; **Esc** leaves it at any point.',
-      nodata: 'The other tabs need a plate to show anything. The button loads a small made-up one (two plates, ten kinds of curve) — only if you press it.' }],
+      b: 'Load a plate of reads over time: Tempo normalises it as ProNect does and gives **two analyses**, or for a time course, what changed, when and how much. About a minute; **Esc** leaves.',
+      nodata: 'The other tabs need a plate. The button loads a small simulated one (two plates, ten kinds of curve).' }],
     outro: [{ t: 'Come back any time', sel: tabEl('guide'), place: 'bottom', go: to('guide'),
       b: 'The **Guide** tab has each tab in writing, with a tour of each, and what to do when a number looks odd.' }],
     quick: [
@@ -7177,8 +7177,8 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         ref: [['Vehicle', 'The wells everything is divided by (DMSO). In a time course they are the **control**.'],
           ['Background', 'Wells with no signal of their own; their mean is subtracted at every read.'],
           ['Blank', 'Marked, not subtracted — ProNect does not subtract them.'],
-          ['n.d. reads', 'A blank or `OVRFLW` reading is missing, never 0.']],
-        watch: [{ k: 'tip', t: 'The plate, its layout, the left-out wells and the normalisation are shared by both experiments; switching one for the other never changes a kinetic number.' }],
+          ['n.d. reads', 'A blank or `OVRFLW` reading is missing.']],
+        watch: [{ k: 'tip', t: 'The plate, its layout, the left-out wells and the normalisation are shared by both experiments.' }],
         steps: [{ sel: '#pane-plate', t: 'The plate', place: 'top', miss: MISS,
           b: 'Each well shows its role and, hover for the reads. **Setup** is the guided way in; the plate itself is editable.' }] },
 
@@ -7191,7 +7191,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         ref: [['DC50 (Dmax50)', 'The concentration giving half of Dmax, from the plateau of each concentration against dose.'],
           ['Dmax', 'The depth of degradation: 1 − plateau, in %.'],
           ['KDegMax, KDeg50', 'K against concentration follows K = KDegMax·c/(KDeg50 + c): how fast at most, and at what concentration half of that.'],
-          ['Bound (> ≥ <)', 'A potency beyond the doses tested, or a plateau not reached, is written as a bound and never as a plain number.'],
+          ['Bound (> ≥ <)', 'A potency beyond the doses tested, or a plateau not reached, is written as a bound (> ≥ <).'],
           ['Z′', 'Plate quality from the vehicle and the background: ≥ 0.5 excellent, 0–0.5 marginal, below 0 they overlap.']],
         steps: [
           { sel: '#tp-restbl', t: 'Both analyses', place: 'top', miss: MISS, b: 'One row per compound. A bound is written as such and “n.d.” is a curve that does not move enough to have a midpoint. Click a row to open its curves.' },
@@ -7235,7 +7235,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       ['Z′', '1 − 3(SD + SD)/|difference of the means|, vehicle against background.'],
       ['Bound', 'A number that is a limit: `>` faster than the read interval, `≥` a plateau not reached.']],
     faq: [
-      ['A value has “≥” or “>” in front of it', 'The trace had not settled, or the rate is faster than the read interval. It is a limit, not a measurement, and is exported as one.'],
+      ['A value has “≥” or “>” in front of it', 'The trace had not settled, or the rate is faster than the read interval. The value is a bound, and is exported as one.'],
       ['A compound says n.d.', 'Its curve does not move enough to have a midpoint, or is no better than a flat line.'],
       ['A dose by mass is missing from the degradation results', 'A DC50 is in nM and no molecular weight is known, so mass doses are only used in a time course.'],
       ['The numbers differ slightly from ProNect', 'The normalisation is ProNect\'s (verified against its own files, to the rounding of its export); the fits are Tempo\'s.']],
@@ -8491,7 +8491,7 @@ var ChartKit = (function(){
     function scaleNote(){
       var el = panel.querySelector('#ck-scalenote'); if (!el || !scene) return;
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
-      el.innerHTML = spec.scale ? 'Everything in the figure is drawn in proportion to its width, so the page can be resized without changing how it looks. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are real points: a smaller page holds the same type and lines, so they take more of it.';
+      el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
     function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){

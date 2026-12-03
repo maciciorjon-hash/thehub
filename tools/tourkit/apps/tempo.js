@@ -5,12 +5,12 @@
   var MISS = 'This fills in once a plate is loaded.';
   tourRegister({
     id: 'tempo', name: 'Tempo',
-    blurb: 'Tempo reads the **time course of a plate** — a live-cell HiBiT kinetic of a degrader, or the level of a protein over time — normalises it, fits it, and gives the numbers: DC50 and Dmax, the rate constant K and its efficiency, or the largest change, its time and where it settles.',
+    blurb: 'Tempo analyses the **time course of a plate**: degradation of a HiBiT-tagged protein (DC50, Dmax, K and efficiency) or a protein level over time (largest change, its time, plateau).',
     where: function(){ return (window.TP && TP.ui && TP.ui.tab) || 'plate'; },
     data: { label: 'Load an example plate', has: function(){ return !!(window.TP && TP.plates && TP.plates.length); }, load: function(){ tpLoadExample('degradation'); } },
     intro: [{ t: 'Welcome to Tempo',
-      b: 'Load a plate of reads over time and Tempo normalises it the way ProNect does, fits every concentration, and reports **two analyses side by side** — or, for a protein level over time, what changed, when and how far. About a minute; **Esc** leaves it at any point.',
-      nodata: 'The other tabs need a plate to show anything. The button loads a small made-up one (two plates, ten kinds of curve) — only if you press it.' }],
+      b: 'Load a plate of reads over time: Tempo normalises it as ProNect does and gives **two analyses**, or for a time course, what changed, when and how much. About a minute; **Esc** leaves.',
+      nodata: 'The other tabs need a plate. The button loads a small simulated one (two plates, ten kinds of curve).' }],
     outro: [{ t: 'Come back any time', sel: tabEl('guide'), place: 'bottom', go: to('guide'),
       b: 'The **Guide** tab has each tab in writing, with a tour of each, and what to do when a number looks odd.' }],
     quick: [
@@ -29,8 +29,8 @@
         ref: [['Vehicle', 'The wells everything is divided by (DMSO). In a time course they are the **control**.'],
           ['Background', 'Wells with no signal of their own; their mean is subtracted at every read.'],
           ['Blank', 'Marked, not subtracted — ProNect does not subtract them.'],
-          ['n.d. reads', 'A blank or `OVRFLW` reading is missing, never 0.']],
-        watch: [{ k: 'tip', t: 'The plate, its layout, the left-out wells and the normalisation are shared by both experiments; switching one for the other never changes a kinetic number.' }],
+          ['n.d. reads', 'A blank or `OVRFLW` reading is missing.']],
+        watch: [{ k: 'tip', t: 'The plate, its layout, the left-out wells and the normalisation are shared by both experiments.' }],
         steps: [{ sel: '#pane-plate', t: 'The plate', place: 'top', miss: MISS,
           b: 'Each well shows its role and, hover for the reads. **Setup** is the guided way in; the plate itself is editable.' }] },
 
@@ -43,7 +43,7 @@
         ref: [['DC50 (Dmax50)', 'The concentration giving half of Dmax, from the plateau of each concentration against dose.'],
           ['Dmax', 'The depth of degradation: 1 − plateau, in %.'],
           ['KDegMax, KDeg50', 'K against concentration follows K = KDegMax·c/(KDeg50 + c): how fast at most, and at what concentration half of that.'],
-          ['Bound (> ≥ <)', 'A potency beyond the doses tested, or a plateau not reached, is written as a bound and never as a plain number.'],
+          ['Bound (> ≥ <)', 'A potency beyond the doses tested, or a plateau not reached, is written as a bound (> ≥ <).'],
           ['Z′', 'Plate quality from the vehicle and the background: ≥ 0.5 excellent, 0–0.5 marginal, below 0 they overlap.']],
         steps: [
           { sel: '#tp-restbl', t: 'Both analyses', place: 'top', miss: MISS, b: 'One row per compound. A bound is written as such and “n.d.” is a curve that does not move enough to have a midpoint. Click a row to open its curves.' },
@@ -87,7 +87,7 @@
       ['Z′', '1 − 3(SD + SD)/|difference of the means|, vehicle against background.'],
       ['Bound', 'A number that is a limit: `>` faster than the read interval, `≥` a plateau not reached.']],
     faq: [
-      ['A value has “≥” or “>” in front of it', 'The trace had not settled, or the rate is faster than the read interval. It is a limit, not a measurement, and is exported as one.'],
+      ['A value has “≥” or “>” in front of it', 'The trace had not settled, or the rate is faster than the read interval. The value is a bound, and is exported as one.'],
       ['A compound says n.d.', 'Its curve does not move enough to have a midpoint, or is no better than a flat line.'],
       ['A dose by mass is missing from the degradation results', 'A DC50 is in nM and no molecular weight is known, so mass doses are only used in a time course.'],
       ['The numbers differ slightly from ProNect', 'The normalisation is ProNect\'s (verified against its own files, to the rounding of its export); the fits are Tempo\'s.']],

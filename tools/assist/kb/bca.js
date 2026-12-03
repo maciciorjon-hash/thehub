@@ -59,7 +59,7 @@
       { id: 'samples', t: 'Paint and name your samples', group: 'Samples', on: ['workflow'],
         q: ['samples', 'paint samples', 'name samples', 'unknowns', 'muestras', 'pintar muestras', 'nombrar muestras', 'desconocidas', 'lysates', 'lisados', 'sample prep'],
         steps: ['Under **Sample prep → Setup**, drag across a duplicate pair of wells to create one sample.', 'Give it a name.', 'Repeat for every sample.'],
-        tip: 'Dilution defaults to the value at the top for every sample; change it for one sample only if you prepared that one differently.',
+        tip: 'Every sample takes the dilution at the top unless you change it.',
         prep: setup,
         show: { sel: '#samples-grid-wrap', say: 'Drag across each sample’s duplicate pair.', miss: 'This appears once the standard curve is fitted.' }, see: ['dilution', 'target'] },
       { id: 'dilution', t: 'The dilution of my samples', group: 'Samples', on: ['workflow'],

@@ -1064,7 +1064,7 @@ if (run('H24')) await guard('H24', async () => {
   check('H24', 'a compound with a fitted primary screen has targets to open', !!pick && pick.t.length >= 1, pick);
   await hf.evaluate(ck => hfOpenDrawer(ck), pick.ck); await hf.waitForTimeout(400);
   const btns = await hf.evaluate(() => [...document.querySelectorAll('#hf-drawer .dr-tgt .btn')].map(b => ({ t: b.textContent.trim(), tgt: b.dataset.t, h: Math.round(b.getBoundingClientRect().height) })));
-  check('H24', 'inside the Hub the drawer has an "Open <target> in Ribbon" button per target, and says whose pocket it is', btns.length === pick.t.length && btns.every(b => /^Open .+ in Ribbon$/.test(b.t) && b.h >= 28) && await hf.evaluate(() => /not of this compound/.test(document.querySelector('#hf-drawer .dr-tgt').parentNode.textContent)), btns);
+  check('H24', 'inside the Hub the drawer has an "Open <target> in Ribbon" button per target, and says whose pocket it is', btns.length === pick.t.length && btns.every(b => /^Open .+ in Ribbon$/.test(b.t) && b.h >= 28) && await hf.evaluate(() => /crystal ligand/.test(document.querySelector('#hf-drawer .dr-tgt').parentNode.textContent)), btns);
   await hf.evaluate(() => document.querySelector('#hf-drawer .dr-tgt .btn').click()); await hp.waitForTimeout(300);
   const opens = (await hp.evaluate(() => window.__opens)).filter(o => o.id === 'ribbon');
   check('H24', 'pressing it asks the Hub for Ribbon with the protein, the compound as it is spelled, and the pocket switched on', opens.length === 1 && opens[0].source === 'hitfinder' && opens[0].ribbon && opens[0].ribbon.query === pick.t[0] && opens[0].ribbon.compound === pick.name && opens[0].ribbon.pocket === true && opens[0].ribbon.from === 'Hit Finder', opens);

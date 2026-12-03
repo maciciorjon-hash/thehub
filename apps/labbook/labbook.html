@@ -4883,7 +4883,7 @@ var PrintKit = (function(){
       <div class="mrow"><label>Code <span class="nm-lbl-sub">auto — editable</span></label><input id="nm-code" class="mcode" autocomplete="off" spellcheck="false"></div>
       <div class="mrow"><label>Target / tag <span class="nm-lbl-sub">optional, goes on the code</span></label><input id="nm-poi" placeholder="e.g. BRD4" autocomplete="off" oninput="nmUpdateCode()" title="Appended to the code (SP_NB20260826_BRD4). The prefix itself belongs to the project."></div>
       <div class="mrow"><label>Title <span class="nm-lbl-sub">optional</span></label><input id="nm-title" placeholder="Auto-filled from the preset" autocomplete="off"></div>
-      <div class="mrow"><label>What are you asking? <span class="nm-lbl-sub">optional</span></label><input id="nm-aim" placeholder="e.g. does the ligase swap keep DC50 under 100 nM?" data-ph-short="e.g. does the swap keep DC50 < 100 nM?" autocomplete="off" title="One line. It is what the record cannot tell you six months later, and it goes on the report."></div>
+      <div class="mrow"><label>What are you asking? <span class="nm-lbl-sub">optional</span></label><input id="nm-aim" placeholder="e.g. does the ligase swap keep DC50 under 100 nM?" data-ph-short="e.g. does the swap keep DC50 < 100 nM?" autocomplete="off" title="One line; it goes on the report."></div>
     </div>
     <div id="nm-protocols" class="nm-protocols"></div>
     <div id="nm-preview" class="nm-preview"></div>
@@ -4931,7 +4931,7 @@ var PrintKit = (function(){
       <div class="pl-left">
         <div class="rotate-note" id="pl-rotate" role="note">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="8" height="13" rx="1.6"/><rect x="12.5" y="13.5" width="9" height="6" rx="1.4"/><path d="M14 7.2c2.7.3 4.6 1.8 5.2 4.2"/><path d="M19.6 8.6l-.4 3.2-3-.9"/></svg>
-          <div><b>Turn your phone sideways</b>A 384-well plate is 24 columns wide, too many to read or tap on a portrait screen. Turn the phone to landscape to edit it. Its layout is unchanged.</div>
+          <div><b>Turn your phone sideways</b>Turn the phone to landscape to edit a 384-well plate.</div>
         </div>
         <div class="pl-gridwrap"><div id="pl-grid" class="pl-grid"></div></div>
         <div class="pl-sumbar"><button class="pl-btn pl-sumtog" id="pl-feedtog" aria-expanded="false" onclick="plSetLow('feeds')" title="The numbers in this experiment's steps that this layout decides">What it feeds</button><button class="pl-btn pl-sumtog" id="pl-sumtog" aria-expanded="false" onclick="plSetLow('list')">Layout list</button></div>
@@ -6574,17 +6574,17 @@ var CALC_KINDS={
   // So this computes one mix per condition and tops the short ones up with carrier.
   nbtx:{ label:'Reverse transfection — NanoBRET mixes', fields:[
     {k:'donorNames',t:'txt',lbl:'Donor plasmids (NanoLuc)',
-     hint:'One name, or several separated by commas — every donor is transfected against every acceptor, at every ratio. How many donors there are is how many you typed, so there is no count to disagree with the names.'},
+     hint:'One name, or several separated by commas — every donor is transfected against every acceptor, at every ratio.'},
     {k:'acceptorNames',t:'txt',lbl:'Acceptor plasmids (HaloTag)',
      hint:'One name, or several separated by commas. Each gets its own acceptor-only control well.'},
     {k:'acceptorNg',t:'num',lbl:'Acceptor ng/well'},
     {k:'ratios',t:'txt',lbl:'Donor = 1/X of it',
-     hint:'The donor:acceptor mass ratio, as the X in 1:X. Several, comma-separated, makes one set of mixes per ratio — 10,50 is the donor at a tenth and at a fiftieth of the acceptor.'},
+     hint:'The donor:acceptor mass ratio, as the X in 1:X. Several, comma-separated, makes one set of mixes per ratio — E.g. 10,50 = donor at 1/10 and 1/50 of the acceptor.'},
     {k:'donorStock',t:'txt',lbl:'Donor stock (ng/µL)',
      hint:'One number for all of them, or one per donor separated by commas, in the same order as the names — several donors are several preps.'},
     {k:'acceptorStock',t:'txt',lbl:'Acceptor stock (ng/µL)',hint:'One number, or one per acceptor, comma-separated.'},
     {k:'compOn',t:'check',lbl:'Competitor plasmid, dose series',
-     hint:'A third plasmid added to the pair at a series of doses — HA-DELE1 competing a NanoBRET pair. Every pair well then receives the same total DNA (the pair plus the top dose), the series is made in carrier DNA in tubes, and each well takes the same volume of its tube.'},
+     hint:'A third plasmid at a series of doses (e.g. HA-DELE1 competing a pair). Doses are made in carrier DNA, so every well gets the same total DNA and volume.'},
     {k:'compName',t:'txt',lbl:'Competitor plasmid',show:function(v){ return !!v.compOn; }},
     {k:'compNg',t:'num',lbl:'Competitor top dose (ng/well)',show:function(v){ return !!v.compOn; }},
     {k:'compStock',t:'num',lbl:'Competitor stock (ng/µL)',show:function(v){ return !!v.compOn; }},
@@ -6592,22 +6592,22 @@ var CALC_KINDS={
     {k:'compN',t:'num',lbl:'# concentrations',show:function(v){ return !!v.compOn; }},
     {k:'compReps',t:'num',lbl:'Wells per concentration',show:function(v){ return !!v.compOn; }},
     {k:'compTubeUL',t:'num',lbl:'Taken from its tube per well (µL)',step:'0.5',show:function(v){ return !!v.compOn; },
-     hint:'Every well takes this volume of its tube, so the tube is 1/X of the one before and the same total DNA concentration throughout: the dose changes between wells and the DNA does not.'},
+     hint:'Volume per well from each tube. Each tube is 1/X dose of the previous one, at constant total DNA.'},
     {k:'carrierStock',t:'num',lbl:'Carrier DNA stock (ng/µL)'},
     {k:'minVolUL',t:'num',lbl:'Min. volume to pipette (µL)',step:'0.05',
      hint:'Anything smaller is reported as a dilution to make, not as a volume to take.'},
     {k:'fugeneRatio',t:'num',lbl:'FuGENE HD : DNA (µL : µg)',step:'0.5',
-     hint:'The reagent is given as a ratio, as in every other transfection here — 3:1 is the standard. The volume per well follows from the DNA each well receives: the acceptor plus the donor, or the acceptor alone when the donor adds 10% or less to it, since a top-up that small is not pipetted. The table prints the µL per well it worked out.'},
+     hint:'Reagent:DNA ratio (standard 3:1). µL per well follows from the DNA per well (acceptor + donor, or acceptor alone if the donor adds ≤10%).'},
     {k:'optimemPerWell',t:'num',lbl:'Mix dispensed per well (µL)',
-     hint:'Exactly this volume goes into every well. The Opti-MEM in each mix is the remainder after the plasmids and the FuGENE HD, so the tube comes to this × wells × overage — Jon\'s rule (2026-09-17): 10 µL into each well, not 10 plus whatever the DNA took.'},
+     hint:'Volume of mix into every well. Opti-MEM is the remainder after plasmids and FuGENE HD; tube total = this × wells × overage.'},
     {k:'intoCells',t:'check',lbl:'Mix is added to the cell suspension (not to the wells)',
-     hint:'Reverse transfection by spiking: each mix goes into a tube of cells in assay medium, one tube per condition, and the cells are seeded with it. The µL per well above are then the volume of mix in the volume seeded, and the plate is not dispensed into before the cells.'},
+     hint:'Reverse transfection by spiking: each mix goes into a tube of cells in assay medium (one per condition), which is then seeded.'},
     {k:'nPair',t:'num',lbl:'Wells: pair (each donor × ratio)'},{k:'nDonor',t:'num',lbl:'Wells: donor only (each)'},
     {k:'nAcceptor',t:'num',lbl:'Wells: acceptor only (total)'},
     {k:'nMock',t:'num',lbl:'Wells: mock (total)',
      hint:'Transfected with carrier DNA only — they get a mix, and it is in the table below.'},
     {k:'nUntr',t:'num',lbl:'Wells: untransfected (total)',
-     hint:'No complex at all. They need no mix, so they are not in the table — but they are cells, so they are on the plate and in the cell suspension.'},
+     hint:'No transfection complex; included on the plate and in the cell suspension.'},
     {k:'nPairCtrl',t:'num',lbl:'Extra pair wells: − ligand / − substrate (per donor)'},
     {k:'ctrlRatio',t:'num',lbl:'Those controls were made at 1/X',step:'1'},
     {k:'ctrlMode',t:'select',lbl:'Single-plasmid wells receive',opts:['same amount as in the pair','full DNA of that plasmid'],
@@ -7188,16 +7188,16 @@ function nbtxRecipe(v,counts,nos){
         +nfmt(comp.reps)+' wells each), '+nfmt(comp.tubeUL)+' µL from its tube into each well. '
       +'Every condition is topped up with carrier to <b>'+nfmt(ngMax)+' ng</b> — the pair plus the top dose — so every well on the plate receives the same amount of DNA. ')
      :('Every condition is topped up with carrier to <b>'+nfmt(ngMax)+' ng</b> — the acceptor\'s own amount when the donor adds 10% or less to it, '
-      +'otherwise the largest pair total — so every well on the plate receives the same amount of DNA; but only where the shortfall is more than 10% of it. '))
+      +'otherwise the largest pair total — so every well on the plate receives the same amount of DNA (topped up only if short by more than 10%). '))
     +(+v.fugeneRatio>0?('FuGENE HD at <b>'+nfmt(v.fugeneRatio)+':1</b> (µL:µg) on the <b>'+nfmt(_nbtxDnaNg(v))+' ng</b> a well receives → <b>'
       +nfmt(_nbtxFugeneUL(v))+' µL/well</b>. '):('FuGENE HD <b>'+nfmt(_nbtxFugeneUL(v))+' µL/well</b>. '))
     +(+v.nPairCtrl>0?('The '+nfmt(v.nPairCtrl)+' no-ligand / no-substrate control wells per donor are transfected like any pair well and are '
       +'counted into the 1:'+nfmt(+v.ctrlRatio||R)+' pair mix. '):'')
-    +'Each mix is made to <b>'+nfmt(v.optimemPerWell)+' µL per well</b> × wells × overage — the Opti-MEM is the remainder after the plasmids and the FuGENE, so the tube holds exactly that. Incubate 10–15 min at room temperature, then '
+    +'Each mix is made to <b>'+nfmt(v.optimemPerWell)+' µL per well</b> × wells × overage; Opti-MEM is the remainder after plasmids and FuGENE. Incubate 10–15 min at room temperature, then '
     +(v.intoCells?('add '+nfmt(v.optimemPerWell)+' µL per well to the tube of cells of its condition, and seed the cells with it.'):('dispense '+nfmt(v.optimemPerWell)+' µL into every well before the cells.'))+'</div>'
     +'<div class="cc-rule"><b>The 10% rule.</b> A condition is topped up with carrier only when what it is short of is more than '
-    +'<b>10% of '+nfmt(ngMax)+' ng</b>. Below that the top-up is a fraction of a microlitre nobody pipettes accurately, so adding it '
-    +'introduces more error than the shortfall it corrects — the acceptor-only well, short by one donor\'s worth of nanograms, is the '
+    +'<b>10% of '+nfmt(ngMax)+' ng</b>. Smaller top-ups are too small to pipette accurately '
+    +'and add more error than they correct, e.g. the acceptor-only well, short by one donor\'s nanograms, is the '
     +'usual case. Any condition where it was skipped says so in the table.</div>';
 }
 function nbsuspRecipe(v){
@@ -8363,7 +8363,7 @@ var PLATE_LAYOUTS=[
      var p=newPlate('96');
      p.title='NanoBRET SPARK — 96-well';
      p.note='Two donors: DELE1(CTD) tagged with NanoLuc at the N terminus (NL-DELE1(CTD)) and at the C terminus (DELE1(CTD)-NL), '
-       +'each read against the HT-HRI acceptor. Rows A and B are the controls: the pair with no HaloTag ligand, untransfected wells, and the pair with no substrate — made at NL 1:50, so they are extra wells on the 1:50 pair mixes rather than conditions of their own (which is what ctrlRatio says). '
+       +'each read against the HT-HRI acceptor. Rows A and B are the controls: the pair with no HaloTag ligand, untransfected wells, and the pair with no substrate, made at NL 1:50 as extra wells on the 1:50 pair mixes. '
        +'Rows D–E are transfected at NL ratio 1:10 and G–H at 1:50 — two donor:acceptor mixes, so the transfection block\'s single '
        +'ratio covers one of them. Rows C and F are empty spacers.';
      // The ids are the experiment's own conditions (p:donor+acceptor, d:donor, a:acceptor) —
@@ -10484,7 +10484,7 @@ function echoAssignSource(expId,res,file,replace){
   var e=LB.data.experiments[expId]; if(!e) return false;
   var p=e.plate, slots=plateCompoundSlots(p), list=res.list||[];
   if(!p||!slots.length){
-    lbAlert('This experiment has no plate map with compound blocks yet. Draw the map first (or start from a layout), then drop the compound list on it — the list says which compounds there are, the map says where they go.',{title:'Compound list'});
+    lbAlert('This experiment has no plate map with compound blocks yet. Draw the map first (or start from a layout), then drop the compound list on it.',{title:'Compound list'});
     return false; }
   var per=slots.length, n=list.length, nP=Math.ceil(n/per);
   var names=list.map(function(x){ return x.name; });
@@ -10694,7 +10694,7 @@ function echoDropHtml(e){
       +(R.source?(' &middot; '+R.perPlate+' per plate'+(R.stockMM!=null?(' &middot; '+esc(_fmtStockMM(R.stockMM))+' stock'):'')):(' &middot; '+(R.transfers||0).toLocaleString('en-GB')+' transfers'+(R.runDate?(' &middot; run '+esc(R.runDate)):'')))
       +(R.vsPlan?(R.vsPlan.moved+R.vsPlan.missing+R.vsPlan.added?(' &middot; <span class="ed-bad">differs from the plan: '+R.vsPlan.moved+' moved, '+R.vsPlan.missing+' not dispensed, '+R.vsPlan.added+' new</span>'):' &middot; matches the plan'):'')
       +(R.skipped?(' &middot; <span class="ed-bad">'+R.skipped+' failed transfer'+(R.skipped===1?'':'s')+' not recorded</span>'):'')+'</div>'
-      +(R.source?'<div class="ed-chk">A plan: each compound goes where the order of the list puts it. Drop the Echo transfer file after the run and the real positions replace it.</div>':'')
+      +(R.source?'<div class="ed-chk">Planned positions, in list order. The Echo transfer file replaces them after the run.</div>':'')
       +echoCheckLine(e)+'</div>'
       +'<div class="ed-act"><button class="btn" onclick="openCheckPlates(\''+id+'\')">Check plates</button>'
       +((R.items||[]).length?'<button class="btn ghost" onclick="echoDownloadPicklist(\''+id+'\')">Picklist CSV</button>':'')
@@ -10704,7 +10704,7 @@ function echoDropHtml(e){
   return '<div class="echo-drop" data-exp="'+id+'" role="button" tabindex="0" onclick="echoPickFile(\''+id+'\')">'
     +'<span class="ed-ic">'+ICON_ECHO+'</span>'
     +'<div class="ed-main"><div class="ed-t">Echo picklist</div>'
-    +'<div class="ed-facts">Drop the picklist CSV here, or <u>choose a file</u>. It is stored inside this experiment &mdash; every plate, compound and concentration Echo dispensed &mdash; and the file itself is kept on the Files tab. A <b>compound list</b> (source well, compound code, stock) works too: the compounds are placed on the blocks of your plate map.</div></div>'
+    +'<div class="ed-facts">Drop the picklist CSV here, or <u>choose a file</u>. Plates, compounds and concentrations are stored in this experiment; the file is kept on the Files tab. A <b>compound list</b> (source well, compound code, stock) works too: the compounds are placed on the blocks of your plate map.</div></div>'
     +'<button class="ed-x" title="This experiment is not dosed with the Echo — put this away" aria-label="Hide the Echo picklist square" onclick="event.stopPropagation();echoSetUse(\''+id+'\',false)">&times;</button></div>';
 }
 // ── Check plates ────────────────────────────────────────────────────────────────────────────
@@ -12125,7 +12125,7 @@ function plCpdAddPlates(){ var o=_plateOwner(PL.key); if(!o||o.ds||!o.exp) retur
   toast(n+' plate'+(n===1?'':'s')+' added with this layout, '+names.length+' compounds placed · ⌘Z undoes it'); }
 function _plCpdPlanInner(e){
   var names=_cpdNames(_plCpdText(e)), R=_plCpdPlanAll(e,names), n=names.length;
-  if(!R.per) return '<span class="warn">No compound blocks on any plate yet.</span> The list says which compounds there are, the layout says where they go: choose a layout on the <button class="pl-cpd-pl" onclick="plSetMode(\'plate\')">Plate step</button>, or select an area above and make compounds.';
+  if(!R.per) return '<span class="warn">No compound blocks on any plate yet.</span> Choose a layout on the <button class="pl-cpd-pl" onclick="plSetMode(\'plate\')">Plate step</button>, or select an area above and make compounds.';
   function s(k){ return k===1?'':'s'; }
   var lc={}, dup=0; names.forEach(function(x){ var k=x.toLowerCase(); if(lc[k]) dup++; lc[k]=1; });
   if(!n) return 'This layout holds <b>'+R.per+' compound'+s(R.per)+'</b> on a plate. Type or paste the names above and they go onto the blocks in order.';
@@ -12387,7 +12387,7 @@ function _plPlateCard(p,dosing,ex,inExp,many){
     +'<div class="pl-row2"><button class="pl-btn" onclick="plLayoutMenu()">'+tbIco(P_GRID,13)+' Start from a layout…</button>'
       +(_plExpTypes().length?'<button class="pl-btn" onclick="plUseExpTypes()" title="Replace the palette with the conditions this experiment is made of">Use this experiment\'s conditions</button>':'')
     +'</div>'
-    +'<div class="pl-howto" style="margin:8px 0 0">Say what each column or row is: select wells, click the dashed <b>+</b> beside the plate and type (a compound, a dose, a treatment). Labels stack outwards on their own.</div>'
+    +'<div class="pl-howto" style="margin:8px 0 0">To label columns or rows, select wells, click the dashed <b>+</b> beside the plate and type.</div>'
     // The compound and concentration tools are off for a NanoBRET by default — a PPI plate has
     // conditions, not concentrations — but a titration run on one of those conditions is the
     // ordinary next experiment, so the switch is here, where you notice you want it.
@@ -12445,7 +12445,7 @@ function _plColsHtml(p,ids){
   var _colShared=null, _auto=plateColLabelsOf(Object.assign({},p,{colLabels:{}}));
   Object.keys(_colsSel).forEach(function(c,i){ var v=(p.colLabels||{})[c]||''; if(i===0) _colShared=v; else if(_colShared!==v) _colShared=null; });
   var _anyCols=!!(p.colLabels&&Object.keys(p.colLabels).length);
-  return '<div class="pl-howto" style="margin-top:6px">A column whose wells all hold one concentration is headed by it, without anything typed here. Write a header only to say something else.</div>'
+  return '<div class="pl-howto" style="margin-top:6px">Columns with a single concentration are headed by it. Type here to override.</div>'
     +'<div class="cc-inputs"><label class="ci-f"><span>Units</span><input value="'+esc(p.colTitle||'')+'" placeholder="nM" onchange="plSetColTitle(this.value)"></label>'
     +'<label class="ci-f"><span>Header for these columns</span><input value="'+esc(_colShared===null?'':_colShared)+'" placeholder="'+(_colShared===null?'Mixed…':'e.g. Mock')+'" onchange="plSetColLabel(this.value)"></label></div>'
     +'<div class="pl-row2"><button class="pl-btn" onclick="plClearColLabels(0)">Back to automatic for these</button>'
@@ -13861,7 +13861,7 @@ function lbFb(){
 function lbAuthState(){
   if(window.parent && window.parent!==window) return {kind:'host', txt:'The Hub signs you in.'};
   if(location.protocol==='file:') return {kind:'file',
-    txt:'Opened as a local file. file:// is not a domain, so Google sign-in cannot be authorised for it '
+    txt:'Opened as a local file. Google sign-in does not work from file:// '
        +'and nothing can reach the cloud — your work stays in this browser. Open the installed app or the web address instead.'};
   if(!_lbFbSelf()) return {kind:'nosdk',
     txt:'No connection to the sync service. Everything is saved on this device and will not reach your other machines.'};
@@ -14022,7 +14022,7 @@ function updateStatus(){ var p=el('lb-status'); if(!p) return; var txt=el('lb-st
   // Everything else on this pill is about writing. This one says the copy on screen may not be
   // your notebook at all, which outranks it: it questions what you are looking at.
   if(_localReadFailed){ p.classList.add('offline'); if(txt) txt.textContent='Cache unreadable';
-    p.title='This browser’s saved copy of the notebook could not be read at startup, so what you see may be incomplete. Nothing has been deleted — backups and the attachment cleanup are held off until it is sorted out. Sign in so the cloud copy can load, or restore from a backup.'; return; }
+    p.title='The notebook saved in this browser could not be read, so this may be incomplete. Nothing was deleted; backups and attachment cleanup are paused. Sign in so the cloud copy can load, or restore from a backup.'; return; }
   // A storage failure outranks everything else — never show "Saved ✓" when it isn't true.
   if(_storageBroken){ p.classList.add('offline'); if(txt) txt.textContent='Not saved!'; p.title='Browser storage rejected a write — see the warning. Export a backup now.'; return; }
   if(!hasCloud()){
@@ -15430,7 +15430,7 @@ function setProjectPrefix(id){
     // Derived prefixes are kept unique (_uniquePrefix); a typed one was not, and two projects
     // sharing one make their codes indistinguishable. It is your call, so it asks.
     var other=(LB.data.projects||[]).filter(function(q){ return q.id!==id && projPrefix(q)===px; })[0];
-    if(other){ lbConfirm('<b>'+esc(px)+'</b> is already the prefix of <b>'+esc(other.name||'another project')+'</b>. Two projects with one prefix give their experiments codes that cannot be told apart.',
+    if(other){ lbConfirm('<b>'+esc(px)+'</b> is already the prefix of <b>'+esc(other.name||'another project')+'</b>. Their experiment codes would be indistinguishable.',
         {title:'Prefix already used',ok:'Use it anyway',html:true}).then(function(ok){ if(ok) _setPrefixGo(p,id,cur,px); });
       return; }
     _setPrefixGo(p,id,cur,px);
@@ -15456,7 +15456,7 @@ function _setPrefixGo(p,id,cur,px){
     var before=ex.code, after=(re.test(before)?before.replace(re,px+'_'):(px+'_'+before));
     lbConfirm('<b>'+hits.length+'</b> experiment'+(hits.length===1?'':'s')+' in <b>'+esc(p.name||'this project')
       +'</b> will be re-coded — <code>'+esc(before)+'</code> becomes <code>'+esc(after)+'</code>.<br><br>'
-      +'<span class="cc-dim">The code is what is written on the plate and the file names, so change it knowing that the old one stops matching.</span>',
+      +'<span class="cc-dim">Plates and file names written with the old code will no longer match.</span>',
       {title:'Change the prefix', ok:'Rename '+hits.length+' code'+(hits.length===1?'':'s'), html:true})
       .then(function(ok){ if(ok) commit(); });
 }
@@ -16987,7 +16987,7 @@ function refreshMethods(id){
   var e=LB.data.experiments[id]||_curExp(); if(!e) return;
   // Wording someone wrote is theirs. Everything else refreshes without asking.
   if(e.pubEdited){
-    lbConfirm('This report carries your own wording. Refreshing rebuilds it from the record as it stands now — the setup, the steps, the calculators, the plate and the results — and your wording is replaced.',
+    lbConfirm('This report carries your own wording. Refreshing rebuilds it from the current setup, steps, calculators, plate and results, replacing your wording.',
       {title:'Refresh the report',ok:'Refresh'}).then(function(ok){ if(ok) _refreshMethodsGo(e,true); });
     return;
   }
@@ -17085,7 +17085,7 @@ function reportExportsHtml(e){
     +B(tbIco(P_BOX,15),'What you need','Every material this experiment consumes, and where it is','openPrepSheet({expId:\''+id+'\'})')
     +'<span class="rep-x-sep"></span>'
     +B(tbIco(P_COPY,15),'Copy','This report to the clipboard \u2014 formatting survives and it stays editable where you paste it','copyPubReady(\''+id+'\')')
-    +B(tbIco(P_FILE,15),'Word','A .doc of the record, for OneNote\'s Insert \u2192 File Printout or anyone who wants Word','exportOneNoteDoc()')
+    +B(tbIco(P_FILE,15),'Word','A .doc of the record, for Word or OneNote\'s File Printout','exportOneNoteDoc()')
     +B(tbIco(P_SIGMA,15),'Data\u2026','JSON or CSV \u2014 the results, the steps, or the whole experiment as data','exportDataMenu()')
     +(hasPlate?B(tbIco(P_GRID,15),'Plate PNG','The plate map as a picture, with the compounds and the concentrations on it','exportPlatePNG(\'exp:'+id+'\')'):'')
     +'</div>';
@@ -18455,7 +18455,7 @@ function filesPaneHtml(key,files){
   return '<div class="fx-pane">'
     +'<div class="fx-drop" id="fx-drop" data-key="'+esc(key)+'" onclick="pickFiles(\''+key+'\')">'
       +'<div class="fx-drop-t">Drop files here</div>'
-      +'<div class="fx-drop-s">Picklists, gel images, cropped figures, Prism exports — anything belonging to this experiment. Click to browse. Max '+_fmtBytes(FILE_MAX_BYTES)+' each.</div>'
+      +'<div class="fx-drop-s">Picklists, gel images, figures, Prism exports. Click to browse. Max '+_fmtBytes(FILE_MAX_BYTES)+' each.</div>'
     +'</div>'
     +(files.length?('<div class="fx-list-hd">'+files.length+' file'+(files.length!==1?'s':'')+' · '+_fmtBytes(total)+'</div><div class="fx-list">'+rows+'</div>')
                   :'<div class="fx-empty">Nothing attached yet.</div>')
@@ -19137,7 +19137,7 @@ function openResultsPaste(expId){
   var d=_lbDlg(), card=el('lb-dialog-card'); card.className='modal';
   card.innerHTML='<div class="modal-t">Paste results</div>'
     +'<div class="dlg-msg">One row per compound, tab- or comma-separated, with a header row. '
-    +'Compound, target, potency, effect, Hill and R² are matched by column name — the order does not matter, '
+    +'Compound, target, potency, effect, Hill and R² are matched by column name, in any order, '
     +'and columns you do not have can be left out.</div>'
     +'<div class="mrow"><label>Fitted in</label><input id="rp-src" autocomplete="off" placeholder="Prism, R, Excel…"></div>'
     +'<div style="display:flex;gap:12px">'
@@ -20784,7 +20784,7 @@ function delDay(D){ var hasBlocks=blocksForDate(D).length>0, _tid=uid();
   // The trash entry is part of the undo step: ⌘Z that left it in Deleted items meant a later
   // restore wrote the old note back over whatever had been written since.
   function bin(){ var entry=LB.data.notebook[D]; if(entry) lbTrash('day',fmtDate(D),{date:D,entry:entry},null,_tid); }
-  if(hasBlocks){ lbConfirm('This day has experiment steps, so the day itself stays here — remove those steps from their experiment to clear it. Clear the day’s free note now? It goes to Deleted items.',{title:'Clear daily note',ok:'Clear'}).then(function(ok){ if(!ok) return; undoMark('Clear daily note',['notebook.'+D,'trash.'+_tid]); bin(); delete LB.data.notebook[D]; save(); renderAll(); toast('Daily note cleared — the day stays (it still has experiment steps).'); }); return; }
+  if(hasBlocks){ lbConfirm('This day has experiment steps, so it stays; remove them from their experiment to clear it. Clear the day’s free note now? It goes to Deleted items.',{title:'Clear daily note',ok:'Clear'}).then(function(ok){ if(!ok) return; undoMark('Clear daily note',['notebook.'+D,'trash.'+_tid]); bin(); delete LB.data.notebook[D]; save(); renderAll(); toast('Daily note cleared — the day stays (it still has experiment steps).'); }); return; }
   lbConfirm('Delete this daily note? It goes to Deleted items, restorable for '+TRASH_DAYS+' days.',{title:'Delete daily note',ok:'Delete'}).then(function(ok){ if(!ok) return; undoMark('Delete daily note',['notebook.'+D,'trash.'+_tid]); bin(); delete LB.data.notebook[D]; if(SEL.page===D) SEL.page=null; save(); renderAll(); toast('Daily note deleted.'); }); }
 // A Notebook page: the title, then the line OneNote puts under every title (when it was made,
 // when it was last touched), a rule in the section's colour, and the same rich text as
@@ -21876,7 +21876,7 @@ function _mtgSdPaint(){ var b=el('mtg-sd-body'), S=_MSD; if(!b||!S) return; var 
     +'<select id="mtg-sd-newk" aria-label="What the section holds">'+MTG_CKINDS.map(function(c){ return '<option value="'+c[0]+'">'+esc(c[1])+' – '+esc(c[2])+'</option>'; }).join('')+'</select>'
     +'<button class="btn ghost" onclick="mtgSdAdd()">Add section</button></div>'
     +'<div class="mtg-sd-fh">Details under the title</div><div class="mtg-sd-fields">'+MTG_FIELDS.map(function(f){ return '<label><input type="checkbox" '+(S.fields[f[0]]?'checked ':'')+'onchange="mtgSdField(\''+f[0]+'\',this.checked)"> '+esc(f[1])+'</label>'; }).join('')+'</div>'
-    +'<div class="mtg-sd-hint">Applies to every meeting of this project. A section you switch off is hidden, not deleted: what the meetings hold in it comes back when you switch it on.</div>';
+    +'<div class="mtg-sd-hint">Applies to every meeting of this project. Switched-off sections are hidden; their content is kept.</div>';
   var card=el('lb-dialog-card'); if(card){ var bd=card.querySelector('.mtg-sd-body'); if(bd) bd.style.maxHeight=_dlgRoom(card,240)+'px'; } }
 function mtgSdOn(i,on){ if(_MSD&&_MSD.secs[i]){ _MSD.secs[i].on=on?1:0; _mtgSdPaint(); } }
 function mtgSdName(i,v){ if(_MSD&&_MSD.secs[i]) _MSD.secs[i].n=v; }
@@ -23279,10 +23279,10 @@ function _storageFailed(err,what){
   _storageWarned=true;
   lbAlert(tree
     ? (quota
-      ? 'Your browser storage is full, so this notebook could NOT be saved. Anything you have typed since the last successful save is at risk — it is still on screen, but it will not survive a reload. Export a backup now (Recover → Backup file), then free space by deleting attachments you no longer need.'
+      ? 'Browser storage is full: the notebook was NOT saved. Changes since the last save will be lost on reload. Export a backup now (Recover → Backup file), then free space by deleting attachments you no longer need.'
       : 'This notebook could not be saved to this browser ('+((err&&(err.name||err.message))||'unknown error')+'). Anything typed since the last successful save exists only on screen. Export a backup now, from Recover → Backup file.')
     : (quota
-      ? 'Your browser storage is full, so that file could NOT be saved. The notebook text itself is fine, but new images and files will not stick until you free space — export a backup, then delete attachments you no longer need.'
+      ? 'Browser storage is full: that file was NOT saved. The text is safe; free space before adding files — export a backup, then delete attachments you no longer need.'
       : 'That file could not be saved to this browser ('+((err&&(err.name||err.message))||'unknown error')+'). Do not rely on it being kept.'),
     {title:tree?'Notebook NOT saved':'Attachment NOT saved',danger:true,ok:'I understand'});
 }
@@ -24171,12 +24171,12 @@ function spellToggle(k){ var st=SpellKit.state(); var o={}; o[k]=!st[k]; SpellKi
 function _spellRowsHtml(){
   if(typeof SpellKit==='undefined') return '';
   var m=SpellKit.mode();
-  if(m!=='engine') return '<div class="rc-note">Spelling is the keyboard’s on this device: it underlines, suggests and corrects as you type, the way every other app on it does.</div>';
+  if(m!=='engine') return '<div class="rc-note">Spelling uses this device’s keyboard.</div>';
   var st=SpellKit.state();
   return '<div class="st-h">Spelling</div>'
     +'<div class="st-row"><span class="st-l"><b>Check spelling</b><i>Misspelled words get a wavy underline; right-click one for corrections, Ignore or Add to dictionary</i></span>'
     +'<button class="rc-btn" onclick="spellToggle(\'on\')">'+(st.on?'On':'Off')+'</button></div>'
-    +'<div class="st-row"><span class="st-l"><b>Fix clear typos as I type</b><i>teh → the, begining → beginning. Backspace right after a fix puts back what you typed, and that word is left alone from then on</i></span>'
+    +'<div class="st-row"><span class="st-l"><b>Fix clear typos as I type</b><i>teh → the, begining → beginning. Backspace right after a fix restores your word and keeps it</i></span>'
     +'<button class="rc-btn" onclick="spellToggle(\'auto\')">'+(st.auto?'On':'Off')+'</button></div>'
     +'<div class="st-row"><span class="st-l"><b>Personal dictionary</b><i>'+(st.words.length?(st.words.length+' word'+(st.words.length===1?'':'s')+' you added'):'Nothing added yet')+(st.keep.length?(' · '+st.keep.length+' typed word'+(st.keep.length===1?'':'s')+' kept as typed'):'')+'</i></span>'
     +'<button class="rc-btn" onclick="openSpellDict()">Manage…</button></div>';
@@ -26165,7 +26165,7 @@ function dsTypeHtml(){
     return '<button type="button" class="ds-type'+(t.id===D.type?' on':'')+'" data-q="'+esc((t.name+' '+t.id).toLowerCase())+'" onclick="dsSetType(\''+t.id+'\')">'
       +'<span class="k">'+esc(t.id)+'</span><span class="n">'+esc(t.name)+'</span></button>'; }).join('');
   return '<div class="ds-step-hd">What type of experiment do you want to perform?</div>'
-    +'<div class="ds-step-sub">It decides which parameters are asked for next, and which modules are offered first. Everything after it can still be changed.</div>'
+    +'<div class="ds-step-sub">Sets the next parameters and suggested modules. Everything stays editable.</div>'
     +'<input class="ds-search" id="ds-tq" placeholder="Search types…" autocomplete="off" oninput="dsFilter(this.value,\'.ds-type\')">'
     +'<div class="ds-types">'+rows+'</div>'
     +(D.mode==='preset'
@@ -26280,10 +26280,10 @@ function dsParamsHtml(){
     +'<button type="button" class="btn ghost sm" onclick="dsParamDlg()">+ Add a parameter</button></div>'
     +(mine.length?('<div class="cc-inputs ds-own-f">'+mine.map(function(f){
         return qWrap('ds',f,nmSetupField(f,false,D.setup,'dsSetupUpd')); }).join('')+'</div>')
-      :'<div class="ds-note">A number, a word, a yes/no or a list your run needs and the type does not ask — antibody dilution, incubation temperature, the compounds, a vehicle %. Once added it is a question like any other: answered here, shown on the record, editable later with Edit setup.</div>')
+      :'<div class="ds-note">Extra numbers, text, yes/no or lists (e.g. antibody dilution, vehicle %). Answered here, shown on the record, editable in Edit setup.</div>')
     +'</div>';
   return '<div class="ds-step-hd">'+esc(typeName(D.type))+' — the parameters of the run</div>'
-    +'<div class="ds-step-sub">These are answered once and every module reads them: the plate format rescales the volumes, the cell line sets the density, the number of plates scales every recipe. A question that only arises because of another answer appears when you answer it.</div>'
+    +'<div class="ds-step-sub">Shared by every module: plate format scales volumes, cell line sets density, plate number scales recipes.</div>'
     +when+body+plate+own;
 }
 function dsSetPlate(on){
@@ -26495,7 +26495,7 @@ function dsModsHtml(){
       +'</div>'; }).join('');
   var gen=(ps.blocks||[]).filter(function(b){ return b.dsIdx==null && !b.dsProto; }).length;
   return '<div class="ds-step-hd">Which procedures make up this experiment?</div>'
-    +'<div class="ds-step-sub">Add them in the order they happen. Each one carries how many days after the previous step it falls, so moving a module moves its day with it — and everything that depends on it.</div>'
+    +'<div class="ds-step-sub">Add them in order. Each has a day offset from the previous step; later steps follow.</div>'
     +'<div class="ds-mods">'+(rows||'<div class="ds-none">No modules yet. <b>+ Add modules</b> is the whole of step 3.</div>')+'</div>'
     +'<button type="button" class="ds-addmod" onclick="dsPick()">+ Add modules</button>'
 
@@ -27015,7 +27015,7 @@ function dsChainHtml(D,ps,ch){
         +'<span class="v">'+(x.set?'replaces':('+'+nfmt(x.add)+' µL'))+'</span>'
         +'<span class="t">'+(x.term?('('+nfmt(x.after)+' µL)'):(nfmt(x.after)+' µL'))+'</span>'
         +(x.note?('<span class="note">'+esc(x.note)+'</span>'):'')+'</div>'; }).join('')
-    +'<div class="ds-chain-h">Each step reads what the ones above it left. Nothing here was typed twice.</div></div>';
+    +'<div class="ds-chain-h">Each step uses what the steps above leave.</div></div>';
 }
 function dsReviewHtml(){
   var D=DS, ps=dsPseudo(D), ch=dsChain(ps);
@@ -27084,7 +27084,7 @@ function dsReviewHtml(){
   var n=(ps.blocks||[]).length+nProto;
   return '<div class="ds-step-hd">The experiment, as it will be created</div>'
     +'<div class="ds-step-sub">'+n+' step'+(n===1?'':'s')+' over '+days.length+' day'+(days.length===1?'':'s')
-    +(D.plate?', with a plate map':'')+((+D.reps||1)>1?(', × '+D.reps+' biological replicates'):'')+'. Everything below is derived from the modules and the parameters — change either and this changes with it.</div>'
+    +(D.plate?', with a plate map':'')+((+D.reps||1)>1?(', × '+D.reps+' biological replicates'):'')+'. Derived from the modules and parameters.</div>'
     +we+'<div class="nm-pv-list ds-plan">'+plan+'</div>'
     +plateHtml+dsChainHtml(D,ps,ch)+rec;
 }
@@ -27177,7 +27177,7 @@ function renderDesigner(host){
   var dft=dsDraft();
   host.innerHTML='<div class="dg-wrap">'
     +'<div class="dg-top"><div><div class="dg-t">Designer</div>'
-      +'<div class="dg-sub">The experiments this lab runs, designed once. Each is a list of modules with their parameters; starting an experiment from one copies it and leaves the design alone. The defaults ship with the app and cannot be deleted — duplicate one to make it yours.</div></div>'
+      +'<div class="dg-sub">Reusable experiment designs: modules and parameters. New experiments copy them. Defaults cannot be deleted; duplicate one to edit it.</div></div>'
       +'<span class="grow"></span><button class="btn ghost" onclick="dgImport()">Import…</button><button class="btn" onclick="dsOpen({mode:\'preset\'})">+ New design</button></div>'
     +(dft?('<div class="dg-draft"><span><b>Unfinished design</b> — '+esc(dsDraftLabel(dft))+'</span><span class="grow"></span>'
       +'<button class="btn sm" onclick="dsResume()">Resume</button><button class="btn ghost sm" onclick="dsDraftClear();renderAll()">Discard</button></div>'):'')
@@ -27963,7 +27963,7 @@ function openPdfExport(scope,over){
   scope=scope||pdfScopeDefault();
   var o=Object.assign(pdfOpts(),over||{});
   var d=_lbDlg(), card=el('lb-dialog-card'); card.className='modal wide pdfx';
-  card.innerHTML='<div class="modal-t">Export PDF <span class="modal-sub">choose what to export and what it carries; the pages shown are the pages that print</span></div>'
+  card.innerHTML='<div class="modal-t">Export PDF <span class="modal-sub">choose what to export; the preview shows the printed pages</span></div>'
     +'<div class="pdfx-wrap"><div class="pdfx-opts">'
     +'<div class="pdfx-scope"><div class="pdfx-lbl">What to export</div><select id="pdfx-scope" onchange="_pdfxScopeChange()">'+_pdfxScopeOptions(scope)+'</select>'
     +'<input type="date" id="pdfx-date" class="pdfx-when" value="'+esc(scope.date||SEL.page&&_isDateKey(SEL.page)&&SEL.page||DAY_VIEW||todayStr())+'" onchange="_pdfxChange()">'
@@ -29605,8 +29605,8 @@ function _nudgeBackupFolder(){
   try{ if(localStorage.getItem('lb_backup_nudged')==='1') return; localStorage.setItem('lb_backup_nudged','1'); }catch(e){}
   var canPick=(typeof window.showDirectoryPicker==='function');
   lbAlert(canPick
-    ? 'Nothing was downloaded — a daily snapshot is kept inside this browser instead.\n\nThat snapshot lives on this one device, so it does not survive a wiped browser or a lost laptop. To get real backup files, open Recover → Backup file (at the foot of the left column, or More on a phone) and pick a folder once. After that it writes there quietly, every day, with no dialogs.'
-    : 'Nothing was downloaded — a daily snapshot is kept inside this browser instead.\n\nThat snapshot lives on this one device, and this browser cannot write files to a folder on its own. Open Recover → Backup file (at the foot of the left column, or More on a phone) now and then to download one you can keep.',
+    ? 'Nothing was downloaded — a daily snapshot is kept inside this browser instead.\n\nIt exists only on this device. For backup files, pick a folder in Recover → Backup file (foot of the left column, or More on a phone); a file is then written daily.'
+    : 'Nothing was downloaded — a daily snapshot is kept inside this browser instead.\n\nIt exists only on this device. This browser cannot write to a folder; download a backup from Recover → Backup file (foot of the left column, or More on a phone) now and then.',
     {title:'Your notebook is backed up here only'});
 }
 // Recover from the rolling snapshot when there is no backup file to hand.
@@ -29939,14 +29939,14 @@ function openHistory(coll,id){ RECOVER.path=coll+'/'+id; openRecover('versions')
 function _recoverBody(){
   if(RECOVER.tab==='versions') return '<div class="rc-note">Reading history…</div>';
   if(RECOVER.tab==='snapshots')
-    return '<div class="rc-note">A rolling snapshot of the whole notebook — attachment bytes included — is kept in this browser for the last seven days, and so is the notebook each restore replaced (the last three). Restoring one <b>replaces everything</b>; it is the answer to “yesterday was better”, not to “I deleted one thing”.</div>'
+    return '<div class="rc-note">A rolling snapshot of the whole notebook — attachment bytes included — is kept in this browser for the last seven days, and so is the notebook each restore replaced (the last three). Restoring one <b>replaces everything</b>; for single items use Deleted items.</div>'
       +'<div class="rc-act"><button class="btn" onclick="_lbDlgClose();restoreFromSnapshot()">Browse snapshots…</button>'
       +'<button class="btn ghost" onclick="_lbDlgClose();restoreProjectsFromSnapshot()" title="Put the project list from a snapshot back, by id, without touching experiments, pages or notes">Projects only…</button></div>';
   if(RECOVER.tab==='file'){
     // The honest counter. Attachments added before Storage was enabled, and any whose upload
     // failed, exist in exactly one browser — and until now nothing said so or offered to fix it.
     var pend=0; try{ pend=attNeedingUpload().length; }catch(e){}
-    return '<div class="rc-note">A backup file is the only copy that leaves this machine on its own. One is written <b>every day at noon</b> to the folder you choose (if the notebook is closed at noon, the next time it opens) — compressed JSON (<code>.json.gz</code>) holding the whole notebook, its attachments and its recent versions. Restoring one <b>replaces the entire notebook</b>.</div>'
+    return '<div class="rc-note">A backup file is written <b>every day at noon</b> to the folder you choose (or at the next opening) — compressed JSON (<code>.json.gz</code>) holding the whole notebook, its attachments and its recent versions. Restoring one <b>replaces the entire notebook</b>.</div>'
       +(function(){ var p=_bkPolRead(); function o(v,l,c){ return '<option value="'+v+'"'+(String(c)===String(v)?' selected':'')+'>'+l+'</option>'; }
         return '<div class="rc-act" style="align-items:center"><label for="rc-bk-days" class="rc-note" style="margin:0">A backup for every day of the last</label>'
           +'<select class="btn ghost" id="rc-bk-days" onchange="_bkPolSet()">'+[7,14,30,60,90].map(function(d){ return o(d,d+' days',p.days); }).join('')+'</select>'
@@ -30041,10 +30041,10 @@ function _settingsBody(){
   if(SETTINGS.tab==='keys') return shortcutsLegendHtml();
   if(SETTINGS.tab==='writing'){
     var sw=analysisSoftware();
-    return '<div class="rc-note">The last sentence of every Methods paragraph names the software the data were analysed in. It is one setting rather than a line in each of the fifteen presets.</div>'
+    return '<div class="rc-note">Named in the last sentence of every Methods paragraph.</div>'
       +'<div class="st-row"><span class="st-l"><b>Analysis software</b><i>'+(sw?esc(sw):'Not set — no sentence is added')+'</i></span>'
       +'<button class="rc-btn" onclick="_lbDlgClose();setAnalysisSoftware()">Change…</button></div>'
-      +'<div class="rc-note">As you type, Labbook fixes the notation a keyboard cannot produce: <b>u</b> before a unit becomes µ, <code>oC</code> becomes °C, <code>naoh</code> becomes NaOH, and <code>9*9=</code> answers itself. It runs one character at a time, so pasted text arrives exactly as it was written, and ⌘Z takes any of it back.</div>'
+      +'<div class="rc-note">As you type, Labbook fixes the notation a keyboard cannot produce: <b>u</b> before a unit becomes µ, <code>oC</code> becomes °C, <code>naoh</code> becomes NaOH, and <code>9*9=</code> answers itself. Pasted text is not changed; ⌘Z undoes.</div>'
       +_spellRowsHtml()
       +(lbHost()?_snapRowHtml():'');
   }
@@ -30066,7 +30066,7 @@ function _settingsBody(){
     // back to). A password on the same account is the route that always works, and it is set
     // from a machine that IS signed in — this one.
     + ((au.kind==='ok'||au.kind==='host') ? '<div class="st-row"><span class="st-l"><b>A password for the phone</b><i>Adds email &amp; password sign-in to this same Google account, for the installed app on the phone, where Google\u2019s sign-in window cannot come back. Set it here, type it once there.</i></span><button class="rc-btn" onclick="lbSetPhonePassword()">Set a password</button></div>' : '');
-  return '<div class="rc-note"><b>Labbook</b> — the notebook half of dHUB. An experiment is a dated plan that expands into steps, and each step is a thing you can annotate, calculate, lay out on a plate and export.</div>'
+  return '<div class="rc-note"><b>Labbook</b> — dHUB’s notebook. Experiments are dated steps you can annotate, calculate, lay out on a plate and export.</div>'
     +syncRow
     +'<div class="st-row"><span class="st-l"><b>Where this notebook lives</b><i>'
       +(host?'This browser, and your Firebase account — every record syncs on its own.'
@@ -30149,23 +30149,23 @@ function tourSteps(){
     .sort(function(a,b){ return (b.updated||0)-(a.updated||0); })[0]||null;
   var S=[];
   S.push({t:'Welcome to Labbook',
-    b:'A notebook built around experiments: <b>plan</b> them, <b>log</b> what happened, <b>annotate</b>, <b>analyse</b> and <b>export</b>. This takes about a minute — leave at any point with Esc, and come back to it from <b>Settings → Help</b>.'});
+    b:'A notebook for experiments: <b>plan</b>, <b>log</b>, <b>annotate</b>, <b>analyse</b>, <b>export</b>. About a minute; Esc leaves, <b>Settings → Help</b> reopens.'});
   S.push({t:'Four workspaces', host:hosted?'#ws-rail':null, sel:phone?'#lb-tabs':(hosted?null:'#pane-sec-wrap'),
     b:'<b>Journal</b> — what was done, written from your ticks. <b>Planner</b> — what there is to do, today and this week. <b>Experiments</b> — every project, folder and experiment. <b>Designer</b> — the experiments you run again and again, built once.'
       +(hosted?' Below them sit <b>Data Analysis</b> (Echo Dose Response and the plate readers), <b>Archive</b> (protocols, antibodies, primers, plasmids) and <b>Cells</b>.':'')});
   S.push({t:'Today', go:function(){ selectNode('journal'); }, sel:'#pane-ed',
-    b:'Every step due today, from every experiment, grouped by project. Labbook opens here, where you left off. <b>Tick it here and it is ticked everywhere</b> — on the experiment and in the Journal. Anything that slipped from earlier days is listed underneath.'});
+    b:'Every step due today, from every experiment, grouped by project. Labbook opens here. <b>Tick it here and it is ticked everywhere</b> — on the experiment and in the Journal. Anything that slipped from earlier days is listed underneath.'});
   S.push({t:'Experiments', go:function(){ selectNode('exps'); }, sel:function(){ return document.querySelector('#pane-ed .xv-new')||el('pane-ed'); },
     b:'<b>New experiment</b> ('+esc(_scLbl({key:'e'}))+') asks how: quick from a preset, or <b>designed step by step</b> — seeding, compound addition, readout — with the days and the volumes worked out for you.'});
   if(!phone) S.push({t:'Projects and folders', sel:'#pane-sec-wrap',
-    b:'Each project is a coloured tab with its folders under it. Right-click any row to rename, recolour, move or delete it — and nothing deleted is gone: it waits 60 days in <b>Recover</b>.'});
+    b:'Each project is a coloured tab with its folders under it. Right-click a row to rename, recolour, move or delete. Deleted items stay 60 days in <b>Recover</b>.'});
   if(newest){
     S.push({t:'An experiment is one page', go:function(){ openExp(newest.id); },
       sel:function(){ return el('sec-steps')||document.querySelector('#pane-ed .bench-row')||el('pane-ed'); },
       b:'The setup, then the steps by day: tick them, start the wait timer, attach a photo, write one line on what happened. Observations, Results and Files follow.'});
     S.push({t:'The Report', go:function(){ openExp(newest.id); },
       sel:function(){ return el('sec-pub')||el('pane-ed'); },
-      b:'At the foot of every experiment. It writes the <b>Methods</b> live from the record — change a step and it follows — and holds every export: record PDF, Methods sheet, bench sheet, Word, CSV, JSON and the plate map as a picture.'});
+      b:'At the foot of every experiment: live <b>Methods</b> and every export (PDF, Methods sheet, bench sheet, Word, CSV, JSON, plate map image).'});
   }
   S.push({t:'Journal', go:function(){ openJournalWs(); }, sel:function(){ return el('pane-pages-wrap')&&el('pane-pages-wrap').offsetWidth?el('pane-pages-wrap'):el('pane-ed'); },
     b:'A page per day that <b>writes itself from what you ticked</b>, with room for your own notes — and a flat list of Notes for anything without a date. Type <b>@</b> to link an experiment, <b>#</b> to tag.'});
@@ -30173,7 +30173,7 @@ function tourSteps(){
     sel:hosted?null:function(){ return document.querySelector('#topbar .tp-btn kbd')?document.querySelector('#topbar .tp-btn kbd').parentNode:null; },
     b:'<b>'+esc(_scLbl({key:'k'}))+'</b> finds experiments, steps, notes, protocols, antibodies and freezer boxes — and still finds them with a letter wrong.'});
   S.push({t:'Help is always here', sel:phone?function(){ return document.querySelector('#lb-tabs [data-tab="more"]')||el('lb-tabs'); }:function(){ return document.querySelector('#topbar [data-help]')||el('topbar'); },
-    b:'<b>'+(phone?'More → Settings & help':(hosted?'The ? → Help':'The gear → Help'))+'</b> brings this tour back, explains each part, and lists every keyboard shortcut. That is the whole of it — the rest is your experiments.'});
+    b:'<b>'+(phone?'More → Settings & help':(hosted?'The ? → Help':'The gear → Help'))+'</b> brings this tour back, explains each part, and lists every keyboard shortcut.'});
   return S;
 }
 function startTour(){
@@ -30391,7 +30391,7 @@ renderAll(); _timersLoad();
 // That is worth interrupting for — it is the one situation where carrying on typing makes it
 // worse.
 if(_localReadFailed){ _keepUnreadable(); _onLocalLoaded(function(){ if(!_localReadFailed) return; setTimeout(function(){ try{ lbChoose(
-  'This browser’s saved copy of your notebook could not be read at startup, so what is on screen may be incomplete.<br><br>Nothing has been deleted: the unreadable copy has been set aside in this browser, and the daily backup and the attachment cleanup are held off. If you are signed in, the cloud copy should load in a few seconds and replace this. If it does not, restore from a backup (Recover) before making changes.',
+  'The notebook saved in this browser could not be read, so this may be incomplete.<br><br>Nothing was deleted: the unreadable copy is set aside; daily backup and attachment cleanup are paused. If you are signed in, the cloud copy should load in a few seconds and replace this. If it does not, restore from a backup (Recover) before making changes.',
   {title:'Saved copy could not be read',html:true,answers:[
     {id:'ok',primary:true,safe:true,label:'I understand'},
     {id:'dl',label:'Download the unreadable copy',sub:'The saved text exactly as it was found, to recover by hand'}]})
@@ -31197,7 +31197,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         a: 'A **Blank experiment** is a title, a date and somewhere to write. It is still a real experiment: you can add steps, a calculator or a plate map to it later.' },
       { id: 'weekend', t: 'A step falls on a weekend', group: 'Getting started', on: ['exps'],
         q: ['weekend', 'saturday', 'sunday', 'skip weekends', 'start on monday', 'fin de semana', 'sabado', 'domingo', 'saltar fin de semana'],
-        a: 'The New-experiment preview names the weekday of every step and counts the ones on a weekend. Choose **Skip weekends** to move them to Monday (later steps keep their gaps) or **Start on Monday**. Nothing moves unless you choose it.' },
+        a: 'The New-experiment preview names the weekday of every step and counts the ones on a weekend. Choose **Skip weekends** to move them to Monday (later steps keep their gaps) or **Start on Monday**.' },
       { id: 'designer', t: 'Build an experiment from modules (Designer)', group: 'Getting started', on: ['design', 'exps'],
         q: ['designer', 'design an experiment', 'modules', 'custom design', 'save as a design', 'reuse an experiment', 'step by step', 'disenador', 'disenar experimento', 'modulos', 'guardar como diseno', 'reutilizar', 'wizard'],
         a: 'The Designer builds an experiment out of modules instead of a fixed preset.',
@@ -31207,7 +31207,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
       { id: 'protocol-steps', t: 'Add an Archive protocol to an experiment', group: 'Getting started',
         q: ['protocol', 'archive protocol', 'gibson', 'transformation', 'miniprep', 'add protocol', 'protocolo', 'anadir protocolo', 'pcr', 'cloning protocol'],
         a: 'In the New-experiment window the **protocols** list adds Archive protocols to the plan. Each protocol stage becomes its own dated step, with the protocol’s live calculators, so two protocols can interleave on the calendar.',
-        tip: 'A step remembers the protocol version it came from, so an old entry reads the same years later. If the protocol is corrected, you are offered the update; it is never forced.' },
+        tip: 'A step remembers the protocol version it came from, so an old entry reads the same years later. If the protocol is corrected, you are offered the update.' },
       { id: 'today', t: 'What is due today', group: 'Every day', on: ['journal'],
         q: ['today', 'what do i do today', 'daily', 'due today', 'steps due', 'que toca hoy', 'hoy', 'pendientes', 'tareas de hoy', 'agenda'],
         a: 'Today lists the steps due, grouped by project and experiment, then anything **carried over**, your tasks, cultures needing attention, and the running experiments.',
@@ -31221,7 +31221,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         prep: toJournal, show: [{ sel: '.blk-done', say: 'Tick here.', miss: 'No step is due on this day. Open a day with steps, or an experiment.' }] },
       { id: 'carryover', t: 'Steps carried over', group: 'Every day', on: ['journal'],
         q: ['carried over', 'carry over', 'overdue', 'late', 'missed steps', 'arrastrados', 'atrasados', 'pendientes de ayer', 'not done yet', 'behind'],
-        a: 'Unfinished steps from the last three weeks are listed under the day as **carried over**. It is a list to decide on, not to work from:',
+        a: 'Unfinished steps from the last three weeks are listed under the day as **carried over**. Decide what to do with them:',
         steps: ['**Tick** it if you did it.', '**Move to this day** to do it now: it then appears with its full body above.', '**Snooze** it, or **Dismiss** it.'],
         warn: 'Past three weeks a step drops out of the list, but the experiment itself is marked as having overdue steps.' },
       { id: 'reschedule', t: 'Move a step or the whole plan', group: 'Every day', on: ['exp', 'journal', 'week'],
@@ -31233,7 +31233,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         q: ['wait', 'timer', 'incubation', 'countdown', 'alarm', 'overnight', 'how long', 'espera', 'temporizador', 'incubacion', 'cronometro', 'alarma', 'toda la noche', 'notification'],
         a: 'A step can carry a **wait** before the next one can start. Type it in the step’s ⋯ menu (**Add a wait**, later **Change the wait**) as “45 min”, “3 h”, “1 h 30” or “overnight”.',
         steps: ['`⌘⇧S` starts the wait after the step under the cursor, or press the play button on its chip.', 'Timers stack in the corner, name the step they came from, beep and keep the screen awake.', 'If the next step is dated **tomorrow**, an overnight incubation of 16 h is assumed for you.'],
-        warn: 'Timers work while the browser is open. This is not an alarm clock: a closed browser cannot ring.',
+        warn: 'Timers work only while the browser is open.',
         tip: 'The first timer asks for permission to notify you; that is the only time.' },
       { id: 'step-log', t: 'Write what actually happened', group: 'Every day', on: ['exp', 'journal'],
         q: ['log', 'what happened', 'note on a step', 'step note', 'annotate', 'deviation', 'comment', 'anotar', 'nota en un paso', 'que paso', 'comentario', 'notas del paso', 'observations'],
@@ -31248,7 +31248,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         q: ['calculator', 'recipe', 'volumes', 'master mix', 'how much', 'dilution', 'numbers in the step', 'inputs', 'overage', 'calculadora', 'receta', 'volumenes', 'cuanto', 'mezcla', 'numeros', 'sobrante', 'yours relink'],
         a: 'The numbers in a step come from the calculator under it, so the text and the recipe table never disagree. **Inputs** is folded under the recipe.',
         steps: ['Change an input and the recipe and the sentence update together.', 'A field the setup or the steps above fill in is tagged **from the setup** / **from the steps above**; one you typed is tagged **yours · re-link**.', 'Totals include the extra for dead volume, and say so.'],
-        warn: 'A number you have recorded is never rewritten by the app: stocks change, and the number in an experiment is what that run used.',
+        warn: 'Recorded numbers are kept as that run used them.',
         show: [{ sel: '.blk-calc', say: 'The calculator sits under its step.', miss: NOEXP }] },
       { id: 'plate-map', t: 'Draw a plate map', group: 'Experiments', on: ['exp'],
         q: ['plate map', 'plate layout', 'draw plate', 'wells', 'which compound where', 'plate editor', 'conditions', 'mapa de placa', 'placa', 'pocillos', 'que compuesto donde', 'layout', '96', '384', 'dose series', 'controls'],
@@ -31258,8 +31258,8 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         show: [{ sel: '.blk-plate', say: 'The plate map. **Edit** opens the editor.', miss: 'This experiment has no plate map yet. Add one from a step, or with `⌘⇧P`.' }], see: ['echo-picklist'] },
       { id: 'echo-picklist', t: 'Drop in an Echo picklist', group: 'Experiments', on: ['exp'],
         q: ['echo', 'picklist', 'transfer', 'csv from echo', 'labcyte', 'drop csv', 'check plates', 'lista de transferencia', 'archivo de echo', 'soltar csv', 'revisar placas', 'source plate', 'destination plate'],
-        a: 'Drop the Echo transfer CSV on the square in **Files**. It is stored whole, so there is never any doubt which compounds were used: every destination plate, in order. Plate 1 fills the plate map with compound, concentration and volume.',
-        steps: ['A transfer whose status is not OK never reached the plate, so it is not recorded; failed wells are listed and crossed out.', '**Check plates** shows each plate with the compound names over their blocks: one plate 1…X, or all together.'],
+        a: 'Drop the Echo transfer CSV on the square in **Files**. The whole file is stored, every destination plate in order. Plate 1 fills the plate map with compound, concentration and volume.',
+        steps: ['Transfers whose status is not OK are not recorded; failed wells are listed and crossed out.', '**Check plates** shows each plate with the compound names over their blocks: one plate 1…X, or all together.'],
         show: [{ sel: '#fx-drop', say: 'Drop the picklist here.', miss: NOEXP }] },
       { id: 'results', t: 'Get potencies into the experiment', group: 'Experiments', on: ['exp'],
         q: ['results', 'dc50', 'potency', 'send results', 'from echo', 'from lumina', 'flagged', 'exclude a result', 'resultados', 'potencia', 'enviar resultados', 'desde echo', 'excluir', 'n=3', 'replicates statistics', 'geometric mean'],
@@ -31273,7 +31273,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         show: [{ sel: '.exh-setup-edit', say: 'Edit the setup here.', miss: NOEXP }] },
       { id: 'close', t: 'Close an experiment and record the outcome', group: 'Experiments', on: ['exp'],
         q: ['close experiment', 'finish', 'outcome', 'verdict', 'worked', 'failed', 'complete an experiment', 'cerrar experimento', 'resultado', 'termino', 'funciono', 'fallo', 'archive', 'archivar', 'abandon', 'paused'],
-        a: '**Close** asks how it ended (done, paused or abandoned) and then, if you like, whether it **worked**, partly worked, failed or was inconclusive. Nothing is inferred and nothing is required.',
+        a: '**Close** asks how it ended (done, paused or abandoned) and then, if you like, whether it **worked**, partly worked, failed or was inconclusive. Both are optional.',
         tip: 'A closed experiment stops asking for work: its unticked steps are no longer carried over. **Reopen** puts it back, and its status follows the ticks again.',
         show: [{ sel: '.exh-acts', say: 'Close is among the experiment’s actions.', miss: NOEXP }] },
       { id: 'replicate', t: 'Repeat an experiment', group: 'Experiments', on: ['exp', 'exps'],
@@ -31347,14 +31347,14 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
       { id: 'backup', t: 'Back up my notebook', group: 'Your data',
         q: ['backup', 'back up', 'save a copy', 'backup folder', 'auto backup', 'download backup', 'copia de seguridad', 'respaldo', 'guardar copia', 'carpeta de backup'],
         a: 'Labbook keeps its data in this browser and backs it up in two ways. **Back up now** (`⌘S`, or the backup note at the top) writes a file to a backup folder you chose; right-click the note to choose the folder.',
-        steps: ['If no folder is chosen, an automatic backup keeps a local snapshot instead and asks once for a folder.', 'An automatic backup **never opens a download dialog**: a download only happens when you press a button.', 'A backup carries attachments too, and restoring merges instead of replacing.'],
+        steps: ['If no folder is chosen, an automatic backup keeps a local snapshot instead and asks once for a folder.', 'Automatic backups do not download; downloads happen only from a button.', 'A backup carries attachments too, and restoring merges instead of replacing.'],
         show: [{ sel: '#lb-backup-note', say: 'Click to back up now. Right-click to choose the folder.', miss: 'The backup note is in the top bar of the standalone build.' }],
         go: [{ l: 'Back up now', fn: 'doBackup', args: [true] }] },
       { id: 'saved', t: 'Is my work saved? What the status means', group: 'Your data',
         q: ['saved', 'sync', 'status', 'saved on this device', 'not saved', 'cloud', 'other device', 'guardado', 'sincronizar', 'estado', 'otro dispositivo', 'nube', 'phone and laptop', 'movil y portatil', 'offline'],
         a: 'The pill at the top says exactly where your work is. **Saved on this device** means it is in this browser only (a standalone build with no account). Signed in, it says it is synced, and changes made on another device arrive live; if the same experiment was changed in both places, yours is kept and theirs is saved in its Versions.',
         warn: '**Not saved!** means the browser refused the write (usually storage is full). Back up now and free space.',
-        tip: 'The status is shown honestly: it never says “saved” for something that only lives on this device.' },
+        tip: '“Synced” is shown only once your work is in the cloud.' },
       { id: 'week', t: 'The week at a glance', group: 'Overview', on: ['week'],
         q: ['week', 'weekly planner', 'calendar', 'this week', 'semana', 'planificador', 'calendario', 'esta semana'],
         a: '**Week** lays the steps and tasks of the week out by day, across all experiments. Drag a step to another day to re-date it; the menu on a step has the rest.',

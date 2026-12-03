@@ -42,6 +42,7 @@ Push to `main` → Actions builds all profiles and deploys Pages (`https://macic
 - **Labbook looks like one hand**: tick, checkbox, section heading, small button, step title are each ONE thing (`docs/UI.md › Labbook, one hand`; `tools/labbook_style_invariants.mjs` T1–T14; a literal `#5e87c5` fails `check_css.py`). Never write a ✓ or `‹ ›` as text.
 - **Labbook code**: never compare `JSON.stringify` of a stored record with one built now (`_canonJSON`/`_sigSame`); size a dialog body with `_dlgRoom`, not `70dvh`; scope print rules to `#print-root`. Laptop sweep: `tools/labbook_desktop_sweep.mjs` (every screen and dialog × 3 sizes × 2 themes, in CI). Study: `docs/LABBOOK_STUDY_2026-10-12.md`.
 - Standard checks: `tools/check_css.py`, `check_js`, `audit_app.py --xref`, `check_shared.py`, `audit_runtime.js`/`audit_align.js`/`audit_escape.js`.
+- **On-screen explanations are brief, concise, correct**: say what a thing does or measures; never what it does not do, no defence of the design (`tools/check_copy.py`).
 - Never put Jon's real compound names in shipped code or fixtures. UI language is English.
 - The legacy RTDB secret in `thehub-f80ae` is accepted residual risk (Jon decided) — do not re-flag. `/journal` rules and Firebase Storage are deployed — do not re-raise.
 

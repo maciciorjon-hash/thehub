@@ -43,7 +43,7 @@ assistRegister('hub', {
       go: [{ l: 'Take the tour of the open tool', hub: 'hubAppTour' }] },
     { id: 'help', t: 'What can this assistant do?', group: 'Getting started',
       q: ['what can you do', 'who are you', 'are you ai', 'are you a bot', 'como funciona esta ayuda', 'que puedes hacer', 'eres una ia', 'how does help work'],
-      a: ['I answer how-to questions about dHUB and about the tool you have open, from notes written for each screen. I am not connected to an AI, and I never read or change your data.',
+      a: ['I answer how-to questions about dHUB and about the tool you have open, from notes written for each screen. No AI is involved and your data is not read or changed.',
           'When I can, I point at the real button (**Show me**) or open the right screen. If I do not know, I say so.'],
       tip: 'Two or three plain words work best: “export results”, “add controls”, “dark mode”.' },
     { id: 'data-safety', t: 'Where is my data?', group: 'Your data',

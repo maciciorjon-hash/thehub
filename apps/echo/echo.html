@@ -2468,11 +2468,11 @@ var EdgeKit = (function () {
     if (R < 4 || C < 4) { o.why = 'The plate is too small to have an inner region.'; return o; }
     if (!all.length) { o.why = 'No control well is marked.'; return o; }
     if (inner.length < 2) {
-      o.why = !inner.length ? 'Every control well is on the outer ring of the plate (' + edge.length + ' of ' + edge.length + '). A control on the edge cannot say how much the edge reads low, because there is nothing inside the plate to compare it with. Put at least 3 vehicle wells inside the plate (and keep some on the edge).'
+      o.why = !inner.length ? 'Every control well is on the outer ring of the plate (' + edge.length + ' of ' + edge.length + '). Put at least 3 vehicle wells inside the plate (and keep some on the edge).'
         : 'Only one control well is inside the plate. Put at least 3 vehicle wells inside the plate (and keep some on the edge) so the edge can be told apart from noise.';
       return o;
     }
-    if (!cand.length) { o.why = 'No control well sits on the edge (or only in corners), so there is nothing to measure the edge with. Keep some vehicle wells on the outer rows and columns as well as inside.'; return o; }
+    if (!cand.length) { o.why = 'No control well sits on the edge (or only in corners). Keep vehicle wells on the outer rows and columns too.'; return o; }
     var dropped = all.length - o.used.length;
     if (dropped) o.notes.push(dropped + ' control well' + (dropped > 1 ? 's' : '') + ' on a side that no other control tells apart ' + (dropped > 1 ? 'were' : 'was') + ' left out of the edge model.');
     SIDES.forEach(function (s) { if (cand.indexOf(s) < 0) o.notes.push(onSide[s] ? sideLabel(s, R, C) + ' only has controls in the corners, so it cannot be told apart from the neighbouring side: its wells are not corrected.' : sideLabel(s, R, C) + ' has no control well, so its wells are not corrected.'); });
@@ -2628,7 +2628,7 @@ var NewKit = (function(){
       back.innerHTML = '<div class="nk-dlg" role="dialog" aria-modal="true" aria-label="New ' + esc(noun) + '"><h3>New ' + esc(noun) + '</h3>' +
         '<p>' + (from ? '“' + esc(from) + '”' : 'This ' + esc(noun)) + ' is kept in History as it is now.</p>' +
         '<div class="nk-opts"><button type="button" class="nk-opt" data-k="blank">' + IC.blank + '<div><b>Start empty</b><span>Back to the beginning with Setup open.</span></div></button>' +
-        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A copy with the same readings, layout and settings, to change only what is different. It is saved on its own.</span></div></button></div>' +
+        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A separate copy with the same readings, layout and settings.</span></div></button></div>' +
         '<div class="nk-foot"><button type="button" class="nk-cancel" data-k="cancel">Cancel</button></div></div>';
       var prev = document.activeElement;
       function done(k){
@@ -2790,11 +2790,11 @@ function acsSvg(mol, w, h, extra, keepTurn) {
             <div class="eg-in"><input type="number" id="eg-vol" value="30" min="0" step="any" oninput="_egTrigger()"><span class="eg-u">µL</span></div>
           </div>
           <div class="eg-r">
-            <label for="eg-dmso">Max DMSO <span class="pinfo" data-tip="Maximum acceptable final DMSO concentration. Echo transfers compounds dissolved in DMSO — keep below 1% for most biochemical assays.">?</span></label>
+            <label for="eg-dmso">Max DMSO <span class="pinfo" data-tip="Maximum acceptable final DMSO concentration. Keep below 1% for most biochemical assays.">?</span></label>
             <div class="eg-in"><input type="number" id="eg-dmso" value="0.3" min="0" max="100" step="any" oninput="_egTrigger()"><span class="eg-u">%</span></div>
           </div>
           <div class="eg-r calc">
-            <span>Max transfer for max DMSO <span class="pinfo" data-tip="The most one point can be dispensed in one well: assay volume × max DMSO. Every well is backfilled with neat DMSO up to this, so all wells end at the same DMSO.">?</span></span>
+            <span>Max transfer for max DMSO <span class="pinfo" data-tip="Assay volume × max DMSO. Every well is backfilled with DMSO up to this, so all end at the same DMSO.">?</span></span>
             <span class="eg-calc" id="eg-maxT">—</span>
           </div>
           <div class="eg-r">
@@ -2821,7 +2821,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
             <span class="eg-calc" id="eg-low">—</span>
           </div>
           <div class="eg-r">
-            <label for="eg-inter-vol">Intermediate plate volume <span class="pinfo" data-tip="Volume of neat DMSO in each well of the intermediate plate before the Echo adds Source to it (µL). Every intermediate is one transfer from Source on top of this.">?</span></label>
+            <label for="eg-inter-vol">Intermediate plate volume <span class="pinfo" data-tip="Volume of neat DMSO in each well of the intermediate plate before the Echo adds Source to it (µL). Each intermediate adds one transfer from Source.">?</span></label>
             <div class="eg-in"><input id="eg-inter-vol" type="number" value="30" min="0" step="any" oninput="_egTrigger()" title="Volume of neat DMSO pre-filled in each intermediate well (µL)"><span class="eg-u">µL</span></div>
           </div>
         </div>
@@ -2841,7 +2841,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
               <option value="5">5 intermediates</option>
               <option value="6">6 intermediates</option>
             </select>
-            <button type="button" class="eg-btn pri" onclick="_egSuggest()" title="Work out the intermediates for this series — the fewest, each made from Source, that put every point within 10% of plan. You can change them afterwards.">✦ Suggest intermediates</button>
+            <button type="button" class="eg-btn pri" onclick="_egSuggest()" title="Suggests the fewest intermediates, each made from Source, that put every point within 10% of plan. Editable.">✦ Suggest intermediates</button>
           </span>
         </h3>
         <div class="eg-shead"><span>Stock</span><span>Concentration</span><span></span><span class="r" title="The Echo transfer from Source that makes it, on top of the pre-fill">Made with (nL)</span><span class="r" title="The range of the assay this stock can dispense: one 2.5 nL drop up to the max transfer">Reaches in the assay</span><span></span></div>
@@ -2882,7 +2882,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
     <!-- PLATE PREP: how much to prepare, and how much DMSO to keep for backfill — open it when you set up the plates -->
     <details class="eg-card eg-fold" id="eg-bf-card">
       <summary class="eg-h"><span class="eg-chev" aria-hidden="true"></span>Plate prep <span class="eg-sumtxt" id="eg-bf-head">compounds, replicates, backfill DMSO and well volumes</span>
-        <span class="pinfo" data-tip="How many wells of the intermediate plate to pre-fill with neat DMSO (the intermediates and the backfill), how much DMSO the destination plate needs in total, and whether every stock well holds what the run draws from it. Unused intermediate wells can be filled with neat DMSO and used as the backfill source instead of a separate backfill plate.">?</span>
+        <span class="pinfo" data-tip="Intermediate-plate wells to pre-fill with DMSO, total DMSO for the destination plate, and whether each stock well holds enough. Spare intermediate wells can supply the backfill.">?</span>
       </summary>
       <div class="eg-runrow">
         <div class="eg-grp5">
@@ -2893,19 +2893,19 @@ function acsSvg(mol, w, h, extra, keepTurn) {
               <input type="number" id="eg-bf-ncompounds" value="10" min="1" step="1" oninput="_egBfTrigger()">
             </div>
             <div class="field">
-              <label for="eg-bf-perCompound">Inter wells / compound <span class="pinfo" data-tip="How many intermediate-plate wells each compound occupies — i.e. the number of intermediate concentrations in its dilution chain (the Inter 1, Inter 2… stocks above). It follows the chain until you type here.">?</span></label>
+              <label for="eg-bf-perCompound">Inter wells / compound <span class="pinfo" data-tip="How many intermediate-plate wells each compound occupies — i.e. the number of intermediate concentrations in its dilution chain (the Inter 1, Inter 2… stocks above). Filled from the chain unless you type a value.">?</span></label>
               <input type="number" id="eg-bf-perCompound" value="0" min="0" step="1" oninput="this.dataset.user=1;_egBfTrigger()">
             </div>
             <div class="field">
-              <label for="eg-bf-nsets">Sets <span class="pinfo" data-tip="How many full copies of the compound set are being run — e.g. 2 if every compound is plated in duplicate as a separate set. Both sets dispense from the same intermediate wells (no extra prep), but they double the destination wells needing backfill.">?</span></label>
+              <label for="eg-bf-nsets">Sets <span class="pinfo" data-tip="Full copies of the compound set (e.g. 2 = every compound plated twice). Sets share intermediate wells but add destination wells to backfill.">?</span></label>
               <input type="number" id="eg-bf-nsets" value="1" min="1" step="1" oninput="_egBfTrigger()">
             </div>
             <div class="field">
-              <label for="eg-bf-nreps">Replicates <span class="pinfo" data-tip="Replicate destination wells per compound per condition (e.g. n=2 or n=3). These reuse the same intermediate well, so they add destination wells needing backfill but don't use extra intermediate-plate wells.">?</span></label>
+              <label for="eg-bf-nreps">Replicates <span class="pinfo" data-tip="Replicate destination wells per compound per condition (e.g. n=2 or n=3). They share intermediate wells and add destination wells to backfill.">?</span></label>
               <input type="number" id="eg-bf-nreps" value="1" min="1" step="1" oninput="_egBfTrigger()">
             </div>
             <div class="field">
-              <label for="eg-bf-nvehicle">DMSO-only wells <span class="pinfo" data-tip="Wells per set filled with only DMSO — no compound — at the same total volume as the highest-dose well, so every destination well ends up at the same final DMSO% (homogenization / vehicle controls). Each one needs the FULL max-transfer volume as backfill (it gets zero compound transfer), so this adds to the total DMSO backfill needed.">?</span></label>
+              <label for="eg-bf-nvehicle">DMSO-only wells <span class="pinfo" data-tip="DMSO-only vehicle wells per set, at the same final DMSO% as all other wells. Each takes the full max-transfer volume of backfill.">?</span></label>
               <input type="number" id="eg-bf-nvehicle" value="0" min="0" step="1" oninput="_egBfTrigger()">
             </div>
           </div>
@@ -2922,13 +2922,13 @@ function acsSvg(mol, w, h, extra, keepTurn) {
               </select>
             </div>
             <div class="field">
-              <label for="eg-bf-srcDead">Dead volume <span class="pinfo" data-tip="Residual volume Echo needs left in a Source well. Low-dead-volume (LDV) plates can go down to ~2.5 µL; standard PP plates need ≥20 µL.">?</span></label>
+              <label for="eg-bf-srcDead">Dead volume <span class="pinfo" data-tip="Volume that must remain in a Source well. Low-dead-volume (LDV) plates can go down to ~2.5 µL; standard PP plates need ≥20 µL.">?</span></label>
               <div class="eg-unit"><input type="number" id="eg-bf-srcDead" value="2.5" min="0" step="any" oninput="_egBfTrigger()"><span class="eg-u">µL</span></div>
             </div>
           </div>
         </div>
         <div class="eg-grp5 eg-grp5-plate">
-          <div class="eg-sublbl">Intermediate plate <span class="pinfo" data-tip="Where the intermediates and the backfill DMSO are made. It is its own plate, not the Source plate: 384 PP with a 20 µL dead volume in this lab. The pre-fill must fit its wells (~65 µL for 384 PP, ~12 µL for LDV) and only what is above the dead volume can be used.">?</span></div>
+          <div class="eg-sublbl">Intermediate plate <span class="pinfo" data-tip="Separate plate for intermediates and backfill DMSO (here 384 PP, 20 µL dead volume). Well capacity ~65 µL (384 PP) or ~12 µL (LDV); only volume above the dead volume is usable.">?</span></div>
           <div class="eg-grid">
             <div class="field">
               <label for="eg-bf-plateType">Plate type</label>
@@ -2938,7 +2938,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
               </select>
             </div>
             <div class="field">
-              <label for="eg-bf-dead">Dead volume <span class="pinfo" data-tip="Residual volume Echo needs left in an intermediate-plate well. 384 PP plates need ≥20 µL; low-dead-volume (LDV) plates can go down to ~2.5 µL.">?</span></label>
+              <label for="eg-bf-dead">Dead volume <span class="pinfo" data-tip="Volume that must remain in an intermediate-plate well. 384 PP plates need ≥20 µL; low-dead-volume (LDV) plates can go down to ~2.5 µL.">?</span></label>
               <div class="eg-unit"><input type="number" id="eg-bf-dead" value="20" min="0" step="any" oninput="_egBfTrigger()"><span class="eg-u">µL</span></div>
             </div>
           </div>
@@ -3001,7 +3001,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
           <div class="sx-gb">
             <div class="setup-2col">
               <div class="sx-f"><label for="p-skip">Echo header rows to skip</label><input type="number" id="p-skip" value="8" min="0" max="50"><div class="sx-hint">Metadata rows above the column header (8 for Echo Plate Reformat output)</div></div>
-              <div class="sx-f"><label for="p-a1-loc">PHERAstar data location <span class="pinfo" data-tip="Optional: enter the Excel cell (e.g. B3) that corresponds to plate well A01. Use this when your Excel file has multiple tables and auto-detection picks the wrong one. Leave blank for auto-detection." tabindex="0" role="img" aria-label="Explanation">?</span></label><input type="text" id="p-a1-loc" placeholder="auto-detect, or e.g. B3"><div class="sx-hint">Excel cell that holds well A01. Blank = auto-detect</div></div>
+              <div class="sx-f"><label for="p-a1-loc">PHERAstar data location <span class="pinfo" data-tip="Optional: Excel cell holding well A01 (e.g. B3), if auto-detection picks the wrong table." tabindex="0" role="img" aria-label="Explanation">?</span></label><input type="text" id="p-a1-loc" placeholder="auto-detect, or e.g. B3"><div class="sx-hint">Excel cell that holds well A01. Blank = auto-detect</div></div>
             </div>
           </div>
         </section>
@@ -3026,7 +3026,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
           </div>
         </section>
         <section class="sx-group">
-          <div class="sx-ghd"><span class="sx-gt">About this screen <span class="pinfo" data-tip="Optional. These travel with the results (History, the Screen export, Hit Finder) so a screen can be told apart from the next one: what it measures, in which cells, and when. The role says what the numbers are for — a viability screen is read against a degradation screen, not alongside it. Auto takes it from the assay type." tabindex="0" role="img" aria-label="Explanation">?</span></span><span class="sx-opt">optional</span></div>
+          <div class="sx-ghd"><span class="sx-gt">About this screen <span class="pinfo" data-tip="Optional. Saved with the results (History, Screen export, Hit Finder): assay, cells and date. Role is what the numbers are used for; Auto takes it from the assay type." tabindex="0" role="img" aria-label="Explanation">?</span></span><span class="sx-opt">optional</span></div>
           <div class="sx-gb">
             <div class="setup-2col">
               <div class="sx-f"><label for="p-role">Role</label>
@@ -3042,7 +3042,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
           </div>
         </section>
         <section class="sx-group">
-          <div class="sx-ghd"><span class="sx-gt">Groups <span class="pinfo" data-tip="The group is what a curve is compared within and what colours its badge: the target, the cell line, the condition. Read it from the plate barcode (the reader file name), or, when every plate has the same prefix and the difference is in the compound names (BRD4_pre_A1, BRD4_post_A1), from the Sample ID." tabindex="0" role="img" aria-label="Explanation">?</span></span></div>
+          <div class="sx-ghd"><span class="sx-gt">Groups <span class="pinfo" data-tip="Curves are compared and coloured by group (target, cell line, condition), read from the plate barcode (file name) or the Sample ID (e.g. BRD4_pre_A1)." tabindex="0" role="img" aria-label="Explanation">?</span></span></div>
           <div class="sx-gb">
             <div class="sx-f"><label for="p-group-mode">Group by</label>
               <select id="p-group-mode" onchange="onGroupModeChange()">
@@ -3085,30 +3085,30 @@ function acsSvg(mol, w, h, extra, keepTurn) {
         <section class="sx-group">
           <div class="sx-ghd"><span class="sx-gt">Normalisation</span><span class="sx-gs">What 100 % means on every plate</span></div>
           <div class="sx-gb">
-            <div class="sx-f"><label for="p-ctrl">Control (vehicle) wells <span class="pinfo" data-tip="DMSO/vehicle reference wells used for plate-by-plate normalisation: they set the 100% reference. Formats: B22:O23 (block), B12-O12 (row range)." tabindex="0" role="img" aria-label="Explanation">?</span></label>
+            <div class="sx-f"><label for="p-ctrl">Control (vehicle) wells <span class="pinfo" data-tip="DMSO/vehicle reference wells used for plate-by-plate normalisation; they set 100%. Formats: B22:O23 (block), B12-O12 (row range)." tabindex="0" role="img" aria-label="Explanation">?</span></label>
               <div class="sx-inline"><input type="text" id="p-ctrl" value="B22:O23"><button class="sx-btn" onclick="openCtrlPicker()">⊞ Grid</button></div>
               <div class="sx-hint" id="p-ctrl-hint">A block (B22:O23), a row range (B12-O12), single wells, or any mix</div>
             </div>
-            <div class="sx-f" id="p-zero-pct-field" style="display:none;"><label for="p-zero-pct">0% signal wells <span class="pinfo" data-tip="Wells used as the 0% signal reference (displacement: wells where the signal is competed off). Formats: B22:O23 (block), B12-O12 (row range)." tabindex="0" role="img" aria-label="Explanation">?</span></label>
+            <div class="sx-f" id="p-zero-pct-field" style="display:none;"><label for="p-zero-pct">0% signal wells <span class="pinfo" data-tip="0% reference wells (displacement: fully competed). Formats: B22:O23 (block), B12-O12 (row range)." tabindex="0" role="img" aria-label="Explanation">?</span></label>
               <div class="sx-inline"><input type="text" id="p-zero-pct" value="" placeholder="e.g. B24:O24"><button class="sx-btn" onclick="openZeroPicker()">⊞ Grid</button></div>
             </div>
             <div class="sx-rows" id="p-norm-opts">
               <div class="sx-row sx-row-2">
                 <input type="checkbox" id="p-row-norm">
-                <div class="sx-txt"><label for="p-row-norm" class="flbl">Smart DMSO control</label><span class="pinfo" data-tip="Learns the 100% reference from each plate's own control wells instead of taking their plain mean. A control well that is plainly wrong is left out, and the plate is tested for a row effect (e.g. one Multidrop Combi channel delivering a different volume), an odd/even row effect and a left-to-right drift. Each row's reference leans on the plate mean unless its own wells say otherwise, so a clean plate ends up at its mean. Row correction needs two or more control wells per row (e.g. B22:O23); a drift needs controls on both sides of the plate. Off: the plain mean of every control well. On: every curve says what it got — the method of each plate, how far its reference sat from the plain mean, and a second fit with the plain mean so you can see whether the potency depends on the choice." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">Learn the reference from each plate’s own controls instead of their plain mean</span></div>
+                <div class="sx-txt"><label for="p-row-norm" class="flbl">Smart DMSO control</label><span class="pinfo" data-tip="Estimates the 100% reference from each plate’s own control wells: outlier controls are dropped, and row, odd/even-row (dispenser channel) and left-to-right drift effects are corrected where supported. Rows need 2+ controls (e.g. B22:O23); drift needs controls on both sides. Off: plain mean of all controls. Each curve reports the method, the shift from the plain mean and a refit using the plain mean." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">Learn the reference from each plate’s own controls instead of their plain mean</span></div>
               </div>
               <div class="sx-row sx-row-2">
                 <input type="checkbox" id="p-viab">
-                <div class="sx-txt"><label for="p-viab" class="flbl">Normalise to viability</label><span class="pinfo" data-tip="For a double read: luminescence (HiBiT, …) and fluorescence (CellTiter-Fluor, …) of the same plate. Each well’s luminescence is divided by that well’s own fluorescence, and that ratio is what is normalised to the DMSO wells of its plate. A GloMax export that holds both readings is used as it is. If the luminescence came from the PHERAstar, add the GloMax fluorescence files too. Name the GloMax run like the Echo destination plate (the file name or the Result name) so it is found; a plate with no viability reading is left out." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">Divide each well’s signal by its own fluorescence reading first (GloMax double read, or GloMax viability files)</span></div>
+                <div class="sx-txt"><label for="p-viab" class="flbl">Normalise to viability</label><span class="pinfo" data-tip="Each well’s luminescence (e.g. HiBiT) is divided by its fluorescence (e.g. CellTiter-Fluor), then normalised to the plate’s DMSO wells. Use a GloMax double-read export, or add GloMax fluorescence files named like the Echo destination plate. Plates without a viability reading are left out." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">Divide each well’s signal by its own fluorescence reading first (GloMax double read, or GloMax viability files)</span></div>
               </div>
               <div class="sx-row sx-row-2">
                 <input type="checkbox" id="p-skip-norm" onchange="var e=document.getElementById('p-ctrl');e.disabled=this.checked;e.style.opacity=this.checked?'0.35':'1';var r=document.getElementById('p-row-norm');r.disabled=this.checked;if(this.checked)r.checked=false;var ed=document.getElementById('p-edge');if(ed){ed.disabled=this.checked;if(this.checked)ed.value='off';}">
-                <div class="sx-txt"><label for="p-skip-norm" class="flbl">No normalisation</label><span class="pinfo" data-tip="Use raw signal values as-is. Tick this if your data is already normalised, if you have no DMSO controls, or if you use an endpoint that needs no reference (e.g. raw luminescence). The Y axis then shows raw signal units." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">Fit the raw signal as it is (already normalised, or no DMSO controls)</span></div>
+                <div class="sx-txt"><label for="p-skip-norm" class="flbl">No normalisation</label><span class="pinfo" data-tip="Use raw signal values: for pre-normalised data, no DMSO controls or reference-free endpoints. The Y axis shows raw units." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">Fit the raw signal as it is (already normalised, or no DMSO controls)</span></div>
               </div>
             </div>
-            <div class="sx-f" id="p-edge-field"><label for="p-edge">Edge effect <span class="pinfo" data-tip="Long assays read low on the outer wells (evaporation), so a vehicle column on the edge is a low 100 % and every compound reads above 100 %. Correct from the controls: each side of the plate (row A, last row, column 1, last column) is measured from your own vehicle wells, which must sit both inside the plate and on the edge, and an edge well is divided by the vehicle level for its own place. Nothing is invented: when the layout cannot tell the edge from the vehicle level, or no edge effect stands out, nothing changes and the Console says why. Leave out the outer ring: the outer wells are not used at all (as compounds or as controls). A correction rescales the signal; it cannot undo the higher compound concentration of a well that lost volume — only leaving the ring out does." tabindex="0" role="img" aria-label="Explanation">?</span></label>
+            <div class="sx-f" id="p-edge-field"><label for="p-edge">Edge effect <span class="pinfo" data-tip="Outer wells often read low in long assays (evaporation). Correct from the controls: each side of the plate is measured from your vehicle wells (needed both inside and on the edge) and edge wells are divided by the vehicle level at their position; if the layout cannot tell, nothing changes and the Console says why. Leave out the outer ring: outer wells are not used. Only leaving them out also avoids the higher compound concentration of evaporated wells." tabindex="0" role="img" aria-label="Explanation">?</span></label>
               <select id="p-edge"><option value="off">Off</option><option value="correct">Correct from the controls</option><option value="omit">Leave out the outer ring</option></select>
-              <div class="sx-hint">Long assays read low on the outer wells. Needs vehicle wells inside the plate and on the edge; if the layout cannot tell, nothing changes.</div>
+              <div class="sx-hint">Long assays read low on the outer wells. Needs vehicle wells both inside the plate and on the edge.</div>
             </div>
           </div>
         </section>
@@ -3157,7 +3157,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
           <div class="sx-gb">
             <div class="sx-row sx-row-2">
               <input type="checkbox" id="p-nd" checked>
-              <div class="sx-txt"><label for="p-nd" class="flbl">Report the potency of a curve with no effect as “n.d.”</label><span class="pinfo" data-tip="A curve that barely moves has no midpoint: the fitter still returns a number (where it stopped), and that number used to travel into the table, the exports and Labbook looking like a potency. With this on, DC50/IC50/EC50, its logs, Hill and confidence limits read “n.d.” in the results, exports, PDFs and Labbook, and the curve is left off potency plots. Dmax and R² stay — they describe the data. Off: the numbers are printed with the flag." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">A curve that barely moves has no midpoint; Dmax and R² stay</span></div>
+              <div class="sx-txt"><label for="p-nd" class="flbl">Report the potency of a curve with no effect as “n.d.”</label><span class="pinfo" data-tip="A curve that barely moves has no midpoint. On: DC50/IC50/EC50, logs, Hill and confidence limits show “n.d.” everywhere and the curve is left off potency plots; Dmax and R² stay. Off: numbers are shown with a flag." tabindex="0" role="img" aria-label="Explanation">?</span><span class="sx-hint">A curve that barely moves has no midpoint; Dmax and R² stay</span></div>
             </div>
           </div>
         </section>
@@ -3185,7 +3185,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
       </div>
 
       <!-- STEP 5: REVIEW -->
-      <div class="setup-pane" id="setup-pane-review"><div id="rv-body" aria-live="polite"><div class="rv-empty">Load the Echo transfer file and the reader files, and this page will say what the analysis is about to do with them.</div></div></div>
+      <div class="setup-pane" id="setup-pane-review"><div id="rv-body" aria-live="polite"><div class="rv-empty">Load the Echo transfer file and reader files to preview the analysis.</div></div></div>
 </div><!-- end setup-panes -->
 <script>
 /* The Setup dialog is SetupKit's (tools/setupkit, the one Beacon and Lumina run on): card, numbered tabs, Back / Next, Esc, focus trap.
@@ -3685,7 +3685,7 @@ function echoWrongBox(items) {
   const pk = window._wpPicked = window._wpPicked || {}; if (pk[kind] == null) pk[kind] = _wpPick(kind);
   const v = _WP_V[kind][pk[kind]], A = list(inEcho), B = list(inRdr), O = list(other);
   const title = v.t;
-  const wantE = 'This box wants the Echo’s transfer CSV, the one that says what went into every well.', wantR = 'This box wants the plate reader’s XLS/XLSX files: one per plate, the barcode in the file name.';
+  const wantE = 'This box takes the Echo’s transfer CSV.', wantR = 'This box wants the plate reader’s XLS/XLSX files: one per plate, the barcode in the file name.';
   const wants = other.every(i => i.box === 'echo') ? wantE : other.every(i => i.box === 'reader') ? wantR : 'The Echo’s transfer CSV goes in the box on the left, the plate reader’s XLS/XLSX files in the box on the right.';
   const paras = kind === 'swapped' ? v.p(A, B, inEcho.length, inRdr.length) : kind === 'rdrInEcho' ? v.p(A, inEcho.length) : kind === 'echoInRdr' ? v.p(B, inRdr.length) : v.p(O, other.length, wants);
   // something that is neither alongside a right-but-misplaced file: one plain extra line
@@ -4176,7 +4176,7 @@ async function _runPipeline() {
         // Otherwise the Properties tab asks for the file you just gave it.
         var _pe=document.getElementById('props-empty-msg');
         if(_pe) _pe.innerHTML = window._rdkitFailed
-          ? 'Structures could not be drawn: <b>RDKit is loaded from a CDN</b> and could not be reached from this machine. Everything else in this run is unaffected.'
+          ? 'Structures could not be drawn: <b>RDKit is loaded from a CDN</b> and could not be reached from this machine.'
           : 'The SMILES file could not be read: '+String(e.message||e).replace(/[<>]/g,'');
       }
     }
@@ -4345,7 +4345,7 @@ function _smartCtrl(pts, opt) {
       info.trend = { pct, p: pv, applied: pv < 0.01 && Math.abs(pct) >= 2 };
       if (info.trend.applied) b = bb;
     }
-  } else if (N >= 4) notes.push('The control wells sit in one block of columns, so a left-to-right drift cannot be checked. Controls on the other side of the plate would let it be.');
+  } else if (N >= 4) notes.push('Controls sit in one block of columns; checking left-to-right drift needs controls on both sides.');
   const det = p => p.v - b * (p.col - cbar);
   rowsM = _smByRow(S);
   const rowN = new Map(), rowM = new Map();
@@ -4384,7 +4384,7 @@ function _smartCtrl(pts, opt) {
     // The test only decides what the report calls it.
     rowSig = tau2 > 0 && pv < (opt.gate == null ? 1 : opt.gate);
     info.rowEffect = { p: pv, F, tauPct: Math.sqrt(tau2) / mu * 100, cvPct: Math.sqrt(msw) / mu * 100, applied: pv < 0.05 && tau2 > 0 };
-  } else if (k >= 3) notes.push('Only one control well per row: a row that reads differently cannot be told apart from a noisy well, so the plate reference is used. A second control column makes the row correction possible.');
+  } else if (k >= 3) notes.push('One control well per row, so the plate reference is used. A second control column enables row correction.');
   // the reference
   const lam = r => rowSig ? tau2 / (tau2 + msw / rowN.get(r)) : 0;
   const rowRef = r => rowM.has(r) ? T(r) + lam(r) * (rowM.get(r) - T(r)) : T(r);
@@ -4454,7 +4454,7 @@ function _screenMeta(panel, assayType, role, target, cell, time, prefix) {
 // wells): the signal is raw, so the method is not a "plate mean" — it used to say so, which is the one
 // thing a reader of the export must be able to rely on.
 // One plate's edge finding in words (EdgeKit result): what was measured with its 95 % interval, or why nothing could be.
-const _EDGE_CAVEAT = 'Dividing by a local vehicle level rescales the signal; it does not undo the higher compound concentration of a well that lost volume, so a potency measured on the edge can still be too strong. Leaving the outer ring out is the only fix for that.';
+const _EDGE_CAVEAT = 'Dividing by a local vehicle level rescales the signal; it does not undo the higher compound concentration of a well that lost volume, so a potency measured on the edge can still be too strong. Leaving out the outer ring avoids this.';
 function _edgePct(x) { return (x > 0 ? '+' : '\u2212') + Math.abs(x).toFixed(1) + '\u202f%'; }
 function _edgeWords(f) {
   if (!f) return '';
@@ -4530,7 +4530,7 @@ function _normAuditLines(a) {
     L.push(['Procedure', 'Each plate’s 100 % reference is the plain mean of every control well (' + a.ctrlRange + ') on that plate, applied to every well and every curve alike.']);
     const sus = a.plates.filter(p => p.suspect.length);
     L.push(['Control wells', sus.length ? 'Still in the mean although they look wrong — ' + sus.map(p => p.plate + ': ' + p.suspect.slice(0, 4).join(', ')).join(' · ') + '. Smart DMSO control would leave them out.' : 'No control well looked out of line with the others.']);
-    L.push(['Bias check', 'Not run: there is only one method in use. Tick Smart DMSO control to have every curve compared against this plain-mean normalisation.']);
+    L.push(['Bias check', 'Not run. Tick Smart DMSO control to compare every curve with the plain-mean normalisation.']);
     if (a.edge === 'omit') L.push(['Edge effect', 'The outer ring of every plate (first and last row, first and last column) was left out, as compounds and as control wells. The wells inside the plate are used as they are.']);
     return L;
   }
@@ -4830,7 +4830,7 @@ function _updateGroupPreview0() {
     rows.forEach(r => { if (ids.has(r.sampleId)) return; ids.add(r.sampleId); const k = one(_groupOfRow(r.barcode, r.sampleId, g0.mode, g0.map)); by[k] = (by[k] || 0) + 1; });
     const ks = Object.keys(by).sort(natCmp);
     el.innerHTML = ks.length + ' group' + (ks.length === 1 ? '' : 's') + ': ' + ks.slice(0, 6).map(k => '<b>' + esc(k) + '</b> <span>(' + by[k] + ' compound' + (by[k] === 1 ? '' : 's') + ')</span>').join(' · ') + (ks.length > 6 ? ' …' : '')
-      + (ks.length > 1 && ks.length === ids.size ? ' <span class="gp-warn">— every Sample ID is its own group; the rule found nothing in common (does the name end with its well?)</span>' : '')
+      + (ks.length > 1 && ks.length === ids.size ? ' <span class="gp-warn">— every Sample ID is its own group; the rule found nothing shared (does the name end with its well?)</span>' : '')
       + (ks.length === 1 && ids.size > 1 ? ' <span class="gp-warn">— every Sample ID is in one group; change the rule</span>' : '');
     return;
   }
@@ -6045,7 +6045,7 @@ async function runAnalysisJS(assayId, ctrlRange, skipRows, hookThr, hookEnabled,
     window._plateMap = [...R.pairs].map(([file, v]) => ({ file, plate: v.name, how: v.how }));
     _applyPlateNames(readerRaw, R.byPlate);
     R.pairs.forEach((v, file) => { if (v.how !== 'exact') log('  ' + file + ' → plate “' + v.name + '” (' + _PL_HOW[v.how] + ')', 'ok'); });
-    R.ambiguous.forEach(a => log('⚠ ' + (a.files.length > 1 ? 'Files ' + a.files.join(', ') + ' all look like' : '“' + a.files[0] + '” looks like') + ' plate' + (a.plates.length > 1 ? 's ' + a.plates.join(', ') : ' ' + a.plates[0]) + ' — not paired, because a guess would put one plate’s readings under another’s compounds. Choose the file for each plate in Setup › Review.', 'warn')); }
+    R.ambiguous.forEach(a => log('⚠ ' + (a.files.length > 1 ? 'Files ' + a.files.join(', ') + ' all look like' : '“' + a.files[0] + '” looks like') + ' plate' + (a.plates.length > 1 ? 's ' + a.plates.join(', ') : ' ' + a.plates[0]) + ' — not paired. Choose the file for each plate in Setup › Review.', 'warn')); }
 
   // 2c. Normalise to viability. Each well's signal (luminescence) is divided by the viability reading of the same well
   // (fluorescence, e.g. CellTiter-Fluor), and that ratio is what the DMSO wells then normalise, plate by plate. The reading
@@ -6909,7 +6909,7 @@ function renderResults(data) {
   const _noGain = _t==='displacement';
   const _vl = window._bpVarLabels || {};
   const _colLbls = {DC50_nM:_vl['DC50_nM']||'DC50 (nM)',AbsDC50_nM:_vl['AbsDC50_nM']||'Abs DC50 (nM)',Dmax_pct:_vl['Dmax_pct']||'Dmax (%)',LogIC50_M:_vl['LogIC50_M']||'LogIC50 (M)',pDC50:_vl['pDC50']||'pDC50 (M)',HillSlope:'Hill',R2:'R²',Flag:'Flag',Flag_Reason:'Reason'};
-  const _ND_TIP = 'No effect: the curve barely moves, or is no better than a flat line through the same readings, so there is no midpoint to report. This value is where the fit stopped, not a potency.';
+  const _ND_TIP = 'No effect: the curve barely moves or fits no better than a flat line. This value is where the fit stopped, not a potency.';
   const _isND = r => /No effect/.test(r.Flag_Reason || '');
   // A midpoint past the doses tested is a bound (the screen engine's rule, scrPotency): written as one, like Beacon's "> 10 µM" and Tempo's ">" / "≥"; the fitted number stays in the tooltip and in every file.
   const _bnd = r => { if (_isND(r)) return null; const q = scrPotency(r); return (q.q === '>' || q.q === '<') && q.value != null ? q : null; };
@@ -9903,7 +9903,7 @@ async function processSmilesWithRDKit(file) {
       window._rdkitFailed = true;
       if(window._depNotice) window._depNotice('dep-rdkit',
         '<b>Structures are unavailable</b> in this session: RDKit is fetched from a CDN and could not be reached. '
-        +'Potencies, curves, plots and every export are unaffected &mdash; only the structure images and the computed properties are missing.');
+        +'Only structure images and computed properties are missing.');
       throw new Error('RDKit CDN load failed: '+(e.message||e));
     }
   } else {
@@ -13846,7 +13846,7 @@ function _plateQCRender(body) {
   body.innerHTML = `<div class="plate-page">
     <div class="pq-head">
       <div class="pq-sum">${bad.length ? `<b>${bad.length}</b> of ${all.length} plate${all.length === 1 ? '' : 's'} need a look: ${bad.map(q => `<button class="pf-chip" data-bc="${esc(q.bc)}" onclick="pqJump(this.dataset.bc)">${esc(q.bc)}</button>`).join(' ')}` : `All <b>${all.length}</b> plate${all.length === 1 ? '' : 's'} pass.`}
-        ${anyZ ? '' : '<span class="pq-note">No 0% control wells were set for this run, so Z′ cannot be computed — verdicts use the control CV. (Setup takes 0% wells for displacement assays.)</span>'}
+        ${anyZ ? '' : '<span class="pq-note">No 0% control wells, so verdicts use the control CV instead of Z′.</span>'}
         ${failedAll ? `<span class="pq-note pq-fail">${failedAll} failed Echo transfer${failedAll === 1 ? '' : 's'} in this run.</span>` : ''}</div>
       <button class="stbtn" onclick="plateSendQC()"${_plInHub() ? '' : ' style="display:none"'} title="Attach this table to an experiment in Labbook">Send to Labbook</button>
     </div>
@@ -14050,7 +14050,7 @@ function _plateCompareDraw() {
       <div class="pq-sub">Largest disagreements — click one to find it</div>
       <table class="pq-table pcm-worst"><thead><tr><th>Compound</th><th>Dose</th><th>${esc(C.a)}</th><th>${esc(C.b)}</th><th>${raw ? 'B / A' : 'B − A'}</th></tr></thead>
       <tbody>${S.worst.map(p => `<tr class="pcm-row" data-q="${esc(p.cpd || '')}" data-w="${esc(p.wa)}" onclick="pcmOpen(this.dataset.q,this.dataset.w)"><td>${esc(p.cpd || '—')} <i class="pq-na">${esc(p.wa.replace(/^([A-Za-z])0*(\d)/, '$1$2'))}${p.wb !== p.wa ? ' / ' + esc(p.wb.replace(/^([A-Za-z])0*(\d)/, '$1$2')) : ''}</i></td><td>${p.c != null ? _cvFmtConc(Math.pow(10, p.c + 9)) : '—'}</td><td>${raw ? _plFmtCount(p.x) : p.x.toFixed(0) + '%'}</td><td>${raw ? _plFmtCount(p.y) : p.y.toFixed(0) + '%'}</td><td class="pq-z-poor">${raw ? (p.y / p.x).toFixed(2) + '×' : (p.y - p.x > 0 ? '+' : '') + (p.y - p.x).toFixed(0)}</td></tr>`).join('')}</tbody></table>
-      <div class="pq-foot">${C.match === 'dose' ? 'Wells with the same compound and concentration are averaged on each plate, then paired.' : 'Control wells are left out.'} ${raw ? 'Raw counts differ between plates by more than the biology does — a steady ratio away from 1 is a plate effect, not a difference.' : ''}</div>
+      <div class="pq-foot">${C.match === 'dose' ? 'Wells with the same compound and concentration are averaged on each plate, then paired.' : 'Control wells are left out.'} ${raw ? 'Raw counts vary between plates; a constant ratio away from 1 is a plate effect.' : ''}</div>
     </div></div>`;
   _plCmpScatter(document.getElementById('pcm-cv'), pairs, S, raw);
   if (C.match === 'well') _plCmpDiff(document.getElementById('pcm-diff'), pairs, raw);
@@ -14739,7 +14739,7 @@ function addAssayType() {
       <button class="sx-btn" aria-label="Remove this assay type" onclick="removeAssayType(${idx})">✕</button>
     </div>
     <div class="setup-2col">
-      <div class="sx-f"><label for="mat-read-${idx}">GloMax reading <span class="pinfo" data-tip="For a GloMax file that holds two readings of the same plate (luminescence and fluorescence). Choose which one this panel analyses, so one file can feed a HiBiT degradation panel (luminescence) and a viability panel (fluorescence), each with its own controls, fit and results. Automatic reads the luminescence." tabindex="0" role="img" aria-label="Explanation">?</span></label>
+      <div class="sx-f"><label for="mat-read-${idx}">GloMax reading <span class="pinfo" data-tip="For GloMax files with luminescence and fluorescence: the reading this panel analyses. Automatic = luminescence." tabindex="0" role="img" aria-label="Explanation">?</span></label>
         <select id="mat-read-${idx}" onchange="_matShowClash()"><option value="">Automatic (luminescence)</option><option value="lum">Luminescence</option><option value="fluor">Fluorescence</option></select></div>
       <div class="sx-f"><label for="mat-ctrl-${idx}">Control (vehicle) wells</label>
         <div class="sx-inline"><input type="text" id="mat-ctrl-${idx}" placeholder="e.g. B22:O23"><button class="sx-btn" onclick="openMatCtrlPicker(${idx})">⊞ Grid</button></div></div>
@@ -16091,7 +16091,7 @@ function _unhideAllResultsCols() {
     var n=m.stocks.length;
     var th='<tr class="eg-grp"><th colspan="2" class="eg-c-l">Target values</th>'+
       '<th colspan="'+n+'" class="eg-gs" title="The volume of each stock the point would need, exactly">Needed (nL)</th>'+
-      '<th colspan="'+n+'" class="eg-gs" title="The same volumes in whole 2.5 nL drops — what the Echo can really do. Click a cell to dispense the point from that stock.">Adjusted to 2.5 nL (nL)</th>'+
+      '<th colspan="'+n+'" class="eg-gs" title="Volumes rounded to whole 2.5 nL drops. Click a cell to dispense the point from that stock.">Adjusted to 2.5 nL (nL)</th>'+
       '<th colspan="3" class="eg-gs">Dispense</th></tr><tr><th class="eg-c-c">#</th><th>Destination ('+topUnitStr+')</th>';
     var sh=m.stocks.map(function(s){return '<th>'+esc(s.label)+'</th>';}).join('');
     th+=sh.replace('<th>','<th class="eg-gs">')+sh.replace('<th>','<th class="eg-gs">')+'<th class="eg-gs">Backfill (nL)</th><th>Final ('+topUnitStr+')</th><th class="eg-c-c">Status</th></tr>';
@@ -16792,7 +16792,7 @@ async function echoReview() {
     if (lost.length) add('warn', 'Viability file' + (lost.length > 1 ? 's' : '') + ' the Echo file does not mention: ' + lost.join(', ') + ' — not used. Name ' + (lost.length > 1 ? 'them' : 'it') + ' like the destination plate.');
   }
   R.freeFiles = RES.leftFiles.map(f => f.file);
-  RES.ambiguous.forEach(a => add('warn', (a.files.length > 1 ? 'Files ' + a.files.join(', ') + ' all look like' : '“' + a.files[0] + '” looks like') + ' plate' + (a.plates.length > 1 ? 's ' + a.plates.join(', ') : ' ' + a.plates[0]) + ' — not paired, because a guess would put one plate’s readings under another’s compounds. Choose the file for each plate below.'));
+  RES.ambiguous.forEach(a => add('warn', (a.files.length > 1 ? 'Files ' + a.files.join(', ') + ' all look like' : '“' + a.files[0] + '” looks like') + ' plate' + (a.plates.length > 1 ? 's ' + a.plates.join(', ') : ' ' + a.plates[0]) + ' — not paired. Choose the file for each plate below.'));
   let ctrlOnCpd = 0;
   const spelling = _oneSpelling();
   const resp = new Map();                // transfer → its reading in % of the plate's control, for the grouping suggestions
@@ -16812,7 +16812,7 @@ async function echoReview() {
     if (viabOn) {
       const vp = VRES && VRES.byPlate.get(bk);
       const vm = r.viab || (vp && vrd[vp.stem.toLowerCase()] ? vrd[vp.stem.toLowerCase()].wells : null);
-      if (!vm) { rec.status = 'error'; rec.notes.push('no viability reading'); add('error', 'Plate “' + p.name + '” has no viability reading: its file holds only one reading and no viability file is named for it. It would be left out of the analysis.', { tab: 'files', label: 'Back to files' }); }
+      if (!vm) { rec.status = 'error'; rec.notes.push('no viability reading'); add('error', 'Plate “' + p.name + '” has no viability reading: its file holds only one reading and no viability file is named for it. It will be left out.', { tab: 'files', label: 'Back to files' }); }
       else {
         r.wells = new Map([...r.wells].map(([w, sv]) => { const vv = vm.get(w); return [w, sv !== null && sv !== undefined && vv > 0 ? sv / vv : null]; }));
         rec.notes.push(r.viab ? 'signal ÷ viability, one file' : 'signal ÷ viability · viability from “' + vp.file + '”');
@@ -16884,7 +16884,7 @@ async function renderReview(force) {
   const tab = document.querySelector('.setup-stab[data-tab="review"]');
   if (tab) { tab.dataset.level = R.empty ? '' : R.level; const n = R.issues.filter(i => i.level !== 'info').length; tab.querySelector('.rv-n') && (tab.querySelector('.rv-n').textContent = n && !R.empty ? n : ''); }
   const st = document.getElementById('setup-fstatus');
-  if (R.empty) { host.innerHTML = '<div class="rv-empty">Load the Echo transfer file and the reader files, and this page will say what the analysis is about to do with them — plate by plate — before you run it.</div>'; window._rvSummary = ''; _setReadyText(); return; }
+  if (R.empty) { host.innerHTML = '<div class="rv-empty">Load the Echo transfer file and reader files to preview the analysis, plate by plate.</div>'; window._rvSummary = ''; _setReadyText(); return; }
   const nE = R.issues.filter(i => i.level === 'error').length, nW = R.issues.filter(i => i.level === 'warn').length;
   window._rvSummary = nE ? nE + ' problem' + (nE === 1 ? '' : 's') + ' — see Review' : nW ? nW + ' to check — see Review' : 'checked';
   _setReadyText();
@@ -16994,7 +16994,7 @@ function setupStep(d) {
   };
   function warn(){
     if(window.jspdf && window.jspdf.jsPDF) return;
-    window._depNotice('dep-jspdf','No internet connection detected, so <b>PDF export</b> is unavailable in this session. Everything else &mdash; analysis, plots, Excel and CSV export &mdash; works normally.');
+    window._depNotice('dep-jspdf','No internet connection detected, so <b>PDF export</b> is unavailable in this session. ');
   }
   if(document.readyState==='complete') setTimeout(warn,300);
   else window.addEventListener('load',function(){ setTimeout(warn,300); });
@@ -17744,7 +17744,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
   var MISS = 'This fills in once an analysis has been run.';
   tourRegister({
     id: 'echo', name: 'Echo Dose Response',
-    blurb: 'Echo Dose Response fits a 4-parameter curve to every compound of a plate-reader screen dosed with a Labcyte Echo. Drop the Echo transfer file and the reader files, say where the controls are, and it gives you **DC50, Dmax and a quality flag** for each — with the curves, the plates and every export. A **Gradient Planner** designs the dose series for the Echo.',
+    blurb: 'Echo Dose Response fits 4-parameter curves to plate-reader screens dosed with a Labcyte Echo: load the transfer and reader files, set the controls, and get **DC50, Dmax and a quality flag** per compound, with curves, plates and exports. The **Gradient Planner** designs Echo dose series.',
     where: function(){
       var g = document.getElementById('panel-gradient'); if (g && g.classList.contains('active')) return 'gradient';
       if (setupOpen()) { var a = document.querySelector('.setup-stab.active'); return 'setup-' + (a ? a.getAttribute('data-tab') : 'files'); }
@@ -17756,7 +17756,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       load: function(){ analysisOn(); if (!setupOpen()) openSetupModal(); switchSetupTab('files'); loadTestData(); setTimeout(function(){ try { runPipeline(); } catch (e) {} }, 1800); }, wait: 25000 },
     intro: [{ t: 'Welcome to Echo Dose Response',
       b: 'Files in, **a DC50 for every compound** out: Setup reads the Echo transfer file and the reader files, a 4-parameter curve is fitted to each compound, and the tabs show the numbers, the curves, the plates and the exports. About a minute; **Esc** leaves it at any point.',
-      nodata: 'The results tabs need an analysis to show anything. The button loads the bundled example (one transfer file, six reader plates) and runs it — only if you press it.' }],
+      nodata: 'The results tabs need an analysis. The button loads and runs the example (one transfer file, six reader plates).' }],
     outro: [{ t: 'Come back any time', sel: tabSel('guide'), place: 'bottom', go: tabGo('guide'),
       b: 'The **Guide** tab has all of this in writing, plus Properties, Console, Protocol and Source Plate — each with its own tour — the words used, and what to do when a number looks wrong.' }],
     quick: [
@@ -17767,14 +17767,14 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       'Take the numbers out with **Export** on Results — inside dHUB, **Send to** carries them to Labbook, Hit Finder or Ribbon.'],
     tabs: [
       { id: 'setup-files', label: 'Setup › Files', tag: 'Setup', sel: '.setup-stab[data-tab="files"]', go: setupGo('files'), head: false,
-        lead: 'Where the data comes in, and how it is read. Setup is five steps — Files, Assay, Analysis, Output, Review — walked with **Back** and **Next**; **Run Analysis** is on the last. It opens by itself while there is nothing to look at, and comes back any time with the **Setup** button.',
+        lead: 'Data import and analysis settings. Setup has five steps — Files, Assay, Analysis, Output, Review — walked with **Back** and **Next**; **Run Analysis** is on the last. It opens by itself while there is nothing to look at, and comes back any time with the **Setup** button.',
         do: ['Drop the **Echo transfer CSV** (or choose it). Several files are fine.',
           'Drop the **PHERAstar** XLS/XLSX files — **one per plate**, each named exactly like the plate barcode in the Echo file.',
           'Optionally add a **SMILES** CSV for structures and properties.',
           'Under **How the files are read**, leave **Echo header rows to skip** (8 for standard Echo Plate Reformat output) and **PHERAstar data location** alone unless a file is read wrongly.',
           '**Open project** / **Save project** keep a whole setup — files, settings and what you left out — in one `.echo.json`.'],
-        ref: [['Echo CSV', 'Needs **Sample ID** (or **Sample Name** when Sample ID is empty), **Destination Plate Barcode**, **Destination Well** and **Destination Concentration**. The unit is read from **Destination Concentration Units** (M if absent). Comma, semicolon and tab files all work. A transfer whose **Transfer Status** is not OK never reached the plate and is left out.'],
-          ['PHERAstar XLS / XLSX', 'The lettered grid is found automatically (or give its A01 cell under How the files are read). A cell that is not a number — OVRFLW, blank — is left unread; it is never counted as 0 %, and the Console says how many.'],
+        ref: [['Echo CSV', 'Needs **Sample ID** (or **Sample Name** when Sample ID is empty), **Destination Plate Barcode**, **Destination Well** and **Destination Concentration**. The unit is read from **Destination Concentration Units** (M if absent). Comma, semicolon and tab files all work. A transfer whose **Transfer Status** is not OK is left out.'],
+          ['PHERAstar XLS / XLSX', 'The lettered grid is found automatically (or give its A01 cell under How the files are read). Non-numeric cells (OVRFLW, blank) are left unread; the Console counts them.'],
           ['SMILES CSV', 'Two columns, **Sample ID** and **SMILES**. Needs the chemistry toolkit (RDKit), fetched from the internet the first time — offline, only structures are unavailable.'],
           ['Load test data', 'A bundled example: one Echo CSV and six plates. It is only used when you press it.']],
         watch: [{ k: 'tip', t: 'A file name that does not match any barcode is the usual reason a plate has no data. **Review** names the plates that have no reader file.' }],
@@ -17786,14 +17786,14 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         lead: 'What this run is: its name and type, what the screen is about, and how plates are grouped.',
         do: ['Give the run an **Assay ID** — a date or experiment code. A name must be given; an analysis with the same name in History is the next version of the same analysis.',
           'Choose the **Assay type** (HiBiT degradation, CellTiter-Glo viability, displacement, gain of signal) and, if you like, say what the screen is (**Role**, **Target**, **Cell line**, **Time point**) — Hit Finder reads it.',
-          'Choose **Group by**: the target or cell line a curve is compared within. The preview under it lists the groups found.'],
-        ref: [['Group by', 'Read from the plate barcode (the reader file name): the text before the first “-”, before the last “-”, the whole name, or **My own table** (one barcode = group per line, `*` matches any text). Or from the **Sample ID**: without its well (`BRD4_post_A1` → `BRD4_post`), or a table of Sample ID = group.'],
+          'Choose **Group plates by**: the target or cell line a curve is compared within. The preview under it lists the groups found.'],
+        ref: [['Group plates by', 'Read from the plate barcode (the reader file name): the text before the first “-”, before the last “-”, the whole name, or **My own table** (one barcode = group per line, `*` matches any text).'],
           ['Multiple assay types', 'Analyse HiBiT and viability plates of one transfer file together, with a panel each.']],
         steps: [
           { deep: true, sel: '#p-assay', t: 'Name the run', place: 'right',
-            b: 'The **Assay ID** names the exports and the History entry. Run it again with the same name and it becomes the next **version** of one analysis, not a copy.' },
-          { deep: true, sel: '#p-group-mode', t: 'Group by', place: 'right',
-            b: 'The group is what a curve is compared within and what colours its badge — usually the target. It is read from the plate barcode, or from the Sample ID when the plates share a prefix and the names carry the difference (pre / post); the preview lists what was found.' }] },
+            b: 'The **Assay ID** names the exports and the History entry. Run it again with the same name and it becomes the next **version** of that analysis.' },
+          { deep: true, sel: '#p-group-mode', t: 'Group plates by', place: 'right',
+            b: 'The group is what a curve is compared within and what colours its badge — usually the target. It is read from the plate barcode; the preview lists what was found.' }] },
 
       { id: 'setup-analysis', label: 'Setup › Analysis', tag: 'Setup', sel: '.setup-stab[data-tab="analysis"]', go: setupGo('analysis'), head: false, full: false,
         lead: 'What 100 % means on every plate, when a curve is flagged and how it is fitted. The control wells decide every number; the rest default to what suits a HiBiT degradation screen — change one at a time and look at the Review.',
@@ -17801,13 +17801,13 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           'Set the **flags**: hook effect threshold, minimum R², maximum replicate SD. Each can be switched off with its box.',
           'Set the **constraints**: top (usually 100 %), a fixed or free bottom and Hill slope, and a floor on the bottom.'],
         ref: [['Control wells', 'The vehicle-only wells: each plate is normalised to the mean of these. They cannot be blank — name them, or tick **No normalisation**.'],
-          ['Smart DMSO control', 'Instead of the plain mean, learns the reference from each plate’s own controls: a plainly wrong control is left out and row, odd/even-row and left-to-right effects are corrected only where the data show they are real. Off, the numbers are exactly the plain plate mean.'],
+          ['Smart DMSO control', 'Learns each plate’s reference from its controls: outliers are dropped; row, odd/even-row and left-to-right effects are corrected when supported. Off: plain plate mean.'],
           ['Hook threshold (Δ%)', 'A hook is signal that rises again at the highest doses. If the mean at the top dose exceeds the mean two steps lower by more than this, that point is flagged (orange ×) and left out of the fit. Default 10. Right-click the curve in Curves to put it back.'],
           ['Min R² for fit', 'A curve below this is still reported, but flagged. Default 0.9 (the same in Lumina and Beacon).'],
           ['Max replicate SD', 'Largest SD (% of control) tolerated at any concentration before the curve is flagged as noisy. Default 25.'],
           ['Top constrain · Fix bottom · Fix Hill', 'Constrain the 4-parameter fit. A top ≤ 0, a Hill slope ≤ 0 or a fixed bottom above the top stops the run with the reason, instead of flagging every curve.'],
           ['An emptied number', 'Falls back to its default, and the Console says so.']],
-        watch: [{ k: 'warn', t: 'With neither control wells nor **No normalisation**, the analysis stops and says so — it never fits raw counts as if they were percentages.' }],
+        watch: [{ k: 'warn', t: 'With neither control wells nor **No normalisation**, the analysis stops and says so.' }],
         steps: [
           { sel: '#p-ctrl', t: 'Where the controls are', place: 'right',
             b: 'The vehicle-only wells every plate is scaled to: `B12-O12`, a rectangle `B22:O23`, or a mix. **⊞ Grid** lets you paint them. This is the single setting that moves every number.' },
@@ -17822,7 +17822,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           ['Normalisation audit', 'Whether a curve’s potency changes with how it was normalised — see Results.']],
         steps: [
           { sel: '#p-nd', t: 'Flat curves', place: 'bottom',
-            b: 'A curve that barely moves has no real midpoint. With this on, its potency reads **n.d.** everywhere instead of a number nobody measured.' }] },
+            b: 'With this on, a curve that barely moves reads **n.d.** everywhere.' }] },
 
       { id: 'setup-review', label: 'Setup › Review', tag: 'Setup', sel: '.setup-stab[data-tab="review"]', go: setupGo('review'), head: false,
         lead: 'Before anything is fitted: the files are read with the settings as they stand, and it says what is about to happen and what is wrong.',
@@ -17832,7 +17832,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         ref: [['Plates', 'One line per plate: reader file, group (editable), wells dosed, controls read, control mean ± CV.']],
         steps: [
           { sel: '#rv-body', t: 'Check before you fit', place: 'left',
-            b: 'It reads the files with the current settings — nothing is fitted yet — and says how many curves it will make and what is wrong, each problem with a button to the setting. Then **Run Analysis**.',
+            b: 'Checks the files with the current settings: how many curves, and any problems, each with a button to the setting. Then **Run Analysis**.',
             miss: 'Once files are loaded, this says how many curves will be fitted and lists what to fix first.' }] },
 
       { id: 'results', label: 'Results', sel: tabSel('results'), go: tabGo('results'), needs: 'data',
@@ -17850,7 +17850,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           ['95 % CI', 'The confidence interval of the DC50.'],
           ['Normalisation · vs plain mean', 'How the 100 % reference of the curve’s plates was set, and whether the potency changes if the plain plate mean is used instead — **Same** or **Differs**.'],
           ['Buttons', '**Compare…** (two analyses from History), **Copy table**, **Export ▾** — the results workbook (with every well in its *Raw data* sheet), the Screen table Hit Finder reads, the curve PDFs — and inside dHUB **Send to ▾** — Labbook, Hit Finder, Ribbon.']],
-        watch: [{ k: 'tip', t: 'A curve flagged *No effect* barely moves, or is no better than a flat line through its own readings (F test, p ≥ 0.05) — its potency is n.d. and it is left off potency plots. A midpoint beyond the doses tested is a bound, not a value.' }],
+        watch: [{ k: 'tip', t: 'A curve flagged *No effect* barely moves, or is no better than a flat line through its own readings (F test, p ≥ 0.05) — its potency is n.d. and it is left off potency plots. A midpoint beyond the doses tested is a bound.' }],
         steps: [
           { sel: '#results-panel .results-tbl-scroll table', t: 'One row per curve', place: 'top', miss: MISS,
             b: 'DC50, Dmax, Hill, R², the flag and why, the confidence interval and how the curve was normalised. **Click a header to sort**; hover an n.d. for the number behind it.' },
@@ -17904,7 +17904,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           '**Patterns**: what the compounds that behave alike have in common — a family (GX), a place on the chemistry plate (projectX_A1: row, column, half, edge) or on the assay plate — with the DMSO wells telling the two plates apart.'],
         ref: [['Plate QC', 'From the raw control wells: **Z′** (when 0 % wells are set), S/B, control CV, drift down the rows and across the columns, edge effect, and the reference the normalisation used. The verdict uses the control CV when Z′ cannot be computed, and says so.'],
           ['Compare', 'Scatter with the identity line, r, median ratio and the share within tolerance, plus the ten worst pairs. Same-well matching adds a difference map.'],
-          ['Patterns', 'Hook, no effect, Dmax and potency against family, chemistry-plate position (read from names like **projectX_A1**) and assay-plate position, each group compared with the rest of its own plate, every comparison corrected together (q). A pattern says what it points to: **the source plate**, **the assay plate** (the DMSO wells there read off too), **the compounds**, or **cannot separate** when the same compounds share a place on both and the DMSO cannot decide. *Suggestive* is q ≤ 0.2: a place to look, not a conclusion.'],
+          ['Patterns', 'Hook, no effect, Dmax and potency against family, chemistry-plate position (read from names like **projectX_A1**) and assay-plate position, each group compared with the rest of its own plate, every comparison corrected together (q). A pattern says what it points to: **the source plate**, **the assay plate** (the DMSO wells there read off too), **the compounds**, or **cannot separate** when the same compounds share a place on both and the DMSO cannot decide. *Suggestive*: q ≤ 0.2.'],
           ['Echo transfers', 'Colours wells by what the Echo did; a failed transfer is drawn crossed in red.'],
           ['Wells CSV', 'Every well — or only the ones your search matches — with raw, normalised signal, role, whether it is left out of its fit, and the Echo status.'],
           ['Send to Labbook', 'Attaches the QC table and each plate as a picture to an experiment.']],
@@ -17951,7 +17951,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           '**Pin** ★ an analysis or version to keep it when space runs short.'],
         ref: [['One entry per name', 'The Assay ID is the identity: any run called the same is a new version of one analysis, whatever its files. A blank or default name is “unnamed”; rename it with the pencil, and renaming to an existing name merges them.'],
           ['Versions', 'The same settings and the same outcome add nothing (they count as a re-run); a different setting is the next version and says what changed (“Min R² 0.8 → 0.9”). Editing curves of a loaded analysis updates that version.'],
-          ['Where it lives', 'In this browser’s IndexedDB. Inside dHUB it is also backed up and synced between your devices — merged, never replaced. Input files stay on the device (up to ~80 MB).']],
+          ['Where it lives', 'In this browser’s IndexedDB. Inside dHUB it is also backed up and synced between your devices — merging. Input files stay on the device (up to ~80 MB).']],
         steps: [
           { sel: '#history-panel', t: 'Analyses, by name', place: 'top',
             b: 'One line per analysis, with its versions underneath. **Re-analyse…** brings the files and settings back to Setup; **Compare** sets two versions side by side, compound by compound.',
@@ -17978,10 +17978,10 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           '**Export CSV** writes the transfer plan the Echo method is set up from; **Copy summary** copies a text version.'],
         ref: [['Colours', 'Shaded boxes are what you type, plain ones are calculated. **Red**: not possible from that stock (under one 2.5 nL drop, or over the max transfer). **Amber**: possible, but more than 10 % off the plan. The outlined cell is where the point is dispensed from.'],
           ['Status', '✓ within 0.2 % of the plan, ~ within 10 %, “N % off” in red when a point cannot be reached closely.'],
-          ['Stock choice', 'For each point, the stock that lands nearest the plan; a tie goes to the more concentrated stock. Every well is backfilled to the same DMSO total, so a smaller transfer saves nothing.'],
-          ['Intermediates', 'Always made in one step from Source, never from another intermediate. They are boxes like any other: the planner only changes them when you press **✦ Suggest intermediates**.'],
+          ['Stock choice', 'For each point, the stock that lands nearest the plan; a tie goes to the more concentrated stock. Every well is backfilled to the same DMSO total.'],
+          ['Intermediates', 'Always made in one step from Source, never from another intermediate. Editable; only **✦ Suggest intermediates** changes them.'],
           ['Stock volumes', 'In Plate prep: for each compound, what each well holds, how much the run draws and what is spare — red and “short by” when it will not be enough.']],
-        watch: [{ k: 'tip', t: 'Typing into a box never loses your place: the planner re-plans after a short pause, and a half-typed number such as `0.` is left alone.' }],
+        watch: [{ k: 'tip', t: 'The planner re-plans after a short pause in typing.' }],
         steps: [
           { deep: true, sel: '#eg-in-card', t: '1 · What you type', place: 'right',
             b: 'Start from a **preset** or set the assay volume, the maximum DMSO and the series yourself. Every well is backfilled to the same DMSO total.' },
@@ -17997,9 +17997,9 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       ['Dmax', 'The span of the curve (top − bottom): how much of the signal the compound removes at most.'],
       ['4PL', 'The 4-parameter logistic curve: bottom, top, midpoint and Hill slope.'],
       ['Hook', 'Signal that comes back at the highest concentrations. Those points are left out of the fit.'],
-      ['Flag', 'The fitter’s opinion that a curve needs a look. Only **your** exclusions change what is reported; a flag never deletes a number.'],
+      ['Flag', 'The fitter’s opinion that a curve needs a look. Only **your** exclusions change reported values.'],
       ['n.d.', 'No midpoint: the curve barely moves.'],
-      ['Bound', 'A midpoint beyond the doses tested (`EC50>range` or `EC50<range`) — a limit, not a value.'],
+      ['Bound', 'A midpoint beyond the doses tested (`EC50>range` or `EC50<range`): a bound.'],
       ['Vehicle · control', 'The wells with solvent only: the 100 % reference.'],
       ['Z′ · S/B · CV', 'Plate quality: separation between the controls, signal to background and the scatter of the controls.'],
       ['Group', 'What a curve is compared within — usually the target — read from the plate barcode.']],
@@ -19264,7 +19264,7 @@ var ChartKit = (function(){
     function scaleNote(){
       var el = panel.querySelector('#ck-scalenote'); if (!el || !scene) return;
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
-      el.innerHTML = spec.scale ? 'Everything in the figure is drawn in proportion to its width, so the page can be resized without changing how it looks. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are real points: a smaller page holds the same type and lines, so they take more of it.';
+      el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
     function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){

@@ -1566,11 +1566,11 @@ function renderUnitsCard() {
       <div class="un-h">Show my numbers as</div>
       <label class="fld">DC50 <select class="dg-unit-sel" aria-label="DC50 unit shown" onchange="setDgUnit(this.value,true)"></select></label>
       <label class="fld">Dmax <select class="dg-unit-sel dm-unit-sel" aria-label="Dmax unit shown" onchange="setDmaxUnit(this.value,true)"></select></label>
-      <div class="un-note">Only the look changes: the numbers are kept as they were measured, and a filter or a score limit you typed is carried to the new unit.</div>
+      <div class="un-note">Display only: stored values are unchanged; filters and score limits are converted.</div>
       <div class="un-h">A column with no unit in its name is read as</div>
       <label class="fld">DC50 <select aria-label="Unit of DC50 when the file does not say" onchange="importDef('dc50',this.value)">${dc}</select></label>
       <label class="fld">Dmax <select aria-label="Unit of Dmax when the file does not say" onchange="importDef('dmax',this.value)">${dm}</select></label>
-      <div class="un-note">A header that names its unit — “DC50 (µM)”, “Dmax (fraction)”, “pDC50”, “% remaining” — is read as it says. Change one column in <b>How Dora read…</b>.</div>
+      <div class="un-note">Units named in a header (“DC50 (µM)”, “Dmax (fraction)”, “pDC50”, “% remaining”) are used. Change one column in <b>How Dora read…</b>.</div>
       <div class="un-h">Keeping my data</div>
       <label class="fld un-keep"><input type="checkbox" id="keep-data" ${KEEP.on ? 'checked' : ''} onchange="keepSet(this.checked)"> Keep my data in this browser, so it is here next time (it never leaves this computer)</label>
       <button type="button" class="btn-sm" onclick="forgetSession(true)">Forget what is saved</button>
@@ -1578,7 +1578,7 @@ function renderUnitsCard() {
       <label class="fld">name <input id="cu-label" type="text" maxlength="16" value="${esc(CUSTOM_UNIT.label)}" placeholder="e.g. µg/mL" aria-label="Name of your own DC50 unit"></label>
       <label class="fld">1 of it = <input id="cu-f" type="number" min="0" step="any" value="${CUSTOM_UNIT.f > 0 ? CUSTOM_UNIT.f : ''}" placeholder="nM" aria-label="How many nM one of your unit is"> nM</label>
       <button type="button" class="btn-sm" onclick="customUnitSet()">Use it</button>
-      <div class="un-note">For a unit that is a fixed multiple of nM (a different dilution series, a dose in “ng per well”). A unit that depends on the molecular weight is not a fixed multiple, so it cannot be set here.</div>
+      <div class="un-note">For units that are a fixed multiple of nM.</div>
     </div></details>`;
   unitSelectsFill();
 }
@@ -1615,7 +1615,7 @@ const PROPS = [
   { id: 'ro5',    label: 'Ro5 violations',unit: '',   dec: 0, tip: 'Lipinski: MW > 500, cLogP > 5, HBD > 5, HBA > 10' },
   { id: 'bro5',   label: 'bRo5 violations',unit: '',  dec: 0, tip: 'Beyond-Rule-of-5 limits: MW ≤ 1000, cLogP ≤ 10, HBD ≤ 6, HBA ≤ 15, TPSA ≤ 250, RotB ≤ 20' },
   // Estimates, from published formulas on the numbers above: a way to rank and to spot, not a measurement (and made for small molecules, so a degrader is outside what they were fitted on).
-  { id: 'logs',   label: 'logS (ESOL)',   unit: '',   dec: 2, tip: 'Estimated aqueous solubility, log mol/L: Delaney 2004, logS = 0.16 − 0.63 cLogP − 0.0062 MW + 0.066 RotB − 0.74 aromatic proportion. Fitted on small molecules: read it as a ranking.' },
+  { id: 'logs',   label: 'logS (ESOL)',   unit: '',   dec: 2, tip: 'Estimated aqueous solubility, log mol/L: Delaney 2004, logS = 0.16 − 0.63 cLogP − 0.0062 MW + 0.066 RotB − 0.74 aromatic proportion. Fitted on small molecules: use for ranking.' },
   { id: 'veber',  label: 'Veber violations', unit: '', dec: 0, tip: 'Veber 2002, oral bioavailability in the rat: RotB ≤ 10 and TPSA ≤ 140 Å². Counts how many of the two fail.' },
   { id: 'egan',   label: 'Egan violations', unit: '', dec: 0, tip: 'Egan 2000, absorption: TPSA ≤ 131.6 Å² and Crippen logP ≤ 5.88. Counts how many of the two fail.' }
 ];
@@ -1641,8 +1641,8 @@ function fields() {
   add({ id: 'pdc50', grp: 'Degradation', label: 'pDC50', kind: 'num', scope: 'row', log: false, unit: '',    get: (c, t) => { const v = rowGet(c, t, 'dc50'); return v == null ? null : pOf(v); } });
   // Efficiency: how much potency a compound buys for its size and its greasiness (the two a degrader pays most for). LipE = pDC50 − cLogP;
   // the size-normalised one is 1.37 × pDC50 ÷ heavy atoms (the ligand-efficiency arithmetic, on a DC50). Neither is a standard for a degrader: they rank.
-  add({ id: 'lipe', grp: 'Efficiency', label: 'LipE (pDC50 − cLogP)', kind: 'num', scope: 'row', log: false, unit: '', dec: 2, tip: 'Lipophilic efficiency: pDC50 minus Crippen cLogP. Higher is better: the same potency with less grease.', get: (c, t) => { const v = rowGet(c, t, 'dc50'), lp = propVal(c, 'clogp'); return v == null || lp == null ? null : pOf(v) - lp; } });
-  add({ id: 'le', grp: 'Efficiency', label: 'pDC50 per heavy atom', kind: 'num', scope: 'row', log: false, unit: '', dec: 2, tip: '1.37 × pDC50 ÷ heavy atoms (the ligand-efficiency arithmetic, on a DC50). Higher is better: the same potency in a smaller molecule.', get: (c, t) => { const v = rowGet(c, t, 'dc50'), h = propVal(c, 'heavy'); return v == null || !(h > 0) ? null : 1.37 * pOf(v) / h; } });
+  add({ id: 'lipe', grp: 'Efficiency', label: 'LipE (pDC50 − cLogP)', kind: 'num', scope: 'row', log: false, unit: '', dec: 2, tip: 'Lipophilic efficiency: pDC50 minus Crippen cLogP. Higher is better.', get: (c, t) => { const v = rowGet(c, t, 'dc50'), lp = propVal(c, 'clogp'); return v == null || lp == null ? null : pOf(v) - lp; } });
+  add({ id: 'le', grp: 'Efficiency', label: 'pDC50 per heavy atom', kind: 'num', scope: 'row', log: false, unit: '', dec: 2, tip: 'Ligand efficiency on DC50: 1.37 × pDC50 ÷ heavy atoms. Higher is better.', get: (c, t) => { const v = rowGet(c, t, 'dc50'), h = propVal(c, 'heavy'); return v == null || !(h > 0) ? null : 1.37 * pOf(v) / h; } });
   add({ id: 'dc50sd', grp: 'Degradation', label: 'DC50 SD', kind: 'num', scope: 'row', log: false, unit: 'dc50', q: 'dc50sd', get: (c, t) => { if (t == null) return null; const d = c.targets[t]; return d && isNum(d.dc50_sd) && d.dc50_sd > 0 ? d.dc50_sd : null; } });
   add({ id: 'dmaxsd', grp: 'Degradation', label: 'Dmax SD', kind: 'num', scope: 'row', log: false, unit: '%', q: 'dmaxsd', get: (c, t) => { if (t == null) return null; const d = c.targets[t]; return d && isNum(d.dmax_sd) && d.dmax_sd > 0 ? d.dmax_sd : null; } });
   add({ id: 'target', grp: 'Degradation', label: 'Target', kind: 'cat', scope: 'row', get: (c, t) => t });
@@ -2119,7 +2119,7 @@ const Chem = (function () {
     const el = $('chem-chip'), t = $('chem-chip-t'); if (!el || !t) return;
     el.dataset.s = status;
     t.textContent = status === 'ready' ? 'Structures: ready' : status === 'loading' ? 'Structures: loading RDKit…' : status === 'failed' ? 'Structures: offline — retry' : 'Structures: waiting';
-    el.title = status === 'failed' ? 'RDKit could not be loaded (' + why + '). Everything but structures and properties still works. Click to try again.' : status === 'ready' ? 'RDKit ' + (rd && rd.version ? rd.version() : '') + ' · runs in this page' : 'Structures and properties come from RDKit, loaded from a CDN';
+    el.title = status === 'failed' ? 'RDKit could not be loaded (' + why + '). Structures and properties are unavailable. Click to retry.' : status === 'ready' ? 'RDKit ' + (rd && rd.version ? rd.version() : '') + ' · runs in this page' : 'Structures and properties come from RDKit, loaded from a CDN';
     el.setAttribute('role', status === 'failed' ? 'button' : 'status'); el.tabIndex = status === 'failed' ? 0 : -1;
   }
   function load() {
@@ -3788,14 +3788,14 @@ function sarHead() {
   const tOpts = '<option value="-1">Best target</option>' + TARGETS.map((t, i) => `<option value="${i}"${SAR.tgt === i ? ' selected' : ''}>${esc(t)}</option>`).join('');
   return `<div class="sar-top"><label class="fld">Activity <select aria-label="Target" onchange="SAR.tgt=+this.value;SAR.cliffs=null;SAR.corr=null;sarRender()">${tOpts}</select></label>
     <label class="fld"><select aria-label="Measure" onchange="SAR.metric=this.value;SAR.cliffs=null;SAR.corr=null;sarRender()"><option value="pdc50"${SAR.metric === 'pdc50' ? ' selected' : ''}>pDC50 (potency)</option><option value="dmax"${SAR.metric === 'dmax' ? ' selected' : ''}>Dmax (effect)</option></select></label>
-    <span class="sar-note">Everything below follows the filters above, so you can look at one series at a time.</span></div>`;
+    <span class="sar-note">Follows the filters above.</span></div>`;
 }
 function sarRender() {
   const host = $('sar-ui'); if (!host) return;
   if (!RAW.length) { host.innerHTML = emptyState('No data loaded', 'SAR needs compounds with a SMILES: drop a table on the Data tab.', '<button class="btn-load-test" onclick="switchTab(\'load\')">Go to Data</button>'); return; }
   const st = Chem.state(), have = RAW.some(c => c.smiles), ready = sarChemReady();
   if (!have) { host.innerHTML = emptyState('No SMILES yet', 'Add a column of SMILES to your table, or drop a SMILES file; it is joined to the compounds by name.', '<button class="btn-load-test" onclick="switchTab(\'load\')">Go to Data</button>'); return; }
-  if (!ready) { host.innerHTML = emptyState(st === 'failed' ? 'RDKit could not be loaded' : 'Reading the structures…', st === 'failed' ? 'SAR needs RDKit, which is fetched from a CDN. Everything else in Dora works without it. Click the Structures label at the top to try again.' : 'Properties and fingerprints are being computed; this fills in by itself.'); if (st !== 'failed') Chem.load().then(() => Chem.computeAll()).catch(() => {}); return; }
+  if (!ready) { host.innerHTML = emptyState(st === 'failed' ? 'RDKit could not be loaded' : 'Reading the structures…', st === 'failed' ? 'SAR needs RDKit, fetched from a CDN. Click the Structures label at the top to retry.' : 'Properties and fingerprints are being computed; this fills in by itself.'); if (st !== 'failed') Chem.load().then(() => Chem.computeAll()).catch(() => {}); return; }
   host.innerHTML = sarHead() + `<div class="sar-grid"><div class="sar-col">${sarFind()}${sarRGroups()}${sarCliffs()}</div><div class="sar-col">${sarSeries()}${sarMMP()}${sarCorr()}</div></div>`;
   armTiles(host);
 }
@@ -3866,7 +3866,7 @@ function sarSeries() {
   return card('Series', 'Compounds that look alike are grouped (leader clustering on Tanimoto). Raise the threshold for tighter series.',
     `<div class="sar-row"><label class="fld">Tanimoto ≥ <input type="range" id="sar-ser" min="0.3" max="0.9" step="0.05" value="${SAR.serThr}" oninput="SAR.serThr=+this.value;$('sar-serv').textContent=(+this.value).toFixed(2)" aria-label="Series threshold"><span class="val" id="sar-serv">${SAR.serThr.toFixed(2)}</span></label>
       <button type="button" class="btn-sm" id="sar-group" onclick="sarGroup()">Group</button><button type="button" class="btn-sm" onclick="RAW.forEach(c=>{c._series=null});FILT.series=null;SERCORE.qo=null;SERCORE.key='';DATA_REV++;refreshAll()"${keys.length ? '' : ' disabled'}>Clear</button>
-      <label class="fld" title="Draw the members of the series on the largest structure they share, so a change reads as a change"><input type="checkbox" ${SAR.align ? 'checked' : ''} onchange="SAR.align=this.checked;serCore()"> draw on the common core</label></div>${body}`, 'sar-series');
+      <label class="fld" title="Draw the series aligned on its largest common structure"><input type="checkbox" ${SAR.align ? 'checked' : ''} onchange="SAR.align=this.checked;serCore()"> draw on the common core</label></div>${body}`, 'sar-series');
 }
 async function sarGroup() {
   const b = $('sar-group'); if (b) { b.disabled = true; b.textContent = 'Grouping…'; }
@@ -4013,7 +4013,7 @@ function sarCliffs() {
   else if (SAR.cliffs) {
     body = SAR.cliffs.length ? `<div class="cliff-list">${SAR.cliffs.map(p => `<div class="cliff"><div class="cl-pair">${compMini(p.a, sarFmt(p.va))}<span class="cl-vs"><b>${(Math.floor(p.sim * 100) / 100).toFixed(2)}</b><i>similar</i><b>${p.metricDiff}</b><i>${esc(unit)}</i></span>${compMini(p.b, sarFmt(p.vb))}</div><div class="cl-acts"><button type="button" class="btn-sm" onclick="sarBoth(${p.a},${p.b})">Show both in the Plot</button></div></div>`).join('')}</div>` : '<div class="sar-note">No pair this similar differs this much — lower the thresholds.</div>';
   }
-  return card('Activity cliffs', 'Pairs of near-identical structures with a large difference in activity: the small changes that matter. Ranked by difference ÷ dissimilarity.',
+  return card('Activity cliffs', 'Near-identical structures with a large activity difference, ranked by difference ÷ dissimilarity.',
     `<div class="sar-row"><label class="fld">Tanimoto ≥ <input type="number" min="0.3" max="0.99" step="0.05" value="${SAR.cliffSim}" onchange="SAR.cliffSim=+this.value" aria-label="Minimum similarity"></label>
       <label class="fld">difference ≥ <input type="number" min="1" step="1" value="${SAR.cliffFold}" onchange="SAR.cliffFold=+this.value" aria-label="Minimum difference"> ${esc(unit)}</label>
       <button type="button" class="btn-sm" onclick="sarFindCliffs()">Find cliffs</button></div>${body}`, 'sar-cliffs');
@@ -4058,7 +4058,7 @@ function sarCorr() {
     const xs = [], ys = []; list.forEach(c => { const v = f.get(c, null), a = sarActivity(c); if (v != null && a != null) { xs.push(v); ys.push(a); } });
     const r = spearman(xs, ys); return r == null ? null : { f, r, n: xs.length };
   }).filter(Boolean).sort((a, b) => Math.abs(b.r) - Math.abs(a.r));
-  const body = rows.length ? `<div class="corr">${rows.map(o => `<button type="button" class="corr-r" onclick="sarPlotCorr('${escJs(o.f.id)}')" title="Plot ${esc(o.f.label)} against ${esc(sarActLabel())}"><span class="cr-n">${esc(o.f.label)}</span><i class="cr-b"><b class="${o.r < 0 ? 'neg' : 'pos'}" style="${o.r < 0 ? 'right:50%' : 'left:50%'};width:${Math.abs(o.r) * 50}%"></b></i><span class="cr-v">${o.r > 0 ? '+' : ''}${o.r.toFixed(2)}</span><span class="cr-c">n=${o.n}</span></button>`).join('')}</div><div class="sar-note">Spearman ρ against ${esc(sarActLabel())}, over the compounds the filters let through. A trend is a lead, not a proof; click a row to see it in the plot.</div>` : '<div class="sar-note">Needs at least 8 compounds with both a property and an activity.</div>';
+  const body = rows.length ? `<div class="corr">${rows.map(o => `<button type="button" class="corr-r" onclick="sarPlotCorr('${escJs(o.f.id)}')" title="Plot ${esc(o.f.label)} against ${esc(sarActLabel())}"><span class="cr-n">${esc(o.f.label)}</span><i class="cr-b"><b class="${o.r < 0 ? 'neg' : 'pos'}" style="${o.r < 0 ? 'right:50%' : 'left:50%'};width:${Math.abs(o.r) * 50}%"></b></i><span class="cr-v">${o.r > 0 ? '+' : ''}${o.r.toFixed(2)}</span><span class="cr-c">n=${o.n}</span></button>`).join('')}</div><div class="sar-note">Spearman ρ against ${esc(sarActLabel())}, over the compounds the filters let through. Click a row to see it in the plot.</div>` : '<div class="sar-note">Needs at least 8 compounds with both a property and an activity.</div>';
   return card('What tracks the activity', 'Which properties rise and fall with the activity you chose. Positive: the property goes up with it.', body, 'sar-corr');
 }
 function sarPlotCorr(id) { PLOT.x = id; PLOT.y = sarActId(); if (!fieldById(PLOT.y)) PLOT.y = SAR.metric === 'dmax' ? 'dmax' : 'pdc50'; PLOT.xlog = false; PLOT.ylog = false; PLOT.xr = null; PLOT.yr = null; PLOT.uiSig = ''; $('plot-ui').dataset.sig = ''; switchTab('scatter'); }
@@ -4376,7 +4376,7 @@ function openFromEcho(){
     if(!hist.length){ doraToast('Echo Dose Response has no fitted analyses yet — run one there first.'); return; }
     var back=document.createElement('div'); back.className='eh-back'; back.onclick=function(e){ if(e.target===back) _ehClose(); };
     window._ehOpener=document.activeElement;
-    back.innerHTML='<div class="eh-card" role="dialog" aria-modal="true" aria-labelledby="eh-title"><div class="eh-hd"><div class="eh-t" id="eh-title">Open from Echo Dose Response</div><button type="button" class="eh-x" aria-label="Close" onclick="_ehClose()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="eh-sub">The analyses Echo Dose Response has fitted, newest first. Potencies and effects arrive as they were fitted; there is no SD — those are single fits.</div>'
+    back.innerHTML='<div class="eh-card" role="dialog" aria-modal="true" aria-labelledby="eh-title"><div class="eh-hd"><div class="eh-t" id="eh-title">Open from Echo Dose Response</div><button type="button" class="eh-x" aria-label="Close" onclick="_ehClose()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="eh-sub">The analyses Echo Dose Response has fitted, newest first. Single fits, so no SD.</div>'
       +'<div class="eh-list">'+hist.map(function(h,i){ return '<button class="eh-row" onclick="loadFromEcho('+i+')"><b>'+esc(h.assayId||'Analysis')+'</b><span>'+esc(h.groups||'')+'</span><small>'+esc(h.ts||'')+' · '+(h.n||0)+' rows'+(h.nFlag?(' · '+h.nFlag+' flagged'):'')+'</small></button>'; }).join('')+'</div>'
       +'<div class="eh-act"><button type="button" class="btn-load-test" onclick="_ehClose()">Cancel</button></div></div>';
     document.body.appendChild(back); window._echoHist=hist;
@@ -4435,7 +4435,7 @@ function loadTestData() {
   RAW.forEach(c => { c.targets = Object.assign(Object.create(null), c.targets); });
   LASTMAP = null; JOINREP = null;
   _dataReplaced(); _isExample = true; renderDataCard();
-  loadMsg('ok', `<strong>Example</strong> — ${RAW.length} made-up compounds · BRD4 and BRD2 · structures built from a few parts, numbers invented to follow them. Nothing here was measured.`);
+  loadMsg('ok', `<strong>Example</strong> — ${RAW.length} made-up compounds · BRD4 and BRD2 · structures with simulated numbers.`);
   setTimeout(() => switchTab('table'), 100);
 }
 
@@ -4585,7 +4585,7 @@ document.addEventListener('keydown',function(e){
     d.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;'
       +'max-width:min(560px,92vw);background:var(--warn-ink);color:var(--on-accent);font:500 var(--fs-3)/1.5 var(--sans);'
       +'padding:10px 14px;border-radius:var(--r-2);box-shadow:var(--shadow-lg);display:flex;gap:10px;align-items:flex-start';
-    d.innerHTML='<span>No internet connection detected, so <b>Excel import and export</b> are unavailable. Dora reads Excel files, so it needs this &mdash; reconnect and reload.</span>'
+    d.innerHTML='<span>No internet connection detected, so <b>Excel import and export</b> are unavailable. Reconnect and reload.</span>'
       +'<button type="button" aria-label="Dismiss" title="Dismiss" style="cursor:pointer;background:none;border:0;color:inherit;font-size:16px;line-height:1;padding:2px 6px;min-width:24px;min-height:24px">&times;</button>';
     d.lastChild.onclick=function(){ d.remove(); };
     document.body.appendChild(d);
@@ -5171,12 +5171,12 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
   var MISS = 'This fills in once a table is loaded.';
   tourRegister({
     id: 'dora', name: 'Dora',
-    blurb: 'Dora puts the **DC50 and Dmax** of your degraders next to their **structures**. Drop a table of results and a SMILES file (or one file with both) and you get a table with the drawings and the properties, a plot of anything against anything, and SAR: substructure and similarity search, series, activity cliffs.',
+    blurb: 'Dora puts the **DC50 and Dmax** of your degraders next to their **structures**: table, drawings, properties, free-form plots and SAR (substructure and similarity search, series, activity cliffs).',
     where: function(){ var t = document.querySelectorAll('.tabs .tab'); for (var i = 0; i < t.length; i++) if (t[i].classList.contains('active')) return TAB_NAMES[i]; return 'load'; },
     data: { label: 'Load the example', has: function(){ return !!(RAW && RAW.length); }, load: function(){ switchTab('load'); loadTestData(); } },
     intro: [{ t: 'Welcome to Dora',
-      b: 'Drop a table with a **compound name**, **DC50** and **Dmax** per target — and a **SMILES** column, or a separate SMILES file — and see the screen as structures, numbers and a plot. Nothing leaves your computer.',
-      nodata: 'The other tabs need compounds to show anything. The button loads a made-up screen (34 degraders, two targets, with structures) — only if you press it.' }],
+      b: 'Drop a table with a **compound name**, **DC50** and **Dmax** per target — and a **SMILES** column, or a separate SMILES file. Data stays on your computer.',
+      nodata: 'The other tabs need compounds. The button loads a simulated screen (34 degraders, two targets, with structures).' }],
     outro: [{ t: 'Come back any time', sel: tabEl(5), place: 'bottom', go: to('guide'),
       b: 'The **Guide** tab has each tab in writing, with a tour of each, and what to do when a number looks odd.' }],
     quick: [
@@ -5193,13 +5193,13 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           'A separate SMILES file is **joined by name** — capital letters, spaces, dashes and underscores do not matter — and any other column in it (a series, a measured logD) becomes a column of your data.',
           '**How Dora read your file** lists every column and what it is taken for: change a role, a target name or a unit (nM, µM, pDC50…) and read the file again.',
           '**Open from Echo** takes one of the analyses Echo Dose Response has fitted. **Load the example** fills in a made-up screen.'],
-        ref: [['Joined by name', 'The report says how many names matched and lists the ones that did not, so a typo is visible, not silent.'],
-          ['Bounds', 'A potency written `> 10000` is a bound: it is kept as a bound through the table, the plot (an arrow), the exports, and never counts as the best potency.'],
-          ['Units', 'Yours to set, and only the look changes: DC50 is kept in nM and Dmax as % degraded, and is shown in pM, nM, µM, mM, M or pDC50 (or a unit of your own that is a fixed multiple of nM), Dmax as % or a fraction, degraded or remaining. A header that names its unit — “DC50 (µM)”, “Dmax (fraction)”, “% remaining” — is read as it says; a column with none is read as the default you set under **Units**, which is remembered.'],
-          ['Kept for next time', 'What you load is kept in this browser (it never leaves the computer), so Dora opens where you left it; the example is not kept. **Units › Keep my data** turns it off and forgets it.'],
-          ['Structures', 'RDKit draws the structures and computes the properties, in your browser: nobody sees your SMILES. A dHUB.html on your disk carries RDKit inside it and works with no signal; the web version loads it from its own files, and Dora opened alone fetches it from the internet once (about 7 MB).']],
+        ref: [['Joined by name', 'The report says how many names matched and lists the ones that did not.'],
+          ['Bounds', 'A potency written `> 10000` is a bound: it stays a bound in the table, plot (an arrow) and exports.'],
+          ['Units', 'Display only: DC50 is stored in nM and Dmax as % degraded; show DC50 in pM, nM, µM, mM, M, pDC50 or your own multiple of nM, and Dmax as % or fraction, degraded or remaining. Units named in a header (“DC50 (µM)”, “% remaining”) are used; other columns take the default set under **Units**.'],
+          ['Kept for next time', 'Your data is kept in this browser only (not the example), so Dora reopens where you left it. **Units › Keep my data** turns it off and forgets it.'],
+          ['Structures', 'RDKit draws the structures and computes the properties, in your browser; SMILES stay local. A dHUB.html on your disk carries RDKit inside it and works with no signal; the web version loads it from its own files, and Dora opened alone fetches it from the internet once (about 7 MB).']],
         watch: [{ k: 'warn', t: 'If RDKit cannot be loaded (Dora opened alone, no connection), the chip at the top says **Structures: offline**. The numbers, the plot and every export of the screen still work; structures, properties and SAR need it. Click the chip to try again.' },
-          { k: 'tip', t: 'A potency of 0, or an empty cell, is no data — never the best potency in the table.' }],
+          { k: 'tip', t: 'A potency of 0 or an empty cell is no data.' }],
         steps: [
           { sel: '#load-dz', t: 'Drop your files', place: 'bottom',
             b: 'A table of **DC50 and Dmax**, and the **SMILES** — in one file or two. Dora tells you what it understood.' },
@@ -5216,10 +5216,10 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           '**Score** builds a profile — Dmax, DC50, molecular weight, TPSA… each with an ideal and an unacceptable limit — and gives every compound one 0–100 % number.',
           'Click a row or a card: the **drawer** shows the large structure, the SMILES, the score broken down, both targets, the properties and the most similar compounds.',
           '**Export** saves CSV, Excel, SDF and pictures, and — inside dHUB — **sends** the compounds shown (or picked) to **Labbook** as a table, or one target’s numbers and the structures to **Hit Finder**.'],
-        ref: [['E3 handle', 'CRBN (a glutarimide), VHL (a hydroxyproline amide) or IAP (an N-methyl-alanine amide), found by substructure — a hint, not a proof; a compound with none shows —.'],
-          ['Estimates', 'logS (ESOL, Delaney 2004), Veber and Egan violations, LipE (pDC50 − cLogP) and pDC50 per heavy atom are published formulas on RDKit’s numbers: a way to rank and to spot. They were fitted on small molecules, so for a degrader read them as an order, not a value. Measured ADME in your file (permeability, stability) is a column like any other: use it in the Score, the Plot and SAR.'],
+        ref: [['E3 handle', 'CRBN (a glutarimide), VHL (a hydroxyproline amide) or IAP (an N-methyl-alanine amide), assigned by substructure; none shows —.'],
+          ['Estimates', 'logS (ESOL, Delaney 2004), Veber and Egan violations, LipE (pDC50 − cLogP) and pDC50 per heavy atom are published formulas fitted on small molecules: for degraders, use them for ranking. Measured ADME in your file (permeability, stability) is a column like any other: use it in the Score, the Plot and SAR.'],
           ['HBD · HBA', 'Lipinski counts: N–H and O–H donors; N + O acceptors. **Ro5** counts breaches of MW 500, cLogP 5, HBD 5, HBA 10; **bRo5** counts breaches of the beyond-Rule-of-5 limits (MW 1000, cLogP 10, HBD 6, HBA 15, TPSA 250, RotB 20).'],
-          ['Score', 'Each criterion is 1 at its ideal value, 0 at its unacceptable one, a straight ramp between (potency on a log scale). They are combined as a weighted geometric mean: one criterion at its limit makes the score 0. A compound missing a value is scored on the rest and says so. The starting limits are yours to change.'],
+          ['Score', 'Each criterion is 1 at its ideal value, 0 at its unacceptable one, a straight ramp between (potency on a log scale). They are combined as a weighted geometric mean: one criterion at its limit makes the score 0. A compound missing a value is scored on the rest and says so. Limits are editable.'],
           ['n.d. and bounds', '“n.d.” means no half-effect midpoint; “>” / “<” means the midpoint was beyond the doses tested.']],
         steps: [
           { sel: '#fbar', t: 'One filter for every view', place: 'bottom', miss: MISS,
@@ -5255,7 +5255,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           '**What tracks the activity**: Spearman ρ of each property against the activity; click a row to plot it.'],
         ref: [['Similarity', 'Tanimoto on Morgan fingerprints (radius 2, 2048 bits): 1 is identical. Series and cliffs use it; SAR follows the filters, so you can look at one series at a time.'],
           ['R-groups and pairs', 'Groups are cut from the core and named by where they sit on it (R1, R2…); where the core is symmetric the lowest-numbered side is used. Pairs come from cutting every acyclic single bond, so a change at a ring or at a bond between two heteroatoms is not seen. A group is shown without its stereochemistry. The change in activity is the second part minus the first, in log units for pDC50.'],
-          ['A trend is a lead', 'A correlation over a screen says what moves together, not why; use it to choose what to look at.']],
+          ['A trend is a lead', 'Correlations across the screen, to choose what to inspect.']],
         watch: [{ k: 'warn', t: 'SAR needs RDKit (see Data). Without it this tab says so and the rest of Dora still works.' }],
         steps: [{ sel: '#sar-ui', t: 'Structure-based questions', place: 'top', miss: MISS,
           b: 'Search a **substructure**, find **similar** compounds, group **series**, decompose **R-groups**, find **matched pairs**, list **activity cliffs**, see **what tracks the activity**.' }] },
@@ -5265,7 +5265,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         do: ['One series per target; click a point, a title, the legend or an axis to edit it, drag a title to move it.',
           'Choose a palette, markers, axis ranges and the unit of the potency axis (nM, µM, pM); name or unname the points.',
           'Export **PNG** at 300, 600 or 1200 dpi, a vector **PDF**, or **SVG**.'],
-        ref: [['Left out', 'A potency written as a bound (`> 10000`) is not a place on the axis, so it is not drawn here; the table and the Plot still show it.']],
+        ref: [['Left out', 'Bounds (`> 10000`) are not drawn here; the table and Plot show them.']],
         steps: [{ sel: '#dg-root', t: 'The figure', place: 'top', miss: MISS,
           b: 'Click anything in the figure to edit it. **PNG** and **PDF** export what you see.' }] }
     ],
@@ -5281,14 +5281,14 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       ['Tanimoto', 'How alike two structures are, from 0 to 1, counting the fingerprint bits they share.'],
       ['Activity cliff', 'Two structures that are almost the same and differ a lot in activity.'],
       ['n.d.', 'No midpoint — the curve barely moved.'],
-      ['Bound (> or <)', 'The midpoint is beyond the doses tested; the number is a limit, not a measurement.']],
+      ['Bound (> or <)', 'The midpoint is beyond the doses tested; the number is a bound.']],
     faq: [
-      ['A compound shows no data', 'Nothing was measured for it on that target — often a vehicle row. **Hide no data** removes it from the views.'],
-      ['A potency has a “>” in front of it', 'Its midpoint was beyond the highest dose tested. It stays a bound everywhere and is never counted as better than a measured value.'],
+      ['A compound shows no data', 'No data for that target, often a vehicle row. **Hide no data** removes it from the views.'],
+      ['A potency has a “>” in front of it', 'Its midpoint was beyond the highest dose tested. It stays a bound everywhere.'],
       ['The structures are missing', 'Either the file has no SMILES for that compound (the **Data** tab lists the compounds without one), the names in the two files do not match (it lists those too), or RDKit could not be loaded — click the chip at the top.'],
       ['Dora read a column wrongly', 'Open **How Dora read your file** on the Data tab, change the column’s role, target or unit and press **Read the file again**.'],
       ['My numbers are in µM, or pM, or a fraction', 'Say so once under **Units** on the Data tab: how a file with no unit in its headers is read, and how to show the numbers. A header that names its unit is read as it says.'],
-      ['It remembered something I did not want kept', '**Units › Keep my data in this browser** off, or **Forget what is saved**. Nothing is ever sent anywhere.'],
+      ['It remembered something I did not want kept', '**Units › Keep my data in this browser** off, or **Forget what is saved**.'],
       ['The file does not load', 'Dora needs a column with the compound name, plus DC50 / Dmax columns or a SMILES column. **Template (CSV)** downloads the layout.']],
     keys: [['Click a header', 'Sort the table'], ['Click a row, card or dot', 'Open the compound'], ['Esc', 'Close the drawer or a menu'], ['Drag in the plot', 'Pick compounds (Shift adds)'], ['Double-click the plot', 'Reset the axis range']]
   });
@@ -6542,7 +6542,7 @@ var ChartKit = (function(){
     function scaleNote(){
       var el = panel.querySelector('#ck-scalenote'); if (!el || !scene) return;
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
-      el.innerHTML = spec.scale ? 'Everything in the figure is drawn in proportion to its width, so the page can be resized without changing how it looks. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are real points: a smaller page holds the same type and lines, so they take more of it.';
+      el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
     function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){

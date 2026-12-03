@@ -1194,8 +1194,8 @@ var SheetKit = (function(){
         <div class="card-hdr">BSA standards — paint wells</div>
         <p style="font-size:11px;color:var(--text3);margin-bottom:10px;line-height:1.5;">
           Drag across a technical-duplicate pair of wells to create one standard point, then enter its known
-          concentration (µg/µL) on the right. Click an already-painted well once (no drag) to exclude/include it
-          from the average — e.g. an overflow or outlier read.
+          concentration (µg/µL) on the right. Click a painted well to exclude or include it
+          (e.g. an outlier).
         </p>
         <div class="pm-grid-wrap" id="standards-grid-wrap"></div>
         <div class="pm-role-count" id="standards-count"></div>
@@ -1245,8 +1245,8 @@ var SheetKit = (function(){
         <div class="card">
           <div class="card-hdr">Samples — paint wells</div>
           <p style="font-size:11px;color:var(--text3);margin-bottom:10px;line-height:1.5;">
-            Drag across a technical-duplicate pair of wells to create one sample. Name it — dilution defaults to
-            the value below for every sample, override it per sample only if one was prepared differently.
+            Drag across a technical-duplicate pair of wells to create one sample. Name it; the dilution below applies
+            unless you override it per sample.
           </p>
           <div class="pm-grid-wrap" id="samples-grid-wrap"></div>
           <div class="pm-role-count" id="samples-count"></div>
@@ -1256,7 +1256,7 @@ var SheetKit = (function(){
           <div class="row" style="align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
             <div class="card-hdr" style="margin:0;">Samples</div>
             <div class="field" style="flex-direction:row;align-items:center;gap:6px;">
-              <label for="master-dilution" style="margin:0;white-space:nowrap;font-size:11px;" title="Applied to every sample unless overridden individually below — dilutions are usually the same across a plate">Default dilution ×</label>
+              <label for="master-dilution" style="margin:0;white-space:nowrap;font-size:11px;" title="Applied to every sample unless overridden below">Default dilution ×</label>
               <input type="number" id="master-dilution" min="0" step="any" value="10" style="width:64px;" oninput="renderSamplesTable()">
             </div>
           </div>
@@ -1280,8 +1280,7 @@ var SheetKit = (function(){
         </div>
         <p style="font-size:11px;color:var(--text3);margin-top:12px;line-height:1.5;">
           Every sample below is diluted with water to this concentration and volume, using its final
-          (dilution-corrected) concentration. A sample already more dilute than the target can't be concentrated
-          further; it's flagged instead of showing a negative water volume.
+          (dilution-corrected) concentration. Samples already below the target are flagged.
         </p>
       </div>
       <div class="card">
@@ -3338,7 +3337,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
       { id: 'samples', t: 'Paint and name your samples', group: 'Samples', on: ['workflow'],
         q: ['samples', 'paint samples', 'name samples', 'unknowns', 'muestras', 'pintar muestras', 'nombrar muestras', 'desconocidas', 'lysates', 'lisados', 'sample prep'],
         steps: ['Under **Sample prep → Setup**, drag across a duplicate pair of wells to create one sample.', 'Give it a name.', 'Repeat for every sample.'],
-        tip: 'Dilution defaults to the value at the top for every sample; change it for one sample only if you prepared that one differently.',
+        tip: 'Every sample takes the dilution at the top unless you change it.',
         prep: setup,
         show: { sel: '#samples-grid-wrap', say: 'Drag across each sample’s duplicate pair.', miss: 'This appears once the standard curve is fitted.' }, see: ['dilution', 'target'] },
       { id: 'dilution', t: 'The dilution of my samples', group: 'Samples', on: ['workflow'],
@@ -3758,7 +3757,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
     data: { label: 'Load the test data', has: function(){ var r = document.getElementById('import-results'); return !!(r && r.offsetParent !== null); }, load: function(){ switchTab('standards'); loadTestData(); } },
     intro: [{ t: 'Welcome to BCA',
       b: 'Paste the plate, paint the standards and the samples, and read off **how much sample and water** each one needs. It is one page, top to bottom: each section opens when the one above it is done. About a minute; **Esc** leaves it at any point.',
-      nodata: 'Everything below the plate needs a plate to show anything — the test data is a finished synthetic plate, loaded only if you press the button.' }],
+      nodata: 'Everything below the plate needs a plate to show anything — the test data is a simulated plate.' }],
     outro: [{ t: 'Come back any time', sel: '.tab[data-tab="guide"]', place: 'bottom', go: function(){ switchTab('guide'); },
       b: 'The **Guide** tab keeps the workflow, the R² table and the formulas in writing, with a tour of each section.' }],
     quick: [
@@ -3778,7 +3777,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           b: 'Plate, then standards, then samples, then results. Each section opens when the one above is done, so there is always one obvious next step.' }] },
 
       { id: 'import', label: 'Workflow › Import the plate', tag: 'Import', sel: ['#import-results', '#paste-fallback'], go: wf, head: false,
-        lead: 'Works with any plate reader. The values are pasted — not uploaded — so any export that gives you an 8 × 12 block of absorbance works.',
+        lead: 'Works with any plate reader. Paste any 8 × 12 block of absorbance values.',
         do: ['Open the reader’s own export in Excel and **copy an 8 × 12 range** of absorbance values, no headers.',
           'Click cell **A1** on the grid at the top of the Workflow tab and paste (`⌘V` / `Ctrl+V`). You can also type values by hand.',
           'Press **Use this data**. The plate is drawn as a heatmap so a bad row or column shows at once.'],
@@ -3792,7 +3791,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         lead: 'Standards are BSA wells of known concentration, and they are what the curve is built from.',
         do: ['**Drag** across a technical-duplicate pair of wells to create one standard point, then type its known concentration (µg/µL) in the list on the right.',
           'Include a **blank** (0 µg/µL) — it anchors the curve.',
-          'To leave out an overflowing or odd well, **click it once** (no drag). It stays visibly assigned — dimmed with a ✕ — so the record of what happened is not lost.',
+          'To leave out an overflowing or odd well, **click it once** (no drag). It stays assigned, dimmed with a ✕.',
           'Choose the fit above the curve: **Linear** or **Quadratic** (needs at least three points).'],
         ref: [['Linear vs quadratic', 'BCA is genuinely nonlinear over a wide range: a straight line biases interpolated concentrations, especially near the top. Use Quadratic unless your standards span a narrow, clearly linear range.'],
           ['R² > 0.99', 'Excellent — proceed with confidence.'],
@@ -3809,8 +3808,8 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       { id: 'samples', label: 'Workflow › Samples', tag: 'Sample prep', sel: '#prep-body', go: prep('setup'), head: false,
         lead: 'Paint each sample’s duplicate-well pair the same way as the standards and name it. Its concentration comes from the standard curve, corrected for how much it was diluted.',
         do: ['Under **Sample prep › Setup**, drag across a duplicate pair to create one sample, and give it a name.',
-          'Set the **Default dilution ×** — how much each sample was diluted before it went on the plate. Override it on a single sample only if that one was prepared differently.',
-          'A sample using the default reads “10× (default)”, so it is always clear which ones were set on purpose.'],
+          'Set the **Default dilution ×** — how much each sample was diluted before it went on the plate. Override it per sample if needed.',
+          'A sample using the default reads “10× (default)”.'],
         ref: [['Assay-well concentration', 'The standard curve inverted at the sample’s mean absorbance.'],
           ['Final concentration', 'Assay-well concentration × the dilution factor.'],
           ['Extrapolated', 'The result is outside the standards’ concentration range — treat it with caution, or dilute the sample and run it again.'],
@@ -3819,7 +3818,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { sel: '#samples-grid-wrap', t: 'Paint your samples', place: 'right', miss: MISS_CURVE,
             b: 'Drag across each sample’s duplicate wells and give it a name. A sample outside the range of the standards is flagged **Extrapolated**.' },
           { deep: true, sel: '#master-dilution', t: 'Default dilution', place: 'bottom', miss: MISS_CURVE,
-            b: 'How much every sample was diluted **before** it went on the plate. The final concentration is corrected for it. Override one sample only if it was prepared differently.' }] },
+            b: 'How much every sample was diluted **before** it went on the plate. The final concentration is corrected for it. Override per sample if needed.' }] },
 
       { id: 'results', label: 'Workflow › Results', tag: 'Sample prep', sel: '#prep-body', go: prep('results'), head: false,
         lead: 'Set one target concentration and volume. Every sample is diluted with water to it, and the table says exactly how.',
@@ -3833,7 +3832,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { sel: '#norm-target-conc', t: 'One target for every sample', place: 'right', miss: MISS_SAMPLES,
             b: 'Type the concentration and volume you want in every lane. Each sample is diluted with water to that, from its final concentration.' },
           { sel: '#samples-table', t: 'How to prepare each sample', place: 'top', miss: MISS_SAMPLES,
-            b: 'Concentration, then the **sample** and **water** volumes. A sample that is already more dilute than the target is flagged “too dilute” rather than given a negative volume.' },
+            b: 'Concentration, then the **sample** and **water** volumes. Samples already below the target are flagged “too dilute”.' },
           { deep: true, sel: function(){ return [].slice.call(document.querySelectorAll('#prep-panel-results .btn')).filter(function(b){ return /workbook/i.test(b.textContent); })[0]; }, t: 'Take it with you', place: 'top', miss: MISS_SAMPLES,
             b: '**Export workbook** for Excel, **Export CSV** for the table, and inside dHUB **Send to Labbook** puts concentrations and loading volumes on an experiment.' }] }
       ,
@@ -5111,7 +5110,7 @@ var ChartKit = (function(){
     function scaleNote(){
       var el = panel.querySelector('#ck-scalenote'); if (!el || !scene) return;
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
-      el.innerHTML = spec.scale ? 'Everything in the figure is drawn in proportion to its width, so the page can be resized without changing how it looks. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are real points: a smaller page holds the same type and lines, so they take more of it.';
+      el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
     function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){

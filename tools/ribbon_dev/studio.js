@@ -61,7 +61,7 @@ function selAsHighlight(sticks){
 function selLabel(){
   if(!_selN) return;
   var ks=selKeys(), n=0;
-  if(ks.length>40){ showToast('That is '+ks.length+' residues. Label up to 40 at a time — a figure with more labels than that is unreadable.'); return; }
+  if(ks.length>40){ showToast('That is '+ks.length+' residues. Label up to 40 at a time.'); return; }
   ks.forEach(function(k){
     var r=rKeyParse(k), a=currentModel.selectedAtoms({chain:r.chain,resi:r.resi})[0]; if(!a) return;
     if((state.residueLabels||[]).some(function(x){ return x.chain===r.chain&&x.resi===r.resi; })) return;

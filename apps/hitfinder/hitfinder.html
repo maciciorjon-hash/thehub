@@ -1799,9 +1799,9 @@ const ASSAY_NAME = { hibit: 'HiBiT', ctg: 'CellTiter-Glo', displacement: 'Displa
 const SLOTS = {
   primary: { label: 'Primary', hint: 'The screen being triaged: compounds are judged on it' },
   anti: { label: 'Anti-target', hint: 'A protein that should NOT be degraded: selectivity is measured against it' },
-  viability: { label: 'Viability', hint: 'Cell health in the same cells: a degrader that kills the cells is not a degrader' },
-  counter: { label: 'Counter-screen', hint: 'Signal inhibition (e.g. NanoLuc on lysate): a compound that dims the readout is not a degrader' },
-  rescue: { label: 'Rescue', hint: 'Degradation with a proteasome / neddylation inhibitor or ligand competition: a real degrader loses its effect' },
+  viability: { label: 'Viability', hint: 'Viability in the same cells, to separate degradation from toxicity' },
+  counter: { label: 'Counter-screen', hint: 'Signal inhibition (e.g. NanoLuc on lysate), to flag compounds that dim the readout' },
+  rescue: { label: 'Rescue', hint: 'Degradation with a proteasome / neddylation inhibitor or ligand competition; a true degrader loses its effect' },
   control: { label: 'Control', hint: 'E3 knock-out, mutant or other comparison arm' },
   ignore: { label: 'Ignore', hint: 'Loaded, but not used' }
 };
@@ -2209,7 +2209,7 @@ async function hfAddFiles(files) {
         msgs.push(file.name + ': ' + (r ? r.added + ' structure' + (r.added === 1 ? '' : 's') + (r.replaced ? ', ' + r.replaced + ' updated' : '') + (r.conflicts.length ? ', ' + r.conflicts.length + ' with a different SMILES than before (kept the first)' : '') : 'no structures'));
         hfChemIndex(); hfChemRun();
       } else if (pick.kind === 'pivot') {
-        msgs.push(file.name + ': a multi-assay pivot cannot be read without losing which group each column is. Re-export it from Echo (Screen CSV) and add that.');
+        msgs.push(file.name + ': multi-assay pivots are not supported. Add Echo’s Screen CSV instead.');
       } else if (pick.t && pick.t.rows.length > 1) { hfOpenMapper(pick.t.rows, file.name); }
       else msgs.push(file.name + ': empty');
     } catch (e) { msgs.push(file.name + ': ' + (e && e.message || e)); }
@@ -2562,7 +2562,7 @@ const CRIT_PRESETS = {
     hfNewCrit('r2', { pass: 0.95, fail: 0.9 }), hfNewCrit('coverage', { ok: ['complete'], soft: ['no-low-plateau'] }), hfNewCrit('norm'), hfNewCrit('window', { pass: 10, fail: 3 }),
     hfNewCrit('contrast', { slot2: 'anti', pass: 30, fail: 10 }), hfNewCrit('contrast', { slot2: 'viability', pass: 30, fail: 10 }), hfNewCrit('contrast', { slot2: 'counter', pass: 30, fail: 10 }),
     hfNewCrit('effect', { slot: 'rescue', dir: 'lower', pass: 20, fail: 40 })] },
-  glue: { name: 'Molecular glue', note: 'Glues are weaker and shallower than PROTACs, with no hook to speak of: potency to 1 µM, effect from 50 %.', rows: () => [
+  glue: { name: 'Molecular glue', note: 'For glues (weaker, shallower, no hook): potency up to 1 µM, effect from 50 %.', rows: () => [
     hfNewCrit('potency', { pass: 1000, fail: 3000 }), hfNewCrit('effect', { pass: 50, fail: 30 }), hfNewCrit('flags'), hfNewCrit('r2', { kind: 'score', weight: 0.5, missing: 'skip' }),
     hfNewCrit('contrast', { slot2: 'anti', pass: 3, fail: 1.5, kind: 'score', missing: 'skip' }), hfNewCrit('contrast', { slot2: 'viability', pass: 3, fail: 1.5 })] }
 };
@@ -2595,7 +2595,7 @@ const roleOpts = cur => ROLES.map(s => '<option value="' + s + '"' + (s === cur 
 function hfRenderScreens() {
   const host = $('#pane-screens');
   if (!HF.screens.size) {
-    host.innerHTML = hfResumeHtml() + '<div class="card">' + hfEmpty(HF_ICON.screens, 'No screens yet', 'Add the screens you analysed with Echo Dose Response — straight from Echo, from its Screen CSV, or from older Echo and Lumina files — then say what a hit is. Everything stays in this browser.', HF_SRC_BTNS) + '</div>';
+    host.innerHTML = hfResumeHtml() + '<div class="card">' + hfEmpty(HF_ICON.screens, 'No screens yet', 'Add screens from Echo, its Screen CSV, or older Echo and Lumina files, then define a hit. Data stays in this browser.', HF_SRC_BTNS) + '</div>';
     return;
   }
   const scr = [...HF.screens.values()].sort((a, b) => natCmp(a.label, b.label)), guessed = [...HF.arms.values()].some(a => a.guessed && a.slot !== 'ignore');
@@ -2620,7 +2620,7 @@ function hfRenderScreens() {
   });
   const rec = hfReconcile();
   host.innerHTML = '<div class="card src-bar"><div class="src-btns">' + HF_SRC_BTNS + '</div><div class="src-hint">or drop CSV / Excel files or a saved project anywhere</div></div>'
-    + (guessed ? '<div class="note"><span><b>Check the slots.</b> Criteria speak in slots — “viability window = viability IC50 ÷ primary DC50” — not in file names. They were guessed from each screen’s role and size.</span><button class="btn" onclick="hfConfirmSlots()">Looks right</button></div>' : '')
+    + (guessed ? '<div class="note"><span><b>Check the slots.</b> Criteria use slots (e.g. viability window = viability IC50 ÷ primary DC50), guessed from each screen’s role and size.</span><button class="btn" onclick="hfConfirmSlots()">Looks right</button></div>' : '')
     + '<div class="sec-hd"><h2>Screens</h2><span class="sec-sub">' + HF.screens.size + ' loaded · what each group is for</span></div>'
     + '<div class="card" id="hf-slots" style="padding:6px 8px"><div class="tbl-wrap"><table class="tbl scr-tbl"><thead><tr><th>Screen / group</th><th>Role</th><th>Target</th><th>Cells</th><th>Time (h)</th><th>Assay</th><th>Slot</th><th class="num">Curves</th><th class="num">Not fitted</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>'
     + hfReconcileHtml(rec);
@@ -2686,7 +2686,7 @@ async function hfOpenEcho() {
   if (!runs || !runs.length) { hfDialog('Echo analyses', '<p class="dlg-p">Echo Dose Response has no saved analyses on this device. Run an analysis in Echo (its History keeps it), or add its <b>Screen CSV</b> with <b>Open files…</b>.</p>', '<button class="btn" onclick="hfCloseDialog()">Close</button>'); return; }
   const loaded = new Set([...HF.screens.values()].map(s => s.runId)), sets = new Map();
   runs.forEach(r => { (sets.get(r.setId) || sets.set(r.setId, []).get(r.setId)).push(r); });
-  let body = '<p class="dlg-p">One version of an analysis is one measurement: pick the version to use. Versions are the same wells analysed again, not replicates — a replicate is another analysis.</p><div class="eh-list">';
+  let body = '<p class="dlg-p">One version of an analysis is one measurement: pick the version to use. Versions are re-analyses of the same wells, not replicates.</p><div class="eh-list">';
   for (const [sid, list] of sets) {
     body += '<div class="eh-set"><div class="eh-set-hd"><b>' + esc(list[0].name) + '</b><span class="sub">' + esc(list[0].groups || '') + '</span></div>';
     list.forEach((r, i) => {
@@ -3075,7 +3075,7 @@ function hfHitsCols() {
 // Slots that were guessed rather than chosen: said wherever the verdicts are read, not only where they are set.
 const hfSlotsGuessed = () => [...HF.arms.values()].some(a => a.guessed && a.slot !== 'ignore');
 function hfSlotNoteHtml() {
-  return hfSlotsGuessed() ? '<div class="note"><span><b>The slots were guessed</b> from each screen’s role and size, so a hit here is only as right as that guess.</span><span style="display:flex;gap:8px"><button class="btn" onclick="hfTab(\'screens\')">Check them</button><button class="btn" onclick="hfConfirmSlots()">Looks right</button></span></div>' : '';
+  return hfSlotsGuessed() ? '<div class="note"><span><b>The slots were guessed</b> from each screen’s role and size. Check them.</span><span style="display:flex;gap:8px"><button class="btn" onclick="hfTab(\'screens\')">Check them</button><button class="btn" onclick="hfConfirmSlots()">Looks right</button></span></div>' : '';
 }
 function hfRenderHits() {
   const host = $('#pane-hits');
@@ -3298,7 +3298,7 @@ function hfPlotSpecs() {
     pts: HF.uni.map(ck => { const g = hfPrimOf(ck), pl = hfPlace(g); if (!pl || !g.eff || g.unit === 'signal') return null; return Object.assign(base(ck), { x: pl.x, xb: pl.b, y: g.eff.mean }); }).filter(Boolean),
     cols: ['Compound', 'Tier', 'Potency (nM)', 'Qualifier', 'Dmax (%)'] });
   const W3 = hfCritEdge('window', 'primary', 'pass');
-  specs.push({ id: 'window', title: 'Productive window', sub: 'How far above its DC50 the compound still degrades before the hook (or the top dose). Wide is good; a hook is not a defect — the diamonds are hookers.', xl: 'Potency, DC50 (nM)', yl: 'Window: last productive dose ÷ DC50', xlog: true, ylog: true, xfmt: v => fmtNM(v).replace(' ', ''), yfmt: v => '×' + v,
+  specs.push({ id: 'window', title: 'Productive window', sub: 'How far above its DC50 the compound still degrades before the hook (or the top dose). Wider is better. Diamonds mark hooks.', xl: 'Potency, DC50 (nM)', yl: 'Window: last productive dose ÷ DC50', xlog: true, ylog: true, xfmt: v => fmtNM(v).replace(' ', ''), yfmt: v => '×' + v,
     zones: (W3 != null ? [{ k: 'p', x0: null, x1: P != null ? P : null, y0: W3, y1: null }] : []),
     pts: HF.uni.map(ck => { const g = hfPrimOf(ck), pl = hfPlace(g); if (!pl || g.window == null) return null; return Object.assign(base(ck), { x: pl.x, xb: pl.b, y: g.window }); }).filter(Boolean), cols: ['Compound', 'Tier', 'Potency (nM)', 'Qualifier', 'Window (×)'] });
   [['anti', 'Selectivity', 'Potency in the anti-target (nM)'], ['viability', 'Viability window', 'Viability IC50 (nM)'], ['counter', 'Counter-screen window', 'Potency in the counter-screen (nM)']].forEach(([sl, title, yl]) => {
@@ -3523,7 +3523,7 @@ function hfSheets() {
   const fun = HF.funnel ? HF.funnel.steps : [];
   sheets.push({ name: 'Summary', aoa: [['Hit Finder', 'v' + HF_APP_VERSION], ['Exported', d.toISOString()], ['Criteria', hfSafe(HF.crit.name || 'custom')], ['Compounds', HF.uni.length], ['Hit', k.hit], ['Borderline', k.borderline], ['Unverified', k.unverified], ['Rejected', k.rejected],
     ['Screens', HF.screens.size], ['', ''], ['What counted as a hit', '']].concat(HF.activeRows.filter(c => c.kind === 'gate').map(c => ['gate', hfSafe(hfCritText(c))])).concat([['', ''], ['Attrition', 'stay · dropped · unread']]).concat(fun.map(s => [hfSafe(hfCritLabel(s.c)), s.out + ' · ' + s.dropped.length + ' · ' + s.unknown])).concat([['', ''],
-      ['Reading this', 'A hit passes every gate on measured numbers. Unverified means a gate could not be read (see Why), never that it passed. Your_Call never changes the tier.']]) });
+      ['Reading this', 'A hit passes every gate on measured numbers. Unverified: a gate could not be read (see Why). Your_Call does not change the tier.']]) });
   sheets.push({ name: 'Hits', aoa: hfTable(hfRankedBy(tiersTop), false) });
   sheets.push({ name: 'All compounds', aoa: hfTable(HF.uni.slice().sort(hfRankCmp), true) });
   sheets.push({ name: 'Criteria used', aoa: hfCriteriaAoa() });
@@ -3581,7 +3581,7 @@ function hfBuildPrint() {
     + '<h2>Hits <span>' + hits.length + '</span></h2>' + (hits.length ? '<table class="pr-t"><thead><tr><th></th><th>Compound</th><th class="n">Potency</th><th class="n">Dmax</th><th class="n">Window</th>' + cc.map(c => '<th class="n">' + esc(CONTRAST_NAME[c.slot2] || 'Contrast') + '</th>').join('') + '<th></th></tr></thead><tbody>' + hits.slice(0, 25).map(row).join('') + '</tbody></table>' + (hits.length > 25 ? '<p class="pr-none">… and ' + (hits.length - 25) + ' more (see the workbook).</p>' : '') : '<p class="pr-none">None.</p>')
     + (plot ? '<div class="pr-fig">' + plot + '</div>' : '')
     + '<div class="pr-two"><div><h2>Borderline <span>' + bord.length + '</span></h2>' + list(bord, true) + '</div><div><h2>Unverified <span>' + unv.length + '</span></h2>' + list(unv, true) + '<p class="pr-note">Unverified means a gate could not be read — it has not passed.</p></div></div>'
-    + '<div class="pr-ft">Hit Finder v' + HF_APP_VERSION + ' · a hit passes every gate on measured numbers; your own calls never change the tier · ' + esc([...HF.screens.values()].map(s => s.label).slice(0, 4).join(', ')) + (HF.screens.size > 4 ? ' …' : '') + '</div></div>';
+    + '<div class="pr-ft">Hit Finder v' + HF_APP_VERSION + ' · a hit passes every gate on measured numbers; your calls do not change the tier · ' + esc([...HF.screens.values()].map(s => s.label).slice(0, 4).join(', ')) + (HF.screens.size > 4 ? ' …' : '') + '</div></div>';
   return true;
 }
 // The page first, as the printer will make it (PrintKit); "Print / save PDF" there is what opens the print dialog.
@@ -3654,7 +3654,7 @@ async function hfOfferResume() {
 }
 
 /* ── the Export tab ── */
-function hfCloudLine() { const C = HF.cloud; return !hfFb() ? 'Your presets and calls are kept on this device.' : C.state === 'synced' ? 'Your presets and calls follow you between devices · synced ' + esc(hfWhen(C.at)) : 'Your presets and calls are kept on this device; they go to the cloud when it can be reached.'; }
+function hfCloudLine() { const C = HF.cloud; return !hfFb() ? 'Your presets and calls are kept on this device.' : C.state === 'synced' ? 'Your presets and calls follow you between devices · synced ' + esc(hfWhen(C.at)) : 'Presets and calls are saved on this device and synced to the cloud when reachable.'; }
 HF.ex = HF.ex || { tiers: new Set(['hit', 'borderline']) };
 function hfExTier(t) { const s = HF.ex.tiers; s.has(t) ? s.delete(t) : s.add(t); hfRenderExport(); }
 // Export, the same menu in the corner of every data app; the tab after it is the long form, where the report is composed and the project is saved.
@@ -3676,19 +3676,19 @@ async function hfRenderExport() {
   const prevRows = cherry.slice(1, 9).map(r => '<tr><td class="num">' + r[0] + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td><td class="num">' + esc(r[7] == null ? '—' : fmtNM(r[7]) + ' → ' + fmtNM(r[10])) + '</td></tr>').join('');
   host.innerHTML = '<div class="sec-hd"><h2>Export</h2><span class="sec-sub">' + HF.uni.length + ' compounds · <b>' + k.hit + '</b> hits · ' + esc(HF.crit.name || 'custom criteria') + '</span></div>'
     + '<div class="ex-grid"><div class="ex-col">'
-    + '<div class="card ex-c"><h3>Workbook</h3><p>Everything, so the list can be rebuilt from the file: the hits, every compound with the reason it is where it is, <b>the criteria in full</b>, the attrition, the screens and slots, your calls, a cherry-pick list, and the data each number came from.</p>'
+    + '<div class="card ex-c"><h3>Workbook</h3><p>Hits, every compound with the reason for its tier, <b>the full criteria</b>, attrition, screens and slots, your calls, a cherry-pick list and the source data.</p>'
     + '<div class="ex-acts"><button class="btn primary" id="ex-xlsx" onclick="hfDownloadWorkbook()">' + HF_ICON.up.replace('M12 15V4', 'M12 4v11').replace('M7.5 8.5L12 4l4.5 4.5', 'M7.5 10.5L12 15l4.5-4.5') + 'Download workbook (.xlsx)</button><button class="btn" onclick="hfDownloadHitsCsv()">Hits (.csv)</button></div>'
     + '<div class="ex-sheets">' + hfSheets().map(s => s.name).map(s => '<span>' + s + '</span>').join('') + '</div></div>'
-    + '<div class="card ex-c"><h3>Report</h3><p>The long form, for somebody who was not in the room: what counted as a hit, where the compounds went, the hits with their numbers and how well each holds when a gate moves, the plots, what is borderline or unverified, the screen’s own rhythm and where every number came from. A PDF with real text.</p>'
+    + '<div class="card ex-c"><h3>Report</h3><p>Full PDF report: criteria, attrition, hits with their sensitivity, plots, borderline and unverified compounds, screen health and data sources.</p>'
     + '<div class="ex-acts"><button class="btn primary" id="ex-pdf" onclick="hfDownloadReport()">' + HF_ICON.down + 'Download report (.pdf)</button>' + (hfLabbookOk() ? '<button class="btn" id="ex-lb" onclick="hfSendToLabbook()" title="The hits and the criteria land on an experiment as two tables; they never touch its Results">Send to Labbook</button>' : '') + '</div></div>'
-    + '<div class="card ex-c"><h3>One page</h3><p>The criteria, the attrition, the hits with their numbers, the potency × Dmax plot and what is borderline or unverified — on white, in greyscale-safe ink, to print or save as PDF.</p>'
+    + '<div class="card ex-c"><h3>One page</h3><p>Criteria, attrition, hits, the potency × Dmax plot and borderline or unverified compounds. Greyscale-safe; print or save as PDF.</p>'
     + '<div class="ex-acts"><button class="btn" onclick="hfPrintSummary()">Print / save as PDF</button></div></div>'
-    + '<div class="card ex-c"><h3>Project</h3><p>The whole session in one file — the screens, what each group is for, your criteria and your calls — so it opens exactly as you left it. It is also kept on this device as you work.</p>'
+    + '<div class="card ex-c"><h3>Project</h3><p>The whole session in one file: screens, slots, criteria and calls. Also autosaved on this device.</p>'
     + '<div class="ex-acts"><button class="btn" onclick="hfSaveProject()">Save project (.hitfinder.json)</button><button class="btn" onclick="$(\'#hf-file\').click()">Open project…</button></div>'
     + '<div class="ex-auto">' + (HF.autoSaved ? 'Kept on this device · ' + esc(hfWhen(HF.autoSaved)) : 'Kept on this device as you work') + (prev ? ' · <button class="lnk" onclick="hfResume(\'prev\')">reopen the session before this one (' + prev.screens + ' screen' + (prev.screens === 1 ? '' : 's') + ', ' + esc(hfWhen(prev.saved)) + ')</button>' : '') + ' · <button class="lnk" onclick="hfAskDiscard()">forget the copies kept here</button></div>'
     + '<div class="ex-auto" id="ex-cloud">' + hfCloudLine() + '</div></div>'
     + '</div><div class="ex-col">'
-    + '<div class="card ex-c"><h3>Cherry-pick for re-test</h3><p>What to put back on a plate: each compound with a 10-point, 3-fold range centred on its potency (a hook gets its top points out past the hook). Compounds you marked <i>reject</i> are left out; ones you marked <i>hit</i> are always in.</p>'
+    + '<div class="card ex-c"><h3>Cherry-pick for re-test</h3><p>A 10-point, 3-fold range per compound centred on its potency (extended past a hook). <i>Reject</i> compounds are left out; <i>hit</i> ones are always included.</p>'
     + '<div class="tchips" style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 10px">' + ['hit', 'borderline', 'unverified'].map(chip).join('') + '</div>'
     + '<div class="ex-prev">' + (cherry.length > 1 ? '<table class="tbl"><tbody>' + prevRows + '</tbody></table>' + (cherry.length > 9 ? '<div class="sub" style="padding:6px 12px">and ' + (cherry.length - 9) + ' more</div>' : '') : '<div class="sub" style="padding:10px 12px">Nothing in the tiers you picked.</div>') + '</div>'
     + '<div class="ex-acts"><button class="btn" onclick="hfDownloadCherryCsv()"' + (cherry.length > 1 ? '' : ' disabled') + '>Cherry-pick list (.csv) · ' + (cherry.length - 1) + '</button></div></div>'
@@ -3726,7 +3726,7 @@ const HF_PROFILES = {
   egan: { label: 'Egan', cite: 'Egan et al. 2000', allow: 0, src: 'Egan et al. 2000, the absorption “egg”: TPSA up to 131.6 Å² and logP up to 5.88.', rules: [['tpsa', '>', 131.6], ['clogp', '>', 5.88]] },
   ghose: { label: 'Ghose', cite: 'Ghose et al. 1999', allow: 0, src: 'Ghose et al. 1999: MW 160–480, logP −0.4 to 5.6, molar refractivity 40–130 (the atom-count window is left out).', rules: [['mw', '<', 160], ['mw', '>', 480], ['clogp', '<', -0.4], ['clogp', '>', 5.6], ['mr', '<', 40], ['mr', '>', 130]] },
   bro5: { label: 'Beyond Ro5 (Doak)', cite: 'Doak et al. 2014 (approximate)', allow: 0, src: 'Doak et al. 2014, the space beyond the rule of five (approximate): MW up to 3000, logP −2 to 10, HBD up to 6, HBA up to 15, TPSA up to 250, RotB up to 20.', rules: [['mw', '>', 3000], ['clogp', '<', -2], ['clogp', '>', 10], ['hbd', '>', 6], ['hba', '>', 15], ['tpsa', '>', 250], ['rotb', '>', 20]] },
-  degrader: { label: 'Degrader-aware', cite: 'a working rule, not a published standard', allow: 0, src: 'A working rule for bifunctional degraders, not a published standard: Ro5 rejects nearly all of them, so this only asks MW up to 1100, logP up to 7, HBD up to 6, TPSA up to 250 and RotB up to 20 — enough to leave out what a chemist would not pursue.', rules: [['mw', '>', 1100], ['clogp', '>', 7], ['hbd', '>', 6], ['tpsa', '>', 250], ['rotb', '>', 20]] }
+  degrader: { label: 'Degrader-aware', cite: 'a working rule, not a published standard', allow: 0, src: 'Working rule for bifunctional degraders (unpublished): MW ≤ 1100, logP ≤ 7, HBD ≤ 6, TPSA ≤ 250, RotB ≤ 20.', rules: [['mw', '>', 1100], ['clogp', '>', 7], ['hbd', '>', 6], ['tpsa', '>', 250], ['rotb', '>', 20]] }
 };
 const HF_PROFILE_ORDER = ['ro5', 'veber', 'egan', 'ghose', 'bro5', 'degrader'];
 // Structural alerts: substructures that earn a second look. A SCREEN FOR A FEW KNOWN TROUBLEMAKERS, not a verdict.
@@ -3990,7 +3990,7 @@ function hfChemNotice(on) {
   if (!on) { if (had) had.remove(); return; }
   if (had) return;
   const d = document.createElement('div'); d.className = 'dep-notice'; d.id = 'hf-rd-note'; d.setAttribute('role', 'status');
-  d.innerHTML = '<span title="Computing properties, clusters and the map needs RDKit. Hits, plots and exports work, and properties that came in your structure file are still used."><b>Structures are not drawn.</b> RDKit could not be loaded (offline?). Everything else works.</span><button aria-label="Dismiss" onclick="this.parentNode.remove()">' + HF_ICON.x + '</button>';
+  d.innerHTML = '<span title="Properties, clusters and the map need RDKit. Properties from your structure file are still used."><b>Structures are not drawn.</b> RDKit could not be loaded (offline?).</span><button aria-label="Dismiss" onclick="this.parentNode.remove()">' + HF_ICON.x + '</button>';
   host.appendChild(d);
 }
 async function hfChemRun() {
@@ -4075,7 +4075,7 @@ function hfRenderChem() {
   let h = '<div class="sec-hd"><h2>Chemistry</h2><span class="sec-sub">' + (have ? R.total + ' structures · ' + R.forPrimary + ' of ' + R.primary + ' primary compounds have one' : 'drawings, properties, series and neighbours') + '</span></div>';
   h += '<div class="card src-bar"><div class="src-btns"><button class="btn primary" onclick="$(\'#hf-file\').click()">' + HF_ICON.up + 'Add structures…</button>' + (HF.smiles.size ? '<button class="btn" onclick="hfAskClearStructs()">Remove structures</button>' : '') + '</div><div class="src-hint">a CSV or Excel file with a compound name and a SMILES column, or a .smi file — any other numeric column (MW, cLogP, TPSA…) is kept, and wins over what is computed</div></div>';
   if (!have) {
-    host.innerHTML = h + '<div class="card">' + hfEmpty(HF_ICON.screens, 'No structures yet', 'Add a file with the SMILES of your compounds and this tab draws them, reads their properties, judges each against the drug-likeness rules, and shows which compounds belong to the same series — and where a small change in structure moved the potency a lot.', '') + '</div>'; return;
+    host.innerHTML = h + '<div class="card">' + hfEmpty(HF_ICON.screens, 'No structures yet', 'Add a SMILES file to see structures, properties, drug-likeness, series and activity cliffs.', '') + '</div>'; return;
   }
   h += '<div class="chem-st">' + hfChemStatusLine() + '</div>';
   // what matched
@@ -4090,7 +4090,7 @@ function hfRenderChem() {
     + '<div class="card" style="padding:6px 8px"><div class="tbl-wrap"><table class="tbl prof-t stk"><thead><tr><th>Rule set</th><th class="num">Hits passing</th><th class="num">All passing</th><th></th></tr></thead><tbody>'
     + pc.map(c => { const P = HF_PROFILES[c.id], nh = c.hit.pass + c.hit.fail + c.hit.unknown, na = c.all.pass + c.all.fail + c.all.unknown; const bar = (a, b) => b ? '<span class="pbar"><i style="width:' + (a / b * 100) + '%"></i></span>' : '';
       return '<tr title="' + esc(P.src) + '"><td class="full"><b>' + esc(P.label) + '</b><span class="sub">' + esc(P.cite) + '</span></td><td class="num" data-l="Hits passing">' + c.hit.pass + ' / ' + nh + bar(c.hit.pass, nh) + '</td><td class="num" data-l="All passing">' + c.all.pass + ' / ' + na + bar(c.all.pass, na) + (c.all.unknown ? '<span class="sub" style="text-align:right">' + c.all.unknown + ' unread</span>' : '') + '</td><td class="end"><button class="btn" onclick="hfChemGate(\'' + c.id + '\')" title="Add it to Criteria as a gate">Use as a gate</button></td></tr>'; }).join('') + '</tbody></table></div></div>'
-    + '<p class="rc-line" style="margin:8px 2px 0">Ro5 is shown because everybody asks; for a bifunctional degrader it rejects almost everything, which is why the last two rule sets exist. cLogP here is RDKit’s Crippen estimate unless your file gave its own.</p>'
+    + '<p class="rc-line" style="margin:8px 2px 0">Ro5 rejects most bifunctional degraders; see the last two rule sets. cLogP here is RDKit’s Crippen estimate unless your file gave its own.</p>'
     + '<div class="ph-grid">' + Object.keys(HF_PROP_DEF).map(p => '<div class="card ph-c"><div class="ph-t">' + esc(HF_PROP_DEF[p].label) + '</div>' + hfPropHist(p) + '</div>').join('') + '</div>';
   host.innerHTML = h + '<div id="chem-series"></div>';
   hfRenderSeries();
@@ -4151,7 +4151,7 @@ function hfAlertHtml() {
   const cnt = a => [hits.filter(ck => hfChemOf(ck).alerts.indexOf(a.id) >= 0).length, all.filter(ck => hfChemOf(ck).alerts.indexOf(a.id) >= 0).length], clean = hits.filter(ck => !hfChemOf(ck).alerts.length).length;
   return '<div class="card" style="padding:6px 8px"><div class="tbl-wrap"><table class="tbl stk"><thead><tr><th>Pattern</th><th>Why it earns a look</th><th class="num">Hits</th><th class="num">All</th></tr></thead><tbody>'
     + HF_ALERTS.map(a => { const c = cnt(a); return '<tr class="' + (c[1] ? '' : 'dim') + '"><td class="full"><b>' + esc(a.name) + '</b></td><td class="sub full">' + esc(a.why) + '</td><td class="num" data-l="Hits">' + (c[0] || '—') + '</td><td class="num" data-l="All">' + (c[1] || '—') + '</td></tr>'; }).join('') + '</tbody></table></div></div>'
-    + '<div class="sub" style="padding:6px 4px"><b>' + clean + '</b> of ' + hits.length + ' hits carry none of these ' + HF_ALERTS.length + ' patterns. That is all it says: it is a short list of known troublemakers, not a clearance.</div>';
+    + '<div class="sub" style="padding:6px 4px"><b>' + clean + '</b> of ' + hits.length + ' hits carry none of these ' + HF_ALERTS.length + ' patterns, a short list of known liabilities.</div>';
 }
 function hfSimilarHtml(sh) {
   const q = HF.chem.q.trim().toLowerCase(), opts = sh.cks.map(ck => '<option value="' + esc(hfName(ck)) + '">').join('');
@@ -4160,7 +4160,7 @@ function hfSimilarHtml(sh) {
   else if (ck0) { const i0 = sh.idx.get(ck0), a = sh.fps[i0];
     const L = sh.cks.map((ck, i) => i === i0 ? null : { ck, s: hfTanimoto(a.fp, sh.fps[i].fp, a.pop, sh.fps[i].pop) }).filter(Boolean).sort((x, y) => y.s - x.s || natCmp(hfName(x.ck), hfName(y.ck))).slice(0, 10);
     body = '<div class="card" style="padding:6px 8px"><div class="tbl-wrap"><table class="tbl cl-t stk cl-sim"><tbody><tr class="self"><td class="num" data-l="Similarity">—</td><td>' + hfStructBox(ck0, 150, 100, 'sm') + '</td><td><b>' + esc(hfName(ck0)) + '</b><span class="sub">the compound you picked</span></td><td>' + hfTierPill(ck0) + '</td><td class="num" data-l="Potency">' + esc(fmtNM(hfExpPot(ck0)) ) + '</td></tr>'
-      + L.map((x, i) => '<tr><td class="num" data-l="Similarity">' + x.s.toFixed(2) + '</td><td>' + hfStructBox(x.ck, 150, 100, 'sm') + '</td><td><a class="nm" href="#" data-ck="' + esc(x.ck) + '" onclick="hfOpenDrawer(this.dataset.ck);return false">' + esc(hfName(x.ck)) + '</a></td><td>' + hfTierPill(x.ck) + '</td><td class="num" data-l="Potency">' + esc(hfExpPot(x.ck) == null ? '—' : fmtNM(hfExpPot(x.ck))) + '</td></tr>').join('') + '</tbody></table></div></div><div class="sub" style="padding:6px 4px">Inactive compounds are listed too: what resembles a hit and does nothing is the useful half.</div>'; }
+      + L.map((x, i) => '<tr><td class="num" data-l="Similarity">' + x.s.toFixed(2) + '</td><td>' + hfStructBox(x.ck, 150, 100, 'sm') + '</td><td><a class="nm" href="#" data-ck="' + esc(x.ck) + '" onclick="hfOpenDrawer(this.dataset.ck);return false">' + esc(hfName(x.ck)) + '</a></td><td>' + hfTierPill(x.ck) + '</td><td class="num" data-l="Potency">' + esc(hfExpPot(x.ck) == null ? '—' : fmtNM(hfExpPot(x.ck))) + '</td></tr>').join('') + '</tbody></table></div></div><div class="sub" style="padding:6px 4px">Includes inactive neighbours.</div>'; }
   return '<div class="card"><label class="fld" style="max-width:420px">Compound<input class="inp" id="chem-sim-q" list="chem-names" placeholder="Name a compound…" value="' + esc(HF.chem.q) + '" oninput="hfChemQ(this.value)" aria-label="Find compounds like"></label><datalist id="chem-names">' + opts + '</datalist></div><div id="chem-sim-res">' + body + '</div>';
 }
 const hfTierPill = ck => { const v = HF.verdicts.get(ck); return v ? '<span class="tier t-' + v.tier + '">' + TIER_NAME[v.tier] + '</span>' : ''; };
@@ -4168,16 +4168,16 @@ function hfChemQ(v) { HF.chem.q = v; const sh = HF.chem.shape; if (!sh) return; 
 function hfSeriesHtml(sh) {
   hfPlotWidth(); const spec = hfSpaceSpec(sh);
   return '<div class="sec-hd" style="margin-top:22px"><h2>The series</h2><span class="sec-sub">' + sh.cks.length + ' structures compared</span></div>'
-    + '<div class="sim-bar"><label class="fld" style="flex-direction:row;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-weight:500">Same group when at least<input type="range" min="0.3" max="0.9" step="0.01" value="' + HF.chem.sim + '" oninput="hfChemSim(this.value)" aria-label="Similarity threshold"><b id="chem-sim-val" class="mono">' + HF.chem.sim.toFixed(2) + '</b> alike</label><span class="sub">Tanimoto on ECFP4 · groups are made the way RDKit’s Butina does it</span></div>'
+    + '<div class="sim-bar"><label class="fld" style="flex-direction:row;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-weight:500">Same group when at least<input type="range" min="0.3" max="0.9" step="0.01" value="' + HF.chem.sim + '" oninput="hfChemSim(this.value)" aria-label="Similarity threshold"><b id="chem-sim-val" class="mono">' + HF.chem.sim.toFixed(2) + '</b> alike</label><span class="sub">Tanimoto on ECFP4 · Butina clustering</span></div>'
     + (HF.selSet.size ? '<div class="selbar" id="selbar"><b>' + HF.selSet.size + '</b> compound' + (HF.selSet.size === 1 ? '' : 's') + ' selected<button class="btn" onclick="hfSelToHits()">Show in Hits</button><button class="btn" onclick="hfSelClear()">Clear</button></div>' : '')
     + '<div class="pl-grid" style="margin-bottom:14px;grid-template-columns:minmax(0,740px)">' + hfPlotCard(spec, 0) + '</div><div id="chem-clusters">' + hfClusterHtml(sh) + '</div>'
     + '<div class="sec-hd" style="margin-top:22px"><h2>Activity cliffs</h2><span class="sec-sub">alike in structure, far apart in potency</span></div>' + hfCliffHtml(sh)
-    + '<div class="sec-hd" style="margin-top:22px"><h2>Structural alerts</h2><span class="sec-sub">a short screen, not a verdict</span></div>' + hfAlertHtml()
+    + '<div class="sec-hd" style="margin-top:22px"><h2>Structural alerts</h2><span class="sec-sub">compounds to check</span></div>' + hfAlertHtml()
     + '<div class="sec-hd" style="margin-top:22px"><h2>Closest to…</h2><span class="sec-sub">neighbours of one compound, hits and inactives alike</span></div>' + hfSimilarHtml(sh);
 }
 function hfRenderSeries() {
   const host = $('#chem-series'); if (!host) return; const C = HF.chem;
-  if (C.status === 'unavailable') { host.innerHTML = '<div class="card"><div class="sub"><b>The series, the map, neighbours and cliffs are made from fingerprints,</b> and fingerprints need RDKit, which could not be loaded. Properties that came in your file are still judged above.</div></div>'; return; }
+  if (C.status === 'unavailable') { host.innerHTML = '<div class="card"><div class="sub"><b>Series, map, neighbours and cliffs need RDKit,</b> which could not be loaded. Properties from your file are still judged above.</div></div>'; return; }
   if (C.status !== 'ready') { host.innerHTML = '<div class="card"><div class="sub">Reading the structures…</div></div>'; return; }
   const cks = hfShapeKeys();
   if (cks.length < 3) { host.innerHTML = '<div class="card"><div class="sub">Fewer than three structures could be read, so there is nothing to compare yet.</div></div>'; return; }
@@ -4202,7 +4202,7 @@ function hfDrawerTarget(ck) {
   if (!hfRibbonOk()) return '';
   const ts = hfTargetsOf(ck); if (!ts.length) return '';
   return '<div class="dr-sec"><h4>Target structure</h4><div class="dr-tgt">' + ts.map(t => '<button class="btn" data-t="' + esc(t) + '" data-c="' + esc(ck) + '" onclick="hfOpenRibbon(this.dataset.t,this.dataset.c)" title="Opens the best-resolved structure of ' + esc(t) + ' that has a ligand, with that ligand\u2019s pocket drawn">Open ' + esc(t) + ' in Ribbon</button>').join('') + '</div>'
-    + '<div class="sub" style="margin-top:6px">The pocket Ribbon draws is the one of the ligand that is in the crystal, not of this compound.</div></div>';
+    + '<div class="sub" style="margin-top:6px">The pocket shown is that of the crystal ligand.</div></div>';
 }
 function hfOpenRibbon(target, ck) {
   const nm = [...(HF.names.get(ck) || new Map()).keys()][0] || ck;
@@ -4340,7 +4340,7 @@ function hfRenderSens() {
     + '<td class="num">' + Math.abs(swing(g)) + (g === top && Math.abs(swing(g)) > 0 ? ' <span class="sn-flag" title="The gate the hit list leans on most">most</span>' : '') + '</td></tr>').join('');
   const maxChips = 40, chips = (arr, f, none) => arr.length ? '<div class="sn-chips">' + arr.slice(0, maxChips).map(f).join('') + '</div>' + (arr.length > maxChips ? '<div class="sub">… and ' + (arr.length - maxChips) + ' more (see the Robustness sheet in the workbook)</div>' : '') : '<div class="sub">' + none + '</div>';
   host.innerHTML = '<div class="sec-hd"><h2>Sensitivity</h2><span class="sec-sub"><b>' + k.hit + '</b> hits as set · ' + S.gates.length + ' gate' + (S.gates.length === 1 ? '' : 's') + ' moved ±' + Math.max(...S.T) + ' step' + (Math.max(...S.T) === 1 ? '' : 's') + '</span></div>'
-    + '<p class="crit-note">Each gate is moved on its own while everything else stays as set. The numbers are not read again: only the line moves, so what changes is exactly the decision. A step is ×1.4 on a potency or a ratio, half the near-miss tolerance on a linear gate and one whole unit on a count. A gate that could not be read stays unread however the line moves.</p>'
+    + '<p class="crit-note">Each gate is moved on its own; the others stay as set. A step is ×1.4 on a potency or a ratio, half the near-miss tolerance on a linear gate and one whole unit on a count. Unread gates stay unread.</p>'
     + '<div class="sn-tiles"><div class="sn-tile"><b>' + S.tight.hit + '</b><span>hits with every gate one step tighter</span></div><div class="sn-tile cur"><b>' + k.hit + '</b><span>hits as you set them</span></div><div class="sn-tile"><b>' + S.loose.hit + '</b><span>hits with every gate one step looser</span></div></div>'
     + '<div class="card sn-c"><div class="tbl-wrap"><table class="tbl sn-t"><thead><tr><th>Gate</th><th>Hits as it moves</th><th class="num">One step tighter</th><th class="num">One step looser</th><th class="num">Swing</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>'
     + '<div class="sn-two"><div class="card sn-c"><h3>Hits that hang on one edge <span>' + fragile.length + '</span></h3><p class="sub">' + solid.length + ' of ' + S.hits.length + ' hits stay hits in every one of the ' + S.total + ' variants. These are the ones that do not.</p>'
@@ -4482,7 +4482,7 @@ function hfRenderHealth() {
   const fmtT = r => r.time != null ? new Date(r.time).toLocaleString([], { dateStyle: 'medium' }) : '';
   const rows = D.rows.map(r => '<tr><td><span class="nm">' + esc(r.label) + '</span><span class="sub">' + esc(fmtT(r)) + '</span></td><td class="num">' + r.n + '</td><td class="num">' + (r.fit + r.unfit ? Math.round(r.fit / (r.fit + r.unfit) * 100) + '%' : '—') + '</td><td class="num">' + (r.med == null ? '—' : r.med.toFixed(2)) + '</td><td class="num">' + (r.fit ? Math.round(r.flagged / r.fit * 100) + '%' : '—') + '</td><td class="num">' + (r.z == null ? '—' : (r.z >= 0 ? '+' : '−') + Math.abs(r.z).toFixed(1) + ' SD') + '</td><td><span class="hl-st ' + r.status + '">' + ({ ok: 'In control', watch: 'Look at it', check: 'Out of control', none: 'No limits yet' })[r.status] + '</span>' + (r.codes.length ? '<span class="sub">' + esc(r.codes.join(' · ')) + '</span>' : '') + '</td></tr>').join('');
   host.innerHTML = '<div class="sec-hd"><h2>Screen health</h2><span class="sec-sub"><b>' + D.runs.length + '</b> runs · ' + D.series.length + ' reference' + (D.series.length === 1 ? '' : 's') + (fired.length ? ' · <b class="hl-warn">' + fired.length + ' point' + (fired.length === 1 ? '' : 's') + ' flagged</b>' : ' · nothing flagged') + '</span></div>'
-    + '<p class="crit-note">A compound measured in every run is the assay’s own control: its potency should wander by the assay’s noise and no more. Each point is one run; the line is the median of the runs shown and the others ±1, 2 and 3 SD, one SD being 1.4826 × the median absolute deviation, so one bad run cannot widen its own limits (they need ' + HF_LJ_MIN + ' runs' + (noLimit ? ' — ' + noLimit + ' reference' + (noLimit === 1 ? ' has' : 's have') + ' fewer, so its points are drawn without limits' : '') + '). Only exact potencies are points; a bound is counted and left out. This is the screen’s rhythm, not a verdict on any compound, and nothing here changes a tier.</p>'
+    + '<p class="crit-note">Compounds measured in every run act as assay controls. Each point is one run; the line is the median of the runs shown and the others ±1, 2 and 3 SD, one SD being 1.4826 × the median absolute deviation, robust to one bad run (limits need ' + HF_LJ_MIN + ' runs' + (noLimit ? ' — ' + noLimit + ' reference' + (noLimit === 1 ? ' has' : 's have') + ' fewer, so its points are drawn without limits' : '') + '). Only exact potencies are plotted; bounds are counted. Tiers are not affected.</p>'
     + ctl + '<div class="fld" style="margin:10px 0 4px">Reference compounds <span style="text-transform:none;font-weight:400;letter-spacing:0">(runs measured)</span></div><div class="tchips" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px">' + chips + '</div>'
     + (fired.length ? '<div class="hl-rules">' + [...new Set(fired.map(f => f.p.flag.code))].map(c => '<div><b>' + c + '</b> ' + esc(HF_LJ_RULE_TEXT[c]) + '</div>').join('') + '</div>' : '')
     + '<div class="lj-grid">' + cards + '</div>'
@@ -4536,7 +4536,7 @@ function hfReportModel() {
     unverified: unv.slice(0, 30).map(ck => [hfName(ck), (HF.verdicts.get(ck).why || {}).text || '']), unverifiedTotal: unv.length,
     sens: S && S.gates.length ? { tight: S.tight.hit, now: S.now.hit, loose: S.loose.hit, rows: S.gates.map(g => [g.label, g.rule[0], String(g.per[-1].hit), String(g.per[1].hit), String(Math.abs(g.per[1].hit - g.per[-1].hit))]), fragile: S.hits.filter(h => h.lostBy.length).slice(0, 20).map(h => [hfName(h.ck), h.lostBy[0] + (h.lostBy.length > 1 ? ' (+' + (h.lostBy.length - 1) + ')' : '')]), solid: S.hits.filter(h => !h.lostBy.length).length, hitsTotal: S.hits.length, variants: S.total } : null,
     health, screens: [...HF.screens.values()].map(s => [s.label, s.source || '', (s.role || '') + (s.target ? ' - ' + s.target : '')]),
-    foot: 'A hit passes every gate on measured numbers. Unverified means a gate could not be read: it has not passed. Your own calls never change the tier.' };
+    foot: 'A hit passes every gate on measured numbers. Unverified: a gate could not be read. Your calls do not change the tier.' };
 }
 // Helvetica speaks WinAnsi: say the rest in letters
 const hfPdfTxt = s => String(s == null ? '' : s).replace(/[−‐-―]/g, '-').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/≈/g, '~').replace(/→/g, '->').replace(/…/g, '...').replace(/[₀-₉]/g, c => String(c.charCodeAt(0) - 0x2080)).replace(/[^\x20-\x7e\xa0-\xff‘’“”•]/g, '?');
@@ -5299,8 +5299,8 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
     fresh: function(){ return !(HF.screens && HF.screens.size) && !HF.resumeOffer; },
     data: { label: 'Load the example screen', has: function(){ return !!(HF.screens && HF.screens.size); }, load: function(){ loadHitFinderTestData(); } },
     intro: [{ t: 'Welcome to Hit Finder',
-      b: 'It turns the screens you analysed in Echo Dose Response into a short list of hits. **You say what a hit is** — potency, effect, selectivity, viability — and it shows who passes, who almost does, and who cannot be judged yet. About a minute; **Esc** leaves it at any point.',
-      nodata: 'Most tabs need a screen to show anything: press the button to load a made-up one — only if you want to.' }],
+      b: 'It turns the screens you analysed in Echo Dose Response into a short list of hits. **You say what a hit is** — potency, effect, selectivity, viability — and it sorts compounds into passing, borderline and unverified. About a minute; **Esc** leaves it at any point.',
+      nodata: 'Most tabs need a screen. The button loads a simulated one.' }],
     outro: [{ t: 'Come back any time', sel: tab('guide'), place: 'bottom', go: go('guide'),
       b: 'The **Guide** tab keeps all of this in writing: a tour for each tab, the words used, and what to do when something looks wrong.' }],
     quick: [
@@ -5313,7 +5313,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       { id: 'screens', label: 'Screens', sel: tab('screens'), go: go('screens'),
         lead: 'Where the data comes in. Add the screens Echo Dose Response analysed, and say what each group is for. Everything stays in this browser.',
         do: ['Press **From Echo** to pick analyses saved in Echo Dose Response’s History, or **Open files…** for a Screen CSV, an Excel sheet, older Echo or Lumina results, or a saved project. Files can also be dropped anywhere on the page.',
-          'Check the **Slot** of each group: Primary (where hits come from), Anti-target, Viability, Counter-screen, Rescue or Control. Criteria speak in slots, never in file names, so a new run of the same experiment drops into the same place.',
+          'Check the **Slot** of each group: Primary (where hits come from), Anti-target, Viability, Counter-screen, Rescue or Control. Criteria refer to slots, so a new run of the experiment fits the same place.',
           'Correct the **Role**, **Target**, **Cells** and **Time** if they were read wrongly; ✕ removes a screen.',
           'Read the **Compounds** card: who is missing from which screen, and names that look like the same compound. Merge only the ones you recognise.'],
         ref: [['Role', 'What kind of experiment the screen is: degradation, viability, counter-screen, rescue, binding or other.'],
@@ -5321,15 +5321,15 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           ['Curves / Not fitted', 'How many dose–response curves were read, and how many compounds Echo could not fit.'],
           ['Several versions', 'If a few versions of one Echo analysis are loaded, only the newest counts — they are re-analyses of the same wells. Two groups of the same slot inside one run are technical replicates and are averaged first; separate runs combine as independent runs (n).']],
         watch: [{ k: 'tip', t: 'Your session is autosaved in this browser and offered back when you return. **Save project** on the Export tab makes a file you can move.' },
-          { k: 'warn', t: 'Names that differ by more than case, spaces, `-` or `_` are different compounds. The app **suggests** merges (a leading zero, a salt suffix, a one-letter typo) but never makes them for you.' }],
+          { k: 'warn', t: 'Names that differ by more than case, spaces, `-` or `_` are different compounds. The app **suggests** merges (a leading zero, a salt suffix, a one-letter typo) for you to confirm.' }],
         steps: [
           { sel: ['#pane-screens .src-bar', '#pane-screens .es-a'], t: 'Three ways in', place: 'bottom',
             b: '**From Echo** reads the analyses saved in Echo Dose Response, **Open files…** takes a Screen CSV, an Excel sheet or a saved project, and **Example screen** loads a made-up one. Dropping files anywhere on the page works too.' },
           { sel: '#hf-slots', needs: 'data', t: 'What each group is for', place: 'top',
-            b: 'Every group gets a **slot**: Primary, Anti-target, Viability, Counter-screen, Rescue or Control. Criteria are written in slots, so the next run of the same experiment drops straight in. A **guess** pill means the app worked it out; **Looks right** confirms.',
+            b: 'Every group gets a **slot**: Primary, Anti-target, Viability, Counter-screen, Rescue or Control. Criteria refer to slots, so new runs fit directly. A **guess** pill means the app worked it out; **Looks right** confirms.',
             miss: 'Once a screen is loaded, this table lists every screen and group with what each is for.' },
           { sel: '#hf-compounds', needs: 'data', deep: true, t: 'Who is where', place: 'top',
-            b: 'Which compounds appear in which screens. A primary compound with no viability result stays **Unverified** — never a hit. Names that look alike are suggested as the same compound, and merged only when you say so.',
+            b: 'Which compounds appear in which screens. A primary compound with no viability result stays **Unverified**. Similar names are suggested for merging.',
             miss: 'Once screens are loaded, this card counts compounds per slot and flags names that may be the same compound.' }] },
 
       { id: 'criteria', label: 'Criteria', sel: tab('criteria'), go: go('criteria'), needs: 'data',
@@ -5338,18 +5338,18 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           'Read the sentence under each criterion — it says in words what the numbers now mean — and move them. The counts and the histogram update as you type.',
           'Choose how it counts: **Gate** must pass, **Score** only ranks, **Advisory** is shown and never decides. Then what happens when the number cannot be read: **Unverified**, **Fail** or **Skip**.',
           '**Add a criterion…** brings in effect, selectivity, viability window, counter-screen window, rescue, hook window, fit quality, curve coverage and more. **Save as preset…** keeps your own set.'],
-        ref: [['Borderline', 'Between the pass edge and the borderline edge. A compound inside it is not rejected — it is **Borderline**.'],
-          ['Bounds', 'A potency of `> 10 µM` is a bound, not a number. It conclusively fails “DC50 ≤ 100 nM” and passes “≥ 1 µM”; it never enters a mean.'],
-          ['Hook', 'A hook is not a defect. Dmax is the effect with the hook left out, and the **productive window** is how far above its DC50 the compound still works.'],
+        ref: [['Borderline', 'Between the pass edge and the borderline edge. A compound inside it is **Borderline**.'],
+          ['Bounds', 'A potency of `> 10 µM` is a bound: it fails “DC50 ≤ 100 nM”, passes “≥ 1 µM” and is excluded from means.'],
+          ['Hook', 'Dmax is the effect with the hook left out; the **productive window** is how far above its DC50 the compound still works.'],
           ['Gate · Score · Advisory', 'Gate: must pass for a hit. Score: counts towards the ranking. Advisory: shown for information only.'],
-          ['Unverified · Fail · Skip', 'What to do when a number is unreadable. A missing number is never a pass and never a zero — it is unknown.']],
-        watch: [{ k: 'tip', t: 'Changing a number never re-draws the card under your pointer — only what depends on it is patched — so you can drag a histogram edge and watch the counts.' }],
+          ['Unverified · Fail · Skip', 'What to do when a number is unreadable. A missing number counts as unknown.']],
+        watch: [{ k: 'tip', t: 'Drag a histogram edge and watch the counts update.' }],
         steps: [
           { sel: '#pane-criteria .crit-top .l', t: 'Start from a preset', place: 'bottom',
             b: 'A preset sets every gate at once. Change anything and it is yours; **Save as preset…** keeps it. **Add a criterion…** brings in effect, selectivity, viability window, counter-screen, hook window and more.',
             miss: 'The criteria need a loaded screen to read.' },
           { sel: '#crit-list .crit', t: 'One criterion, in words', place: 'bottom',
-            b: 'A gate on one slot: “At most 100 nM; borderline up to 300 nM.” Between the edges a compound is **Borderline**. **Gate** must pass, **Score** only ranks, **Advisory** never decides — and the last box says what to do when the number cannot be read.' },
+            b: 'A gate on one slot: “At most 100 nM; borderline up to 300 nM.” Between the edges a compound is **Borderline**. **Gate** must pass, **Score** ranks, **Advisory** is shown only — and the last box says what to do when the number cannot be read.' },
           { sel: '#crit-list .crit [id^="hist-"]', deep: true, t: 'See where your compounds fall', place: 'top',
             b: 'The histogram shows the whole screen against this criterion; the counts above it update as you move a number — pass, borderline, fail. **Drag its edges** to move them.' }] },
 
@@ -5358,10 +5358,10 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         do: ['Read the **funnel**: each row is a gate, with how many compounds stay and how many drop there. Press a row to list only the compounds that stopped at it.',
           'Filter with the **tier** chips, search with `/`, and change **Rank by**.',
           'Click a compound to open its drawer: every gate with its number, the curves in each screen, any hook, and why it ended where it did. `j` / `k` step through the list.',
-          'Make **your call** — Hit, Maybe or Reject (`h` `m` `x`) with a note. It is kept beside the tier and never changes it.'],
-        ref: [['Hit', 'Passes every gate. A hit never stands on a gate that could not be read.'],
+          'Make **your call** — Hit, Maybe or Reject (`h` `m` `x`) with a note. It is kept beside the tier.'],
+        ref: [['Hit', 'Passes every gate, all read.'],
           ['Borderline', 'Inside a borderline edge, or a near miss.'],
-          ['Unverified', 'A gate could not be read — for example no viability result. Never promoted to a hit.'],
+          ['Unverified', 'A gate could not be read — for example no viability result.'],
           ['Rejected', 'Failed at least one gate; the drawer says which.'],
           ['Score', 'Keeps rising past the pass edge, so a 4 nM compound beats a 90 nM one that passes the same gate. The list is ranked by tier, then by the score the compound is **guaranteed** to have.'],
           ['Potency ×/÷', 'The spread between independent runs, as a fold factor — potencies are averaged in log space.']],
@@ -5370,13 +5370,13 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { sel: '#hf-funnel', t: 'The funnel', place: 'bottom',
             b: 'Each row is a gate, in order: how many compounds stay and how many drop there. **Press a row** to list only the compounds that stopped at it.' },
           { sel: '#pane-hits .tchips', deep: true, t: 'Four tiers', place: 'bottom',
-            b: '**Hit** passes every gate. **Borderline** is inside an edge. **Unverified** has a gate that could not be read — never promoted to a hit. **Rejected** failed one. Search with `/`.' },
+            b: '**Hit** passes every gate. **Borderline** is inside an edge. **Unverified** has a gate that could not be read. **Rejected** failed one. Search with `/`.' },
           { sel: '#hits-scroll', deep: true, t: 'The ranked list', place: 'top',
-            b: 'Ranked by tier, then by a score that keeps rising past the pass edge. Potency carries its spread (×/÷), a `>` is a bound and never a number, and the last column says why a compound is where it is.' },
+            b: 'Ranked by tier, then by a score that keeps rising past the pass edge. Potency carries its spread (×/÷), `>` marks a bound, and the last column says why a compound is where it is.' },
           { sel: '#hf-drawer.open .dr-bd', t: 'Open a compound', place: 'left',
             go: function(){ var l = HF.hitList || []; if (l.length) hfOpenDrawer(l[0]); },
             after: function(){ hfCloseDrawer(); },
-            b: 'Every gate with its number, the curves in each screen, any hook, and **your call** — Hit, Maybe or Reject (`h` `m` `x`) with a note. Your call sits beside the tier and never changes it. `j` / `k` step through the list.' }] },
+            b: 'Every gate with its number, the curves in each screen, any hook, and **your call** — Hit, Maybe or Reject (`h` `m` `x`) with a note. `j` / `k` step through the list.' }] },
 
       { id: 'sens', label: 'Sensitivity', sel: tab('sens'), go: go('sens'), needs: 'data',
         lead: 'How much the hit list leans on each gate. Every gate is moved a few steps either way, on its own, and the hits are counted again — the numbers are not re-read, only the line moves, so what changes is exactly the decision.',
@@ -5388,7 +5388,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           ['Swing', 'The hits one step looser minus the hits one step tighter: how much that single gate moves the list.'],
           ['Holds', 'In the report and the workbook: in how many of the moved variants a hit is still a hit.'],
           ['Unread stays unread', 'A gate that could not be read for a compound cannot be made readable by moving the line.']],
-        watch: [{ k: 'tip', t: 'Only gates are moved. A score or an advisory criterion changes the ranking, never the tier, so it cannot change the hit list.' }],
+        watch: [{ k: 'tip', t: 'Only gates are moved. Score and advisory criteria do not affect the hit list.' }],
         steps: [
           { sel: '#pane-sens .sn-tiles', deep: true, t: 'Tighter, as set, looser', place: 'bottom',
             b: 'The hits if every gate were one step tighter, as you set them, and one step looser. A small difference means the list is stable; a large one means it sits on its thresholds.' },
@@ -5421,18 +5421,18 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         do: ['Click a point, a title, the legend or an axis to edit it; drag a title to move it.',
           'Name each compound beside its point (Chart), choose a palette, axis ranges and the potency unit.',
           'Export **PNG** at 300, 600 or 1200 dpi, a vector **PDF**, or **SVG**.'],
-        ref: [['Left out', 'A potency that is a bound (an arrow in Plots) or has no midpoint is not a place on the axis, so it is not drawn here.']],
+        ref: [['Left out', 'Bounds and compounds with no midpoint are not drawn here.']],
         steps: [{ sel: '#hg-root', t: 'The figure', place: 'top', b: 'Click anything in the figure to edit it. **PNG** and **PDF** export what you see.' }] },
 
       { id: 'health', label: 'Health', sel: tab('health'), go: go('health'), needs: 'data',
         lead: 'Is the assay itself holding still? A compound measured in every run is the screen’s own control: its potency should wander by the assay’s noise and no more. One point per run, and the lines say how far is too far.',
         do: ['Pick the **Screen** (usually Primary) and what to **Measure**: potency or Dmax. Reference compounds are the ones measured in at least three runs of that screen; the three measured most often are drawn, and you can switch any on or off.',
           'Read each chart left to right (oldest run first): the line is the **median**, the others are ±1, 2 and 3 SD. A point outside ±3, or two in a row outside ±2 on one side, is **out of control**; four in a row beyond ±1, or ten on one side of the line, is a drift or a shift to look at.',
-          'In **Run by run**, read how many compounds each run delivered, how many fitted, the median R² and the share of flagged curves, and where its references sat. A run called **Out of control** is a reason to look at the plates, not a verdict on any compound.',
+          'In **Run by run**, read how many compounds each run delivered, how many fitted, the median R² and the share of flagged curves, and where its references sat. A run called **Out of control** is a reason to check the plates.',
           'No reference yet? Load the next run of the same experiment, or press the **Example with 12 reference runs** to see what the chart says.'],
-        ref: [['Median and 1.4826 × MAD', 'The centre and the SD are robust on purpose: in ten runs no point can lie beyond 2.85 ordinary SDs of its own mean, so a run that stepped away would widen the very limits it is judged by.'],
+        ref: [['Median and 1.4826 × MAD', 'Centre and SD are robust, so an outlying run does not widen its own limits.'],
           ['Six runs', 'Limits need six runs. With fewer the points are drawn and nothing is flagged.'],
-          ['Bounds', 'A potency such as `> 10 µM` is not a position on a control chart: it is counted and left out.'],
+          ['Bounds', 'Bounds such as `> 10 µM` are counted and not plotted.'],
           ['No Z′', 'The Screen record carries no plate controls, so no Z′ is shown or invented.']],
         watch: [{ k: 'tip', t: 'Two versions of one Echo analysis are one run: the newest counts. Runs without dates keep the order they were loaded in.' }],
         steps: [
@@ -5448,29 +5448,29 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         do: ['Press **Add structures…** and choose a CSV, Excel or `.smi` file with a compound name and a SMILES (or load a results file that has a SMILES column). They are matched to compounds by name.',
           'Read **Drug-likeness**: how many hits pass each rule set. **Use as a gate** adds one to the criteria.',
           'Look at **the series** — groups of similar compounds, a map, closest neighbours — and the **activity cliffs**: alike in structure, far apart in potency.',
-          'Treat **structural alerts** as a short list of reasons to look twice, never as a verdict.'],
+          '**Structural alerts** flag compounds to check.'],
         ref: [['Rule sets', 'Lipinski Ro5, Veber, Egan, Ghose, bRo5 and a degrader-aware working rule — Ro5 alone rejects almost every degrader.'],
           ['A property in the file', 'wins over a computed one, and the tab says where each value came from.'],
           ['Salt', 'Only the largest piece is the compound.'],
-          ['LE · LLE · CNS MPO', 'Add them from **Criteria → Add**. LE = 1.37 × pDC50 ÷ heavy atoms and LLE = pDC50 − cLogP, both from the DC50 (approximate for a degrader); a potency bound stays a range. CNS MPO is Wager 2010’s six desirabilities; ClogD and pKa come from your structure file, and without them the score is a range, not a number.']],
+          ['LE · LLE · CNS MPO', 'Add them from **Criteria → Add**. LE = 1.37 × pDC50 ÷ heavy atoms and LLE = pDC50 − cLogP, both from the DC50 (approximate for a degrader); a potency bound stays a range. CNS MPO is Wager 2010’s six desirabilities; ClogD and pKa come from your structure file, and without them the score is a range.']],
         watch: [{ k: 'warn', t: 'The chemistry toolkit (RDKit) is fetched from the internet the first time. Offline, structures are not drawn — everything else in Hit Finder still works.' }],
         steps: [
           { sel: ['#pane-chem .src-bar', '#pane-chem .es-a'], t: 'Structures are optional', place: 'bottom',
             b: 'Add a CSV, Excel or `.smi` file with a name and a SMILES for each compound. They are matched by name. RDKit, the chemistry toolkit, is fetched online the first time.' },
           { sel: '#pane-chem .prof-t', deep: true, t: 'Drug-likeness', place: 'top', miss: MISS_STRUCT,
-            b: 'How many hits pass each rule set — Lipinski, Veber, Egan, Ghose, bRo5 and a degrader-aware one. **Use as a gate** adds a rule to your criteria; an unread rule counts as unread, never as passed.' },
+            b: 'How many hits pass each rule set — Lipinski, Veber, Egan, Ghose, bRo5 and a degrader-aware one. **Use as a gate** adds a rule to your criteria; an unread rule does not count as passed.' },
           { sel: '#chem-series', deep: true, t: 'The series', place: 'top', miss: MISS_STRUCT,
-            b: 'Compounds grouped by similarity, a map of them, **activity cliffs** (alike in structure, far apart in potency) and structural alerts — a short screen, not a verdict.' }] },
+            b: 'Compounds grouped by similarity, a map of them, **activity cliffs** (alike in structure, far apart in potency) and structural alerts.' }] },
 
       { id: 'export', label: 'Export', sel: tab('export'), go: go('export'), needs: 'data',
         lead: 'Everything that leaves Hit Finder. The workbook can rebuild the list from the file; the project holds the whole session.',
         do: ['**Download workbook** for everything: summary, hits, every compound, the criteria used, funnel, screens and slots, your calls, the cherry-pick list, the sensitivity and robustness of the list, the screen data and provenance.',
-          '**Download report (.pdf)** is the long form for somebody who was not in the room: the gates, the attrition, the hits with how well each holds, the plots, what is borderline or unverified, the screen’s rhythm and where every number came from. **Print / save as PDF** is the one-page version. Inside dHUB, **Send to Labbook** puts the hit list and the criteria on an experiment as two tables.',
+          '**Download report (.pdf)** is the full version: gates, attrition, hit sensitivity, plots, borderline and unverified compounds, screen health and data sources. **Print / save as PDF** is the one-page version. Inside dHUB, **Send to Labbook** puts the hit list and the criteria on an experiment as two tables.',
           '**Save project** writes the whole session — screens, slots, criteria, your calls, merges — to a `.hitfinder.json` you can open on another machine.',
           'In **Cherry-pick**, choose which tiers to re-test and download the list: each compound with a 10-point dilution centred on its potency.'],
         ref: [['Workbook, opened again', '**Open files…** on Screens accepts the workbook: its screens come back and its criteria are offered, and every compound lands in the same tier.'],
           ['Cherry-pick series', 'Ten points, 3-fold, centred on the potency; a compound with a hook keeps its top points past the hook; a bound says it has no midpoint. Rejected compounds are left out, and anything you called a hit is always in.'],
-          ['Numbers', 'Numbers are numbers and missing is blank, never 0. Nothing that starts `= + - @` leaves in a file unless it is a number.']],
+          ['Numbers', 'Missing values are exported blank. Text starting `= + - @` is made safe for spreadsheets.']],
         steps: [
           { sel: '#ex-xlsx', t: 'The workbook', place: 'right',
             b: 'Everything, so the list can be rebuilt from the file: hits, every compound, the **criteria used**, the funnel, your calls, the cherry-pick list, the screen data and where it came from.' },
@@ -5481,25 +5481,25 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
     ],
     words: [
       ['Slot', 'What a group of a screen is for: primary, anti-target, viability, counter-screen, rescue or control.'],
-      ['Gate', 'A criterion a hit must pass. A **score** criterion only ranks; an **advisory** one is shown and never decides.'],
+      ['Gate', 'A criterion a hit must pass. A **score** criterion ranks; an **advisory** one is shown only.'],
       ['Tier', 'Hit · Borderline · Unverified · Rejected.'],
-      ['Bound', 'A potency such as `> 10 µM` or `< 1 nM`: the midpoint is beyond the doses tested, so it is a limit, not a value.'],
+      ['Bound', 'A potency such as `> 10 µM` or `< 1 nM`: the midpoint is beyond the doses tested, so it is a bound.'],
       ['n.d.', 'No midpoint — the curve barely moves. Its fitted number is kept in the data and left off potency plots.'],
       ['Hook', 'Signal that comes back at the highest doses. It is left out of the fit; Dmax is the effect without it.'],
       ['Productive window', 'The last productive dose divided by the DC50: how forgiving the dose range is.'],
       ['Viability window', 'The viability IC50 divided by the primary DC50: how far from toxicity the compound degrades.'],
       ['Independent runs (n)', 'Separate runs of the same screen. Their potencies are combined as geometric means.'],
-      ['Your call', 'Hit, Maybe or Reject with a note — beside the tier, never changing it.'],
+      ['Your call', 'Hit, Maybe or Reject with a note, kept beside the tier.'],
       ['Step', 'How far Sensitivity moves a gate: ×1.4 on a potency or a ratio, a fixed amount on a linear gate, one unit on a count.'],
       ['Reference', 'A compound measured in at least three runs of one screen: the assay’s own control, charted on Health.'],
-      ['Out of control', 'On Health: one point beyond 3 SD, or two in a row beyond 2 SD on the same side. A look at the plates, not a verdict on a compound.']],
+      ['Out of control', 'On Health: one point beyond 3 SD, or two in a row beyond 2 SD on the same side. Check the plates.']],
     faq: [
       ['A compound I expected is “Unverified”', 'One of its gates could not be read — usually no result for it in the viability or counter-screen. **Screens → Compounds** lists who is missing where. If you would rather not require that gate, set its “if unreadable” box to **Skip**.'],
-      ['A compound with a hook is not rejected', 'On purpose: a hook is not a defect. The hook is left out of the fit, Dmax is the effect without it, and the **productive window** says how forgiving the doses are.'],
+      ['A compound with a hook is not rejected', 'The hook is left out of the fit; Dmax is the effect without it, and the **productive window** shows the tolerated dose range.'],
       ['The same compound appears twice', 'Case, spaces, `-` and `_` are already one name. A leading zero, a salt suffix or a one-letter typo is only **suggested** on Screens → Compounds; press **Same compound** if it is.'],
       ['Structures are not drawn', 'RDKit is fetched from the internet the first time. Offline, structures and the series are unavailable; everything else works.'],
       ['I sent a screen from Echo and my earlier work is gone', 'The session before it is kept as “previous”. Hit Finder offers **Pick up where you left off?** on the Screens tab.'],
-      ['Where is my data?', 'Only in this browser, autosaved. Nothing is uploaded. **Save project** makes a file to move or keep.']],
+      ['Where is my data?', 'Only in this browser, autosaved. **Save project** makes a file to move or keep.']],
     keys: [['/', 'Find a compound (Hits)'], ['j  or  ↓', 'Next compound in the drawer'], ['k  or  ↑', 'Previous compound'], ['h  m  x', 'Your call: hit, maybe, reject'], ['Esc', 'Close the drawer'], ['← →  Home  End', 'Move between tabs']]
   });
 })();
@@ -5982,7 +5982,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
   var NOREF = 'Charts appear once a compound has been measured in three or more runs of the same screen. Load the next run, or press **Example with 12 reference runs**.';
   assistRegister('hitfinder', {
     name: 'Hit Finder',
-    blurb: 'Hit Finder turns the screens you analysed in Echo Dose Response or Lumina into a short list of hits. You say what a hit is, and it shows who passes, who almost does, who cannot be judged yet, how much the list leans on each threshold, and whether the assay itself held still from run to run.',
+    blurb: 'Hit Finder turns the screens you analysed in Echo Dose Response or Lumina into a short list of hits. Define a hit; it shows passing, borderline and unverified compounds, threshold sensitivity and run-to-run assay health.',
     first: ['start', 'criteria', 'tiers', 'sensitivity', 'export'],
     avoid: [],
     screen: function(w){ return (w.HF && w.HF.ui && w.HF.ui.tab) || 'screens'; },
@@ -6003,24 +6003,24 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         go: [{ l: 'Load an example screen', fn: 'loadHitFinderTestData' }], see: ['criteria', 'tiers'] },
       { id: 'criteria', t: 'Say what a hit is (criteria)', group: 'Judging', on: ['criteria', 'hits'],
         q: ['criteria', 'what is a hit', 'threshold', 'gate', 'preset', 'pass edge', 'borderline edge', 'criterios', 'que es un hit', 'umbral', 'puerta'],
-        a: 'Each criterion reads one number about a compound in one screen and says pass, borderline, fail or unknown. A **gate** must pass for a hit, a **score** only ranks, an **advisory** is shown and never decides.',
+        a: 'Each criterion reads one number about a compound in one screen and says pass, borderline, fail or unknown. A **gate** must pass for a hit, a **score** only ranks, an **advisory** one is shown only.',
         steps: ['Pick a **preset** under **Start from**.', 'Read the sentence under each criterion and move its numbers; the counts follow as you type, and an edge on the histogram can be dragged.',
           'Choose what happens when a number cannot be read: **Unverified**, **Fail** or **Skip**.', '**Add a criterion…** brings in effect, selectivity, viability window, hook window, fit quality and more.'],
-        tip: 'A midpoint beyond the doses tested is a bound, not a value: "> 10 µM" fails a gate of "≤ 100 nM" for certain and never enters a mean.',
+        tip: 'A midpoint beyond the doses tested is a bound: "> 10 µM" fails a gate of "≤ 100 nM" and is excluded from means.',
         prep: go('criteria'), show: [{ sel: '#pane-criteria .crit-top .l', say: 'Start from a preset here, and **Add a criterion…** next to it.', miss: 'Load a screen first.' }], see: ['tiers', 'sensitivity'] },
       { id: 'tiers', t: 'Hit, Borderline, Unverified, Rejected', group: 'Judging', on: ['hits', 'criteria'],
         q: ['tier', 'tiers', 'borderline', 'unverified', 'rejected', 'why is it rejected', 'why borderline', 'categorias', 'por que rechazado', 'sin verificar'],
-        a: 'A **hit** passes every gate on measured numbers. **Borderline** fails nothing but sits between a pass edge and its borderline edge on at least one gate. **Rejected** fails a gate. **Unverified** means a gate could not be read: it has not passed.',
-        tip: 'Your own call (hit, maybe, reject) is kept beside the tier and never changes it.',
+        a: 'A **hit** passes every gate on measured numbers. **Borderline** fails nothing but sits between a pass edge and its borderline edge on at least one gate. **Rejected** fails a gate. **Unverified** means a gate could not be read.',
+        tip: 'Your own call (hit, maybe, reject) is kept beside the tier.',
         prep: go('hits'), show: [{ sel: '#pane-hits', say: 'The tier of each compound is here; open one to see every criterion it was read against.', miss: 'Load a screen first.' }], see: ['unverified'] },
       { id: 'unverified', t: 'Why is my compound Unverified?', group: 'Judging', on: ['hits', 'screens'],
         q: ['why unverified', 'unverified', 'not fitted', 'missing viability', 'could not be read', 'unread', 'no result', 'no verificado', 'por que sin verificar', 'falta viabilidad'],
-        a: 'One of its gates could not be read, usually because it has no result in the viability or counter-screen. A missing number is never a pass and never a zero.',
+        a: 'One of its gates could not be read, usually because it has no result in the viability or counter-screen. A missing number counts as unknown.',
         steps: ['Open the compound and look for the row marked **?**.', '**Screens → Compounds** lists who is missing from which screen.', 'If you would rather not require that gate, set its **If unread** to **Skip** on Criteria.'],
         prep: go('hits'), show: [{ sel: '#pane-hits', say: 'Open a compound: the row with a **?** is the gate that could not be read.', miss: 'Load a screen first.' }] },
       { id: 'hook', t: 'A compound with a hook', group: 'Judging', on: ['hits', 'plots', 'criteria'],
         q: ['hook', 'hook effect', 'bell shaped', 'productive window', 'dmax with hook', 'efecto gancho', 'ventana productiva'],
-        a: 'A hook is not a defect. The hook is left out of the fit, **Dmax** is the effect without it, and the **productive window** (last productive dose ÷ DC50) says how forgiving the doses are.',
+        a: 'The hook is left out of the fit, **Dmax** is the effect without it, and the **productive window** (last productive dose ÷ DC50) shows the tolerated dose range.',
         prep: go('plots'), show: [{ sel: '#pl-window', say: 'Diamonds are curves with a hook.', miss: 'Load a screen with hook data from Echo.' }] },
       { id: 'sensitivity', t: 'How stable is the hit list? (sensitivity)', group: 'Judging', on: ['sens', 'criteria', 'hits'],
         q: ['sensitivity', 'how stable', 'robust', 'robustness', 'move the threshold', 'what if i change', 'near misses', 'fragile hits', 'sensibilidad', 'robustez', 'estable', 'cambiar el umbral'],
@@ -6031,14 +6031,14 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         prep: go('sens'), show: [{ sel: '#pane-sens .sn-tiles', say: 'Tighter, as set, looser.', miss: 'Load a screen first.' }, { sel: '#pane-sens .sn-t', say: 'One row per gate; **most** marks the one the list hangs on.', miss: 'Load a screen first.' }], see: ['criteria'] },
       { id: 'health', t: 'Is the assay holding still? (screen health)', group: 'Judging', on: ['health', 'screens'],
         q: ['screen health', 'levey jennings', 'control chart', 'reference compound', 'drift', 'run to run', 'westgard', 'out of control', 'salud del ensayo', 'grafico de control', 'compuesto de referencia', 'deriva'],
-        a: 'A compound measured in every run is the assay’s own control. Each chart has one point per run: the line is the median, the others are ±1, 2 and 3 SD. A point beyond 3 SD, or two in a row beyond 2 SD on one side, is out of control; four beyond 1 SD or ten on one side is a drift or a shift.',
-        tip: 'Limits need six runs and use the median and 1.4826 × the median absolute deviation, so one bad run cannot widen its own limits. Nothing here changes a tier.',
+        a: 'Compounds measured in every run act as assay controls. Each chart has one point per run: the line is the median, the others are ±1, 2 and 3 SD. A point beyond 3 SD, or two in a row beyond 2 SD on one side, is out of control; four beyond 1 SD or ten on one side is a drift or a shift.',
+        tip: 'Limits need six runs and use the median and 1.4826 × the median absolute deviation, robust to one bad run. Tiers are not affected.',
         prep: go('health'), show: [{ sel: '#pane-health .hl-ctl', say: 'Choose the screen and whether to follow potency or Dmax. ' + NOREF, miss: 'Load a screen first.' }],
         go: [{ l: 'Load 12 simulated reference runs', fn: 'hfLoadHealthDemo' }] },
       { id: 'efficiency', t: 'LE, LLE and CNS MPO', group: 'Structures', on: ['chem', 'criteria'],
         q: ['ligand efficiency', 'lipophilic efficiency', 'lle', 'cns mpo', 'mpo', 'efficiency', 'wager', 'eficiencia de ligando', 'eficiencia lipofilica'],
         a: 'Add them from **Criteria → Add** once structures are loaded. **LE** = 1.37 × pDC50 ÷ heavy atoms, **LLE** = pDC50 − cLogP; both come from the DC50, so they are approximate for a degrader. A potency bound stays a range.',
-        tip: 'CNS MPO is Wager’s six desirabilities. ClogD and pKa come from your structure file; without them the score is a range, never a 0 or a 1.',
+        tip: 'CNS MPO is Wager’s six desirabilities. ClogD and pKa come from your structure file; without them the score is a range.',
         prep: go('chem'), show: [{ sel: T('chem'), say: 'Structures are added on **Chemistry**.' }] },
       { id: 'export', t: 'Export: workbook, report, cherry-pick', group: 'Results', on: ['export'],
         q: ['export', 'report', 'pdf report', 'workbook', 'excel', 'cherry pick', 'retest', 'save project', 'print', 'exportar', 'informe', 'informe pdf', 'libro de excel', 'guardar proyecto'],
@@ -7301,7 +7301,7 @@ var ChartKit = (function(){
     function scaleNote(){
       var el = panel.querySelector('#ck-scalenote'); if (!el || !scene) return;
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
-      el.innerHTML = spec.scale ? 'Everything in the figure is drawn in proportion to its width, so the page can be resized without changing how it looks. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are real points: a smaller page holds the same type and lines, so they take more of it.';
+      el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
     function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){

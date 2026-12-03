@@ -5,7 +5,7 @@
 // perspective and a colour tuning behind for the next one). Pastel first: the figure Jon makes most is a pastel one.
 var LOOK_BASE={style:'cartoon',color:'chain',palette:'pastel',uniformColor:'#5e87c5',lighting:'soft',depth:0,border:'thin',bg:'white',projection:'perspective',perspective:50,pastel:0,surfaceOpacity:0.55,hsl:{h:0,s:100,l:100},ligColors:{}};
 var PRESETS=[
-  {grp:'Figures',id:'paper',n:'Pastel paper',d:'A soft pastel colour per chain, soft light, white, no perspective — the figure for a paper',sw:'linear-gradient(135deg,#9fc5e8 0 34%,#f4b6b2 0 68%,#b6d7a8 0)',
+  {grp:'Figures',id:'paper',n:'Pastel paper',d:'Pastel colour per chain, soft light, white background, no perspective',sw:'linear-gradient(135deg,#9fc5e8 0 34%,#f4b6b2 0 68%,#b6d7a8 0)',
    s:{projection:'orthographic'}},
   {id:'structure',n:'By structure',d:'Helices, sheets and loops in soft colours',sw:'linear-gradient(135deg,#f4b6b2 0 34%,#f9cb9c 0 68%,#d9d9d9 0)',
    s:{color:'ss',pastel:55,projection:'orthographic'}},

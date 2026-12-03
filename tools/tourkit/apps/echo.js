@@ -10,7 +10,7 @@
   var MISS = 'This fills in once an analysis has been run.';
   tourRegister({
     id: 'echo', name: 'Echo Dose Response',
-    blurb: 'Echo Dose Response fits a 4-parameter curve to every compound of a plate-reader screen dosed with a Labcyte Echo. Drop the Echo transfer file and the reader files, say where the controls are, and it gives you **DC50, Dmax and a quality flag** for each — with the curves, the plates and every export. A **Gradient Planner** designs the dose series for the Echo.',
+    blurb: 'Echo Dose Response fits 4-parameter curves to plate-reader screens dosed with a Labcyte Echo: load the transfer and reader files, set the controls, and get **DC50, Dmax and a quality flag** per compound, with curves, plates and exports. The **Gradient Planner** designs Echo dose series.',
     where: function(){
       var g = document.getElementById('panel-gradient'); if (g && g.classList.contains('active')) return 'gradient';
       if (setupOpen()) { var a = document.querySelector('.setup-stab.active'); return 'setup-' + (a ? a.getAttribute('data-tab') : 'files'); }
@@ -22,7 +22,7 @@
       load: function(){ analysisOn(); if (!setupOpen()) openSetupModal(); switchSetupTab('files'); loadTestData(); setTimeout(function(){ try { runPipeline(); } catch (e) {} }, 1800); }, wait: 25000 },
     intro: [{ t: 'Welcome to Echo Dose Response',
       b: 'Files in, **a DC50 for every compound** out: Setup reads the Echo transfer file and the reader files, a 4-parameter curve is fitted to each compound, and the tabs show the numbers, the curves, the plates and the exports. About a minute; **Esc** leaves it at any point.',
-      nodata: 'The results tabs need an analysis to show anything. The button loads the bundled example (one transfer file, six reader plates) and runs it — only if you press it.' }],
+      nodata: 'The results tabs need an analysis. The button loads and runs the example (one transfer file, six reader plates).' }],
     outro: [{ t: 'Come back any time', sel: tabSel('guide'), place: 'bottom', go: tabGo('guide'),
       b: 'The **Guide** tab has all of this in writing, plus Properties, Console, Protocol and Source Plate — each with its own tour — the words used, and what to do when a number looks wrong.' }],
     quick: [
@@ -33,14 +33,14 @@
       'Take the numbers out with **Export** on Results — inside dHUB, **Send to** carries them to Labbook, Hit Finder or Ribbon.'],
     tabs: [
       { id: 'setup-files', label: 'Setup › Files', tag: 'Setup', sel: '.setup-stab[data-tab="files"]', go: setupGo('files'), head: false,
-        lead: 'Where the data comes in, and how it is read. Setup is five steps — Files, Assay, Analysis, Output, Review — walked with **Back** and **Next**; **Run Analysis** is on the last. It opens by itself while there is nothing to look at, and comes back any time with the **Setup** button.',
+        lead: 'Data import and analysis settings. Setup has five steps — Files, Assay, Analysis, Output, Review — walked with **Back** and **Next**; **Run Analysis** is on the last. It opens by itself while there is nothing to look at, and comes back any time with the **Setup** button.',
         do: ['Drop the **Echo transfer CSV** (or choose it). Several files are fine.',
           'Drop the **PHERAstar** XLS/XLSX files — **one per plate**, each named exactly like the plate barcode in the Echo file.',
           'Optionally add a **SMILES** CSV for structures and properties.',
           'Under **How the files are read**, leave **Echo header rows to skip** (8 for standard Echo Plate Reformat output) and **PHERAstar data location** alone unless a file is read wrongly.',
           '**Open project** / **Save project** keep a whole setup — files, settings and what you left out — in one `.echo.json`.'],
-        ref: [['Echo CSV', 'Needs **Sample ID** (or **Sample Name** when Sample ID is empty), **Destination Plate Barcode**, **Destination Well** and **Destination Concentration**. The unit is read from **Destination Concentration Units** (M if absent). Comma, semicolon and tab files all work. A transfer whose **Transfer Status** is not OK never reached the plate and is left out.'],
-          ['PHERAstar XLS / XLSX', 'The lettered grid is found automatically (or give its A01 cell under How the files are read). A cell that is not a number — OVRFLW, blank — is left unread; it is never counted as 0 %, and the Console says how many.'],
+        ref: [['Echo CSV', 'Needs **Sample ID** (or **Sample Name** when Sample ID is empty), **Destination Plate Barcode**, **Destination Well** and **Destination Concentration**. The unit is read from **Destination Concentration Units** (M if absent). Comma, semicolon and tab files all work. A transfer whose **Transfer Status** is not OK is left out.'],
+          ['PHERAstar XLS / XLSX', 'The lettered grid is found automatically (or give its A01 cell under How the files are read). Non-numeric cells (OVRFLW, blank) are left unread; the Console counts them.'],
           ['SMILES CSV', 'Two columns, **Sample ID** and **SMILES**. Needs the chemistry toolkit (RDKit), fetched from the internet the first time — offline, only structures are unavailable.'],
           ['Load test data', 'A bundled example: one Echo CSV and six plates. It is only used when you press it.']],
         watch: [{ k: 'tip', t: 'A file name that does not match any barcode is the usual reason a plate has no data. **Review** names the plates that have no reader file.' }],
@@ -57,7 +57,7 @@
           ['Multiple assay types', 'Analyse HiBiT and viability plates of one transfer file together, with a panel each.']],
         steps: [
           { deep: true, sel: '#p-assay', t: 'Name the run', place: 'right',
-            b: 'The **Assay ID** names the exports and the History entry. Run it again with the same name and it becomes the next **version** of one analysis, not a copy.' },
+            b: 'The **Assay ID** names the exports and the History entry. Run it again with the same name and it becomes the next **version** of that analysis.' },
           { deep: true, sel: '#p-group-mode', t: 'Group plates by', place: 'right',
             b: 'The group is what a curve is compared within and what colours its badge — usually the target. It is read from the plate barcode; the preview lists what was found.' }] },
 
@@ -67,13 +67,13 @@
           'Set the **flags**: hook effect threshold, minimum R², maximum replicate SD. Each can be switched off with its box.',
           'Set the **constraints**: top (usually 100 %), a fixed or free bottom and Hill slope, and a floor on the bottom.'],
         ref: [['Control wells', 'The vehicle-only wells: each plate is normalised to the mean of these. They cannot be blank — name them, or tick **No normalisation**.'],
-          ['Smart DMSO control', 'Instead of the plain mean, learns the reference from each plate’s own controls: a plainly wrong control is left out and row, odd/even-row and left-to-right effects are corrected only where the data show they are real. Off, the numbers are exactly the plain plate mean.'],
+          ['Smart DMSO control', 'Learns each plate’s reference from its controls: outliers are dropped; row, odd/even-row and left-to-right effects are corrected when supported. Off: plain plate mean.'],
           ['Hook threshold (Δ%)', 'A hook is signal that rises again at the highest doses. If the mean at the top dose exceeds the mean two steps lower by more than this, that point is flagged (orange ×) and left out of the fit. Default 10. Right-click the curve in Curves to put it back.'],
           ['Min R² for fit', 'A curve below this is still reported, but flagged. Default 0.9 (the same in Lumina and Beacon).'],
           ['Max replicate SD', 'Largest SD (% of control) tolerated at any concentration before the curve is flagged as noisy. Default 25.'],
           ['Top constrain · Fix bottom · Fix Hill', 'Constrain the 4-parameter fit. A top ≤ 0, a Hill slope ≤ 0 or a fixed bottom above the top stops the run with the reason, instead of flagging every curve.'],
           ['An emptied number', 'Falls back to its default, and the Console says so.']],
-        watch: [{ k: 'warn', t: 'With neither control wells nor **No normalisation**, the analysis stops and says so — it never fits raw counts as if they were percentages.' }],
+        watch: [{ k: 'warn', t: 'With neither control wells nor **No normalisation**, the analysis stops and says so.' }],
         steps: [
           { sel: '#p-ctrl', t: 'Where the controls are', place: 'right',
             b: 'The vehicle-only wells every plate is scaled to: `B12-O12`, a rectangle `B22:O23`, or a mix. **⊞ Grid** lets you paint them. This is the single setting that moves every number.' },
@@ -88,7 +88,7 @@
           ['Normalisation audit', 'Whether a curve’s potency changes with how it was normalised — see Results.']],
         steps: [
           { sel: '#p-nd', t: 'Flat curves', place: 'bottom',
-            b: 'A curve that barely moves has no real midpoint. With this on, its potency reads **n.d.** everywhere instead of a number nobody measured.' }] },
+            b: 'With this on, a curve that barely moves reads **n.d.** everywhere.' }] },
 
       { id: 'setup-review', label: 'Setup › Review', tag: 'Setup', sel: '.setup-stab[data-tab="review"]', go: setupGo('review'), head: false,
         lead: 'Before anything is fitted: the files are read with the settings as they stand, and it says what is about to happen and what is wrong.',
@@ -98,7 +98,7 @@
         ref: [['Plates', 'One line per plate: reader file, group (editable), wells dosed, controls read, control mean ± CV.']],
         steps: [
           { sel: '#rv-body', t: 'Check before you fit', place: 'left',
-            b: 'It reads the files with the current settings — nothing is fitted yet — and says how many curves it will make and what is wrong, each problem with a button to the setting. Then **Run Analysis**.',
+            b: 'Checks the files with the current settings: how many curves, and any problems, each with a button to the setting. Then **Run Analysis**.',
             miss: 'Once files are loaded, this says how many curves will be fitted and lists what to fix first.' }] },
 
       { id: 'results', label: 'Results', sel: tabSel('results'), go: tabGo('results'), needs: 'data',
@@ -116,7 +116,7 @@
           ['95 % CI', 'The confidence interval of the DC50.'],
           ['Normalisation · vs plain mean', 'How the 100 % reference of the curve’s plates was set, and whether the potency changes if the plain plate mean is used instead — **Same** or **Differs**.'],
           ['Buttons', '**Compare…** (two analyses from History), **Copy table**, **Export ▾** — the results workbook (with every well in its *Raw data* sheet), the Screen table Hit Finder reads, the curve PDFs — and inside dHUB **Send to ▾** — Labbook, Hit Finder, Ribbon.']],
-        watch: [{ k: 'tip', t: 'A curve flagged *No effect* barely moves, or is no better than a flat line through its own readings (F test, p ≥ 0.05) — its potency is n.d. and it is left off potency plots. A midpoint beyond the doses tested is a bound, not a value.' }],
+        watch: [{ k: 'tip', t: 'A curve flagged *No effect* barely moves, or is no better than a flat line through its own readings (F test, p ≥ 0.05) — its potency is n.d. and it is left off potency plots. A midpoint beyond the doses tested is a bound.' }],
         steps: [
           { sel: '#results-panel .results-tbl-scroll table', t: 'One row per curve', place: 'top', miss: MISS,
             b: 'DC50, Dmax, Hill, R², the flag and why, the confidence interval and how the curve was normalised. **Click a header to sort**; hover an n.d. for the number behind it.' },
@@ -170,7 +170,7 @@
           '**Patterns**: what the compounds that behave alike have in common — a family (GX), a place on the chemistry plate (projectX_A1: row, column, half, edge) or on the assay plate — with the DMSO wells telling the two plates apart.'],
         ref: [['Plate QC', 'From the raw control wells: **Z′** (when 0 % wells are set), S/B, control CV, drift down the rows and across the columns, edge effect, and the reference the normalisation used. The verdict uses the control CV when Z′ cannot be computed, and says so.'],
           ['Compare', 'Scatter with the identity line, r, median ratio and the share within tolerance, plus the ten worst pairs. Same-well matching adds a difference map.'],
-          ['Patterns', 'Hook, no effect, Dmax and potency against family, chemistry-plate position (read from names like **projectX_A1**) and assay-plate position, each group compared with the rest of its own plate, every comparison corrected together (q). A pattern says what it points to: **the source plate**, **the assay plate** (the DMSO wells there read off too), **the compounds**, or **cannot separate** when the same compounds share a place on both and the DMSO cannot decide. *Suggestive* is q ≤ 0.2: a place to look, not a conclusion.'],
+          ['Patterns', 'Hook, no effect, Dmax and potency against family, chemistry-plate position (read from names like **projectX_A1**) and assay-plate position, each group compared with the rest of its own plate, every comparison corrected together (q). A pattern says what it points to: **the source plate**, **the assay plate** (the DMSO wells there read off too), **the compounds**, or **cannot separate** when the same compounds share a place on both and the DMSO cannot decide. *Suggestive*: q ≤ 0.2.'],
           ['Echo transfers', 'Colours wells by what the Echo did; a failed transfer is drawn crossed in red.'],
           ['Wells CSV', 'Every well — or only the ones your search matches — with raw, normalised signal, role, whether it is left out of its fit, and the Echo status.'],
           ['Send to Labbook', 'Attaches the QC table and each plate as a picture to an experiment.']],
@@ -217,7 +217,7 @@
           '**Pin** ★ an analysis or version to keep it when space runs short.'],
         ref: [['One entry per name', 'The Assay ID is the identity: any run called the same is a new version of one analysis, whatever its files. A blank or default name is “unnamed”; rename it with the pencil, and renaming to an existing name merges them.'],
           ['Versions', 'The same settings and the same outcome add nothing (they count as a re-run); a different setting is the next version and says what changed (“Min R² 0.8 → 0.9”). Editing curves of a loaded analysis updates that version.'],
-          ['Where it lives', 'In this browser’s IndexedDB. Inside dHUB it is also backed up and synced between your devices — merged, never replaced. Input files stay on the device (up to ~80 MB).']],
+          ['Where it lives', 'In this browser’s IndexedDB. Inside dHUB it is also backed up and synced between your devices — merging. Input files stay on the device (up to ~80 MB).']],
         steps: [
           { sel: '#history-panel', t: 'Analyses, by name', place: 'top',
             b: 'One line per analysis, with its versions underneath. **Re-analyse…** brings the files and settings back to Setup; **Compare** sets two versions side by side, compound by compound.',
@@ -244,10 +244,10 @@
           '**Export CSV** writes the transfer plan the Echo method is set up from; **Copy summary** copies a text version.'],
         ref: [['Colours', 'Shaded boxes are what you type, plain ones are calculated. **Red**: not possible from that stock (under one 2.5 nL drop, or over the max transfer). **Amber**: possible, but more than 10 % off the plan. The outlined cell is where the point is dispensed from.'],
           ['Status', '✓ within 0.2 % of the plan, ~ within 10 %, “N % off” in red when a point cannot be reached closely.'],
-          ['Stock choice', 'For each point, the stock that lands nearest the plan; a tie goes to the more concentrated stock. Every well is backfilled to the same DMSO total, so a smaller transfer saves nothing.'],
-          ['Intermediates', 'Always made in one step from Source, never from another intermediate. They are boxes like any other: the planner only changes them when you press **✦ Suggest intermediates**.'],
+          ['Stock choice', 'For each point, the stock that lands nearest the plan; a tie goes to the more concentrated stock. Every well is backfilled to the same DMSO total.'],
+          ['Intermediates', 'Always made in one step from Source, never from another intermediate. Editable; only **✦ Suggest intermediates** changes them.'],
           ['Stock volumes', 'In Plate prep: for each compound, what each well holds, how much the run draws and what is spare — red and “short by” when it will not be enough.']],
-        watch: [{ k: 'tip', t: 'Typing into a box never loses your place: the planner re-plans after a short pause, and a half-typed number such as `0.` is left alone.' }],
+        watch: [{ k: 'tip', t: 'The planner re-plans after a short pause in typing.' }],
         steps: [
           { deep: true, sel: '#eg-in-card', t: '1 · What you type', place: 'right',
             b: 'Start from a **preset** or set the assay volume, the maximum DMSO and the series yourself. Every well is backfilled to the same DMSO total.' },
@@ -263,9 +263,9 @@
       ['Dmax', 'The span of the curve (top − bottom): how much of the signal the compound removes at most.'],
       ['4PL', 'The 4-parameter logistic curve: bottom, top, midpoint and Hill slope.'],
       ['Hook', 'Signal that comes back at the highest concentrations. Those points are left out of the fit.'],
-      ['Flag', 'The fitter’s opinion that a curve needs a look. Only **your** exclusions change what is reported; a flag never deletes a number.'],
+      ['Flag', 'The fitter’s opinion that a curve needs a look. Only **your** exclusions change reported values.'],
       ['n.d.', 'No midpoint: the curve barely moves.'],
-      ['Bound', 'A midpoint beyond the doses tested (`EC50>range` or `EC50<range`) — a limit, not a value.'],
+      ['Bound', 'A midpoint beyond the doses tested (`EC50>range` or `EC50<range`): a bound.'],
       ['Vehicle · control', 'The wells with solvent only: the 100 % reference.'],
       ['Z′ · S/B · CV', 'Plate quality: separation between the controls, signal to background and the scatter of the controls.'],
       ['Group', 'What a curve is compared within — usually the target — read from the plate barcode.']],

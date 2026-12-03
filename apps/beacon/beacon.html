@@ -2096,7 +2096,7 @@ var NewKit = (function(){
       back.innerHTML = '<div class="nk-dlg" role="dialog" aria-modal="true" aria-label="New ' + esc(noun) + '"><h3>New ' + esc(noun) + '</h3>' +
         '<p>' + (from ? '“' + esc(from) + '”' : 'This ' + esc(noun)) + ' is kept in History as it is now.</p>' +
         '<div class="nk-opts"><button type="button" class="nk-opt" data-k="blank">' + IC.blank + '<div><b>Start empty</b><span>Back to the beginning with Setup open.</span></div></button>' +
-        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A copy with the same readings, layout and settings, to change only what is different. It is saved on its own.</span></div></button></div>' +
+        '<button type="button" class="nk-opt" data-k="copy">' + IC.copy + '<div><b>Keep these inputs</b><span>A separate copy with the same readings, layout and settings.</span></div></button></div>' +
         '<div class="nk-foot"><button type="button" class="nk-cancel" data-k="cancel">Cancel</button></div></div>';
       var prev = document.activeElement;
       function done(k){
@@ -2200,7 +2200,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       <span class="bn-meta" id="bn-meta"></span>
     </div>
     <div class="bn-acts">
-      <select id="assay-mode" class="lm-assay" onchange="bSetAssay(this.value)" aria-label="Assay" title="Protein–protein: two proteins that interact, the signal rises (gain of signal). Tracer displacement: a protein and a tracer a compound pushes off, the signal falls.">
+      <select id="assay-mode" class="lm-assay" onchange="bSetAssay(this.value)" aria-label="Assay" title="Protein–protein: interaction raises the signal. Tracer displacement: a compound displaces the tracer and the signal falls.">
         <option value="gain">Protein&ndash;protein</option>
         <option value="displacement">Tracer displacement</option>
       </select>
@@ -2215,7 +2215,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     <div class="lm-steps" id="lm-steps"></div>
     <div class="rotate-note" id="lm-rotate" role="note">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="8" height="13" rx="1.6"/><rect x="12.5" y="13.5" width="9" height="6" rx="1.4"/><path d="M14 7.2c2.7.3 4.6 1.8 5.2 4.2"/><path d="M19.6 8.6l-.4 3.2-3-.7"/></svg>
-      <div><b>Turn your phone sideways</b>A 384-well plate is 24 columns wide, too many to read or tap on a portrait screen. Turn the phone to landscape to read it — or switch to 96-well with the dropdown below.</div>
+      <div><b>Turn your phone sideways</b>Turn the phone to landscape to read a 384-well plate, or switch to 96-well below.</div>
     </div>
 
     <div class="lm-body" id="lm-body">
@@ -3107,7 +3107,7 @@ function bRename(v){
 }
 function bClearAll(){
   if (!bHasAnything()) { beaconToast('There is nothing to clear.'); return; }
-  beaconAsk('Clear everything?', 'Every plate, reading, layout and the name of this analysis are cleared and Beacon starts again from an empty 96-well protein–protein plate. What was saved in History stays there, and ⌘Z brings it all back here.', { ok: 'Clear all', danger: true }, function(ok){
+  beaconAsk('Clear everything?', 'Clears all plates, readings, layout and name. History is kept; ⌘Z undoes it.', { ok: 'Clear all', danger: true }, function(ok){
     if (!ok) return;
     bClearCore();
     beaconToast('Cleared — ⌘Z brings it back.');
@@ -4253,12 +4253,12 @@ function bIdleHtml(){
   if (!pl) return '<b>Paste the plate.</b>Copy its values in Excel and press ⌘V, or drop the reader export on this card.';
   var kd = bKinds(), disp = state.assayMode === 'displacement', rows = [], t;
   var base = bBase(pl), ser = bSeriesOnPlate(pl);
-  if (!bHasReads(pl)) t = '<b>Copy the donor grid in Excel and press ⌘V.</b>The wells above are this plate — 96 or 384, it takes the size of what you paste. Then the acceptor. Or drop the PHERAstar export.';
+  if (!bHasReads(pl)) t = '<b>Copy the donor grid in Excel and press ⌘V.</b>The plate takes the size of what you paste (96 or 384). Then paste the acceptor, or drop the PHERAstar export.';
   else if (!bComplete(pl)) t = '<b>This plate needs its ' + (Object.keys(pl.donor).length ? 'acceptor' : 'donor') + ' channel.</b>Paste the grid or drop the file — the strip above the plate says which channel ⌘V goes to.';
-  else if (!kd.flat && !kd.cpd && !kd.trc) t = '<b>Drag across wells to say what they are.</b>A column of controls, a block of dose series — the panel asks only what it needs. The numbers are already here.';
+  else if (!kd.flat && !kd.cpd && !kd.trc) t = '<b>Drag across wells to say what they are.</b>For example a column of controls or a block of dose series.';
   else if (!base) t = '<b>Mark the ' + (disp ? 'no-tracer' : 'no-ligand') + ' wells.</b>That is what the corrected mBRET subtracts (the donor-only wells do when there are none). Until then the plate shows raw mBRET.';
   else if (disp && !kd.trc) t = '<b>Mark the tracer titration.</b>A series of tracer concentrations gives its Kd, and from it the Ki of each compound.';
-  else if (!ser.length) t = '<b>Add a dose series if this plate has one.</b>Drag across it and give its top concentration and dilution — or leave the plate as it is and read it from Results.';
+  else if (!ser.length) t = '<b>Add a dose series if this plate has one.</b>Drag across it and set its top concentration and dilution, or go to Results.';
   else t = '<b>Ready.</b>Results are up to date. Drag across any wells to change what they are.';
   BM_ROLES.forEach(function(r){
     var w = bWellsOf(function(m){ return m.k === r.key; });
@@ -4654,14 +4654,14 @@ function copyPrism(){
 function bGraphSlot(el){
   var dd = bHasVehicle() ? bDoseData(true) : null, v = dd && dd.rel, mk = bHasVehicle(), nr = dd && dd.noRef && dd.noRef.length ? dd.noRef.slice(0, 3).join(', ') + (dd.noRef.length > 3 ? ' and ' + (dd.noRef.length - 3) + ' more' : '') : '';
   el.innerHTML = v ? '<span class="bg-ybar"><span>Y axis</span><span class="seg" role="group" aria-label="Y axis"><button type="button" data-y="rel"' + (BG_Y === 'rel' ? ' class="active"' : '') + '>Relative to vehicle</button><button type="button" data-y="corr"' + (BG_Y === 'corr' ? ' class="active"' : '') + '>Corrected mBU</button></span></span><span class="ck-sep"></span>'
-    : '<span class="bg-novehicle">' + (mk ? (nr ? 'No control above the baseline for ' + nr + (bHasRules() ? ' (see the Normalisation tab)' : '') + ', so there is nothing to be relative to: the Y axis is corrected mBU.' : 'The vehicle wells are not above the no-ligand baseline, so there is nothing to be relative to: the Y axis is corrected mBU.') : 'No vehicle wells are marked, so the Y axis is corrected mBU. Mark the vehicle (DMSO) wells to plot relative to it.') + '</span><span class="ck-sep"></span>';
+    : '<span class="bg-novehicle">' + (mk ? (nr ? 'No control above the baseline for ' + nr + (bHasRules() ? ' (see the Normalisation tab)' : '') + ', so there is nothing to be relative to: the Y axis is corrected mBU.' : 'Vehicle wells are not above the no-ligand baseline, so the Y axis is corrected mBU.') : 'No vehicle wells are marked, so the Y axis is corrected mBU. Mark the vehicle (DMSO) wells to plot relative to it.') + '</span><span class="ck-sep"></span>';
   el.querySelectorAll('[data-y]').forEach(function(b){ b.onclick = function(){ BG_Y = b.dataset.y; if (_bgKit) _bgKit.refresh(); }; });
 }
 function bGraphShow(){
   var ready = bReadyPlates(), has = ready.some(function(pl){ return bSeriesOnPlate(pl).length; });
   var em = document.getElementById('bg-empty'), root = document.getElementById('bg-root');
   em.innerHTML = has ? '' : (ready.length
-    ? bEmpty('graph', 'No compounds to draw yet', 'The figure is made from the compounds on your plates — mark a dose series (or the concentrations you tested) and it appears here, ready for a paper.', 'Mark compounds', 'bGoCompounds()')
+    ? bEmpty('graph', 'No compounds to draw yet', 'Mark a dose series (or the tested concentrations) to make the figure.', 'Mark compounds', 'bGoCompounds()')
     : bEmpty('graph', 'Nothing to draw yet', 'Read a plate first, then mark its compounds: the figure — bars or dose–response curves, with error bars, PNG at 1200 dpi and PDF — is made from them.', 'Go to the plate', "switchTab('plate')", '<button class="lm-link bn-empty-alt" onclick="bsOpen()">Open Setup</button>'));
   root.style.display = has ? '' : 'none';
   if (!has) return;
@@ -4963,7 +4963,7 @@ function bLbOpen(){
   if (!d) {
     d = document.createElement('div'); d.id = 'blb';
     d.innerHTML = '<div class="blb-card" role="dialog" aria-modal="true" aria-labelledby="blb-t">' +
-      '<div class="blb-hd"><div><h2 id="blb-t">Layout from Labbook</h2><p>Pick the experiment. Its compounds, concentrations and controls go onto the plates; the readings stay as they are.</p></div>' +
+      '<div class="blb-hd"><div><h2 id="blb-t">Layout from Labbook</h2><p>Pick the experiment: its compounds, concentrations and controls go onto the plates. Readings are kept.</p></div>' +
       '<button type="button" class="blb-x" onclick="bLbClose()" aria-label="Close"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
       '<div class="blb-body"><div class="blb-side"><input type="search" id="blb-q" placeholder="Search by code, title or project" aria-label="Search experiments" autocomplete="off"><div class="blb-list" id="blb-list"></div></div><div class="blb-main" id="blb-main"></div></div>' +
       '<div class="blb-ft"><span class="blb-status" id="blb-status" role="status"></span><button type="button" class="btn btn-sec" onclick="bLbClose()">Cancel</button><button type="button" class="btn btn-primary" id="blb-ok" onclick="bLbUse()">Use this layout</button></div></div>';
@@ -5237,7 +5237,7 @@ function renderNorm(){
   var lay = '<div class="nm-lay">' + (state.plates.length > 1 ? '<select class="nm-sel" style="align-self:flex-start" aria-label="Plate" onchange="nmPlate(this.value)">' + state.plates.map(function(pl, i){ return '<option value="' + i + '"' + (i === NM_PLATE ? ' selected' : '') + '>' + esc(bPlateName(i)) + '</option>'; }).join('') + '</select>' : '') + '<div class="sx-mini-wrap">' + bMiniHtml(state.plates[NM_PLATE], true) + '</div></div>';
   root.innerHTML = '<div class="rs-head"><div class="rs-title">Normalisation<span class="sub">wells divided by other wells</span></div><div class="rs-acts"><button class="btn btn-sec" onclick="nmGoPlate()">Add a rule on the plate</button></div></div>' +
     '<div class="rs-body"><div class="rs-left"><div class="card rs-card"><div class="card-hdr">Rules</div><div class="rs-tbl bare nm-tbl"><table><thead><tr><th>Wells normalised</th><th>Divided by</th><th class="num">Corrected mBU</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="rs-foot">Each well in a rule is divided by the mean of the wells it is set against, each plate first corrected against its own no-ligand wells. Potencies and fits are made on corrected mBU and do not depend on this: it sets the relative Y axis of the Graph, the Prism tables and the Excel workbook.</p></div></div>' +
+    '<p class="rs-foot">Each well in a rule is divided by the mean of the wells it is set against, each plate first corrected against its own no-ligand wells. This sets the relative Y axis in Graph, Prism tables and Excel; potencies are fitted on corrected mBU.</p></div></div>' +
     '<div class="rs-right"><div class="card rs-card"><div class="card-hdr">Layout</div>' + lay + '</div></div></div>';
 }
 // What was divided by what, for the workbook.
@@ -5278,7 +5278,7 @@ function renderResults(){
   var qc = plates.map(function(pl){ return { pl: pl, q: bPlateQC(pl) }; });
   var anyQ = qc.some(function(x){ return x.q.base || x.q.veh; });
   var cQ = '<div class="card rs-card"><div class="card-hdr">Plate quality</div>';
-  if (!anyQ) cQ += '<p class="empty-note">Mark the ' + (disp ? 'no-tracer' : 'no-ligand') + ' wells and the vehicle wells on the Plate tab — this fills in with the baseline, the assay window and Z′.</p>';
+  if (!anyQ) cQ += '<p class="empty-note">Mark the ' + (disp ? 'no-tracer' : 'no-ligand') + ' wells and vehicle wells on the Plate tab to get the baseline, assay window and Z′.</p>';
   else {
     cQ += '<div class="rs-tbl bare"><table><thead><tr><th>Plate</th><th class="num">Baseline<span class="hu"> mBU</span></th><th class="num">Vehicle<span class="hu"> mBU</span></th><th class="num">Window</th><th class="num">S/B</th><th class="num">Z′</th></tr></thead><tbody>';
     qc.forEach(function(x){
@@ -5306,7 +5306,7 @@ function renderResults(){
           return '<tr><td style="text-align:left"><span class="ctrl-dot" style="background:' + x.color + '"></span>' + esc(x.label) + '</td><td>' + x.n + '</td><td>' + (x.donor === null ? '–' : Math.round(x.donor).toLocaleString()) + (x.donorSd !== null ? ' <span class="sd">± ' + Math.round(x.donorSd).toLocaleString() + '</span>' : '') +
             '</td><td>' + (x.acceptor === null ? '–' : Math.round(x.acceptor).toLocaleString()) + (x.acceptorSd !== null ? ' <span class="sd">± ' + Math.round(x.acceptorSd).toLocaleString() + '</span>' : '') +
             '</td><td>' + (x.mbret === null ? '–' : x.mbret.toFixed(1)) + (x.mbretSd !== null ? ' <span class="sd">± ' + x.mbretSd.toFixed(1) + '</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-        '<p class="rs-foot">Raw counts, not the ratio: what you check here is whether the donor fired at all (no substrate, mock should be near zero) and whether the acceptor channel is clean (donor only).</p>';
+        '<p class="rs-foot">Raw counts. Check the donor signal (no substrate and mock near zero) and the acceptor background (donor only).</p>';
     }
     cC += '</div>';
   }
@@ -6031,7 +6031,7 @@ function bsReadings(){
     '<section class="sx-group"><div class="sx-ghd"><span class="sx-gt">Reader files</span><span class="sx-gs"><button class="sx-link" onclick="loadTestData(\'gain\');bsRefresh()">Protein–protein demo</button> · <button class="sx-link" onclick="loadTestData(\'displacement\');bsRefresh()">Tracer displacement demo</button></span></div><div class="sx-gb">' +
       '<div class="sx-drop" id="bs-drop" role="button" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg><div><b>Drop the Excel files or click to choose them</b>PHERAstar “Table End point” .xlsx, or .csv / .txt grids. Every plate in a file is read; a second file becomes the next plate.</div></div>' +
       '<div class="sx-plates" id="bs-plates"></div></div></section>' +
-    '<section class="sx-group"><div class="sx-ghd"><span class="sx-gt">Paste from Excel</span><span class="sx-gs" id="bs-paste-for"></span></div><div class="sx-gb"><div class="sx-f"><textarea id="bs-paste" rows="3" spellcheck="false" placeholder="Copy the donor grid in Excel, click here and paste (⌘V) — then the acceptor. Two grids at once, or a “Well” table, work too."></textarea><div class="sx-hint">Row letters and a header row are recognised; a decimal comma is a decimal.</div></div></div></section>' +
+    '<section class="sx-group"><div class="sx-ghd"><span class="sx-gt">Paste from Excel</span><span class="sx-gs" id="bs-paste-for"></span></div><div class="sx-gb"><div class="sx-f"><textarea id="bs-paste" rows="3" spellcheck="false" placeholder="Copy the donor grid in Excel, click here and paste (⌘V) — then the acceptor. Two grids at once, or a “Well” table, work too."></textarea><div class="sx-hint">Row letters, a header row and decimal commas are recognised.</div></div></div></section>' +
     '<section class="sx-group"><div class="sx-ghd"><span class="sx-gt">Or type the values</span><button class="sx-link" id="bs-hand-tog">' + (BS.hand ? 'Hide the grid' : 'Show the grid') + '</button></div><div class="sx-gb sx-hand' + (BS.hand ? ' open' : '') + '" id="bs-hand"></div></section>';
   bsPlatesList(); if (BS.hand) bsHand();
 }
@@ -6095,7 +6095,7 @@ function bsControls(){
       (multi ? '<div class="sx-f">' + bsPlateChips() + '<label style="margin-top:8px;gap:8px;cursor:pointer"><input type="checkbox" id="bs-all"' + (BS.all ? ' checked' : '') + '> The same wells on every plate</label></div>' : '') +
       '<div id="bs-ctls">' + BM_ROLES.map(function(r){
         return '<div class="sx-ctl" data-k="' + r.key + '"><i style="background:' + r.color + '"></i><div class="t"><b>' + esc(bRoleLabel(r.key)) + '</b><span>' + esc(r.hint) + '</span></div><input type="text" data-role="' + r.key + '" placeholder="e.g. A1:D1" aria-label="Wells of ' + esc(bRoleLabel(r.key)) + '" spellcheck="false" autocomplete="off"><span class="n"></span></div>';
-      }).join('') + '</div><div class="sx-hint">Type wells or ranges — <b>A1:D1</b>, <b>E1:F1, H2</b> — and press Enter or leave the box. Empty clears that control.</div><div class="sx-hint"><b>Drag on the plate</b> to mark wells: pick a control on the left, then drag a box over its wells (a row letter or a column number takes the whole line; a drag that starts on a well already marked clears them; Esc cancels the drag).</div></div></section></div>' +
+      }).join('') + '</div><div class="sx-hint">Type wells or ranges — <b>A1:D1</b>, <b>E1:F1, H2</b> — and press Enter or leave the box. Empty clears that control.</div><div class="sx-hint"><b>Drag on the plate</b> to mark wells: pick a control on the left, then drag a box over its wells (a row letter or column number takes the line; dragging from a marked well clears; Esc cancels).</div></div></section></div>' +
     '<div class="sx-side"><div class="sx-hint" id="bs-brush" style="margin:0 0 8px"></div><div class="sx-mini-wrap" id="bs-mini-c"></div></div></div>';
   bsCtlFill(); bsMiniInto('bs-mini-c'); bsBrush(BS.brush);
   SetupKit.paint(bsEl('bs-mini-c'), { rows: bPl().rows, cols: bPl().cols, has: function(id){ var m = bPl().map[id]; return !!(m && m.k === bsBrushKey()); }, apply: function(ids, add){ bsPaint(ids, add); } });
@@ -6965,12 +6965,12 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
   var MISS = 'This fills in once a plate is loaded.';
   tourRegister({
     id: 'beacon', name: 'Beacon',
-    blurb: 'Beacon reads **NanoBRET plates** from the PHERAstar: the mBRET of every well, the controls it was read against, assay quality (Z′) and a dose–response for every compound. The plate is on screen from the start: paste the values onto it from Excel, or drop the export — say which wells are which by dragging across them, and read the result.',
+    blurb: 'Beacon reads **NanoBRET plates** from the PHERAstar: the mBRET of every well, the controls it was read against, assay quality (Z′) and a dose–response for every compound. Paste values from Excel or drop the export, drag across wells to assign them, and read the results.',
     where: function(){ return activeTab; },
     data: { label: 'Load the demo plates', has: function(){ return beaconReady(); }, load: function(){ loadTestData('gain'); } },
     intro: [{ t: 'Welcome to Beacon',
       b: 'A **PHERAstar export** goes in — one plate or several; **mBRET for every well**, the controls, Z′ and a dose–response per compound come out. Only the parts your plate has are shown. About a minute; **Esc** leaves it at any point.',
-      nodata: 'Most of the app needs a plate to show anything. The demo is two protein–protein plates with controls and four compounds — loaded only if you press the button.' }],
+      nodata: 'Most tabs need a plate. The demo loads two protein–protein plates with controls and four compounds.' }],
     outro: [{ t: 'Come back any time', sel: '.tab[data-tab="guide"]', place: 'bottom', go: function(){ switchTab('guide'); },
       b: 'The **Guide** tab has the workflow, how to read Z′ and the fits, and what to do when a number looks off — with a tour of each part.' }],
     quick: [
@@ -6988,7 +6988,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           'The **Corrected / Raw / Donor / Acceptor / Layout** switch under the plate changes what the wells show: the mBRET numbers, each channel’s own counts, or what each well is. The **Donor** and **Acceptor** chips above the plate do the same.'],
         ref: [['Plates', 'Tabs along the top. A plate added after another starts with its layout, so the same name is the same compound and its replicates pool in Results. **Layout → all plates** copies this plate’s layout onto the rest. Double-click a tab to rename it.'],
           ['Corrected mBRET', 'Each well minus the mean of the no-ligand wells **on its own plate** (the donor-only wells when there are none). With neither marked it shows raw and says so. The full recipe is in **How the numbers are made**.'],
-          ['mBRET (mBU)', '(acceptor ÷ donor) × 1000. A well whose donor or acceptor is missing, zero or negative has no ratio — it is blank, never 0.']],
+          ['mBRET (mBU)', '(acceptor ÷ donor) × 1000. A well whose donor or acceptor is missing, zero or negative has no ratio — it is left blank.']],
         steps: [
           { sel: '.bn-top', t: 'The analysis', place: 'bottom',
             b: 'Its **name** — History keeps it under that name — and the **assay**: **protein–protein** (signal rises with the interaction) or **tracer displacement** (a compound pushes a tracer off and the signal falls). **Clear all** starts again.' },
@@ -7012,7 +7012,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       { id: 'readings', label: 'Plate › 1 Readings', tag: 'Plate', sel: stepBtn(1), go: step(1), head: false,
         lead: 'Where the numbers come from: a PHERAstar export, several, or values pasted from Excel.',
         do: ['Drop the **PHERAstar `.xlsx`** on the card, or click the box. Beacon reads the “Table End point” sheet; the “Protocol Information” sheet fills the run details.',
-          'Several files, or one file with several plates, make several plates — the second file becomes Plate 2, and so on. Dropping the same file again replaces rather than duplicates.',
+          'Several files, or one file with several plates, make several plates — the second file becomes Plate 2, and so on. Dropping the same file again replaces it.',
           'Or copy in Excel and press **⌘V**: a donor grid, an acceptor grid, both together, or a PHERAstar-style *Well* table. The strip above the plate says which channel a lone grid goes to — click **Donor** or **Acceptor** to look at that channel’s counts on the plate and aim ⌘V at it.'],
         watch: [{ k: 'tip', t: 'In a reader table a long-pass (LP) or 6xx nm column is the acceptor and a 460 nm column the donor, in either order; a column that says neither is read as the donor. For another reader, copy its donor grid and its acceptor grid into Excel and paste them.' }],
         steps: [{ sel: '#lm-read', t: 'Which channels are read', place: 'bottom', miss: MISS,
@@ -7023,7 +7023,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         do: ['**No HaloTag ligand** (the same cells with the ligand left out) is what the corrected mBRET subtracts, and the baseline of Z′. With none marked, the **donor-only** wells take that place.',
           '**Vehicle (DMSO)** is the top of the window for Z′ and the zero-dose point of every curve.',
           '**Normalise** (next to Control) divides some wells by other wells instead of the vehicle — a second control for another set of compounds, a positive control: drag the wells to normalise, press **Normalise these wells…**, then drag the wells they are divided by. A **Normalisation** tab lists the rules.',
-          '**Donor only** (when no-ligand wells exist), **acceptor only**, **no substrate** and **mock** are judged on the Results tab, in raw counts — they are checks, never subtracted.'],
+          '**Donor only** (when no-ligand wells exist), **acceptor only**, **no substrate** and **mock** are checks, shown in raw counts on the Results tab.'],
         ref: [['Z′', '1 − [3×SD(vehicle) + 3×SD(no ligand)] ÷ |mean(vehicle) − mean(no ligand)|. ≥ 0.5 is excellent; 0 – 0.5 marginal; below 0 the two overlap. It needs two or more wells of each.'],
           ['Why raw counts', 'A ratio hides what you check: whether the donor fired at all (no substrate, mock should be near zero) and whether the acceptor channel is clean (donor only).']],
         steps: [{ sel: '#lm-sel', t: 'Say what the wells are', place: 'left', miss: MISS,
@@ -7050,16 +7050,16 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           b: 'Choose **Tracer displacement** at the top, select the tracer series and set it. Its binding curve and Kd appear on Results.' }] },
 
       { id: 'calc', label: 'How the numbers are made', tag: 'Plate', sel: '#lm-read', go: plate, head: false,
-        lead: 'Every number in Beacon comes from the two grids the reader gave, in this order, and nothing else is done to them. This is exactly what Beacon does — and what it does not.',
-        do: ['**1 · Two channels, as read.** Donor = the NanoLuc light, about 460 nm. Acceptor = the HaloTag ligand’s light, about 610–618 nm (a long-pass filter on the PHERAstar). The counts are used as the reader reports them: no background is taken off a channel, nothing is normalised before the ratio. Click **Donor** or **Acceptor** above the plate to see one channel alone.',
-          '**2 · Raw mBRET** of a well = (acceptor ÷ donor) × 1000, made well by well. A well whose donor or acceptor is missing, zero or negative has no ratio — it is blank, never 0.',
+        lead: 'Every number in Beacon comes from the two reader grids, processed in this order.',
+        do: ['**1 · Two channels, as read.** Donor = the NanoLuc light, about 460 nm. Acceptor = the HaloTag ligand’s light, about 610–618 nm (a long-pass filter on the PHERAstar). Counts are used as reported. Click **Donor** or **Acceptor** above the plate to see one channel alone.',
+          '**2 · Raw mBRET** of a well = (acceptor ÷ donor) × 1000, made well by well. A well whose donor or acceptor is missing, zero or negative has no ratio — it is left blank.',
           '**3 · Baseline** = the mean of the raw mBRET of the plate’s own **no-ligand** wells (**no-tracer** wells in displacement). That control carries the same donor but no acceptor signal, so what it reads is the NanoLuc light that leaks into the acceptor channel, which every well carries. The ratio is made in each well first and the ratios are averaged, as the NanoBRET protocol does — not the mean counts divided. With no usable no-ligand wells, the **donor-only** wells stand in (net BRET). With neither, nothing is subtracted and every screen says “raw”.',
           '**4 · Corrected mBRET** = raw − baseline, well by well, each plate against its own baseline. The fits, the Graph and the Prism tables use it.',
           '**5 · Vehicle and relative.** The vehicle wells are corrected the same way. “Relative to the vehicle” = a well’s corrected value ÷ the mean corrected vehicle (or the wells a Normalise rule names). It is drawn only when the vehicle is above the baseline; otherwise the axis is corrected mBU and says so.',
           '**6 · Curve.** A four-parameter logistic on the corrected values of every replicate, pooled across plates by compound name; a midpoint outside the doses tested is a bound (> or <), and a series no better than a flat line is “n.d.”. In displacement, Ki = IC50 ÷ (1 + [tracer] ÷ Kd) (Cheng–Prusoff).',
           '**7 · Plate quality**, from the raw mBRET: window = mean vehicle − mean baseline; S/B = mean vehicle ÷ mean baseline; Z′ = 1 − 3(SD vehicle + SD baseline) ÷ |mean vehicle − mean baseline|, with at least two wells of each.',
-          '**8 · The other controls are checks, not corrections:** **donor only** — is the acceptor channel clean (its raw mBRET is the bleed-through); **acceptor only** — there should be no light in either channel without NanoLuc; **no substrate** — the instrument floor; **mock** — the cells’ own light. They are shown in raw counts on Results › Controls and are never subtracted.',
-          '**Not done, on purpose:** no-substrate or mock counts are not taken off the channels before the ratio (NanoLuc is far above that floor and the protocol does not), and no spectral unmixing. If acceptor is brighter than donor in most wells Beacon warns that the channels may be the wrong way round.'],
+          '**8 · The other controls are checks, not corrections:** **donor only** — is the acceptor channel clean (its raw mBRET is the bleed-through); **acceptor only** — there should be no light in either channel without NanoLuc; **no substrate** — the instrument floor; **mock** — the cells’ own light. Shown in raw counts on Results › Controls.',
+          '**Not applied:** subtraction of no-substrate or mock counts, and spectral unmixing. If acceptor is brighter than donor in most wells Beacon warns that the channels may be the wrong way round.'],
         ref: [['Raw ratio, mBU, corrected ratio', 'Promega NanoBRET protocols (TM439 for protein–protein, TM498 for target engagement): raw BRET ratio = acceptor emission (610/618 nm) ÷ donor emission (460 nm); mBU = ratio × 1000; corrected = sample ratio − the ratio of the no-acceptor / no-tracer control. Machleidt et al., ACS Chem Biol 2015, 10:1797; Vasta et al., Cell Chem Biol 2018, 25:206.'],
           ['Net BRET, donor-only control', 'Pfleger & Eidne, Nat Methods 2006, 3:165: net BRET = the BRET ratio of the pair − the ratio of the donor expressed alone, which measures the donor’s bleed-through into the acceptor channel.'],
           ['Z′', 'Zhang, Chung & Oldenburg, J Biomol Screen 1999, 4:67.'],
@@ -7068,14 +7068,13 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           b: 'Click **Donor** or **Acceptor** to see that channel’s counts on the plate — one colour over its own range, so a dead column or an edge effect shows. Click it again to go back to the ratio.' }] },
 
       { id: 'results', label: 'Results', sel: '.tab[data-tab="results"]', go: function(){ switchTab('results'); }, needs: 'data',
-        lead: 'Read from the layout, and shown for what it makes possible. Nothing to press: it refits whenever anything on the plate changes.',
+        lead: 'Read from the layout; refits whenever the plate changes.',
         do: ['**Dose–response** — one row per compound: potency, Hill, bottom → top, R², points × wells, plates. Click a row to draw its curve over the others in grey. A midpoint outside the doses tested is shown as a bound (> or <), not a number.',
           '**Plate quality** — one row per plate: baseline, vehicle, window, S/B and Z′.',
           '**Controls** — donor and acceptor counts for each control you marked, with a plate switch when there are several.',
           '**Export** — an Excel workbook (results, every well of every plate, Prism tables, protocol), **Copy for Prism** (concentration in nM down one column, every compound’s replicates beside it), the plate mBRET alone, a CSV, a copy-paste table, or the plot as an image.',
           '**Curve · Data** over the curve: **Data** lists every reading of the selected compound the way Prism lays it out. Click a reading (⇧ for a block, ⌘/Ctrl to add) and press **X** (or Delete), or right-click, to **leave it out of the fit**; the same again puts it back. The well stays on the plate and in the workbook, marked Excluded_from_fit.',
           '**Send to Labbook** (inside dHUB) attaches the potencies and their curves to an experiment — you choose which one.',
-          '**Layout from Labbook…** (inside dHUB, on the Plate tab and in Setup › Controls) lays an experiment’s plate map over the plates here: compounds, concentrations, DMSO, no-ligand and the other controls. You choose the experiment and which of its plates goes where; the readings are not touched and **⌘Z** undoes it. Wells Beacon has no place for are listed and left unmarked.',
           'Press **↑ ↓** (or **j k**, **Home**, **End**) to move between compounds and **← →** to switch the plate shown under Controls.'],
         ref: [['Pooled · Per plate', 'The same compound name on several plates is one compound: its replicates pool. **Per plate** gives one row per compound per plate.'],
           ['EC50 · IC50 · Ki', 'EC50 in protein–protein, IC50 in displacement; Ki = IC50 ÷ (1 + [T]/Kd) once the tracer titration has a Kd.'],
@@ -8367,7 +8366,7 @@ var ChartKit = (function(){
     function scaleNote(){
       var el = panel.querySelector('#ck-scalenote'); if (!el || !scene) return;
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
-      el.innerHTML = spec.scale ? 'Everything in the figure is drawn in proportion to its width, so the page can be resized without changing how it looks. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are real points: a smaller page holds the same type and lines, so they take more of it.';
+      el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
     function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){
