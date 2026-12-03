@@ -149,17 +149,18 @@
 
       { id: 'scatter', label: 'Plots', sel: tabSel('scatter'), go: tabGo('scatter'), needs: 'data',
         lead: 'The whole screen as pictures: any fitted parameter against another, the distribution per group, or one target against another to find selective compounds.',
-        do: ['Choose **Scatter**, **Box plot** or **Selectivity** at the top.',
+        do: ['Choose **Scatter**, **Violin plot** or **Selectivity** at the top.',
           'On a scatter, pick the **X** and **Y** parameter (default LogDC₅₀ against Dmax — potency against efficacy) and a **Unit**.',
           'Type in **Search** to light up matching compounds; **Names** labels the points; **Group** draws a hull around each group.',
           '**□ Select** a rectangle of points and **Copy IDs**; **PNG** and **CSV (filtered)** take what you see.'],
-        ref: [['Box plot', 'One box per group for DC50, Dmax, LogDC50, Hill or R²; a group filter and **Flagged** to include or leave out curves that failed quality.'],
+        ref: [['Violin plot', 'One violin per group, series letter or part of the name; **Split by** puts a second variable side by side. The table under it gives the median and the best compound of each.'],
+          ['My groups', '**+ New group** picks compounds by conditions (series G **and** group pre); **One group for each** makes a set at once.'],
           ['Selectivity', 'Target X against target Y for the same compound. Diagonal bands at ±N log units — green selective for Y, red for X, grey within the threshold; the fold selectivity is 10^|y−x|. **Only shared compounds** hides compounds present in one group.'],
           ['Curve on hover', 'Hover a point for a small curve of that compound.'],
           ['Undo / redo', '`Ctrl+Z` / `Ctrl+Y` step through your filter changes.']],
         steps: [
           { sel: '#sc-section', t: 'Any parameter against any other', place: 'bottom', miss: MISS,
-            b: 'Potency against effect by default. Change the axes or the unit, **search** a compound to light it up, and **drag a rectangle** to pick compounds. Box plot and Selectivity are one click away at the top.' }] },
+            b: 'Potency against effect by default. Change the axes or the unit, **search** a compound to light it up, and **drag a rectangle** to pick compounds. Violin plot and Selectivity are one click away at the top.' }] },
 
       { id: 'plate', label: 'Plate', sel: tabSel('plate'), go: tabGo('plate'), needs: 'data',
         lead: 'Every plate as a map — to see what the readings and the fits look like where they came from, and to catch a plate problem before it becomes a potency.',

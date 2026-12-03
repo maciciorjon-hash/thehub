@@ -9519,3 +9519,13 @@ Constant synthesis against first-order loss: `dP/dt = ks − (kb + ki)·P`, so t
 - On the real fixture plate: t½ ≈ 6.9 h from 15 traces, spread 1.3×, kb falling 2× with concentration (said on screen); induced hyperbolas R² 0.97–0.99 where Analysis B gave 0.21–0.96.
 - Synthetic plates take `{kb, kimax, K50}` specs (`tpSynthTruth`). The built-in example plates do not follow the model.
 - Not done: pooling kb across plates; a washout experiment (recovery half-time should equal t½) would test it directly; Compare and Results do not carry the new numbers.
+
+## Echo: violin plots and comparison groups (2026-12-03, E90–E91)
+
+Jon (Spanish): turn the box plots into violin plots; make custom comparison groups on several variables at once ("compounds named G that are in group pre"), one per letter, for an SAR of series A, B, C of a 96-well chemistry plate, picked with pop-ups and dropdowns.
+
+- **Plots › Violin plot** (was Box plot; ids stay `bp-*`). One violin per value of a **variable**, **Split by** a second one side by side; chips *By group · By series · Series × group · My groups*. Table under it: n, median, middle 50 %, best compound (opens its curve), curves with no value; PNG and CSV. Hover a point for the compound, click for its curve.
+- **Variables** (`vioVars`) are read from the run and offered only when they divide it: group, assay, **series** (row letter of a well the name *ends with or is*: `BRD4_pre_G05`, `G5`; `CDK12`/`BRD4` are not wells), letters the name starts with, name parts, letters of a part, well column, Sample ID. Two variables that split the run alike are offered once (the first).
+- **My groups**: conditions AND-ed (`vioMatch`: is / is not on a variable, or typed text in the name); **One group for each** makes a set at once (a remade set replaces itself). Groups, *Violins by* and *Split by* live in `localStorage` `echoViolinV1` (rules, so they apply to the next run); **Filter** is per run. Not in History or the exports of the run.
+- `vioKde`: Gaussian, Silverman, tails 1.8 bandwidths, floored at 0 for concentrations, R² capped at 1; fewer than 3 values or all equal → points and median only. `boxStats` unchanged (E8), used for the inner bar and median.
+- Tested on synthetic names on the bundled run; **not yet on Jon's real screen**.

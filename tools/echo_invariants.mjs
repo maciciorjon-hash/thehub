@@ -19,6 +19,10 @@
 //                             of squares by more than 0.05 % (bounds respected).
 //   E8 statistics are exact   Box-plot quartiles and whiskers are numpy's type 7 / Tukey; the
 //                             95 % t quantile matches the exact value.
+//   E90 violins read names     Series A–H is read from the well a name ends with (never from a gene name), a variable that splits the run as another does is
+//                             offered once, a group is every condition at once, and a violin never reaches a value that cannot exist.
+//   E91 groups by clicking     "One group for each" makes the set in order and never twice, the table's n / median / best / no value are right, a filter drops
+//                             emptied groups, names stay text, the groups are remembered.
 //   E9 selectivity direction  With log DC50 on both axes, a compound more potent on X is
 //                             classed X-selective.
 //   E10 text is data          esc() escapes both quotes; CSV cells are quoted and formula-safe.
@@ -3543,6 +3547,84 @@ if (run('E89')) await guard('E89', async () => {
     check('E89', k + ': ' + (v.want ? 'the first suggestion makes ' + v.want : 'nothing is suggested') + ', and every chip groups as it shows', v.got === v.want && v.faithful, v); }
   check('E89', 'plate names with letters glued to numbers are grouped, by a table that does what the chip shows', T.plates.faithful && T.plates.g === 'HEKplate,HeLaplate', T.plates);
   check('E89', 'capitals do not make two groups in the preview', /^2 groups/.test(T.preview), T.preview);
+});
+
+// E90 — violin plots: the variables come from the names, and only those that divide the run. A group is every condition at once.
+// E91 — one group per value, by clicking, and the numbers under the picture.
+const _vioScreen = () => {
+  const rows = []; let k = 0;
+  for (const g of ['pre', 'post']) for (const L of 'ABCDEFGH') for (let c = 1; c <= 4; c++) {
+    const s = L.charCodeAt(0) - 65;
+    rows.push({ Protein: g, Sample_ID: 'BRD4_' + g + '_' + L + (c < 10 ? '0' : '') + c, DC50_nM: (s + 1) * 100 + c, Dmax_pct: 90 - s, pDC50: 7, LogIC50_M: -7, HillSlope: 1, R2: .99, Flag: 'No', Flag_Reason: '', _pts: [], _reps: [] }); k++;
+  }
+  return rows;
+};
+if (run('E90')) await guard('E90', async () => {
+  const T = await E(src => {
+    const rows = eval('(' + src + ')')(); const V = vioVars(rows);
+    const genes = vioVars(['CDK12', 'BRD4', 'EDA-099', 'KRAS', 'MZ1', 'dBET6'].map(s => ({ Protein: 'g', Sample_ID: s })));
+    const g = vioMatch, hit = conds => rows.filter(r => g(r, conds, V)).map(r => r.Sample_ID);
+    const nums = ['G001', 'G002', 'K001', 'K002', 'M001', 'M002'].map(s => ({ Protein: 'g', Sample_ID: s }));
+    const kd = vioKde([1, 2, 3, 50], 0, null), flat = vioKde([5, 5, 5, 5], 0, null), r2 = vioKde([.9, .95, .99, 1], 0, 1);
+    return { keys: V.map(v => v.key), series: (V.find(v => v.key === 'series') || {}).vals, geneKeys: genes.map(v => v.key),
+      and: hit([{ v: 'series', op: 'is', vals: ['G'] }, { v: 'group', op: 'is', vals: ['pre'] }]),
+      not: hit([{ v: 'series', op: 'not', vals: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] }]).length,
+      typed: hit([{ v: 'name', op: 'contains', text: 'POST_g' }]).length, empty: hit([{ v: 'name', op: 'contains', text: ' ' }]).length,
+      gone: hit([{ v: 'part9', op: 'is', vals: ['x'] }]).length,
+      auto: vioAutoName([{ v: 'series', op: 'is', vals: ['G'] }, { v: 'group', op: 'is', vals: ['pre'] }], V),
+      nums: vioVars(nums).filter(v => v.key !== 'compound' && v.vals.length > 1).map(v => v.vals.join()),
+      kd: [kd.ys[0], kd.ys[kd.ys.length - 1] > 50, Math.max(...kd.ds)], flat, r2: [Math.max(...r2.ys), Math.min(...r2.ys) >= 0] };
+  }, _vioScreen.toString());
+  check('E90', 'a screen named by source well offers Series A–H, and the group', T.keys.includes('series') && T.series.join('') === 'ABCDEFGH' && T.keys[0] === 'group', T);
+  check('E90', 'a name part that splits the run as the group does is not offered twice', !T.keys.includes('part2'), T.keys);
+  check('E90', 'gene and catalogue names are not wells', !T.geneKeys.includes('series') && !T.geneKeys.includes('column'), T.geneKeys);
+  check('E90', 'series G and group pre is exactly those four', T.and.length === 4 && T.and.every(s => /^BRD4_pre_G/.test(s)), T.and);
+  check('E90', '"is not", typed text (any case), a blank text and a variable this run lacks', T.not === 8 && T.typed === 4 && T.empty === 0 && T.gone === 0, T);
+  check('E90', 'a group names itself from its conditions', T.auto === 'Series G · pre', T.auto);
+  check('E90', 'letter series with long numbers are told apart', T.nums.includes('G,K,M'), T.nums);
+  check('E90', 'a violin of values that cannot be negative never goes below zero, R² never above one, equal values draw none', T.kd[0] === 0 && T.kd[1] && Math.abs(T.kd[2] - 1) < 1e-9 && T.flat === null && T.r2[0] <= 1 && T.r2[1], T);
+});
+
+if (run('E91')) await guard('E91', async () => {
+  await E(src => {
+    const rows = eval('(' + src + ')')();
+    rows[0].Flag_Reason = 'No effect';                                   // BRD4_pre_A01: n.d.
+    rows.push(Object.assign({}, rows[1], { Sample_ID: '<img src=x onerror="window.__vx=1">_B09', DC50_nM: 5000 }));
+    window.__keep = { s: scatterData, l: _lastResultsData }; localStorage.removeItem('echoViolinV1'); _vio = null;
+    _registerProteinNames(rows); scatterData = rows; _lastResultsData = rows; window._bpData = rows; renderScatter(rows);
+    document.querySelector('[data-tab="scatter"]').click(); switchPlotType('box');
+  }, _vioScreen.toString());
+  await pg.waitForTimeout(300);
+  await pg.click('#vio-new-btn');
+  await pg.locator('.vio-dlg .vio-conds .vio-cond select').first().selectOption('group');
+  await pg.locator('.vio-dlg .vio-chip:text-is("pre")').click();
+  await pg.locator('.vio-dlg .vio-eachline select').selectOption('series');
+  const label = await pg.textContent('.vio-dlg .vio-ok');
+  await pg.click('.vio-dlg .vio-ok'); await pg.waitForTimeout(200);
+  const read = () => E(() => ({ names: vioState().groups.map(g => g.name), split: vioState().split, rows: [...document.querySelectorAll('#vio-table tbody tr')].map(t => [...t.cells].map(c => c.textContent.trim())), injected: !!window.__vx || !!document.querySelector('#bp-section img,.vio-dlg img') }));
+  const a = await read();
+  check('E91', 'one group for each series within pre: eight, in order, made in one press', label === 'Create 8 groups' && a.names.join('|') === 'ABCDEFGH'.split('').map(L => 'Series ' + L + ' · pre').join('|') && a.rows.length === 8 && a.split === '', { label, a: a.names, split: a.split });
+  // series A: A01 is n.d., so 102 103 104; series B: 201..204 and the hostile one at 5000
+  check('E91', 'n, median, the best compound and what has no value, per violin', a.rows[0][1] === '3' && a.rows[0][2] === '103' && a.rows[0][4].startsWith('BRD4_pre_A02') && a.rows[0][5] === '1' && a.rows[1][1] === '5' && a.rows[1][2] === '203', a.rows.slice(0, 2));
+  // the same set made again is not doubled
+  await E(() => { vioGroupDialog(); });
+  await pg.locator('.vio-dlg .vio-conds .vio-cond select').first().selectOption('group');
+  await pg.locator('.vio-dlg .vio-chip:text-is("pre")').click();
+  await pg.locator('.vio-dlg .vio-eachline select').selectOption('series');
+  await pg.click('.vio-dlg .vio-ok'); await pg.waitForTimeout(200);
+  check('E91', 'the same set made again is not doubled', (await read()).names.length === 8);
+  await E(() => { vioState().filter = { series: ['B'] }; renderViolin(window._bpData); });
+  const f = await read();
+  check('E91', 'a filter leaves only the groups that still hold curves', f.rows.length === 1 && /Series B/.test(f.rows[0][0]), f.rows);
+  await E(() => { vioState().filter = {}; vioFilterDialog(); });
+  check('E91', 'a name is text in the chips, the table and the tooltip', !(await read()).injected);
+  await pg.keyboard.press('Escape');
+  const kept = await E(() => { _vio = null; renderViolin(window._bpData); const s = vioState(); return { x: s.x, n: s.groups.length, dlg: !!document.getElementById('vio-back') }; });
+  check('E91', 'groups and the view are remembered; Escape closes the dialog', kept.x === 'groups' && kept.n === 8 && !kept.dlg, kept);
+  await E(() => { vioSet('series', 'group'); });
+  const s = await E(() => ({ cats: window._bpLast.cats.map(c => c.items.length), legend: window._bpLast.legend.map(l => l.label), hits: _vioHits.length }));
+  check('E91', 'series split by group: two violins a series, a legend, and every drawn point can be pointed at', s.cats.length === 8 && s.cats.every(n => n === 2) && s.legend.length === 2 && s.hits === 64, s);
+  await E(() => { localStorage.removeItem('echoViolinV1'); _vio = null; scatterData = window.__keep.s; _lastResultsData = window.__keep.l; _registerProteinNames(scatterData); window._bpData = scatterData; renderScatter(scatterData); });
 });
 
 await browser.close();

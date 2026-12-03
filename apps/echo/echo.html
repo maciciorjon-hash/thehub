@@ -394,6 +394,52 @@ td.nd{color:var(--text3);font-style:italic;text-decoration:underline dotted var(
 .scatter-dl-btn:hover{background:var(--accent);color:var(--on-accent);border-color:transparent;}
 .tooltip-box{position:fixed;z-index:9999;pointer-events:none;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r-2);padding:10px 12px;max-width:220px;min-width:180px;box-shadow:0 6px 24px rgba(0,0,0,.18);transition:opacity .1s;}
 
+/* VIOLIN PLOTS */
+#bp-section{overflow-y:auto;gap:6px;}
+#bp-section > .scatter-toolbar{flex:none;}
+.vio-wrap{flex:1 0 280px;min-height:280px;position:relative;overflow-x:auto;overflow-y:hidden;}
+.vio-wrap canvas{position:absolute;top:0;left:0;display:block;}
+.vio-table{flex:0 1 auto;max-height:30%;min-height:84px;overflow:auto;border:1px solid var(--border);border-radius:var(--r-2);}
+.vio-table:empty{display:none;}
+.vio-table table{width:100%;border-collapse:collapse;}
+.vio-table th{position:sticky;top:0;background:var(--surface2);z-index:1;}
+.vio-table td{max-width:260px;}
+.vio-table td span{color:var(--text3);}
+.vio-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;}
+.vio-link{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;min-height:24px;}
+.vio-link:hover{text-decoration:underline;}
+.vio-foot{display:flex;gap:8px;flex:none;}
+.vio-sep{width:1px;align-self:stretch;background:var(--border);margin:0 2px;}
+.strow label.vio-ck{display:flex;align-items:center;gap:5px;min-width:0;}
+#vio-axes input[type="number"]{width:74px;}
+.vio-g{display:inline-flex;align-items:stretch;border:1px solid var(--border2);border-radius:var(--r-1);background:var(--surface3);overflow:hidden;}
+.vio-g button{background:none;border:0;color:var(--text);font-family:var(--sans);font-size:var(--fs-2);cursor:pointer;min-height:28px;padding:0 9px;}
+.vio-g button:hover{background:var(--surface);}
+.vio-gn i{font-style:normal;color:var(--text3);margin-left:4px;}
+.vio-g .vio-gx{border-left:1px solid var(--border2);color:var(--text3);}
+.nk-dlg.vio-dlg{width:min(600px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;}
+.vio-body{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:10px;padding:2px;}
+.vio-dfoot{display:flex;justify-content:space-between;gap:10px;padding-top:14px;}
+.vio-conds{display:flex;flex-direction:column;gap:10px;}
+.vio-cond{display:flex;flex-direction:column;gap:7px;padding:10px;border:1px solid var(--border);border-radius:var(--r-2);}
+.vio-cond > label,.vio-line label{font-size:var(--fs-2);color:var(--text2);}
+.vio-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.vio-line:empty{display:none;}
+.vio-line select,.vio-line input,.vio-find input{height:32px;box-sizing:border-box;background:var(--surface3);border:1px solid var(--border2);border-radius:var(--r-1);color:var(--text);font-family:var(--sans);font-size:var(--fs-3);padding:0 8px;max-width:100%;}
+.vio-nameline input{flex:1;min-width:160px;}
+.vio-find{display:flex;gap:8px;margin-bottom:7px;}
+.vio-find input{flex:1;min-width:0;}
+.vio-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow-y:auto;}
+.vio-chip{min-width:34px;min-height:30px;padding:0 10px;border-radius:var(--r-1);border:1px solid var(--border2);background:var(--surface2);color:var(--text2);font-family:var(--sans);font-size:var(--fs-2);cursor:pointer;}
+.vio-chip:hover{border-color:var(--accent);color:var(--text);}
+.vio-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+.vio-more,.vio-prev{font-size:var(--fs-2);color:var(--text3);align-self:center;}
+.vio-prev{align-self:stretch;overflow-wrap:anywhere;}
+.vio-ok:disabled{opacity:.5;cursor:default;}
+.vio-tip{position:fixed;z-index:2200;pointer-events:none;display:none;flex-direction:column;gap:2px;max-width:280px;padding:7px 10px;border-radius:var(--r-1);background:var(--surface2);border:1px solid var(--border2);box-shadow:0 6px 24px rgba(0,0,0,.18);color:var(--text);font-family:var(--sans);font-size:var(--fs-2);overflow-wrap:anywhere;}
+.vio-tip span{color:var(--text2);}
+.vio-undo{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2200;display:flex;align-items:center;gap:12px;padding:8px 10px 8px 14px;border-radius:var(--r-2);background:var(--surface);border:1px solid var(--border2);box-shadow:0 8px 30px rgba(0,0,0,.25);color:var(--text);font-family:var(--sans);font-size:var(--fs-3);max-width:calc(100vw - 24px);}
+
 /* DOWNLOADS */
 #downloads-panel{flex:1;overflow-y:auto;padding:20px;}
 
@@ -4190,9 +4236,8 @@ async function _runPipeline() {
   window._plateFitMap=null;
   window._plateFlagMap=null;
     results.forEach(r => { r.Protein = _canon(r.Protein); });
-  // Box plot data stored; populated on demand when user switches to box plot
+  // The violin plot is drawn on demand, when its plot type is picked.
   window._bpData = results;
-  window._bpProteins = [...new Set(results.map(r=>r.Protein))].sort(natCmp);
   (function(){
     const _t = window._lastAssayType || 'hibit';
     const _lm = {
@@ -8009,7 +8054,7 @@ function _ensureChartPlugins() {
 }
 if (typeof Chart !== 'undefined') _ensureChartPlugins();
 
-// ===== BOX PLOT RENDERER =====
+// ===== QUARTILES =====
 // Tukey box: quartiles by linear interpolation (numpy/R type 7), whiskers to the most extreme
 // point inside 1.5 × IQR. Picking sorted[floor(n·p)] put the median of [1,2,3,4] at 3 and drew
 // whiskers to a fence where no data point lies.
@@ -8026,237 +8071,571 @@ function boxStats(vals) {
   return {n,q1,med,q3,wlo,whi,outliers,mean:sorted.reduce((a,b)=>a+b,0)/n};
 }
 
-let bpState = {};
-// The PNG is the chart redrawn at 5× on white, not a copy of the transparent screen canvas.
-function downloadBoxPNG() {
-  const src = document.getElementById('bp-canvas');
-  if (!src || !window._bpLast) return;
-  // the shape on screen, so the picture is the plot you were looking at (it was always 0.62 × the width)
-  const W = Math.max(600, src.offsetWidth || 900), H = Math.round(src.offsetHeight ? W * src.offsetHeight / Math.max(1, src.offsetWidth) : W * 0.62), SC = 5;
-  const off = document.createElement('canvas');
-  off.width = W * SC; off.height = H * SC;
-  const ctx = off.getContext('2d'); ctx.scale(SC, SC);
-  _bpPaint(ctx, W, H, Object.assign({}, window._bpLast, {export: true}));
-  const a = document.createElement('a');
-  const title = (document.getElementById('bp-title')?.value||'boxplot').replace(/[^a-z0-9_-]/gi,'_')||'boxplot';
-  a.download = title + '.png';
-  a.href = off.toDataURL('image/png');
-  a.click();
+// ===== VIOLIN PLOTS AND COMPARISON GROUPS =====
+// One violin per value of a VARIABLE (the group, the series letter a compound's name carries, a part of the name…), optionally
+// split side by side by a second variable, or one violin per group the person makes from conditions on those variables.
+// Variables are read from the names of the run; only those that divide it are offered.
+const _VIO_STORE = 'echoViolinV1';
+const _VIO_WELL = /(?:^|[\s_.\-|\/:;,#])([A-Pa-p])\s?0*([1-9]|1\d|2[0-4])$/;
+const _BP_CONC = ['DC50_nM','AbsDC50_nM'];
+const _VIO_BEST = { DC50_nM: -1, AbsDC50_nM: -1, LogIC50_M: -1, pDC50: 1, Dmax_pct: 1 };
+let _vio = null, _vioHits = [], _vioVarsMemo = null;
+function vioState() {
+  if (_vio) return _vio;
+  let s = null; try { s = JSON.parse(localStorage.getItem(_VIO_STORE)); } catch (e) {}
+  s = s && typeof s === 'object' ? s : {};
+  _vio = { x: typeof s.x === 'string' ? s.x : 'group', split: typeof s.split === 'string' ? s.split : '',
+    groups: Array.isArray(s.groups) ? s.groups.filter(g => g && g.name && Array.isArray(g.conds)) : [], filter: {}, filterFor: null };
+  return _vio;
 }
-function resetBpYRange() {
-  ['bp-ymin','bp-ymax'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) { el.value=''; delete el.dataset.userSet; }
+function vioSave() { const s = vioState(); try { localStorage.setItem(_VIO_STORE, JSON.stringify({ x: s.x, split: s.split, groups: s.groups })); } catch (e) {} }
+
+function vioVars(rows) {
+  if (_vioVarsMemo && _vioVarsMemo.rows === rows && _vioVarsMemo.n === rows.length) return _vioVarsMemo.list;
+  const sids = [...new Set(rows.map(r => String(r.Sample_ID)))], list = [], sigs = new Set();
+  const add = (key, label, read, opt) => {
+    opt = opt || {};
+    const spell = new Map(), of = new Map();
+    rows.forEach(r => { let v = read(r); if (v == null || v === '') return; v = String(v); const lo = v.toLowerCase(); if (!spell.has(lo)) spell.set(lo, v); of.set(r, spell.get(lo)); });
+    const vals = [...spell.values()].sort(natCmp);
+    if (!vals.length) return;
+    if (!opt.always) {
+      if (of.size < rows.length * .6 || vals.length < 2 || vals.length > 48) return;
+      if (opt.part && vals.length > Math.max(2, sids.length * .5)) return;   // a value of its own for nearly every compound is the compound's name
+      const ix = new Map(), sig = rows.map(r => { const v = of.get(r); if (v == null) return '-'; if (!ix.has(v)) ix.set(v, ix.size); return ix.get(v); }).join(',');
+      if (sigs.has(sig)) return; sigs.add(sig);
+    } else if (key === 'group') { const ix = new Map(); sigs.add(rows.map(r => { const v = of.get(r); if (!ix.has(v)) ix.set(v, ix.size); return ix.get(v); }).join(',')); }
+    list.push({ key, label, vals, val: r => { const v = read(r); return v == null || v === '' ? null : (spell.get(String(v).toLowerCase()) || String(v)); } });
+  };
+  const sid = r => String(r.Sample_ID == null ? '' : r.Sample_ID).trim();
+  const well = r => _VIO_WELL.exec(sid(r));
+  const letters = s => { const m = /^([A-Za-z]+)(?![A-Za-z])/.exec(String(s || '')); return m ? m[1].toUpperCase() : null; };
+  add('group', 'Group', r => r.Protein, { always: true });
+  add('assay', 'Assay', r => r._assayType);
+  add('series', 'Series (well row in the name)', r => { const m = well(r); return m ? m[1].toUpperCase() : null; });
+  add('prefix', 'Letters the name starts with', r => letters(sid(r)));
+  const nParts = Math.min(6, Math.max(0, ...sids.map(s => _gkParts(s).length)));
+  for (let i = 0; i < nParts; i++) {
+    const ex = [...new Set(sids.map(s => _gkParts(s)[i]).filter(Boolean))].sort(natCmp);
+    add('part' + (i + 1), 'Name part ' + (i + 1) + ' (' + ex.slice(0, 3).join(', ') + (ex.length > 3 ? '…' : '') + ')', r => _gkParts(sid(r))[i], { part: true });
+    add('letters' + (i + 1), 'Letters of name part ' + (i + 1), r => { const p = _gkParts(sid(r))[i]; return p && /\d/.test(p) ? letters(p) : null; });
+  }
+  add('column', 'Well column in the name', r => { const m = well(r); return m ? String(+m[2]) : null; });
+  add('compound', 'Sample ID', sid, { always: true });
+  _vioVarsMemo = { rows, n: rows.length, list };
+  return list;
+}
+// A condition: {v: variable key, op: 'is' | 'not', vals: [...]} or {v: 'name', op: 'contains' | 'starts' | 'ends', text}. All of a group's must hold.
+function vioMatch(r, conds, V) {
+  return conds.every(c => {
+    if (c.v === 'name') {
+      const s = String(r.Sample_ID).toLowerCase(), t = String(c.text || '').trim().toLowerCase();
+      return !!t && (c.op === 'starts' ? s.startsWith(t) : c.op === 'ends' ? s.endsWith(t) : s.includes(t));
+    }
+    const X = V.find(x => x.key === c.v); if (!X) return false;
+    const v = X.val(r); if (v == null) return false;
+    const hit = (c.vals || []).some(w => String(w).toLowerCase() === v.toLowerCase());
+    return c.op === 'not' ? !hit : hit;
   });
-  renderBoxPlotVar();
+}
+function vioAutoName(conds, V) {
+  return conds.map(c => {
+    if (c.v === 'name') return c.text ? (c.op === 'starts' ? c.text + '…' : c.op === 'ends' ? '…' + c.text : '…' + c.text + '…') : '';
+    const vals = c.vals || []; if (!vals.length) return '';
+    const t = vals.slice(0, 3).join('+') + (vals.length > 3 ? '+' + (vals.length - 3) : '');
+    return (c.op === 'not' ? 'not ' : '') + (c.v === 'series' ? 'Series ' + t : c.v === 'column' ? 'Column ' + t : t);
+  }).filter(Boolean).join(' · ');
+}
+function _vioCondOk(c) { return c.v === 'name' ? !!String(c.text || '').trim() : !!(c.vals && c.vals.length); }
+
+// Categories along X, each with one violin per split value that has curves.
+function vioBuild(rows, st, V) {
+  const X = st.x === 'groups' ? null : (V.find(x => x.key === st.x && x.key !== 'compound') || V[0]);
+  const S = st.split && (!X || st.split !== X.key) ? V.find(x => x.key === st.split && x.key !== 'compound') || null : null;
+  const cats = X ? X.vals.map(v => ({ label: v, rows: rows.filter(r => X.val(r) === v) })).filter(c => c.rows.length)
+                 : st.groups.map(g => ({ label: g.name, id: g.id, rows: rows.filter(r => vioMatch(r, g.conds, V)) })).filter(c => c.rows.length || !st.filtered);
+  const sv = S ? S.vals.filter(v => cats.some(c => c.rows.some(r => S.val(r) === v))) : [];
+  const colOf = (V0, v, i) => V0 && V0.key === 'group' ? pcolor(v).fg : PCOLORS[i % PCOLORS.length].fg;
+  cats.forEach((c, i) => {
+    c.items = S ? sv.map((v, j) => ({ split: v, rows: c.rows.filter(r => S.val(r) === v), color: colOf(S, v, j) })).filter(it => it.rows.length) : [];
+    if (!c.items.length) c.items = [{ split: null, rows: c.rows, color: colOf(X, c.label, i) }];
+  });
+  return { X, S, cats, legend: S ? sv.map((v, j) => ({ label: v, color: colOf(S, v, j) })) : [] };
+}
+// Gaussian kernel density, Silverman's bandwidth, drawn 1.8 bandwidths past the readings (tapered tips), within floor and ceil.
+function vioKde(vals, floor, ceil, steps) {
+  const a = vals.slice().sort((x, y) => x - y), n = a.length; if (n < 3) return null;
+  const lo = a[0], hi = a[n - 1]; if (!(hi > lo)) return null;
+  const mean = a.reduce((s, v) => s + v, 0) / n, sd = Math.sqrt(a.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1));
+  const iqr = _quantile(a, .75) - _quantile(a, .25);
+  const bw = .9 * Math.min(sd, iqr > 0 ? iqr / 1.34 : sd) * Math.pow(n, -.2) || (hi - lo) / 10;
+  const from = Math.max(lo - 1.8 * bw, floor == null ? -Infinity : Math.min(floor, lo)), to = Math.min(hi + 1.8 * bw, ceil == null ? Infinity : Math.max(ceil, hi));
+  const ys = [], ds = [], N = steps || 72;
+  for (let i = 0; i <= N; i++) { const y = from + (to - from) * i / N; let d = 0; for (const v of a) d += Math.exp(-.5 * ((y - v) / bw) ** 2); ys.push(y); ds.push(d); }
+  const max = Math.max(...ds);
+  return { ys, ds: ds.map(d => d / max), at: y => { if (y <= from) return ds[0] / max; if (y >= to) return ds[N] / max; const t = (y - from) / (to - from) * N, i = Math.floor(t); return (ds[i] + (ds[i + 1] - ds[i]) * (t - i)) / max; } };
 }
 
-function renderBoxPlot(data) {
+function renderViolin(data) {
   const panel = document.getElementById('bp-section');
   if (!panel) return;
   if (!data || !data.length) {
     panel.innerHTML = '<div class="empty"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.2"/></svg></div><p>No data.</p></div>';
     return;
   }
-  const _bpAssayT = window._lastAssayType || window._lastAnalysisParams?.assayType || 'hibit';
-  const yVars = ['DC50_nM',...(_bpAssayT==='hibit'?['AbsDC50_nM']:[]),...(_bpAssayT!=='displacement'?['Dmax_pct']:[]),'LogIC50_M','pDC50','HillSlope','R2'];
-  const _vl2 = window._bpVarLabels || {};
-  const yLabels = {'DC50_nM':_vl2['DC50_nM']||'DC50 (nM)','AbsDC50_nM':_vl2['AbsDC50_nM']||'Abs DC50 (nM)','Dmax_pct':_vl2['Dmax_pct']||'Dmax (%)','LogIC50_M':_vl2['LogIC50_M']||'LogIC50 (M)','pDC50':_vl2['pDC50']||'pDC50 (M)','HillSlope':'Hill slope','R2':'R²'};
-  const groups = [...new Set(data.map(r=>r.Protein))].sort(natCmp);
+  const st = vioState(), V = vioVars(data);
+  if (st.filterFor !== data) { st.filter = {}; st.filterFor = data; }
+  const assayT = window._lastAssayType || window._lastAnalysisParams?.assayType || 'hibit';
+  const yVars = ['DC50_nM',...(assayT==='hibit'?['AbsDC50_nM']:[]),...(assayT!=='displacement'?['Dmax_pct']:[]),'LogIC50_M','pDC50','HillSlope','R2'];
+  const vl = window._bpVarLabels || {};
+  const yLabels = {'DC50_nM':vl['DC50_nM']||'DC50 (nM)','AbsDC50_nM':vl['AbsDC50_nM']||'Abs DC50 (nM)','Dmax_pct':vl['Dmax_pct']||'Dmax (%)','LogIC50_M':vl['LogIC50_M']||'LogIC50 (M)','pDC50':vl['pDC50']||'pDC50 (M)','HillSlope':'Hill slope','R2':'R²'};
+  const g = id => document.getElementById(id);
+  const prevY = g('bp-yvar')?.value || 'DC50_nM';
+  const prev = { ymin: g('bp-ymin')?.value || '', ymax: g('bp-ymax')?.value || '', ylbl: g('bp-ylabel')?.value || '', title: g('bp-title')?.value || '',
+    flg: g('bp-flags')?.checked || false, log: g('bp-log') ? g('bp-log').checked : _BP_CONC.includes(prevY), logSet: g('bp-log')?.dataset.userSet,
+    pts: g('bp-pts') ? g('bp-pts').checked : true, axes: g('vio-axes') ? g('vio-axes').style.display !== 'none' : false };
+  const dimVars = V.filter(x => x.key !== 'compound' && (x.vals.length > 1 || x.key === 'group'));
+  const x = st.x === 'groups' ? 'groups' : (dimVars.some(v => v.key === st.x) ? st.x : 'group');
+  const split = dimVars.some(v => v.key === st.split) && st.split !== x ? st.split : '';
+  const opt = (v, sel, label) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(label)}</option>`;
+  const quick = [['By group', 'group', '']];
+  if (dimVars.some(v => v.key === 'series')) { quick.push(['By series', 'series', '']); if (V[0].vals.length > 1 && V[0].vals.length <= 6) quick.push(['Series × group', 'series', 'group']); }
+  else if (dimVars.some(v => v.key === 'prefix')) { quick.push(['By name letters', 'prefix', '']); if (V[0].vals.length > 1 && V[0].vals.length <= 6) quick.push(['Letters × group', 'prefix', 'group']); }
+  quick.push(['My groups' + (st.groups.length ? ' (' + st.groups.length + ')' : ''), 'groups', x === 'groups' ? split : '']);
+  const nFilt = Object.values(st.filter).filter(a => a && a.length).length;
 
-  // X is always Group — no other meaningful grouping at this level
-
-  const prevY   = document.getElementById('bp-yvar')?.value    || 'DC50_nM';
-  const prevGrp = document.getElementById('bp-prot')?.value    || 'all';
-  const prevYmin= document.getElementById('bp-ymin')?.value    || '';
-  const prevYmax= document.getElementById('bp-ymax')?.value    || '';
-  const prevYlbl= document.getElementById('bp-ylabel')?.value  || '';
-  const prevTitle=document.getElementById('bp-title')?.value   || '';
-  const prevFlg = document.getElementById('bp-flags')?.checked || false;
-  const _logEl = document.getElementById('bp-log');
-  const prevLog = _logEl ? _logEl.checked : ['DC50_nM','AbsDC50_nM'].includes(prevY);
-  const prevPts = document.getElementById('bp-pts') ? document.getElementById('bp-pts').checked : true;
-
-  const numStyle = 'width:60px;padding:3px 5px;font-size:11px;font-family:var(--sans);background:var(--surface2);border:1px solid var(--border2);border-radius:4px;color:var(--text);';
-
-  let html = `<div class="scatter-toolbar">`;
-
-  // Row 1: Y / Group / Flagged  (X is always Group, no dropdown needed)
-  html += `<div class="strow">`;
-  html += `<input type="hidden" id="bp-xgroup" value="Group">`;
-  html += `<label style="min-width:52px;flex:none;">Y</label>`;
-  html += `<select id="bp-yvar" onchange="renderBoxPlotVar()">`;
-  yVars.forEach(v=>{ html+=`<option value="${v}"${v===prevY?' selected':''}>${yLabels[v]}</option>`; });
-  html += `</select>`;
-  html += `<label>Group</label>`;
-  html += `<select id="bp-prot" onchange="renderBoxPlotVar()">`;
-  html += `<option value="all"${prevGrp==='all'?' selected':''}>All</option>`;
-  groups.forEach(g=>{ html+=`<option value="${g}"${g===prevGrp?' selected':''}>${g}</option>`; });
-  html += `</select>`;
-  html += `<label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" id="bp-flags" onchange="renderBoxPlotVar()"${prevFlg?' checked':''}> Flagged</label>`;
-  html += `<label style="display:flex;align-items:center;gap:5px;" title="Potencies are log-normal: a log axis is where their spread can be compared"><input type="checkbox" id="bp-log" onchange="this.dataset.userSet='1';renderBoxPlotVar()"${prevLog?' checked':''}> Log axis</label>`;
-  html += `<label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" id="bp-pts" onchange="renderBoxPlotVar()"${prevPts?' checked':''}> Points</label>`;
-  html += `</div>`;
-
-  // Row 2: Title / 100% line  (mirrors scatter row 2)
-  html += `<div class="strow">`;
-  html += `<label style="min-width:52px;flex:none;">Title</label>`;
-  html += `<input id="bp-title" type="text" placeholder="Chart title…" style="flex:1;min-width:160px;" value="${prevTitle.replace(/"/g,'&quot;')}" oninput="renderBoxPlotVar()">`;
-
-  html += `</div>`;
-
-  // Row 3: Y axis range  (mirrors scatter row 4 but only Y since X is categorical)
-  html += `<div class="strow">`;
-  html += `<label style="min-width:52px;flex:none;">Y axis</label>`;
-  html += `<span class="sc-u">min</span>`;
-  html += `<input type="number" id="bp-ymin" step="1" placeholder="auto" value="${prevYmin}" oninput="this.dataset.userSet=this.value?'1':'';renderBoxPlotVar()" style="${numStyle}">`;
-  html += `<span class="sc-u">max</span>`;
-  html += `<input type="number" id="bp-ymax" step="1" placeholder="auto" value="${prevYmax}" oninput="this.dataset.userSet=this.value?'1':'';renderBoxPlotVar()" style="${numStyle}">`;
-  html += `<button class="sc-clear" onclick="resetBpYRange()" title="Reset Y">↺</button>`;
-  html += `</div>`;
-
-  // Row 4: Y label  (mirrors scatter row 6, only Y label relevant for box)
-  html += `<div class="strow">`;
-  html += `<label style="min-width:52px;flex:none;">Y label</label>`;
-  html += `<input id="bp-ylabel" type="text" placeholder="auto" style="width:140px;" value="${prevYlbl.replace(/"/g,'&quot;')}" oninput="renderBoxPlotVar()">`;
-  html += `</div>`;
-
-  html += `</div>`; // end scatter-toolbar
-
-  html += `<div class="scatter-wrap" id="bp-canvas-wrap" style="margin-top:6px;"><canvas id="bp-canvas" style="width:100%;height:100%;display:block;"></canvas></div>`;
-  html += `<div style="margin-top:8px;flex-shrink:0;">`;
-  html += `<button class="scatter-dl-btn" onclick="downloadBoxPNG()"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="vertical-align:-.15em"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg> PNG</button>`;
-  html += `</div>`;
-
+  let html = '<div class="scatter-toolbar">';
+  html += '<div class="strow"><label>Y</label><select id="bp-yvar" aria-label="Value plotted" onchange="renderViolinVar()">' + yVars.map(v => opt(v, prevY, yLabels[v])).join('') + '</select>';
+  html += '<label>Violins by</label><select id="vio-x" aria-label="One violin per" onchange="vioSet(this.value,null)">' + dimVars.map(v => opt(v.key, x, v.label)).join('') + opt('groups', x, 'My groups') + '</select>';
+  html += '<label>Split by</label><select id="vio-split" aria-label="Split each violin by" onchange="vioSet(null,this.value)">' + opt('', split, 'Nothing') + dimVars.filter(v => v.key !== x && v.vals.length > 1).map(v => opt(v.key, split, v.label)).join('') + '</select>';
+  html += `<button class="stbtn${nFilt ? ' active' : ''}" id="vio-filter-btn" onclick="vioFilterDialog()">Filter${nFilt ? ' (' + nFilt + ')' : ''}</button>`;
+  html += '<button class="stbtn" id="vio-new-btn" onclick="vioGroupDialog()">+ New group</button></div>';
+  html += '<div class="strow" id="vio-quick">' + quick.map(q => `<button class="stbtn${q[1] === x && (q[1] === 'groups' || q[2] === split) ? ' active' : ''}" data-x="${esc(q[1])}" data-split="${esc(q[2])}" onclick="vioSet(this.dataset.x,this.dataset.split)">${esc(q[0])}</button>`).join('');
+  html += '<span class="vio-sep"></span>';
+  html += `<label class="vio-ck"><input type="checkbox" id="bp-flags" onchange="renderViolinVar()"${prev.flg ? ' checked' : ''}> Flagged</label>`;
+  html += `<label class="vio-ck" title="Potencies are log-normal: a log axis is where their spread can be compared"><input type="checkbox" id="bp-log" onchange="this.dataset.userSet='1';renderViolinVar()"${prev.log ? ' checked' : ''}${prev.logSet ? ' data-user-set="1"' : ''}> Log axis</label>`;
+  html += `<label class="vio-ck"><input type="checkbox" id="bp-pts" onchange="renderViolinVar()"${prev.pts ? ' checked' : ''}> Points</label>`;
+  html += `<button class="stbtn${prev.axes ? ' active' : ''}" onclick="var d=document.getElementById('vio-axes');var o=d.style.display==='none';d.style.display=o?'flex':'none';this.classList.toggle('active',o);renderViolinVar()">Title and axis</button></div>`;
+  html += `<div class="strow" id="vio-axes" style="display:${prev.axes ? 'flex' : 'none'};"><label>Title</label><input id="bp-title" type="text" placeholder="Chart title…" value="${esc(prev.title)}" oninput="renderViolinVar()">`;
+  html += `<label>Y label</label><input id="bp-ylabel" type="text" placeholder="auto" value="${esc(prev.ylbl)}" oninput="renderViolinVar()">`;
+  html += `<label>Y min</label><input type="number" id="bp-ymin" step="1" placeholder="auto" value="${esc(prev.ymin)}" oninput="renderViolinVar()">`;
+  html += `<label>max</label><input type="number" id="bp-ymax" step="1" placeholder="auto" value="${esc(prev.ymax)}" oninput="renderViolinVar()">`;
+  html += '<button class="sc-clear" onclick="resetBpYRange()" title="Reset Y">↺</button></div>';
+  html += '<div class="strow" id="vio-groups"></div>';
+  html += '</div>';
+  html += '<div class="vio-wrap" id="bp-canvas-wrap"><canvas id="bp-canvas"></canvas></div>';
+  html += '<div class="vio-table" id="vio-table"></div>';
+  html += '<div class="vio-foot"><button class="scatter-dl-btn" onclick="downloadViolinPNG()"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" style="vertical-align:-.15em"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></svg> PNG</button><button class="scatter-dl-btn" onclick="downloadViolinCSV()">CSV</button></div>';
   panel.innerHTML = html;
   window._bpData = data;
-  window._bpProteins = groups;
   window._bpYLabels = yLabels;
-  renderBoxPlotVar();
+  const cv = g('bp-canvas');
+  cv.addEventListener('mousemove', _vioHover);
+  cv.addEventListener('mouseleave', () => _vioTipHide());
+  cv.addEventListener('click', e => { const h = _vioHitAt(e); if (h) { _vioTipHide(); openCurvePanel({ label: h.sid, protein: h.protein }); } });
+  renderViolinVar();
+}
+function vioSet(x, split) {
+  const st = vioState();
+  if (x === 'groups' && st.x !== 'groups' && split == null) st.split = '';
+  if (x != null) st.x = x;
+  if (split != null) st.split = split;
+  if (st.split === st.x) st.split = '';
+  vioSave(); renderViolin(window._bpData);
+  if (x === 'groups' && !st.groups.length) vioGroupDialog();
+}
+function resetBpYRange() {
+  ['bp-ymin','bp-ymax'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  renderViolinVar();
+}
+function _vioRows(data) {
+  const st = vioState(), V = vioVars(data);
+  let rows = data;
+  if (!document.getElementById('bp-flags')?.checked) rows = rows.filter(r => r.Flag !== 'Yes');
+  rows = _applyHitFilters(rows);
+  Object.entries(st.filter).forEach(([k, vals]) => { if (vals && vals.length) rows = rows.filter(r => vioMatch(r, [{ v: k, op: 'is', vals }], V)); });
+  return rows;
 }
 
-const _BP_CONC = ['DC50_nM','AbsDC50_nM'];
-function renderBoxPlotVar() {
-  const xGroupEl = document.getElementById('bp-xgroup');
-  const yVarEl   = document.getElementById('bp-yvar');
-  if (!xGroupEl || !yVarEl) { if(window._bpData) renderBoxPlot(window._bpData); return; }
-  const varKey  = yVarEl.value || 'DC50_nM';
-  const protFilt= document.getElementById('bp-prot')?.value || 'all';
-  const showFlg = document.getElementById('bp-flags')?.checked || false;
-  const titleTxt= document.getElementById('bp-title')?.value || '';
-  // parseFloat('0') || NaN turned a typed 0 back into "auto".
-  const _num = id => { const v = parseFloat(document.getElementById(id)?.value); return isFinite(v) ? v : NaN; };
-  const yMinV = _num('bp-ymin'), yMaxV = _num('bp-ymax');
-  const yLblOvr = document.getElementById('bp-ylabel')?.value.trim() || '';
+function renderViolinVar() {
+  const yVarEl = document.getElementById('bp-yvar');
+  if (!yVarEl) { if (window._bpData) renderViolin(window._bpData); return; }
+  const data = window._bpData || [], st = vioState(), V = vioVars(data);
+  const varKey = yVarEl.value || 'DC50_nM';
+  const _num = id => { const v = parseFloat(document.getElementById(id)?.value); return isFinite(v) ? v : NaN; };   // a typed 0 is 0, not "auto"
   const logEl = document.getElementById('bp-log');
   // A concentration opens on a log axis until the box is touched; a switch of variable re-derives it.
   if (logEl && !logEl.dataset.userSet) logEl.checked = _BP_CONC.includes(varKey);
   if (logEl) logEl.disabled = !_BP_CONC.includes(varKey);
   const logY = !!(logEl && logEl.checked && _BP_CONC.includes(varKey));
-  const showPts = document.getElementById('bp-pts')?.checked !== false;
-
-  let data = window._bpData || [];
-  if (!showFlg) data = data.filter(r => r.Flag !== 'Yes');
-  data = _applyHitFilters(data);
-  if (protFilt !== 'all') data = data.filter(r => r.Protein === protFilt);
-  const proteins = window._bpProteins || [];
-  const visProts = protFilt === 'all' ? proteins : [protFilt];
+  const B = vioBuild(_vioRows(data), { x: document.getElementById('vio-x')?.value || 'group', split: document.getElementById('vio-split')?.value || '', groups: st.groups, filtered: Object.values(st.filter).some(a => a && a.length) }, V);
+  const col = String(varKey).replace(/^.*::/, '');
   let dropped = 0;
-  const groups = visProts.map(p => {
-    const raw = data.filter(r=>r.Protein===p && !(_nd(r) && _ND_COLS[String(varKey).replace(/^.*::/,'')])).map(r=>parseFloat(r[varKey])).filter(isFinite);
-    const vals = logY ? raw.filter(v => { if (v > 0) return true; dropped++; return false; }).map(v => Math.log10(v)) : raw;
-    return {label: p, vals, color: pcolor(p)};
-  });
-  const stats = groups.map(g => Object.assign({}, g, {stats: boxStats(g.vals)})).filter(s => s.stats);
-  const canvas = document.getElementById('bp-canvas');
-  if (!canvas) return;
-  const W = canvas.offsetWidth || 600;
-  const H = canvas.parentElement?.clientHeight || 380;
+  B.cats.forEach(c => c.items.forEach(it => {
+    it.pts = []; it.none = [];
+    it.rows.forEach(r => {
+      const v = parseFloat(r[varKey]);
+      if ((_nd(r) && _ND_COLS[col]) || !isFinite(v)) { it.none.push(r); return; }
+      if (logY && !(v > 0)) { dropped++; it.none.push(r); return; }
+      it.pts.push({ raw: v, v: logY ? Math.log10(v) : v, sid: r.Sample_ID, protein: r.Protein, flag: r.Flag === 'Yes' });
+    });
+    it.vals = it.pts.map(p => p.v);
+    it.stats = boxStats(it.vals);
+  }));
+  const yAxisLabel = document.getElementById('bp-ylabel')?.value.trim() || (window._bpYLabels || {})[varKey] || varKey;
+  _vioGroupBar(data, V);
+  _vioTable(B, varKey);
+  const canvas = document.getElementById('bp-canvas'), wrap = document.getElementById('bp-canvas-wrap');
+  if (!canvas || !wrap) return;
+  window._bpLast = { cats: B.cats, legend: B.legend, varKey, logY, showPts: document.getElementById('bp-pts')?.checked !== false,
+    titleTxt: document.getElementById('bp-title')?.value || '', yAxisLabel, yMinV: _num('bp-ymin'), yMaxV: _num('bp-ymax'), dropped, xLabel: B.X ? B.X.key : 'groups', splitLabel: B.S ? B.S.key : '',
+    empty: !B.cats.length ? (st.x === 'groups' && !st.groups.length ? 'Make a group with + New group' : 'No curves to show') : 'No values to show' };
+  // As wide as the pane; with many violins, wider, and the pane scrolls sideways.
+  const units = B.cats.reduce((s, c) => s + c.items.length + .6, 0);
+  const W = Math.max(wrap.clientWidth || 600, Math.ceil(units * 30 + 90));
+  const H = Math.max(220, wrap.clientHeight || 380) - (W > wrap.clientWidth + 1 ? 14 : 0);
   const dpr = window.devicePixelRatio || 1;
-  canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.height = H + 'px';
+  canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  const yAxisLabel = yLblOvr || (window._bpYLabels||{})[varKey] || varKey;
-  window._bpLast = {stats, varKey, logY, showPts, titleTxt, yAxisLabel, yMinV, yMaxV, dropped};
-  _bpPaint(ctx, W, H, window._bpLast);
+  _vioHits = _vioPaint(ctx, W, H, window._bpLast);
 }
 
-function _bpPaint(ctx, W, H, o) {
-  const k = 1;
+function _vioPaint(ctx, W, H, o) {
   const isDark = !o.export && document.documentElement.getAttribute('data-theme') !== 'light';
   const textCol = isDark ? '#8b90a8' : '#4a4f68', inkCol = isDark ? '#c8cde0' : '#1f2330';
   const gridCol = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
   if (o.export) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); }
-  const stats = o.stats;
-  const F = "'IBM Plex Sans',sans-serif";
-  if (!stats.length) { ctx.fillStyle = textCol; ctx.font = `13px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('No data', W/2, H/2); return; }
-  // Range: every value, not only the whisker ends
+  const F = "'IBM Plex Sans',sans-serif", hits = [];
+  const items = []; o.cats.forEach(c => c.items.forEach(it => items.push(it)));
+  if (!items.some(it => it.vals.length)) { ctx.fillStyle = textCol; ctx.font = `13px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.empty || 'No data', W / 2, H / 2); return hits; }
+  // A concentration is never below zero and R² never above one; the range holds the whole of every violin.
+  const floor = !o.logY && (_BP_CONC.includes(o.varKey) || o.varKey === 'R2') ? 0 : null, ceil = o.varKey === 'R2' ? 1 : null;
   let ylo = Infinity, yhi = -Infinity;
-  stats.forEach(s => s.vals.forEach(v => { ylo = Math.min(ylo, v); yhi = Math.max(yhi, v); }));
+  items.forEach(it => { it.kde = vioKde(it.vals, floor, ceil); (it.kde ? [it.kde.ys[0], it.kde.ys[it.kde.ys.length - 1]] : it.vals).forEach(v => { ylo = Math.min(ylo, v); yhi = Math.max(yhi, v); }); });
   const toAxis = v => o.logY ? (v > 0 ? Math.log10(v) : NaN) : v;
   const pad = (yhi - ylo) * 0.08 || (o.logY ? 0.5 : Math.abs(yhi) * 0.1 || 1);
   ylo = isFinite(toAxis(o.yMinV)) ? toAxis(o.yMinV) : ylo - pad;
   yhi = isFinite(toAxis(o.yMaxV)) ? toAxis(o.yMaxV) : yhi + pad;
   if (!isFinite(o.yMinV) && !o.logY && _BP_CONC.includes(o.varKey)) ylo = Math.max(0, ylo);
-  if (!(yhi > ylo)) { yhi = ylo + 1; }
+  if (!(yhi > ylo)) yhi = ylo + 1;
   // Ticks: decades (with 2 and 5 when the range is short) on a log axis, 1–2–5 steps otherwise.
   let ticks;
   if (o.logY) {
     ticks = [];
-    const span = yhi - ylo, mult = span < 3.5 ? [1,2,5] : [1];
-    for (let e = Math.floor(ylo); e <= Math.ceil(yhi); e++) mult.forEach(m => { const v = e + Math.log10(m); if (v >= ylo - 1e-9 && v <= yhi + 1e-9) ticks.push({v, s: String(+Math.pow(10, v).toPrecision(3))}); });
+    const span = yhi - ylo, mult = span < 3.5 ? [1, 2, 5] : [1];
+    for (let e = Math.floor(ylo); e <= Math.ceil(yhi); e++) mult.forEach(m => { const v = e + Math.log10(m); if (v >= ylo - 1e-9 && v <= yhi + 1e-9) ticks.push({ v, s: String(+Math.pow(10, v).toPrecision(3)) }); });
   } else {
-    const tk = _cvTicks(ylo, yhi, 6); ticks = tk.vals.map((v, i) => ({v, s: tk.labels[i]}));
+    const tk = _cvTicks(ylo, yhi, 6); ticks = tk.vals.map((v, i) => ({ v, s: tk.labels[i] }));
   }
-  ctx.font = `${11*k}px ${F}`;
+  ctx.font = `11px ${F}`;
   const labW = Math.max(0, ...ticks.map(t => ctx.measureText(t.s).width));
-  const padL = Math.ceil(14 + 16 + labW + 10), padR = 18, padT = o.titleTxt ? 36 : 16, padB = 46;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const padL = Math.ceil(14 + 16 + labW + 10), padR = 18;
+  let padT = o.titleTxt ? 34 : 14;
+  // The legend of the split, wrapped to the width.
+  const leg = []; let lx = 0, ly = 0;
+  ctx.font = `11px ${F}`;
+  (o.legend || []).forEach(l => { const w = 18 + ctx.measureText(l.label).width + 14; if (lx && lx + w > W - padL - padR) { lx = 0; ly += 16; } leg.push({ l, x: lx, y: ly }); lx += w; });
+  const legTop = padT; if (leg.length) padT += ly + 20;
+  const units = o.cats.reduce((s, c) => s + c.items.length + .6, 0);
+  const plotW = W - padL - padR, unit = plotW / units;
+  ctx.font = `500 11px ${F}`;
+  const catW = o.cats.map(c => (c.items.length + .6) * unit);
+  const slant = o.cats.some((c, i) => ctx.measureText(c.label).width > catW[i] - 4);
+  const longest = Math.max(0, ...o.cats.map(c => ctx.measureText(c.label).width));
+  const padB = slant ? Math.min(110, Math.ceil(longest * .58) + 34) : 40;
+  const plotH = Math.max(60, H - padT - padB);
   const toY = v => padT + plotH * (1 - (v - ylo) / (yhi - ylo));
-  const toX = i => padL + plotW * (i + 0.5) / stats.length;
-  const boxW = Math.min(64, plotW / stats.length * 0.45);
   ticks.forEach(t => {
     const y = toY(t.v);
     ctx.strokeStyle = gridCol; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
-    ctx.fillStyle = textCol; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(t.s, padL - 7, y);
+    ctx.fillStyle = textCol; ctx.font = `11px ${F}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(t.s, padL - 7, y);
   });
   ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, padT + plotH); ctx.lineTo(padL + plotW, padT + plotH); ctx.stroke();
-  ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, plotW, plotH); ctx.clip();
-  stats.forEach((s, i) => {
-    const st = s.stats, cx = toX(i), c = s.color || pcolor(s.label);
-    const q1y = toY(st.q1), q3y = toY(st.q3), medy = toY(st.med), wloy = toY(st.wlo), whiy = toY(st.whi);
-    if (o.showPts) {
-      // Deterministic jitter (golden-ratio sequence): the same data always draws the same picture.
-      s.vals.forEach((v, j) => { const jx = (((j * 0.618034) % 1) - 0.5) * boxW * 0.8; ctx.beginPath(); ctx.fillStyle = c.fg + '66'; ctx.arc(cx + jx, toY(v), 2.6, 0, Math.PI * 2); ctx.fill(); });
-    }
-    ctx.strokeStyle = c.fg; ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(cx, wloy); ctx.lineTo(cx, q1y); ctx.moveTo(cx, q3y); ctx.lineTo(cx, whiy);
-    ctx.moveTo(cx - boxW * 0.25, wloy); ctx.lineTo(cx + boxW * 0.25, wloy);
-    ctx.moveTo(cx - boxW * 0.25, whiy); ctx.lineTo(cx + boxW * 0.25, whiy);
-    ctx.stroke();
-    ctx.fillStyle = c.fg + '2e'; ctx.fillRect(cx - boxW/2, q3y, boxW, q1y - q3y);
-    ctx.strokeRect(cx - boxW/2, q3y, boxW, q1y - q3y);
-    ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - boxW/2, medy); ctx.lineTo(cx + boxW/2, medy); ctx.stroke();
-    if (!o.showPts) { ctx.fillStyle = c.fg + 'aa'; st.outliers.forEach(v => { ctx.beginPath(); ctx.arc(cx, toY(v), 3, 0, Math.PI * 2); ctx.fill(); }); }
+  const vw = Math.min(90, unit * .92);
+  let left = padL;
+  o.cats.forEach((c, ci) => {
+    const mid = left + catW[ci] / 2;
+    c.items.forEach((it, j) => {
+      const cx = left + unit * (.3 + j + .5), st = it.stats, col = it.color;
+      it.cx = cx;
+      if (!st) return;
+      ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, plotW, plotH); ctx.clip();
+      const k = it.kde;
+      if (k) {
+        ctx.beginPath();
+        k.ys.forEach((y, i) => { const px = cx + k.ds[i] * vw / 2; if (i) ctx.lineTo(px, toY(y)); else ctx.moveTo(px, toY(y)); });
+        for (let i = k.ys.length - 1; i >= 0; i--) ctx.lineTo(cx - k.ds[i] * vw / 2, toY(k.ys[i]));
+        ctx.closePath(); ctx.fillStyle = col + '33'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.stroke();
+      }
+      if (o.showPts || !k) {
+        // Deterministic jitter (golden-ratio sequence) inside the violin's own width: the same data always draws the same picture.
+        it.pts.forEach((p, n) => {
+          const jx = (((n * 0.618034) % 1) - 0.5) * (k ? k.at(p.v) : .5) * vw * .86, x = cx + jx, y = toY(p.v);
+          ctx.beginPath(); ctx.fillStyle = col + 'b0'; ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+          if (y >= padT && y <= padT + plotH) hits.push({ x, y, sid: p.sid, protein: p.protein, raw: p.raw });
+        });
+      }
+      if (st.n >= 3) {
+        const bw = Math.max(3, Math.min(8, vw * .12));
+        ctx.strokeStyle = inkCol; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, toY(st.wlo)); ctx.lineTo(cx, toY(st.whi)); ctx.stroke();
+        ctx.fillStyle = isDark ? 'rgba(200,205,224,.55)' : 'rgba(31,35,48,.55)'; ctx.fillRect(cx - bw / 2, toY(st.q3), bw, Math.max(1, toY(st.q1) - toY(st.q3)));
+      }
+      const mw = Math.max(8, Math.min(22, vw * .4));
+      ctx.strokeStyle = o.export || !isDark ? '#111' : '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - mw / 2, toY(st.med)); ctx.lineTo(cx + mw / 2, toY(st.med)); ctx.stroke();
+      ctx.restore();
+    });
+    c.items.forEach(it => { if (unit >= 26) { ctx.fillStyle = textCol; ctx.font = `10px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText((unit >= 40 ? 'n = ' : '') + (it.stats ? it.stats.n : 0), it.cx, padT + plotH + 4); } });
+    ctx.fillStyle = inkCol; ctx.font = `500 11px ${F}`;
+    let lbl = c.label || '';
+    if (slant) {
+      while (lbl.length > 2 && ctx.measureText(lbl).width > 130) lbl = lbl.slice(0, -2) + '…';
+      ctx.save(); ctx.translate(mid + 4, padT + plotH + 20); ctx.rotate(-Math.PI / 5); ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(lbl, 0, 0); ctx.restore();
+    } else { ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(lbl, mid, padT + plotH + 19); }
+    left += catW[ci];
+    if (ci < o.cats.length - 1 && c.items.length > 1) { ctx.strokeStyle = gridCol; ctx.beginPath(); ctx.moveTo(left, padT); ctx.lineTo(left, padT + plotH); ctx.stroke(); }
   });
-  ctx.restore();
-  stats.forEach((s, i) => {
-    const cx = toX(i), slotW = plotW / stats.length - 6;
-    ctx.fillStyle = inkCol; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.font = `500 ${11*k}px ${F}`;
-    let lbl = s.label || '';
-    while (lbl.length > 1 && ctx.measureText(lbl).width > slotW) lbl = lbl.slice(0, -2) + '…';
-    ctx.fillText(lbl, cx, padT + plotH + 7);
-    ctx.fillStyle = textCol; ctx.font = `${10*k}px ${F}`;
-    ctx.fillText('n = ' + s.stats.n, cx, padT + plotH + 22);
-  });
-  if (o.titleTxt) { ctx.fillStyle = inkCol; ctx.font = `600 ${13*k}px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(o.titleTxt, padL + plotW/2, 10); }
-  ctx.save(); ctx.translate(14, padT + plotH/2); ctx.rotate(-Math.PI/2);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = textCol; ctx.font = `${12*k}px ${F}`;
+  leg.forEach(e => { const x = padL + e.x, y = legTop + e.y + 6; ctx.fillStyle = e.l.color; ctx.fillRect(x, y - 5, 11, 11); ctx.fillStyle = inkCol; ctx.font = `11px ${F}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(e.l.label, x + 16, y + 1); });
+  if (o.titleTxt) { ctx.fillStyle = inkCol; ctx.font = `600 13px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(o.titleTxt, padL + plotW / 2, 10); }
+  ctx.save(); ctx.translate(14, padT + plotH / 2); ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = textCol; ctx.font = `12px ${F}`;
   ctx.fillText(o.yAxisLabel + (o.logY ? ' — log scale' : ''), 0, 0);
   ctx.restore();
-  if (o.dropped) { ctx.fillStyle = textCol; ctx.font = `${10*k}px ${F}`; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(o.dropped + ' value' + (o.dropped === 1 ? '' : 's') + ' ≤ 0 not shown on the log axis', padL + plotW, 4); }
+  if (o.dropped) { ctx.fillStyle = textCol; ctx.font = `10px ${F}`; ctx.textAlign = 'right'; ctx.textBaseline = 'top'; ctx.fillText(o.dropped + ' value' + (o.dropped === 1 ? '' : 's') + ' ≤ 0 not shown on the log axis', padL + plotW, 2); }
+  return hits;
+}
+function _vioHitAt(e) {
+  const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, d = 36;
+  _vioHits.forEach(h => { const q = (h.x - x) ** 2 + (h.y - y) ** 2; if (q < d) { d = q; best = h; } });
+  return best;
+}
+function _vioTipHide() { const t = document.getElementById('vio-tip'); if (t) t.style.display = 'none'; }
+function _vioHover(e) {
+  const h = _vioHitAt(e), cv = e.currentTarget;
+  cv.style.cursor = h ? 'pointer' : '';
+  if (!h) { _vioTipHide(); return; }
+  let t = document.getElementById('vio-tip');
+  if (!t) { t = document.createElement('div'); t.id = 'vio-tip'; t.className = 'vio-tip'; document.body.appendChild(t); }
+  t.innerHTML = '<b>' + esc(h.sid) + '</b><span>' + esc(h.protein) + '</span><span>' + esc((window._bpYLabels || {})[window._bpLast.varKey] || '') + ': ' + _vioFmt(h.raw) + '</span>';
+  t.style.display = 'flex';
+  const w = t.offsetWidth, hh = t.offsetHeight;
+  t.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, e.clientX + 12)) + 'px';
+  t.style.top = Math.max(6, Math.min(window.innerHeight - hh - 6, e.clientY + 12)) + 'px';
+}
+function _vioFmt(v) { return v == null || !isFinite(v) ? '—' : String(+(+v).toPrecision(3)); }
+
+// The numbers under the picture: what a series is worth, and which of its compounds is the best one.
+function _vioSummary(B, varKey) {
+  const dir = _VIO_BEST[String(varKey).replace(/^.*::/, '')] || 0, out = [];
+  B.cats.forEach(c => c.items.forEach(it => {
+    const s = boxStats(it.pts.map(p => p.raw));
+    const best = dir && it.pts.length ? it.pts.reduce((a, p) => (p.raw - a.raw) * dir > 0 ? p : a) : null;
+    out.push({ label: c.label + (it.split != null ? ' · ' + it.split : ''), cat: c.label, split: it.split, color: it.color, n: it.pts.length, none: it.none.length, s, best, item: it });
+  }));
+  return out;
+}
+function _vioTable(B, varKey) {
+  const el = document.getElementById('vio-table'); if (!el) return;
+  const S = _vioSummary(B, varKey); window._vioLast = S;
+  if (!S.length) { el.innerHTML = ''; return; }
+  const hasBest = !!_VIO_BEST[String(varKey).replace(/^.*::/, '')];
+  el.innerHTML = '<table><thead><tr><th>Violin</th><th>n</th><th>Median</th><th>Middle 50 %</th>' + (hasBest ? '<th>Best compound</th>' : '') + '<th title="Curves with no value here (n.d. or empty)">No value</th></tr></thead><tbody>'
+    + S.map((r, i) => '<tr><td title="' + esc(r.label) + '"><span class="vio-dot" style="background:' + r.color + '"></span>' + esc(r.label) + '</td><td>' + r.n + '</td><td>' + _vioFmt(r.s && r.s.med) + '</td><td>' + (r.s && r.n > 1 ? _vioFmt(r.s.q1) + ' – ' + _vioFmt(r.s.q3) : '—') + '</td>'
+      + (hasBest ? '<td>' + (r.best ? '<button class="vio-link" data-i="' + i + '" onclick="vioOpenBest(+this.dataset.i)">' + esc(r.best.sid) + '</button> <span>' + _vioFmt(r.best.raw) + '</span>' : '—') + '</td>' : '')
+      + '<td>' + (r.none || '') + '</td></tr>').join('') + '</tbody></table>';
+}
+function vioOpenBest(i) { const r = (window._vioLast || [])[i]; if (r && r.best) openCurvePanel({ label: r.best.sid, protein: r.best.protein }); }
+function downloadViolinCSV() {
+  const S = window._vioLast || [], o = window._bpLast; if (!S.length || !o) { echoToast('Nothing to export.'); return; }
+  const lines = [['Violin', 'Sample_ID', 'Group', o.varKey, 'Flag']];
+  S.forEach(r => {
+    r.item.pts.forEach(p => lines.push([r.label, p.sid, p.protein, p.raw, p.flag ? 'Yes' : 'No']));
+    r.item.none.forEach(x => lines.push([r.label, x.Sample_ID, x.Protein, _nd(x) ? ND_TEXT : '', x.Flag === 'Yes' ? 'Yes' : 'No']));
+  });
+  const blob = new Blob(['﻿' + lines.map(l => l.map(_csvCell).join(',')).join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = _vioFileName() + '.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function _vioFileName() { return (document.getElementById('bp-title')?.value || 'violin_plot').replace(/[^a-z0-9_-]/gi, '_') || 'violin_plot'; }
+// The PNG is the chart redrawn at 4× on white, not a copy of the transparent screen canvas.
+function downloadViolinPNG() {
+  const src = document.getElementById('bp-canvas');
+  if (!src || !window._bpLast) return;
+  const W = Math.max(600, src.offsetWidth || 900), H = Math.max(360, src.offsetHeight || Math.round(W * .55)), SC = 4;
+  const off = document.createElement('canvas'); off.width = W * SC; off.height = H * SC;
+  const ctx = off.getContext('2d'); ctx.scale(SC, SC);
+  _vioPaint(ctx, W, H, Object.assign({}, window._bpLast, { export: true }));
+  const a = document.createElement('a'); a.download = _vioFileName() + '.png'; a.href = off.toDataURL('image/png'); a.click();
+}
+
+// ── My groups ────────────────────────────────────────────────────────────────────────────────────────────────
+function _vioGroupBar(data, V) {
+  const el = document.getElementById('vio-groups'); if (!el) return;
+  const st = vioState(), show = document.getElementById('vio-x')?.value === 'groups' && st.groups.length;
+  el.style.display = show ? 'flex' : 'none';
+  if (!show) { el.innerHTML = ''; return; }
+  const rows = _vioRows(data);
+  el.innerHTML = st.groups.map((g, i) => '<span class="vio-g"><button class="vio-gn" title="Edit" onclick="vioGroupDialog(' + i + ')">' + esc(g.name) + ' <i>' + rows.filter(r => vioMatch(r, g.conds, V)).length + '</i></button>'
+    + '<button class="vio-gx" aria-label="Remove ' + esc(g.name) + '" title="Remove" onclick="vioRemoveGroup(' + i + ')">✕</button></span>').join('')
+    + (st.groups.length > 1 ? '<button class="stbtn" onclick="vioRemoveGroup(-1)">Remove all</button>' : '');
+}
+function vioRemoveGroup(i) {
+  const st = vioState(), before = st.groups.slice();
+  if (i < 0) st.groups = []; else st.groups.splice(i, 1);
+  vioSave(); renderViolin(window._bpData);
+  _vioUndoNote(i < 0 ? 'All groups removed.' : '“' + before[i].name + '” removed.', () => { st.groups = before; st.x = 'groups'; vioSave(); renderViolin(window._bpData); });
+}
+function _vioUndoNote(text, undo) {
+  document.getElementById('vio-undo')?.remove();
+  const n = document.createElement('div'); n.id = 'vio-undo'; n.className = 'vio-undo'; n.setAttribute('role', 'status');
+  const s = document.createElement('span'); s.textContent = text;
+  const b = document.createElement('button'); b.className = 'stbtn'; b.textContent = 'Undo'; b.onclick = () => { n.remove(); undo(); };
+  n.append(s, b); document.body.appendChild(n); setTimeout(() => n.remove(), 6000);
+}
+function _vioDialog(title, onClose) {
+  document.getElementById('vio-back')?.remove();
+  const back = document.createElement('div'); back.id = 'vio-back'; back.className = 'nk-back';
+  back.innerHTML = '<div class="nk-dlg vio-dlg" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h3>' + esc(title) + '</h3><div class="vio-body"></div><div class="vio-dfoot"></div></div>';
+  const from = document.activeElement;
+  const close = () => { back.remove(); document.removeEventListener('keydown', key, true); if (from && from.isConnected) from.focus(); if (onClose) onClose(); };
+  const key = e => {
+    if (!back.isConnected) { document.removeEventListener('keydown', key, true); return; }
+    e.stopPropagation();   // the app's own keys ([ ] / ⌘Z) wait while the question is open
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...back.querySelectorAll('button:not([disabled]),input,select')].filter(x => x.offsetParent !== null); if (!f.length) return;
+    if (!back.contains(document.activeElement)) { e.preventDefault(); f[0].focus(); }
+    else if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  };
+  document.addEventListener('keydown', key, true);
+  back.addEventListener('mousedown', e => { if (e.target === back) close(); });
+  document.body.appendChild(back);
+  return { back, body: back.querySelector('.vio-body'), foot: back.querySelector('.vio-dfoot'), close };
+}
+function _vioBtn(text, cls, fn) { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = fn; return b; }
+// Chips to pick values from; a long list gets a search box. sel is changed in place.
+function _vioChips(box, vals, sel, changed, find) {
+  box.innerHTML = '';
+  const list = document.createElement('div'); list.className = 'vio-chips';
+  const paint = q => {
+    list.innerHTML = '';
+    const shown = vals.filter(v => !q || v.toLowerCase().includes(q.toLowerCase()));
+    shown.slice(0, 200).forEach(v => {
+      const on = sel.includes(v), b = _vioBtn(v, 'vio-chip' + (on ? ' on' : ''), () => { const i = sel.indexOf(v); if (i >= 0) sel.splice(i, 1); else sel.push(v); b.classList.toggle('on', i < 0); b.setAttribute('aria-pressed', String(i < 0)); changed(); });
+      b.setAttribute('aria-pressed', String(on)); list.appendChild(b);
+    });
+    if (shown.length > 200) { const m = document.createElement('span'); m.className = 'vio-more'; m.textContent = '+' + (shown.length - 200) + ' more: type to find them'; list.appendChild(m); }
+  };
+  if (vals.length > 24 || find) {
+    const bar = document.createElement('div'); bar.className = 'vio-find';
+    const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'Find…'; inp.setAttribute('aria-label', 'Find a value'); inp.oninput = () => paint(inp.value);
+    bar.append(inp, _vioBtn('Pick all found', 'stbtn', () => { vals.filter(v => !inp.value || v.toLowerCase().includes(inp.value.toLowerCase())).forEach(v => { if (!sel.includes(v)) sel.push(v); }); paint(inp.value); changed(); }));
+    box.appendChild(bar);
+  }
+  box.appendChild(list); paint('');
+}
+function vioGroupDialog(editIndex) {
+  const data = window._bpData || []; if (!data.length) return;
+  const st = vioState(), V = vioVars(data);
+  const editing = Number.isInteger(editIndex) ? st.groups[editIndex] : null;
+  const first = V.find(v => v.key === 'series') || V.find(v => v.key === 'prefix') || V[0];
+  const conds = editing ? JSON.parse(JSON.stringify(editing.conds)) : [{ v: first.key, op: 'is', vals: [] }];
+  let each = '', named = !!editing && editing.name !== vioAutoName(editing.conds, V);
+  const D = _vioDialog(editing ? 'Edit group' : 'New group');
+  D.body.innerHTML = '<div class="vio-conds"></div><div class="vio-line"></div><div class="vio-line vio-eachline"></div><div class="vio-line vio-nameline"><label for="vio-name">Name</label><input id="vio-name" type="text"></div><div class="vio-prev" aria-live="polite"></div>';
+  const box = D.body.querySelector('.vio-conds'), prev = D.body.querySelector('.vio-prev'), name = D.body.querySelector('#vio-name');
+  if (named) name.value = editing.name;
+  name.oninput = () => { named = !!name.value.trim(); refresh(); };
+  const cancel = _vioBtn('Cancel', 'nk-cancel', () => D.close());
+  const ok = _vioBtn(editing ? 'Save' : 'Create', 'stbtn active vio-ok', () => {
+    const made = build(); if (!made.length) return;
+    const id = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    if (editing) st.groups.splice(editIndex, 1, Object.assign({ id: editing.id }, made[0]));
+    else {   // a group made again is not doubled: it takes its place in the new set, so one made at once reads A, B, C…
+      const sig = g => JSON.stringify([g.name, g.conds]), again = new Set(made.map(sig));
+      st.groups = st.groups.filter(g => !again.has(sig(g))).concat(made.map(m => Object.assign({ id: id() }, m)));
+    }
+    if (!editing) st.split = '';
+    st.x = 'groups'; vioSave(); D.close(); renderViolin(window._bpData);
+  });
+  D.foot.append(cancel, ok);
+  const build = () => {
+    const good = conds.filter(_vioCondOk).map(c => c.v === 'name' ? { v: c.v, op: c.op, text: c.text.trim() } : { v: c.v, op: c.op, vals: c.vals.slice() });
+    if (!each) { if (!good.length) return []; return [{ name: (named && name.value.trim()) || vioAutoName(good, V), conds: good }]; }
+    const E = V.find(v => v.key === each); if (!E) return [];
+    const base = good.filter(c => !(c.v === each && c.op === 'is'));
+    const only = good.find(c => c.v === each && c.op === 'is');
+    return (only ? only.vals : E.vals).map(v => { const cs = [{ v: each, op: 'is', vals: [v] }, ...base]; return { name: vioAutoName(cs, V), conds: cs }; }).filter(m => data.some(r => vioMatch(r, m.conds, V)));
+  };
+  const refresh = () => {
+    const made = build();
+    name.placeholder = vioAutoName(conds.filter(_vioCondOk), V) || 'made from the choices';
+    D.body.querySelector('.vio-nameline').style.display = each ? 'none' : 'flex';
+    ok.disabled = !made.length;
+    ok.textContent = editing ? 'Save' : made.length > 1 ? 'Create ' + made.length + ' groups' : 'Create';
+    if (!made.length) { prev.textContent = 'Pick at least one value.'; return; }
+    if (each) { prev.textContent = made.length + ' groups: ' + made.slice(0, 8).map(m => m.name + ' (' + data.filter(r => vioMatch(r, m.conds, V)).length + ')').join(', ') + (made.length > 8 ? ' …' : ''); return; }
+    const hit = data.filter(r => vioMatch(r, made[0].conds, V)), ids = [...new Set(hit.map(r => r.Sample_ID))];
+    prev.textContent = hit.length + ' curve' + (hit.length === 1 ? '' : 's') + (ids.length ? ': ' + ids.slice(0, 6).join(', ') + (ids.length > 6 ? ' …' : '') : '');
+  };
+  const sel = (label, opts, value, change) => { const s = document.createElement('select'); s.setAttribute('aria-label', label); opts.forEach(o => { const e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; s.appendChild(e); }); s.value = value; s.onchange = () => change(s.value); return s; };
+  const paint = () => {
+    box.innerHTML = '';
+    conds.forEach((c, i) => {
+      const row = document.createElement('div'); row.className = 'vio-cond';
+      const head = document.createElement('div'); head.className = 'vio-line';
+      const lead = document.createElement('label'); lead.textContent = i ? 'and' : 'Compounds where';
+      const vs = sel('Variable', V.map(v => [v.key, v.label]).concat([['name', 'Name (typed text)']]), c.v, k => { conds[i] = k === 'name' ? { v: k, op: 'starts', text: '' } : { v: k, op: 'is', vals: [] }; paint(); });
+      const ops = sel('Comparison', c.v === 'name' ? [['starts', 'starts with'], ['contains', 'contains'], ['ends', 'ends with']] : [['is', 'is'], ['not', 'is not']], c.op, o => { c.op = o; refresh(); });
+      head.append(lead, vs, ops);
+      if (c.v === 'name') { const t = document.createElement('input'); t.type = 'text'; t.value = c.text || ''; t.setAttribute('aria-label', 'Text in the name'); t.oninput = () => { c.text = t.value; refresh(); }; head.appendChild(t); }
+      if (conds.length > 1) { const x = _vioBtn('✕', 'sc-clear', () => { conds.splice(i, 1); paint(); }); x.setAttribute('aria-label', 'Remove this condition'); head.appendChild(x); }
+      row.appendChild(head);
+      if (c.v !== 'name') {
+        const X = V.find(v => v.key === c.v), chips = document.createElement('div');
+        if (X) _vioChips(chips, X.vals, c.vals, refresh, c.v === 'compound'); else chips.textContent = 'Not in this run.';
+        row.appendChild(chips);
+      }
+      box.appendChild(row);
+    });
+    refresh();
+  };
+  const addLine = D.body.querySelector('.vio-conds').nextElementSibling;
+  addLine.appendChild(_vioBtn('+ And…', 'stbtn', () => { const used = new Set(conds.map(c => c.v)); const nx = V.find(v => !used.has(v.key)) || V[0]; conds.push({ v: nx.key, op: 'is', vals: [] }); paint(); }));
+  const eachLine = D.body.querySelector('.vio-eachline');
+  if (!editing) {
+    const l = document.createElement('label'); l.textContent = 'One group for each';
+    eachLine.append(l, sel('One group for each value of', [['', '— (a single group)']].concat(V.filter(v => v.key !== 'compound' && v.vals.length > 1).map(v => [v.key, v.label])), '', k => {
+      each = k;
+      if (k && conds.length === 1 && conds[0].v === k && !conds[0].vals.length) { const other = V.find(v => v.key !== k && v.key !== 'compound' && v.vals.length > 1) || V[0]; conds[0] = { v: other.key, op: 'is', vals: [] }; paint(); } else refresh();
+    }));
+  } else eachLine.remove();
+  paint();
+  D.body.querySelector('select')?.focus();
+}
+function vioFilterDialog() {
+  const data = window._bpData || []; if (!data.length) return;
+  const st = vioState(), V = vioVars(data);
+  const D = _vioDialog('Show only', () => document.getElementById('vio-filter-btn')?.focus());
+  const apply = () => renderViolin(window._bpData);
+  const paint = () => {
+    D.body.innerHTML = '';
+    V.filter(v => v.vals.length > 1).forEach(v => {
+      const sec = document.createElement('div'); sec.className = 'vio-cond';
+      const h = document.createElement('label'); h.textContent = v.label;
+      const sel = (st.filter[v.key] || []).slice(), chips = document.createElement('div');
+      _vioChips(chips, v.vals, sel, () => { st.filter[v.key] = sel.slice(); apply(); }, v.key === 'compound');
+      sec.append(h, chips); D.body.appendChild(sec);
+    });
+    if (!D.body.children.length) D.body.textContent = 'Nothing to filter by in this run.';
+  };
+  D.foot.append(_vioBtn('Show everything', 'nk-cancel', () => { st.filter = {}; apply(); paint(); }), _vioBtn('Done', 'stbtn active', () => { D.close(); document.getElementById('vio-filter-btn')?.focus(); }));
+  paint();
+  D.body.querySelector('button,input')?.focus();
 }
 
 // ===== SCATTER =====
@@ -8516,7 +8895,7 @@ function renderScatter(data) {
     <div class="strow" style="margin-bottom:6px;border-bottom:1px solid var(--border);padding-bottom:8px;">
       <span class="rl">Plot type</span>
       <button class="stbtn active" id="ptype-scatter" onclick="switchPlotType('scatter')">Scatter</button>
-      <button class="stbtn" id="ptype-box" onclick="switchPlotType('box')">Box plot</button>
+      <button class="stbtn" id="ptype-box" onclick="switchPlotType('box')">Violin plot</button>
       <button class="stbtn" id="ptype-sel" onclick="switchPlotType('selectivity')">Selectivity</button>
     </div>
     <div id="sc-section" style="flex:1;display:flex;flex-direction:column;min-height:0;"><div id="sc-colorby-legend" style="padding:2px 12px;min-height:0;"></div>
@@ -8651,7 +9030,7 @@ function renderScatter(data) {
       </div>
     </div>
     <div id="bp-section" style="display:none;flex-direction:column;flex:1;min-height:0;padding:4px 0;">
-      <div class="empty"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div><p>Run analysis first to generate box plots.<br><small style="color:var(--text3);">Then use Y dropdown to select the metric to display.</small></p></div>
+      <div class="empty"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div><p>Run an analysis to see violin plots.</p></div>
     </div>
   `;
   switchPlotType('scatter');
@@ -9263,8 +9642,8 @@ function switchPlotType(type) {
   } else {
     bp.style.display = 'flex';
     btnBp?.classList.add('active');
-    if (window._bpData) renderBoxPlot(window._bpData);
-    else if (scatterData.length) renderBoxPlot(scatterData);
+    if (window._bpData) renderViolin(window._bpData);
+    else if (scatterData.length) renderViolin(scatterData);
   }
 }
 
@@ -16570,7 +16949,7 @@ window.addEventListener('resize', function() {
     requestAnimationFrame(function() { if(typeof renderCvCurve==='function') renderCvCurve(); });
   }
   if (document.getElementById('bp-section')?.style.display === 'flex') {
-    requestAnimationFrame(function() { if(typeof renderBoxPlotVar==='function') renderBoxPlotVar(); });
+    requestAnimationFrame(function() { if(typeof renderViolinVar==='function') renderViolinVar(); });
   }
 });
 
@@ -17334,7 +17713,7 @@ ctxApp(null, { acts: [
         const x = sel._filtered[sel.selectedIndex]; set('cv-canvas', 'Dose-response curve of ' + x.Sample_ID + ' (' + x.Protein + '): ' + (_nd(x) ? 'no effect, no potency (n.d.)' : 'potency ' + x.DC50_nM + ' nM') + ', maximal effect ' + x.Dmax_pct + ' %, R squared ' + x.R2 + (x.Flag === 'Yes' ? ', flagged: ' + x.Flag_Reason : '') + '.');
       }
       set('scatter-canvas', 'Scatter plot of the fitted compounds' + (window._resultsData ? ' (' + window._resultsData.length + ' fits)' : '') + '; the data are in the Results table.');
-      set('bp-canvas', 'Box plot of the chosen metric by group; the data are in the Results table.');
+      set('bp-canvas', 'Violin plot of the chosen value; medians and best compounds are in the table under it.');
     } catch (e) {}
   };
   // 7. Shortcuts that do not collide with typing: [ and ] step through the views, / goes to the search of the view.
@@ -17883,17 +18262,18 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
 
       { id: 'scatter', label: 'Plots', sel: tabSel('scatter'), go: tabGo('scatter'), needs: 'data',
         lead: 'The whole screen as pictures: any fitted parameter against another, the distribution per group, or one target against another to find selective compounds.',
-        do: ['Choose **Scatter**, **Box plot** or **Selectivity** at the top.',
+        do: ['Choose **Scatter**, **Violin plot** or **Selectivity** at the top.',
           'On a scatter, pick the **X** and **Y** parameter (default LogDC₅₀ against Dmax — potency against efficacy) and a **Unit**.',
           'Type in **Search** to light up matching compounds; **Names** labels the points; **Group** draws a hull around each group.',
           '**□ Select** a rectangle of points and **Copy IDs**; **PNG** and **CSV (filtered)** take what you see.'],
-        ref: [['Box plot', 'One box per group for DC50, Dmax, LogDC50, Hill or R²; a group filter and **Flagged** to include or leave out curves that failed quality.'],
+        ref: [['Violin plot', 'One violin per group, series letter or part of the name; **Split by** puts a second variable side by side. The table under it gives the median and the best compound of each.'],
+          ['My groups', '**+ New group** picks compounds by conditions (series G **and** group pre); **One group for each** makes a set at once.'],
           ['Selectivity', 'Target X against target Y for the same compound. Diagonal bands at ±N log units — green selective for Y, red for X, grey within the threshold; the fold selectivity is 10^|y−x|. **Only shared compounds** hides compounds present in one group.'],
           ['Curve on hover', 'Hover a point for a small curve of that compound.'],
           ['Undo / redo', '`Ctrl+Z` / `Ctrl+Y` step through your filter changes.']],
         steps: [
           { sel: '#sc-section', t: 'Any parameter against any other', place: 'bottom', miss: MISS,
-            b: 'Potency against effect by default. Change the axes or the unit, **search** a compound to light it up, and **drag a rectangle** to pick compounds. Box plot and Selectivity are one click away at the top.' }] },
+            b: 'Potency against effect by default. Change the axes or the unit, **search** a compound to light it up, and **drag a rectangle** to pick compounds. Violin plot and Selectivity are one click away at the top.' }] },
 
       { id: 'plate', label: 'Plate', sel: tabSel('plate'), go: tabGo('plate'), needs: 'data',
         lead: 'Every plate as a map — to see what the readings and the fits look like where they came from, and to catch a plate problem before it becomes a potency.',
