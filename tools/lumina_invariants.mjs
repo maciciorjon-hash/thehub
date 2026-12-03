@@ -941,13 +941,13 @@ try {
     state.viabNorm = false; state.assayId = ''; loadLuminaTestData(); await wait(300); _lmEnsureFit(true); await wait(300);
     const o = {};
     await lmHist.load(); lmHist.save(); await wait(500);
-    const L = lmHist.list; o.generic = L[0] && L[0].name;
-    state.assayId = 'VIAB20261102_72h'; lmHist.touch(); await wait(1500); o.typed = lmHist.list[0] && lmHist.list[0].name; o.n = lmHist.list.length;
+    const L = lmHist.list; o.generic = L[0] && L[0].name; o.id0 = L[0] && L[0].id; o.n0 = L.length;
+    state.assayId = 'VIAB20261102_72h'; lmHist.touch(); await wait(1500); o.typed = lmHist.list[0] && lmHist.list[0].name; o.n = lmHist.list.length; o.sameId = !!lmHist.list[0] && lmHist.list[0].id === o.id0;
     state.assayId = ''; lmHist.touch(); await wait(1500); o.back = lmHist.list[0] && lmHist.list[0].name;
     return o;
   });
   check('L34 History calls an analysis without an Assay ID LUM<date>_<time>', /^LUM\d{8}_\d{4}$/.test(r.generic || ''), JSON.stringify(r));
-  check('L34 with an Assay ID typed the entry is called by it (the same entry, not a second), and without it again the dated id comes back', r.typed === 'VIAB20261102_72h' && r.n === 1 && r.back === r.generic, JSON.stringify(r));
+  check('L34 with an Assay ID typed the entry is called by it (the same entry, not a second), and without it again the dated id comes back', r.typed === 'VIAB20261102_72h' && r.n === r.n0 && r.sameId && r.back === r.generic, JSON.stringify(r));
 } catch (err) { check('L34 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 try {
   const r = await ev(async () => {

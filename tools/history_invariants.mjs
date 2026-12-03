@@ -7,6 +7,9 @@
 //   H5  rename sticks through the next save; pin puts the entry first; delete asks, then removes
 //   H6  the copy of the kit in the app is the kit (tools/sync_historykit.py --check, run by static_checks)
 //
+//   H8  other readings put over the open analysis (a file, a paste, an example, a project) begin a new entry; the one that was open stays as kept;
+//       a few corrected readings stay in the same entry; empty wells reading alike do not make two plates one
+//   H9  Lumina: an analysis sent by Labbook never writes over the one on screen
 //   H7  Beacon: an entry written before the kit (snap, info, compounds …) is listed, opens, and is rewritten in the kit's shape when pinned
 //
 //   node tools/history_invariants.mjs [--app=lumina|tempo|beacon|bca]      exit 1 on any finding
@@ -153,6 +156,60 @@ for (const [id, A] of Object.entries(APPS)) {
     check(id + ' H7 pinning rewrites it in the kit\'s shape, same id', lr && lr.id === 'legacy1' && lr.pinned === true && Array.isArray(lr.chips) && lr.chips.length === legacy.compounds.length, JSON.stringify(lr));
   }
   check(id + ' no page errors', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+/* H8 other readings are another analysis · H9 Lumina keeps the one on screen when Labbook sends another */
+// Each way of putting other readings over the open analysis: `other` is a real path of the app, `fix` corrects a few readings of the same plate, `back` undoes `other`.
+const grid = (k, blanks) => Array.from({ length: 8 }, (_, r) => Array.from({ length: 12 }, (_, c) => blanks && c >= 4 ? '0' : (k + r * 13 + c * 7 + 1)).join('\t')).join('\n');
+const REPLACE = {
+  lumina: {
+    other: () => { loadLuminaTestData(); lmHist.touch(); },
+    fix: () => { Object.keys(state.plates[0].signal).slice(0, 5).forEach(k => state.plates[0].signal[k] += 1); lmAfterChange(); },
+    paste: g => { LM_SEL = new Set(); lsClearAll(true); lmHist.release(); lmPasteReadings(g); }, over: g => { LM_SEL = new Set(); state.plate = 0; lmPasteReadings(g); lmHist.touch(); }
+  },
+  tempo: {
+    other: async () => { await tpLoadProject({ schema: 'tempo/project/1', S: TP.S, plates: [tpSynthPlate({ name: 'Other', seed: 77, reads: 60 })] }); },
+    fix: () => { const w = Object.values(TP.plates[0].wells).slice(0, 5); w.forEach(x => x.raw[3] += 1); tpHist.touch(); }
+  },
+  beacon: {
+    other: () => { loadTestData('displacement'); },
+    fix: () => { const d = state.plates[0].donor; Object.keys(d).slice(0, 5).forEach(k => d[k] += 1); bAfterChange(); }
+  },
+  bca: {
+    other: () => { switchTab('import'); for (let r = 0; r < 8; r++) for (let c = 0; c < 12; c++) pasteGridCell(r, c).value = (0.9 + r * 0.011 + c * 0.0013).toFixed(4); commitPasteGrid(); bcaHist.touch(); },
+    fix: () => { state.plate[0].vals[0] += 0.01; state.plate[1].vals[1] += 0.01; bcaHist.touch(); },
+    paste: g => { switchTab('import'); const rows = g.split('\n').map(l => l.split('\t')); for (let r = 0; r < 8; r++) for (let c = 0; c < 12; c++) pasteGridCell(r, c).value = rows[r][c]; commitPasteGrid(); bcaHist.touch(); }
+  }
+};
+for (const [id, R] of Object.entries(REPLACE)) {
+  if (only && only !== id) continue;
+  const A = APPS[id], ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }), page = await ctx.newPage(), errs = [];
+  page.on('pageerror', e => errs.push(e.message)); await page.route(/^https?:/, r => r.abort());
+  await page.goto('file://' + path.join(ROOT, A.file)); await page.waitForFunction(A.ready, null, { timeout: 15000 });
+  const recs = () => page.evaluate(id => new Promise(res => { const rq = indexedDB.open(id + '_history'); rq.onsuccess = () => { const g = rq.result.transaction('runs').objectStore('runs').getAll(); g.onsuccess = () => res(g.result.map(r => ({ id: r.id, data: JSON.stringify(r.data, (k, v) => k === 'saved' ? undefined : v) }))); }; }), id);   // (Tempo's project stamps the moment it was written)
+  const settle = () => page.waitForTimeout(1900);
+  await settle(); await page.evaluate(A.load); await settle();
+  await page.evaluate(R.fix); await settle();
+  const first = await recs();
+  check(id + ' H8 a few readings corrected: still the same entry', first.length === 1, String(first.length));
+  await page.evaluate(R.other); await settle();
+  let now = await recs(); const kept = now.find(r => r.id === (first[0] || {}).id);
+  check(id + ' H8 other readings over the open analysis begin a new entry and leave the one that was open exactly as kept', now.length === 2 && !!kept && kept.data === first[0].data, JSON.stringify([now.length, !!kept, kept && kept.data === first[0].data]));
+  if (R.paste) {
+    // two different plates that share most of their wells as empty ones: the zeros do not make them one plate
+    await page.evaluate(R.paste, grid(100, true)); await settle(); const n0 = (await recs()).length, before = await recs();
+    await page.evaluate(R.over || R.paste, grid(5000, true)); await settle(); now = await recs();
+    check(id + ' H8 empty wells reading the same do not make two plates one', now.length === n0 + 1 && before.every(b => now.some(r => r.id === b.id && r.data === b.data)), JSON.stringify([n0, now.length]));
+  }
+  if (id === 'lumina') {
+    await page.evaluate(() => { state.assayId = 'ONSCREEN'; lmHist.touch(); }); await settle(); const before = await recs();
+    // sent back by Labbook: the same readings with another name for a compound, so only release() keeps the one on screen
+    await page.evaluate(() => { const s = lmSession(); s.assayId = 'FROMLB'; s.layout = JSON.parse(JSON.stringify(s.layout)); s.layout.zones = [['A1', 'A2', 'A3', 'A4']]; lmOpenFromLabbook({ session: s }); }); await settle(); now = await recs();
+    check(id + ' H9 an analysis sent by Labbook never writes over the one on screen', now.length === before.length + 1 && before.every(b => now.some(r => r.id === b.id && r.data === b.data)), JSON.stringify([before.length, now.length]));
+    const nb = await page.evaluate(() => { try { if (lsK) lsK.hide(); lsK = null; lsClearAll(true); return true; } catch (e) { return e.message; } });
+    check(id + ' H9 New analysis clears even when Setup was never opened', nb === true, String(nb));
+  }
+  check(id + ' H8 no page errors', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
 await browser.close();

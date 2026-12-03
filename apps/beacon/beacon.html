@@ -1475,12 +1475,14 @@ var SetupKit = (function(){
    An analysis with data is saved by itself a moment after anything changes; opening one puts it back as it was.
    The app says three things: what to keep (current), how to put it back (open) and where the list is drawn (root).
    HistoryKit.create({ key, app, noun, root, shown, toast, current, open, afterOpen, onChange, onRename, adapt, classes, emptyAction })
-     → { touch, save, render, load, open, remove, pin, rename, fork, nextName, list, id }
+     → { touch, save, render, load, open, remove, pin, rename, fork, release, nextName, list, id }
      key      the database is <key>_history, one store, one record per analysis
      root     the element (or its id) the list is drawn into
-     current  () → null while there is nothing worth keeping, else { name, key?, bits: [], chips: [], files: [], data }
+     current  () → null while there is nothing worth keeping, else { name, key?, reads?, bits: [], chips: [], files: [], data }
               data must survive structured clone; key is the identity of the readings, so loading the same data again in a
               new session finds its entry instead of making a second one
+     reads    the readings on screen as 'where=value' strings. When most of those the open entry was kept with are gone (another plate pasted,
+              a file or an example loaded over it), this is another analysis: the open entry is left as it is and a new one begins
      open     (data, rec) → puts the analysis back; returns false when it could not
      afterOpen (rec) → lands the person where the analysis is shown
      toast    (message, kind)
@@ -1488,6 +1490,8 @@ var SetupKit = (function(){
               two analyses are never told apart by "Untitled" — and the id stays the same on every later save. o.code sets the letters (default: the first three of app)
      fork()     from here on the analysis on screen is a NEW entry: the next save never finds an earlier one through the readings (the same readings read again
               are the same analysis only until a person says "new analysis"). New analysis (tools/newkit) calls it after keeping the one on screen.
+     release()  another analysis is about to replace the one on screen (sent by Labbook, a project file opened): what is on screen is kept and
+              History lets go of its entry. Call it BEFORE touching the app's state - the screen is read before it returns
    nextName(base)  "<base> (2)", "<base> (3)" … the first one no entry in History has
    current may also give x (small facts the app reads back from the list, kept as they are) and nameWins: true when the app
               has its own name field, so the entry follows it; otherwise a name a person gave in History is kept
@@ -1531,8 +1535,23 @@ var HistoryKit = (function(){
     var d = new Date(t), z = function(v){ return (v < 10 ? '0' : '') + v; };
     return code + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes());
   }
+  // Are these the readings of the plate the open entry was kept with? Half of the smaller set still in place says yes: wells corrected, added or
+  // removed keep it; another plate does not. A value that fills many wells (an empty well reading 0, a flat background) says nothing about
+  // which plate it is, so it is not counted — unless that leaves nothing to count.
+  function sameReads(a, b){
+    function telling(list){
+      var n = {}, cap = Math.max(3, Math.round(list.length * 0.05)), val = function(t){ return t.slice(t.indexOf('=') + 1); };
+      list.forEach(function(t){ n['v' + val(t)] = (n['v' + val(t)] || 0) + 1; });
+      var out = list.filter(function(t){ return n['v' + val(t)] <= cap; });
+      return out.length >= 4 ? out : list;
+    }
+    var x = telling(a), y = telling(b); if (!x.length || !y.length) return true;
+    var have = {}, hits = 0; x.forEach(function(t){ have[t] = 1; }); y.forEach(function(t){ if (have[t]) hits++; });
+    return hits >= 0.5 * Math.min(x.length, y.length);
+  }
   function create(o){
-    var H = { dbp: null, broken: null, list: [], q: '', timer: 0, loaded: false, id: null, quiet: 0, sig: '', warned: false, sfx: '' };
+    var H = { dbp: null, broken: null, list: [], q: '', timer: 0, loaded: false, id: null, quiet: 0, sig: '', warned: false, sfx: '', reads: null, gen: 0 };
+    function letGo(){ H.id = null; H.sig = ''; H.sfx = ''; H.reads = null; H.gen++; }
     var noun = o.noun || 'analysis', K = o.classes || {};
     function dlg(extra){ extra.sec = K.sec || ''; extra.primary = K.primary || 'primary'; extra.dangerCls = K.danger || 'danger'; return extra; }
     function rootEl(){ return typeof o.root === 'string' ? document.getElementById(o.root) : o.root; }
@@ -1574,17 +1593,19 @@ var HistoryKit = (function(){
       clearTimeout(H.timer);
       if (H.broken || !H.loaded) return Promise.resolve();
       var cur; try { cur = o.current(); } catch (e) { return Promise.resolve(); }
-      if (!cur) { if (H.id) { H.id = null; H.sig = ''; if (H.shown()) H.render(); } return Promise.resolve(); }   // the screen was emptied: nothing is "open now"
+      if (!cur) { if (H.id) { H.id = null; H.sig = ''; H.reads = null; if (H.shown()) H.render(); } return Promise.resolve(); }   // the screen was emptied: nothing is "open now"
       var sig; try { sig = JSON.stringify([cur.name, cur.data]); } catch (e) { return Promise.resolve(); }
+      var reads = cur.reads || null;
+      if (H.id && H.reads && reads && !sameReads(H.reads, reads)) letGo();   // other readings: the entry that was open stays as it was kept
       var dk = cur.key ? cur.key + H.sfx : '';
       var rec = (H.id && find(H.id)) || (dk && H.list.filter(function(r){ return r.dkey === dk; })[0]) || null;
       if (rec && H.id !== rec.id) { H.id = rec.id; H.sig = ''; }
-      if (rec && sig === H.sig) return Promise.resolve();
-      var now = Date.now();
+      if (rec && sig === H.sig) { H.reads = reads; return Promise.resolve(); }
+      var now = Date.now(), gen = H.gen;
       var out = { id: rec ? rec.id : 'h' + now.toString(36) + Math.random().toString(36).slice(2, 6), dkey: dk, sfx: H.sfx, name: rec && rec.named && !cur.nameWins ? rec.name : (cur.name || stampName(o.code || String(o.app || noun).replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase(), rec ? rec.created : now)), named: !!(rec && rec.named),
         x: cur.x || null, bits: cur.bits || [], chips: cur.chips || [], files: cur.files || [], data: cur.data, created: rec ? rec.created : now, updated: now, pinned: rec ? !!rec.pinned : false };
       return req('readwrite', function(st){ return st.put(out); }).then(function(){
-        H.id = out.id; H.sig = sig;
+        if (gen === H.gen) { H.id = out.id; H.sig = sig; H.reads = reads; }   // (a release while this was being written: it is no longer the open one)
         var i = H.list.findIndex(function(r){ return r.id === out.id; }); if (i >= 0) H.list[i] = out; else H.list.push(out);
         sort();
         var over = H.list.length - MAX, drop = over > 0 ? H.list.filter(function(r){ return !r.pinned && r.id !== out.id; }).slice(-over) : [];
@@ -1606,14 +1627,15 @@ var HistoryKit = (function(){
       Promise.resolve(r).then(function(ok){
         if (ok === false) { toast('“' + rec.name + '” could not be opened.', 'err'); return; }
         var cur = null; try { cur = o.current(); } catch (e) {}
-        H.id = rec.id; try { H.sig = JSON.stringify([rec.named && !(cur && cur.nameWins) ? rec.name : (cur && cur.name), cur && cur.data]); } catch (e) { H.sig = ''; }
+        H.id = rec.id; H.gen++; H.reads = (cur && cur.reads) || null; try { H.sig = JSON.stringify([rec.named && !(cur && cur.nameWins) ? rec.name : (cur && cur.name), cur && cur.data]); } catch (e) { H.sig = ''; }
         H.quiet = Date.now() + 1200;
         if (o.afterOpen) o.afterOpen(rec);
         toast('“' + rec.name + '” is open.');
       }, function(e){ console.warn('History open:', e); toast('“' + rec.name + '” could not be opened.', 'err'); });
     };
     // The analysis on screen becomes a new entry of its own (see the header). Whatever was open is kept as it is by the caller, before this.
-    H.fork = function(){ clearTimeout(H.timer); H.id = null; H.sig = ''; H.sfx = '~' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); if (H.shown()) H.render(); };
+    H.release = function(){ var kept = H.save(); letGo(); if (H.shown()) H.render(); return kept; };
+    H.fork = function(){ clearTimeout(H.timer); H.id = null; H.sig = ''; H.reads = null; H.gen++; H.sfx = '~' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); if (H.shown()) H.render(); };
     H.nextName = function(base){
       base = String(base || '').trim().replace(/\s*\(\d+\)$/, '');
       var used = {}; H.list.forEach(function(r){ used[String(r.name).toLowerCase()] = 1; });
@@ -1624,7 +1646,7 @@ var HistoryKit = (function(){
       var rec = find(id); if (!rec) return;
       ask('Delete “' + rec.name + '” from History?', 'Its readings and layout are deleted from this browser.' + (id === H.id ? ' It is the ' + noun + ' open now: it stays open, and the next change keeps it again as a new entry.' : ''), dlg({ ok: 'Delete', danger: true }), function(ok){
         if (!ok) return;
-        req('readwrite', function(st){ return st.delete(id); }).then(function(){ H.list = H.list.filter(function(r){ return r.id !== id; }); if (id === H.id) { H.id = null; H.sig = ''; } changed(); });
+        req('readwrite', function(st){ return st.delete(id); }).then(function(){ H.list = H.list.filter(function(r){ return r.id !== id; }); if (id === H.id) { H.id = null; H.sig = ''; H.reads = null; } changed(); });
       });
     };
     H.pin = function(id){
@@ -5883,8 +5905,9 @@ function bhCurrent(){
   var files = [], seen = {};
   state.plates.forEach(function(pl){ if (pl.file && !seen[pl.file]) { seen[pl.file] = 1; files.push(pl.file); } });
   var comps = state.series.map(function(s){ return s.name; }), ready = bReadyPlates().length;
+  var reads = []; state.plates.forEach(function(pl){ ['donor', 'acceptor'].forEach(function(ch){ Object.keys(pl[ch] || {}).forEach(function(k){ reads.push(k + '=' + pl[ch][k]); }); }); });
   return { name: state.nameAuto ? '' : bAnalysisName(), nameWins: true,   // typed by the person; an auto-suggested name is not an ID, so the kit names it BEA<date>_<time>
-     key: bhKey(), files: files, chips: comps, x: { plates: state.plates.length },
+     reads: reads, key: bhKey(), files: files, chips: comps, x: { plates: state.plates.length },
     bits: bhBits(state.assayMode, state.plates.length, ready, state.plates.map(function(pl){ return pl.cols > 12 ? 384 : 96; }), comps.length, state.info),
     data: { snap: _bSnap(), info: state.info || {} } };
 }

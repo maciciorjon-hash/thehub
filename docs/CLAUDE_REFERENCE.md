@@ -9487,3 +9487,13 @@ Jon (Spanish): re-check Tempo, find bugs, beta test, fix, propose. All ten were 
 - **A compound well with no concentration** entered the K fit as 0 ("the fit did not converge") and read "0 pM". It is now a trace (K, t½, Dmax) and no point of a dose–response; label "no dose". A vehicle well turned into a compound no longer keeps 0.
 - Undo now covers **time zero** (the snapshot lacked it, though the toast said undone) and **removing a plate**.
 - **DC50 over time** ignored time ranges left out. **y0 free** was dropped when the plateau was fixed. **Paste layout** silently kept the old concentration for an unknown unit; the wells are named. A hook note was overwritten by the KDeg50-below-range note.
+
+## History never writes one analysis over another (HistoryKit, 2026-12-03, H8–H9)
+
+The kit saved into the entry that was *open*, whatever was on screen by then. Reproduced: Lumina *Edit in Lumina* and the example loaded over data; Beacon's example over data; BCA a second pasted plate or the demo; Tempo project / Labbook open (K42).
+
+- `current()` may give **`reads`** (`'where=value'` strings: Lumina signals, Beacon donor/acceptor, BCA absorbances, Tempo each well's first 12 reads). When fewer than half of the smaller set are still in place (`sameReads`), the kit lets go of the open entry: it stays as kept, a new one begins. Values filling many wells (empty wells) are not counted. Corrected, added or removed wells stay in the same entry; undo goes back to its entry through `key`.
+- **`release()`**: call it *before* touching state when something external replaces the analysis (Lumina's Labbook open, Tempo's project / Labbook open). Needed when the readings are the same and only the layout differs.
+- BCA: a pasted or demo plate resets `BCA_STAMP`, so the new entry carries its own time.
+- Lumina: *New analysis* threw when Setup had never been opened (`lsClearAll` → `lsGo` on an unbuilt dialog).
+- Not covered: Echo has its own History and was not checked. What had already been overwritten is not recoverable from History.
