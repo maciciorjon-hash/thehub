@@ -8388,6 +8388,10 @@ Jon wanted to reset every visitor without changing the URL (Pages path, Firebase
 Jon had Hit Finder pulled out of the Data Analysis suite word (`pinnacle`), then asked for it back *with a code to share*. It stays in `ADMIN_ONLY_APPS` and in no other suite; `SUITE_UNLOCK_WORDS.hitfinder` (word `kestrel`, apps `['hitfinder']`) is the only way a visitor reaches it (`_suiteGrants`), and `hitfinder` is in `PUBLIC_APPS` so the visitor grid draws its card. Settings → Lab lists the word as a suite row; change the word there in the source and bump `ACCESS_EPOCH` if a shared word must be revoked. `tools/hub_invariants.mjs` S4: every public code including `pinnacle` leaves Hit Finder and Tempo closed; Hit Finder's own word opens it and not Tempo. Proven by putting `hitfinder` back into the Data Analysis suite (fails).
 
 
+## Tempo: its own code to share (2026-12-03)
+
+Jon asked for a code to share Tempo. Same arrangement as Hit Finder: it stays in `ADMIN_ONLY_APPS` and out of the Data Analysis suite; `SUITE_UNLOCK_WORDS.tempo` (word `juniper`, apps `['tempo']`) is the only way a visitor reaches it, and `tempo` is in `PUBLIC_APPS` so the visitor grid draws its card. No `APP_SLUG` (as for Hit Finder): there is no bearer link, the word has to be typed. The word is plain JS, so it hides and does not protect. A one-app suite now toasts "1 tool". `tools/hub_invariants.mjs` S4: no other public word opens Tempo or Hit Finder; each one's own word opens it, draws its card and not the other's, and the toast counts correctly. Proven by taking `tempo` out of `PUBLIC_APPS` (fails).
+
 ## Hit Finder, the second delivery (2026-10-21)
 
 Jon: *"construye lo que quedó pendiente."* Everything the first delivery left for later is in, except cloud-side Firebase rules (nothing needed; `/journal` is already admin-only). Tabs are now Screens · Criteria · Hits · **Sensitivity** · Plots · **Health** · Chemistry · Export · Guide; nine tabs do not fit a laptop in one row, so under 1080px they wrap and the underline becomes a border (as on a phone).
