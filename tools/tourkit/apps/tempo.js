@@ -50,13 +50,14 @@
           { deep: true, sel: '#tp-method', t: 'How this was calculated', place: 'top', miss: MISS, b: 'Normalisation, equations and what was left out, in words, from the live settings. The workbook, Prism tables and saved figures carry the same text.' }] },
 
       { id: 'curves', label: 'Curves', sel: tabEl('curves'), go: to('curves'), needs: 'data',
-        lead: 'Each compound\'s traces and fits, in views: the kinetics, the raw reads, the dose–response, K against dose, the heat map and the checks on the fit.',
-        do: ['Pick a compound on the left and a view across the top: **Kinetics**, **Raw (RLU)**, **Dmax–response**, **K-response**, **Over time**, **Heat map**, **Residuals**, **First-order check**.',
+        lead: 'Each compound\'s traces and fits, in views: the kinetics, the raw reads, the dose–response, K against dose, resynthesis, the heat map and the checks on the fit.',
+        do: ['Pick a compound on the left and a view across the top: **Kinetics**, **Raw (RLU)**, **Dmax–response**, **K-response**, **Resynthesis**, **Over time**, **Heat map**, **Residuals**, **First-order check**.',
           'Click a read to leave it out (a red cross puts it back); shift-drag across the plot to leave a time range out for the whole plate. Only that compound is refitted.',
           'Type a minimum and maximum for any axis; leave a box empty for automatic.',
           'A time course has its own views: the level over time, by dose, and a heat map.'],
         ref: [['Dashed line', 'The fit; the dotted lines mark the plateau, t½ and the delay.'],
           ['Dashed trace', 'A concentration past the optimum (a hook), left out of the fit.'],
+          ['Resynthesis', 'K split into the target’s basal turnover (its half-life) and the rate the compound adds, with the Dmax and DC50 they predict at steady state.'],
           ['First-order check', 'A plain log plot: a straight line means a first-order decay.']],
         steps: [{ sel: '#pane-curves', t: 'The curves', place: 'top', miss: MISS, b: 'Views across the top, doses under them. Hover a trace for its numbers; export the figure as PNG or SVG from **Export**.' }] },
 

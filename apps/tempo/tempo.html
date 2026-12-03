@@ -233,7 +233,10 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
 .cv-item.on .n small,.cv-item.on .m,.tbl tr.on .sub,.tbl tr.on .muted{color:var(--text);}
 .cv-item .m{font-variant-numeric:tabular-nums;font-size:var(--fs-2);color:var(--text2);text-align:right;white-space:nowrap;}
 .cv-opts{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;min-height:34px;margin-bottom:10px;}
+.tu-t12{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:var(--fs-3);color:var(--text2);}.tu-t12 .inp{width:84px;}
+.tu-say{margin:0 0 4px;}
 .cv-main{display:flex;flex-direction:column;gap:14px;min-width:0;} .cv-main .card+.card{margin-top:0;}
+.cv-main .segw[aria-label="View"] button{padding:0 10px;}
 .cv-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;} .cv-hd .l{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;} .cv-hd h2{margin:0;font-size:var(--fs-5);font-weight:600;letter-spacing:-.2px;}
 .chart{width:100%;overflow:hidden;} .chart svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
 .chart-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}
@@ -3377,8 +3380,8 @@ function tpMMFit(cs, ks, variant) {
     val = function (x, le, lk) { var E = Math.pow(10, le), Km = Math.pow(10, lk); return x * E / (1 + x * E / Km); };
     jac = function (x, le, lk) { var E = Math.pow(10, le), Km = Math.pow(10, lk), d = 1 + x * E / Km, L = Math.LN10; return [L * E * x / (d * d), L * (x * E) * (x * E) / (Km * d * d)]; };
     lo = [Math.log10(kobs / cmax) - 1, Math.log10(kobs) - 0.3]; hi = [Math.log10(kobs / cmin) + 2, Math.log10(kobs) + 3];
-    var slope = ks[0] / cs[0];
-    [0.5, 1, 2].forEach(function (a) { [1.2, 2, 5, 20, 200].forEach(function (b) { starts.push([Math.log10(Math.max(1e-12, slope * a)), Math.log10(kobs * b)]); }); });
+    var slope = ks[0] / cs[0], mid = kobs / Math.sqrt(cmin * cmax);   // a first K of zero says nothing about the slope: the middle of the range does
+    [[slope, 0.5], [slope, 1], [slope, 2], [mid, 1], [mid, 10]].forEach(function (a) { [1.2, 2, 5, 20, 200].forEach(function (b) { starts.push([Math.log10(Math.max(1e-12, a[0] * a[1])), Math.log10(kobs * b)]); }); });
   }
   var best = null;
   starts.forEach(function (p0) {
@@ -3455,6 +3458,128 @@ function tpMM(items, S, force) {
     if (f2) { var Km2 = Math.pow(10, f2.params[0]), K52 = Math.pow(10, f2.params[1]), Ki = Math.pow(10, f2.params[2]); out.si = { Kmax: Km2, K50: K52, Ki: Ki, copt: Math.sqrt(K52 * Ki), r2: f2.r2, n: all.length, curve: function (c) { return f2.val(c, f2.params[0], f2.params[1], f2.params[2]); } }; }
   }
   return out;
+}
+
+/* ───── C: resynthesis — constant synthesis against first-order loss ─────
+   dP/dt = ks − (kb + ki)·P.  In units of the untreated level (y = 1):  y(t) = Pss + (1 − Pss)·e^(−(kb + ki)·t),  Pss = kb / (kb + ki).
+   So the one-phase fit's K is kb + ki and its plateau kb / K: one trace that has reached its plateau gives kb = K·P (the target's own turnover,
+   a property of the target and the cells, the same for every compound) and ki = K·(1 − P) (what the degrader adds). The kb of those traces is
+   pooled for each target of a plate; with it fixed every trace needs only ki, so a slow trace that never flattens has a rate too. */
+var TP_TURN = { minP: 0.05, minD: 0.2, sdP: 0.02, agree: 1.3, rough: 2, drift: 1.5, misfit: 1.5, misfitAbs: 0.02 };
+// why a trace cannot give the basal turnover by itself; null = it can
+function tpTurnWhy(f) {
+  if (!f || !f.ok) return 'not fitted';
+  if (!f.degrading) return 'no degradation resolved';
+  if (f.Kq === '>') return 'K faster than the read interval';
+  if (f.plateau !== 'reached') return 'plateau not reached';
+  if (f.biphasic) return 'a second phase of decline';
+  if (f.rebound && f.rebound.pct >= 15) return 'the signal recovers afterwards';
+  if ((f.flags || []).some(function (x) { return /late loss/.test(x); })) return 'a late loss of signal follows';
+  if (!f.ciOK) return 'K not well determined';
+  if (f.P < TP_TURN.minP) return 'plateau too close to zero';
+  if (f.Dmax < TP_TURN.minD) return 'degradation under ' + Math.round(TP_TURN.minD * 100) + ' %';
+  return null;
+}
+function tpTurnOwn(f) {
+  var kb = f.K * f.P, sP = TP_TURN.sdP, sK = 0;
+  if (f.PLo != null && f.PHi != null) sP = Math.max(sP, (f.PHi - f.PLo) / 3.92);
+  if (f.KLo > 0 && f.KHi > 0) sK = Math.log(f.KHi / f.KLo) / 3.92;
+  return { kb: kb, ki: f.K * (1 - f.P), se: Math.sqrt(Math.pow(sP / f.P, 2) + sK * sK) };
+}
+// the pooled basal rate: the weighted geometric mean of the traces' own values; the interval is the wider of what their precision and their scatter allow
+function tpTurnPool(L) {
+  var n = L.length; if (!n) return null;
+  var sw = 0, sw2 = 0, m = 0; L.forEach(function (r) { var w = 1 / (r.se * r.se); r.w = w; sw += w; sw2 += w * w; m += w * Math.log(r.kb); }); m /= sw;
+  var v = 0; L.forEach(function (r) { v += r.w * Math.pow(Math.log(r.kb) - m, 2); }); v = n > 1 ? v / sw * n / (n - 1) : 0;
+  var neff = sw * sw / sw2, sem = Math.max(Math.sqrt(1 / sw), Math.sqrt(v / neff)), t = n > 1 ? _tQ95(n - 1) : 1.96;
+  var out = { kb: Math.exp(m), lo: Math.exp(m - t * sem), hi: Math.exp(m + t * sem), n: n, fold: n > 1 ? Math.exp(Math.sqrt(v)) : null, drift: null };
+  // does the basal rate move with the concentration? (it should not)
+  var D = L.filter(function (r) { return r.c > 0; });
+  if (D.length >= 4 && new Set(D.map(function (r) { return tpCKey(r.c); })).size >= 3) {
+    var W = 0, mx = 0, my = 0; D.forEach(function (r) { W += r.w; mx += r.w * Math.log10(r.c); my += r.w * Math.log(r.kb); }); mx /= W; my /= W;
+    var sxx = 0, sxy = 0; D.forEach(function (r) { var dx = Math.log10(r.c) - mx; sxx += r.w * dx * dx; sxy += r.w * dx * (Math.log(r.kb) - my); });
+    if (sxx > 0) {
+      var b = sxy / sxx, rss = 0; D.forEach(function (r) { rss += r.w * Math.pow(Math.log(r.kb) - my - b * (Math.log10(r.c) - mx), 2); });
+      var seb = Math.sqrt(rss / (D.length - 2) / sxx), xs = D.map(function (r) { return Math.log10(r.c); }), span = Math.max.apply(null, xs) - Math.min.apply(null, xs), ch = Math.exp(Math.abs(b) * span);
+      if (Math.abs(b) > _tQ95(D.length - 2) * seb && ch > TP_TURN.drift) out.drift = { up: b > 0, fold: ch };
+    }
+  }
+  out.verdict = n < 2 ? 'one' : out.drift ? 'drift' : out.fold <= TP_TURN.agree ? 'agree' : out.fold <= TP_TURN.rough ? 'rough' : 'disagree';
+  return out;
+}
+// one trace with the basal rate fixed: the induced rate ki ≥ 0 that fits it, with a 95 % profile interval
+function tpTurnTrace(f, kb) {
+  var t = f.t, y = f.y, n = t.length, m = f.model || {}, lag = m.lag || 0, y0 = m.type === 'M0' ? 1 : m.y0, i;
+  var dts = []; for (i = 1; i < n; i++) dts.push(t[i] - t[i - 1]); var dt = tpMedian(dts) || 0.0833;
+  var resid = function (ki) { var K = kb + ki, P = kb / K; return t.map(function (ti, j) { return y[j] - (P + (y0 - P) * Math.exp(-K * Math.max(0, ti - lag))); }); };
+  var sse = function (ki) { var K = kb + ki, P = kb / K, s = 0; for (var j = 0; j < n; j++) { var r = y[j] - (P + (y0 - P) * Math.exp(-K * Math.max(0, t[j] - lag))); s += r * r; } return s; };
+  var lo = Math.log(kb * 1e-3), hi = Math.log(Math.max(kb * 10, 6 / dt)), N = 96, G = [], best = 0;
+  for (i = 0; i < N; i++) { var k = Math.exp(lo + (hi - lo) * i / (N - 1)); G.push({ k: k, s: sse(k) }); if (G[i].s < G[best].s) best = i; }
+  var a = Math.log(G[Math.max(0, best - 1)].k), b = Math.log(G[Math.min(N - 1, best + 1)].k), gr = 0.6180339887, c = b - gr * (b - a), d = a + gr * (b - a), fc = sse(Math.exp(c)), fd = sse(Math.exp(d));
+  for (i = 0; i < 40; i++) { if (fc < fd) { b = d; d = c; fd = fc; c = b - gr * (b - a); fc = sse(Math.exp(c)); } else { a = c; c = d; fc = fd; d = a + gr * (b - a); fd = sse(Math.exp(d)); } }
+  var ki = Math.exp(fc < fd ? c : d), s = Math.min(fc, fd), s0 = sse(0); if (s0 <= s) { ki = 0; s = s0; }
+  var r = resid(ki), num = 0, den = 0; for (i = 0; i < n - 1; i++) num += r[i] * r[i + 1]; r.forEach(function (v) { den += v * v; });
+  var rho = den > 0 ? Math.max(0, Math.min(0.97, num / den)) : 0, infl = Math.max(1, Math.min(25, (1 + rho) / (1 - rho))), df = Math.max(1, n - 1), tq = _tQ95(df), thr = s * (1 + infl * tq * tq / df) + 1e-12;
+  var cross = function (inside, outside) { for (var j = 0; j < 50; j++) { var mid = (inside + outside) / 2; if (sse(mid) > thr) outside = mid; else inside = mid; } return (inside + outside) / 2; };
+  var top = Math.exp(hi), kLo = 0, kHi = null, x, step;
+  if (s0 > thr) kLo = cross(ki, 0);
+  step = Math.max(ki * 0.1, kb * 0.05); x = ki; for (i = 0; i < 200 && x < top; i++) { var nx = x + step; if (sse(nx) > thr) { kHi = cross(x, nx); break; } x = nx; step *= 1.15; }
+  var rfree = f.resid || [], free = rfree.length ? Math.sqrt(rfree.reduce(function (q, v) { return q + v * v; }, 0) / rfree.length) : null, rmse = Math.sqrt(s / n);
+  if (m.type === 'M0' && free == null) { var mu = tpMean(y); free = Math.sqrt(y.reduce(function (q, v) { return q + (v - mu) * (v - mu); }, 0) / n); }
+  return { ki: ki, lo: kLo, hi: kHi, q: ki * dt >= 1 ? '>' : '=', pss: kb / (kb + ki), lag: lag, y0: y0, rmse: rmse, rmseFree: free, dt: dt,
+    misfit: free != null && rmse > TP_TURN.misfit * free && rmse - free > TP_TURN.misfitAbs };
+}
+// the same with the uncertainty of the basal rate carried into the interval
+function tpTurnRate(f, T) {
+  var r = tpTurnTrace(f, T.kb);
+  if (T.lo != null && T.hi != null && T.hi > T.lo) {
+    var a = tpTurnTrace(f, T.lo).ki, b = tpTurnTrace(f, T.hi).ki, dn = r.ki - Math.min(a, b, r.ki), up = Math.max(a, b, r.ki) - r.ki;
+    r.lo = Math.max(0, r.ki - Math.sqrt(Math.pow(r.ki - r.lo, 2) + dn * dn)); if (r.hi != null) r.hi = r.ki + Math.sqrt(Math.pow(r.hi - r.ki, 2) + up * up);
+  }
+  return r;
+}
+/* a plate: for every target the pooled turnover (or a half-life typed by hand, ex.turn[target] in h), then every compound's induced rates and
+   their own Michaelis–Menten fit.  At steady state degradation is ki/(kb + ki), which for ki = kmax·c/(c + K50) is again a hyperbola:
+   Dmax = kmax/(kmax + kb), DC50 = K50·kb/(kmax + kb). */
+function tpTurnover(res, S, ex) {
+  if (!res || res.kind === 'timecourse') return [];
+  S = tpSet(S); ex = ex || {};
+  var typed = ex.turn || {}, mm = ex.mm || {}, by = {}, order = [];
+  res.compounds.forEach(function (c) { var k = c.target || ''; if (!by[k]) { by[k] = []; order.push(k); } by[k].push(c); });
+  return order.map(function (target) {
+    var comps = by[target], own = [];
+    var items = comps.map(function (comp) {
+      return { comp: comp, rows: comp.concs.map(function (cc) {
+        var f = cc.fit, row = { c: cc.c, why: tpTurnWhy(f), own: null, rate: null };
+        if (f && f.ok && f.degrading && f.P > 0 && f.P < 1 && f.Kq !== '>') row.own = tpTurnOwn(f);
+        if (!row.why && cc.c > 0) own.push({ c: cc.c, kb: row.own.kb, se: row.own.se, compound: comp.compound });
+        else if (!row.why) row.why = 'no concentration';
+        return row;
+      }) };
+    });
+    var pooled = tpTurnPool(own), hand = +typed[target] > 0 ? +typed[target] : null;
+    var T = hand ? { kb: Math.LN2 / hand, lo: null, hi: null, source: 'typed' } : pooled ? { kb: pooled.kb, lo: pooled.lo, hi: pooled.hi, source: 'traces' } : null;
+    var out = { target: target, pooled: pooled, typed: hand, kb: T ? T.kb : null, kbLo: T ? T.lo : null, kbHi: T ? T.hi : null, source: T ? T.source : null, t12: T ? Math.LN2 / T.kb : null,
+      t12Lo: T && T.hi ? Math.LN2 / T.hi : null, t12Hi: T && T.lo ? Math.LN2 / T.lo : null, compounds: items };
+    if (!T) return out;
+    items.forEach(function (it) {
+      var comp = it.comp;
+      var pts = comp.concs.map(function (cc, i) {
+        var f = cc.fit, row = it.rows[i]; if (f && f.ok && f.t) row.rate = tpTurnRate(f, T);
+        var r = row.rate; return { c: cc.c, K: r ? r.ki : null, Kq: r ? r.q : null, P: r ? r.pss : null, degrading: !!r, plateau: 'reached', ciOK: true, fit: r ? { ok: true } : null };
+      });
+      var force = {}; Object.keys(mm).forEach(function (kk) { var p = kk.split('\u0002'); if (p[0] === comp.key && mm[kk] === 'out') force[p[1]] = 'out'; });
+      var B = tpMM(pts, tpSet(Object.assign({}, S, { mm: Object.assign({}, S.mm, { flatP: 2, ciRule: false, fixedPlateau: 'include', hookMode: S.mm.hookMode === 'si' ? 'exclude' : S.mm.hookMode }) })), force);
+      var some = it.rows.filter(function (row) { return row.rate && row.c > 0 && row.rate.lo > 0 && 1 - row.rate.pss >= 1 - S.mm.flatP; }).length;
+      if (some < 2) B = { ok: false, rows: B.rows, why: 'the compound adds ' + Math.round((1 - S.mm.flatP) * 100) + ' % degradation or more at fewer than two concentrations', hookConcs: [] };
+      it.mm = B; it.ss = null;
+      if (B.ok) {
+        var Dm = B.Kmax / (B.Kmax + T.kb), d50 = B.K50 * T.kb / (B.Kmax + T.kb);
+        it.ss = { Dmax: Dm * 100, DC50: d50, Dq: B.saturated ? '=' : '≥', q: B.K50q === '<' ? '<' : '=' };
+      }
+    });
+    return out;
+  });
 }
 
 /* ───── a plate, analysed ─────
@@ -3685,6 +3810,7 @@ function tpRandn(r) { var u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u
 function tpSig(v, d) { return v == null ? v : +(+v).toPrecision(d || 4); }
 var TP_SYNTH_CONCS = [1000, 250, 62.5, 15.625, 3.90625, 0.9765625, 0.244140625];
 function tpSynthTruth(sp, c) {
+  if (sp.kb) { var ki = sp.kimax * c / (sp.K50 + c); return { K: sp.kb + ki, P: sp.kb / (sp.kb + ki), lag: sp.lag || 0, ki: ki }; }   // constant synthesis against basal + induced loss
   var K = sp.Kmax * c / (sp.K50 + c), D = sp.Dm * Math.pow(c, sp.h || 1) / (Math.pow(sp.DC50, sp.h || 1) + Math.pow(c, sp.h || 1));
   if (sp.hook) { var f = 1 / (1 + Math.pow(c / sp.hook, 2)); K *= (0.35 + 0.65 * f); D *= (0.25 + 0.75 * f); }
   return { K: K, P: 1 - D, lag: sp.lag || 0 };
@@ -3881,6 +4007,7 @@ function tpRefit(p, key) {
   const cx = res.cx; cx.exW = new Set(ex.wells); cx.exP = ex.pts; cx.ex = { wells: cx.exW, pts: ex.pts, masks: ex.masks, mm: ex.mm };
   const masks = ex.masks || [], t = cx.t; cx.maskFn = masks.length ? (k => { for (let j = 0; j < masks.length; j++) if (t[k] >= masks[j][0] && t[k] <= masks[j][1]) return true; return false; }) : null;
   const i = res.compounds.findIndex(c => c.key === key); if (i >= 0) res.compounds[i] = (res.kind === 'timecourse' ? tpCompoundTC : tpCompound)(cx, key);
+  delete res._turn;
   tpAutosaveSoon(); tpRender();
 }
 function tpStatus(msg) { const c = $('#tp-status'); if (!c) return; if (msg) { c.hidden = false; c.textContent = msg; return; } const p = tpPlate(); if (!p) { c.hidden = true; return; } const res = tpRes(p); c.hidden = false; c.innerHTML = '<b>' + esc(p.name) + '</b> · ' + (res ? res.compounds.length + ' ' + (res.compounds.length === 1 ? tpWd().item : tpWd().items) : '…') ; }
@@ -4082,7 +4209,7 @@ function tpFrame(o) {
 function tpTU() { return TP.ui.units.time === 'min' ? 'min' : 'h'; }
 function tpAxDefs(view) {
   const T = ['x', 'Time (' + tpTU() + ')'], C = ['x', 'Concentration (nM)'], K = ['y', 'K (' + (tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹') + ')'];
-  return ({ kin: [T, ['y', 'Fractional signal']], raw: [T, ['y', TP.ui.raw && TP.ui.raw.y === 'fold' ? 'Fold over T0' : 'Signal (RLU)']], dr: [C, ['y', 'Dmax (%)']], k: [C, K], t: [T, ['y', 'DC50 (nM)'], ['y2', 'Dmax (%)']], res: [T, ['y', 'Residual']], fo: [T, ['y', 'ln']],
+  return ({ kin: [T, ['y', 'Fractional signal']], raw: [T, ['y', TP.ui.raw && TP.ui.raw.y === 'fold' ? 'Fold over T0' : 'Signal (RLU)']], dr: [C, ['y', 'Dmax (%)']], k: [C, K], turn: [C, ['y', 'Induced (' + (tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹') + ')'], ['y2', 'Basal (' + (tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹') + ')']], t: [T, ['y', 'DC50 (nM)'], ['y2', 'Dmax (%)']], res: [T, ['y', 'Residual']], fo: [T, ['y', 'ln']],
     cmpS: [['x', 'X'], ['y', 'Y']], fig: [T, ['y', tpFigQShort(tpFig())]], figD: [['x', 'Dose (' + (tpFig().view === 'dose' && tpFigDoseUnit() === 'mass' ? 'µg/mL' : 'nM') + ')'], ['y', tpFigQShort(tpFig())]],
     tc: [T, ['y', 'Level']], dose: [['x', 'Dose (' + ((tpTC() && (tpCurComp(tpRes()) || {}).cu === 'mass') ? 'µg/mL' : 'nM') + ')'], ['y', 'Level']] })[view] || [];
 }
@@ -4362,6 +4489,104 @@ function tpChartT(res, comp, o) {
   d.forEach(x => { if (x.dmax != null) s += '<circle cx="' + F2.X(tpTT(x.t)) + '" cy="' + F2.Y(x.dmax) + '" r="4.5" fill="' + pal.warn + '"/>'; });
   s += '</g></g>';
   return tpSvg(o.W, o.H, s, pal, 'data-chart="t"');
+}
+
+/* ───── Resynthesis: the target's turnover and what each compound adds to it (engine: tpTurnover) ───── */
+function tpTurnOf(p) { p = p || tpPlate(); const res = tpRes(p); if (!res || res.kind === 'timecourse') return []; return res._turn || (res._turn = tpTurnover(res, TP.S, tpEx(p))); }
+function tpTurnFor(p, comp) { const g = tpTurnOf(p).find(t => t.target === (comp.target || '')); return g ? { g: g, it: g.compounds.find(x => x.comp.key === comp.key) } : null; }
+const tpTurnName = t => t || 'this target';
+function tpTurnSet(el) {
+  const p = tpPlate(), target = el.dataset.target, txt = el.value.trim().replace(/,/g, '.'), v = txt === '' ? null : Number(txt);
+  if (v != null && !(v > 0 && isFinite(v))) { tpToast('A half-life is a number of hours above 0', 'warn'); el.value = ''; return; }
+  const ex = tpEx(p); if ((ex.turn && ex.turn[target] || null) === v) return;
+  tpUndoMark('a typed half-life'); const o = Object.assign({}, ex.turn); if (v == null) delete o[target]; else o[target] = v; if (Object.keys(o).length) ex.turn = o; else delete ex.turn;
+  delete tpRes(p)._turn; tpAutosaveSoon(); setTimeout(tpRenderCurves, 0);
+}
+function tpTurnVerdict(g) {
+  const q = g.pooled, from = q ? 'The traces give ' + tpFmtT(Math.LN2 / q.kb, 3) + ' (' + q.n + (q.n === 1 ? ' trace' : ' traces') + ').' : '';
+  if (g.source === 'typed') return 'Half-life typed by you. ' + from;
+  if (!q) return 'No trace of ' + tpTurnName(g.target) + ' reaches a plateau with ' + Math.round(TP_TURN.minD * 100) + ' % degradation or more: type its half-life above to get the induced rates.';
+  if (q.verdict === 'one') return 'The basal rate comes from one trace.';
+  if (q.verdict === 'drift') return 'The basal rate ' + (q.drift.up ? 'rises' : 'falls') + ' ' + tpF(q.drift.fold, 2) + '× across the concentrations: one constant basal rate describes this plate only roughly.';
+  return (q.verdict === 'agree' ? q.n + ' traces agree on one basal rate' : q.verdict === 'rough' ? q.n + ' traces roughly agree' : q.n + ' traces disagree: one basal rate describes them poorly') + ' (spread ' + tpF(q.fold, 3) + '×).';
+}
+const tpTurnVerdictPill = g => { const v = g.source === 'typed' ? ['typed', 'acc'] : !g.pooled ? ['no basal rate', 'warn'] : ({ agree: ['traces agree', 'good'], rough: ['roughly agree', 'acc'], disagree: ['traces disagree', 'bad'], drift: ['moves with dose', 'bad'], one: ['one trace', 'warn'] })[g.pooled.verdict]; return '<span class="pill ' + v[1] + '">' + v[0] + '</span>'; };
+function tpChartTurn(res, comp, o) {
+  o = Object.assign({ W: 780, H: 360, light: false }, o || {}); const pal = tpPal(o.light), F0 = o.turn || tpTurnFor(tpPlate(), comp), g = F0 && F0.g, it = F0 && F0.it, font = 'font-family="IBM Plex Sans,Arial,sans-serif"';
+  const msg = t => tpSvg(o.W, 100, '<text x="20" y="40" fill="' + pal.text2 + '" font-size="13" ' + font + '>' + esc(t) + '</text>', pal);
+  if (!it || !g.kb) return msg('No basal rate for ' + tpTurnName(comp.target) + ' on this plate yet.');
+  const cs = comp.concs.map(c => c.c).filter(c => c > 0); if (!cs.length) return msg('This compound has no concentrations.');
+  const all = []; g.compounds.forEach(x => x.rows.forEach(r => { if (!r.why && r.own) all.push({ c: r.c, k: r.own.kb, mine: x === it, name: x.comp.compound }); }));
+  const xr = L => ({ lo: Math.min.apply(null, L) / 2.5, hi: Math.max.apply(null, L) * 2.5 }), a = xr(cs), b = xr(cs.concat(all.map(r => r.c))), half = o.W / 2 - 10;
+  const pts = comp.concs.map((cc, i) => ({ c: cc.c, i: i, r: it.rows[i].rate, m: it.mm && it.mm.rows[i] })).filter(q => q.r && q.c > 0), B = it.mm;
+  let kMax = Math.max.apply(null, pts.map(q => q.r.ki).concat([g.kb * 0.2])); if (B && B.ok) kMax = Math.max(kMax, B.curve(a.hi) * 1.02);
+  pts.forEach(q => { if (q.r.hi != null) kMax = Math.max(kMax, Math.min(q.r.hi, kMax * 1.5)); });
+  const xs = (lo, hi) => { const L = []; for (let i = 0; i <= 120; i++) L.push(Math.pow(10, Math.log10(lo) + (Math.log10(hi) - Math.log10(lo)) * i / 120)); return L; };
+  const unit = tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹', kf = v => tpF(tpKV(v), 2);
+  const F1 = tpFrame({ W: half, H: o.H, pal: pal, id: 'tu1', view: o.view, m: { r: 10 }, x: { lo: a.lo, hi: a.hi, log: true, label: 'Concentration', fmt: tpAxConc }, y: { lo: 0, hi: kMax * 1.08, disp: tpKDisp(), label: 'Induced rate (' + unit + ')', fmt: kf } });
+  let s = '<g class="tu-ind">' + F1.s + '<defs>' + F1.clip + '</defs><g clip-path="url(#tu1)">';
+  if (B && B.ok) {
+    s += '<path d="' + tpPath(xs(F1.lim.x[0], F1.lim.x[1]).map(x => [x, B.curve(x)]), F1.X, F1.Y) + '" fill="none" stroke="' + pal.ink + '" stroke-width="2"/>';
+    s += '<line x1="' + F1.m.l + '" x2="' + (F1.m.l + F1.iw) + '" y1="' + F1.Y(B.Kmax).toFixed(1) + '" y2="' + F1.Y(B.Kmax).toFixed(1) + '" stroke="' + pal.warn + '" stroke-dasharray="1 4" stroke-width="1.4"/>';
+    if (B.saturated) s += '<line x1="' + F1.X(B.K50).toFixed(1) + '" x2="' + F1.X(B.K50).toFixed(1) + '" y1="' + F1.m.t + '" y2="' + (F1.m.t + F1.ih) + '" stroke="' + pal.accent + '" stroke-dasharray="1 4" stroke-width="1.4"/>';
+  }
+  const n = comp.concs.length;
+  pts.forEach(q => {
+    const x = F1.X(q.c), y = F1.Y(q.r.ki), col = tpRamp(pal, q.i, n), use = !!(q.m && q.m.use), tip = esc(tpAxConc(q.c) + ' · induced ' + tpF(tpKV(q.r.ki), 3) + (B && B.ok ? (use ? ' · in the fit' : ' · left out: ' + (q.m && q.m.reason || '')) : ''));
+    if (q.r.hi != null) s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + F1.Y(Math.min(q.r.hi, kMax * 1.08)).toFixed(1) + '" y2="' + F1.Y(q.r.lo).toFixed(1) + '" stroke="' + col + '" stroke-width="1.4" opacity=".75"/>';
+    if (q.m && q.m.hook) s += '<path data-tip="' + tip + '" d="M' + x.toFixed(1) + ' ' + (y - 6).toFixed(1) + 'l6 6l-6 6l-6 -6z" fill="' + pal.bg + '" stroke="' + pal.warn + '" stroke-width="1.7"/>';
+    else if (B && B.ok && !use) s += '<circle data-tip="' + tip + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="' + pal.bg + '" stroke="' + pal.text3 + '" stroke-width="1.6"/>';
+    else s += '<circle data-tip="' + tip + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.8" fill="' + col + '" stroke="' + pal.bg + '" stroke-width="1"/>';
+  });
+  s += '</g></g>';
+  let bMax = g.kb * 1.6; all.forEach(r => bMax = Math.max(bMax, Math.min(r.k, g.kb * 4))); if (g.kbHi) bMax = Math.max(bMax, g.kbHi * 1.15);
+  const F2 = tpFrame({ W: half, H: o.H, pal: pal, id: 'tu2', view: o.view, m: { r: 10 }, x: { lo: b.lo, hi: b.hi, log: true, label: 'Concentration', fmt: tpAxConc }, y: { ax: 'y2', lo: 0, hi: bMax, disp: tpKDisp(), label: 'Basal turnover (' + unit + ')', fmt: kf } });
+  s += '<g class="tu-bas" transform="translate(' + (half + 20) + ' 0)">' + F2.s + '<defs>' + F2.clip + '</defs><g clip-path="url(#tu2)">';
+  if (g.kbLo != null && g.kbHi != null) s += '<rect x="' + F2.m.l + '" width="' + F2.iw + '" y="' + F2.Y(g.kbHi).toFixed(1) + '" height="' + Math.max(0, F2.Y(g.kbLo) - F2.Y(g.kbHi)).toFixed(1) + '" fill="' + pal.accent + '" opacity=".14"/>';
+  s += '<line x1="' + F2.m.l + '" x2="' + (F2.m.l + F2.iw) + '" y1="' + F2.Y(g.kb).toFixed(1) + '" y2="' + F2.Y(g.kb).toFixed(1) + '" stroke="' + pal.accent + '" stroke-width="1.8"' + (g.source === 'typed' ? ' stroke-dasharray="6 3"' : '') + '/>';
+  all.forEach(r => { s += '<circle data-tip="' + esc(r.name + ' · ' + tpAxConc(r.c) + ' · basal ' + tpF(tpKV(r.k), 3)) + '" cx="' + F2.X(r.c).toFixed(1) + '" cy="' + F2.Y(r.k).toFixed(1) + '" r="4.5" fill="' + (r.mine ? pal.ink : pal.bg) + '" stroke="' + (r.mine ? pal.bg : pal.text3) + '" stroke-width="' + (r.mine ? 1 : 1.6) + '"/>'; });
+  s += '</g></g>';
+  return tpSvg(o.W, o.H, s, pal, 'data-chart="turn"');
+}
+function tpTurnStats(comp, F0) {
+  if (!F0 || !F0.it) return '';
+  const g = F0.g, it = F0.it, B = it.mm, ss = it.ss, A = comp.A, aOK = A && !A.fail && !/No effect/.test(A.Flag_Reason || ''), fam = [];
+  const rg = (lo, hi, f) => lo != null && hi != null && isFinite(hi) ? f(lo) + ' – ' + f(hi) : '';
+  fam.push('<div class="fam">Basal turnover · ' + esc(tpTurnName(g.target)) + ' ' + tpTurnVerdictPill(g) + '</div><div class="statrow">' +
+    tpStatV('Basal rate (' + (tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹') + ')', g.kb ? tpF(tpKV(g.kb), 3) : '—', rg(g.kbLo, g.kbHi, v => tpF(tpKV(v), 3)), 'The target’s own first-order loss in these cells during the read: degradation and dilution by cell division.') +
+    tpStatV('Half-life', g.t12 ? tpFmtT(g.t12, 3) : '—', rg(g.t12Lo, g.t12Hi, v => tpFmtT(v, 2)), 'ln 2 / basal rate. It is also the half-time of recovery once the degrader is gone.') +
+    tpStatV('Spread between traces', g.pooled && g.pooled.fold ? tpF(g.pooled.fold, 3) + '<small>×</small>' : '—', g.pooled ? g.pooled.n + (g.pooled.n === 1 ? ' trace pooled' : ' traces pooled') : '', 'The geometric SD of the basal rates the traces give on their own.') + '</div>');
+  if (!g.kb) return fam.join('');
+  fam.push('<div class="fam">Induced degradation · what the compound adds</div><div class="statrow">' +
+    tpStatV('Maximum (' + (tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹') + ')', B && B.ok ? tpQ(B.saturated ? '' : '≥', tpF(tpKV(B.Kmax), 3)) : '—', B && B.ok && B.KmaxCI ? rg(B.KmaxCI[0], B.KmaxCI[1], v => tpF(tpKV(v), 3)) : (B && !B.ok ? esc(B.why) : ''), 'The largest degradation rate the compound adds to the basal one.') +
+    tpStatV('Half of it at (nM)', B && B.ok ? tpQ(B.K50q === '=' ? '' : B.K50q, tpF(B.K50, 3)) : '—', B && B.ok && B.K50CI ? rg(B.K50CI[0], B.K50CI[1], v => tpF(v, 2)) : '') +
+    tpStatV('Efficiency', B && B.ok ? tpQ(B.effq === '≥' ? '≥' : '', tpF(B.Eff, 3)) + '<small>nM⁻¹h⁻¹</small>' : '—', B && B.ok && B.EffCI ? rg(B.EffCI[0], B.EffCI[1], v => tpF(v, 2)) : '', 'Maximum ÷ the concentration for half of it: the initial slope.') +
+    tpStatV('Fit', B && B.ok ? 'R² ' + tpF(B.r2, 3) : '—', B && B.ok ? 'n = ' + B.n : '') + '</div>' +
+    (B && B.ok && !B.saturated ? '<p class="hint" style="margin:8px 0 0">The induced rate does not level off over these concentrations: read the efficiency; the maximum and its half are bounds.</p>' : ''));
+  fam.push('<div class="fam">At steady state · predicted from the rates</div><div class="statrow">' +
+    tpStatV('Dmax', ss ? tpQ(ss.Dq === '=' ? '' : ss.Dq, Math.round(ss.Dmax) + '%') : '—', aOK ? 'measured on the plate: ' + Math.round(A.Dmax_pct) + ' %' : '', 'Induced maximum ÷ (induced maximum + basal).') +
+    tpStatV('DC50', ss ? tpQ(ss.q === '=' ? '' : ss.q, tpFmtNM(ss.DC50)) : '—', aOK ? 'measured on the plate: ' + tpFmtNM(A.DC50_nM) : '', 'The concentration for half of that Dmax: half-rate concentration × basal ÷ (induced maximum + basal). A faster-turning target needs more compound.') + '</div>');
+  return fam.join('');
+}
+function tpTurnTable(comp, F0, sel) {
+  if (!F0 || !F0.it) return '';
+  const it = F0.it, k = v => tpF(tpKV(v), 3);
+  let h = '<div class="tbl-wrap"><table class="tbl" id="tp-turntbl"><thead><tr><th>Concentration</th><th class="num">K</th><th class="num">Plateau</th><th class="num">Basal, this trace</th><th class="num">Induced, this trace</th><th class="num">Induced, shared basal</th><th class="num">Level at steady state</th><th>Checks</th></tr></thead><tbody>';
+  comp.concs.forEach((cc, i) => {
+    const f = cc.fit, row = it.rows[i], r = row.rate, own = row.own;
+    h += '<tr class="pick' + (i === sel ? ' on' : '') + '" tabindex="0" onclick="tpPickConc(' + i + ')"><td class="nm" data-h="Concentration">' + esc(tpAxConc(cc.c)) + '</td>' +
+      '<td class="num" data-h="K">' + (f && f.ok && f.degrading ? tpQ(f.Kq, k(f.K)) : '—') + '</td><td class="num" data-h="Plateau">' + (f && f.ok && f.degrading ? tpF(f.P, 3) : '—') + '</td>' +
+      '<td class="num" data-h="Basal, this trace">' + (!row.why ? k(own.kb) : '<span class="muted">—</span>') + '</td><td class="num" data-h="Induced, this trace">' + (!row.why ? k(own.ki) : '<span class="muted">—</span>') + '</td>' +
+      '<td class="num" data-h="Induced, shared basal">' + (r ? tpQ(r.q === '=' ? '' : r.q, k(r.ki)) + '<span class="sub">' + (r.hi != null ? tpF(tpKV(r.lo), 2) + ' – ' + tpF(tpKV(r.hi), 2) : '') + '</span>' : '—') + '</td>' +
+      '<td class="num" data-h="Level at steady state">' + (r ? Math.round(r.pss * 100) + '%' : '—') + '</td>' +
+      '<td data-h="Checks">' + (!row.why ? '<span class="pill good">pooled</span>' : '<span class="pill" data-tip="Basal rate not read from this trace: ' + esc(row.why) + '">not pooled</span>') + (r && r.misfit ? ' <span class="pill warn" data-tip="With the shared basal rate the residuals are ' + tpF(r.rmse * 100, 2) + ' % against ' + tpF(r.rmseFree * 100, 2) + ' % for the free fit.">fits poorly</span>' : '') + '</td></tr>';
+  });
+  return h + '</tbody></table></div>';
+}
+function tpTurnOpts(comp, F0) {
+  if (!F0) return '';
+  const g = F0.g, auto = g.pooled ? tpF(Math.LN2 / g.pooled.kb, 3) : 'none';
+  return '<label class="tu-t12">Half-life of ' + esc(tpTurnName(g.target)) + ' (h) <input class="inp mono" type="text" inputmode="decimal" autocomplete="off" id="tp-t12" data-target="' + esc(g.target) + '" value="' + (g.typed != null ? esc(String(g.typed)) : '') + '" placeholder="' + auto + '" onchange="tpTurnSet(this)"></label><span class="hint">Empty: read from the traces.</span>';
 }
 
 // 5) the heat map: concentration down, time across, % degradation as colour
@@ -5099,7 +5324,7 @@ function tpRenderPlate() {
 
 /* ───── §6 Curves tab ───── */
 const tpSubs = () => tpTC() ? TP_SUBS_TC : TP_SUBS;
-const TP_SUBS = [['kin', 'Kinetics'], ['raw', 'Raw (RLU)'], ['dr', 'Dmax–response'], ['k', 'K–response'], ['t', 'Over time'], ['heat', 'Heat map'], ['res', 'Residuals'], ['fo', 'First-order check']];
+const TP_SUBS = [['kin', 'Kinetics'], ['raw', 'Raw (RLU)'], ['dr', 'Dmax–response'], ['k', 'K–response'], ['turn', 'Resynthesis'], ['t', 'Over time'], ['heat', 'Heat map'], ['res', 'Residuals'], ['fo', 'First-order check']];
 function tpCurComp(res) { if (!res || !res.compounds.length) return null; let c = tpComp(res, TP.sel.comp); if (!c) { c = res.compounds[0]; TP.sel.comp = c.key; TP.sel.conc = null; } return c; }
 function tpCurConc(comp) { if (!comp || !comp.concs.length) return null; let i = comp.concs.findIndex(c => tpCKey(c.c) === TP.sel.conc); if (i < 0) { const cr = comp.cref != null ? comp.concs.findIndex(c => c.c === comp.cref) : -1; i = cr >= 0 ? cr : comp.concs.length - 1; TP.sel.conc = tpCKey(comp.concs[i].c); } return i; }
 function tpPickComp(key) { TP.sel.comp = key; TP.sel.conc = null; tpRenderCurves(); }
@@ -5164,11 +5389,13 @@ function tpRenderCurves() {
   if (!res.compounds.length) { pane.innerHTML = '<div class="card"><div class="empty-state">' + ICO.plate + '<div class="es-t">No compound wells</div><div class="es-s">Mark compound wells (with concentration) and vehicle wells on the Plate tab.</div><div class="es-a"><button class="btn primary" onclick="tpTab(\'plate\')">Go to Plate</button></div></div></div>'; return; }
   const comp = tpCurComp(res), ci = tpCurConc(comp), sub = TP.sel.sub, cc = comp.concs[ci], ex = tpEx(p);
   let h = '<div class="cv-grid">' + tpCvList(res, comp) + '<div class="cv-main">' + tpCvHead(p, res, comp, sub);
-  h += tpCvOpts(sub === 'kin' || sub === 'res' || sub === 'fo' ? '<div class="segw" role="group" aria-label="Concentration">' + comp.concs.map((c, i) => '<button aria-pressed="' + (i === ci) + '" onclick="tpPickConc(' + i + ')">' + esc(tpAxConc(c.c)) + '</button>').join('') + '</div>' : '');
+  const turn = sub === 'turn' ? tpTurnFor(p, comp) : null;
+  h += tpCvOpts(sub === 'turn' ? tpTurnOpts(comp, turn) : sub === 'kin' || sub === 'res' || sub === 'fo' ? '<div class="segw" role="group" aria-label="Concentration">' + comp.concs.map((c, i) => '<button aria-pressed="' + (i === ci) + '" onclick="tpPickConc(' + i + ')">' + esc(tpAxConc(c.c)) + '</button>').join('') + '</div>' : '');
   const exPts = {}; if (cc) cc.live.forEach(id => { exPts[id] = (ex.pts[id] || []); });
   let svg;
   const W = tpCvW($('#pane-curves'));
-  if (sub === 'kin') svg = tpChartKin(res, comp, { view: 'kin', W: W, H: Math.round(W * .52), sel: ci, legend: true, pts: exPts, masks: ex.masks });
+  if (sub === 'turn') svg = tpChartTurn(res, comp, { view: 'turn', W: W, H: Math.round(W * .46), turn: turn });
+  else if (sub === 'kin') svg = tpChartKin(res, comp, { view: 'kin', W: W, H: Math.round(W * .52), sel: ci, legend: true, pts: exPts, masks: ex.masks });
   else if (sub === 'dr') svg = tpChartDR(res, comp, { view: 'dr', W: W, H: Math.round(W * .56) });
   else if (sub === 'k') svg = tpChartK(res, comp, { view: 'k', W: W, H: Math.round(W * .56) });
   else if (sub === 't') svg = tpChartT(res, comp, { view: 't', W: W, H: Math.round(W * .42) });
@@ -5176,9 +5403,14 @@ function tpRenderCurves() {
   else if (sub === 'res') svg = tpChartRes(res, comp, ci, { view: 'res', W: W, H: Math.round(W * .38) });
   else svg = tpChartFO(res, comp, ci, { view: 'fo', W: W, H: Math.round(W * .38) });
   h += (tpAxBar(sub) || '<div class="chart-tools ax-bar" aria-hidden="true"></div>') + '<div class="chart" id="tp-chart">' + svg + '</div>';
-  h += '<p class="hint" style="margin:8px 0 0">' + ({ kin: 'Dashed line: fit. Dotted: plateau (orange), t½ (blue), delay (green). Dashed trace: past the optimum (hook). Click a read to leave it out, a red cross to restore it. Shift-drag to exclude a time range for the whole plate.', dr: 'One dot per well at its fitted plateau. Hollow dot with arrow: no plateau reached (Dmax is a lower bound). Diamond: hook, left out of the fit.', k: 'K at every concentration with its 95 % interval, fitted to a Michaelis–Menten hyperbola. Filled: in the fit. Hollow: left out (hover for why). Diamond: hook.', t: 'The same dose–response read off the plate at each reporting time (Settings → Analysis).', heat: 'Percent degradation over time for every concentration.', res: 'Residuals of the fit: they should scatter around zero with no streaks.', fo: 'If the decay is first order, ln of the fraction left to lose against time is a straight line with slope −K.' })[sub] + '</p></div>';
+  h += '<p class="hint" style="margin:8px 0 0">' + ({ kin: 'Dashed line: fit. Dotted: plateau (orange), t½ (blue), delay (green). Dashed trace: past the optimum (hook). Click a read to leave it out, a red cross to restore it. Shift-drag to exclude a time range for the whole plate.', dr: 'One dot per well at its fitted plateau. Hollow dot with arrow: no plateau reached (Dmax is a lower bound). Diamond: hook, left out of the fit.', k: 'K at every concentration with its 95 % interval, fitted to a Michaelis–Menten hyperbola. Filled: in the fit. Hollow: left out (hover for why). Diamond: hook.', turn: 'Left: the rate each concentration adds to the basal turnover, with a hyperbola through them. Right: the basal turnover each trace gives on its own (K × plateau); line and band: the basal rate in use.', t: 'The same dose–response read off the plate at each reporting time (Settings → Analysis).', heat: 'Percent degradation over time for every concentration.', res: 'Residuals of the fit: they should scatter around zero with no streaks.', fo: 'If the decay is first order, ln of the fraction left to lose against time is a straight line with slope −K.' })[sub] + '</p></div>';
+  if (sub === 'turn') {
+    h += '<div class="card" id="tp-turn">' + (turn ? '<p class="hint tu-say">' + esc(tpTurnVerdict(turn.g)) + '</p>' : '') + tpTurnStats(comp, turn) + '</div>';
+    h += '<div class="card"><h3>Every concentration<span class="sub">rates in ' + (tpTU() === 'min' ? 'min⁻¹' : 'h⁻¹') + '</span></h3>' + tpTurnTable(comp, turn, ci) + '</div>';
+  } else {
   h += '<div class="card">' + tpCompStats(comp, cc) + '</div>';
   h += '<div class="card"><h3>Every concentration<span class="sub">click a well to leave it out · a click on a row picks it</span></h3>' + tpConcTable(res, comp, ci) + '</div>';
+  }
   h += '</div></div>';
   pane.innerHTML = h; tpBindChart(res, comp, ci);
 }
@@ -5905,7 +6137,12 @@ function tpPrintPreview(sub) {
 }
 function tpFigPrint() { const b = tpFigBuild({ exp: true }); if (!b.ok) { tpToast('Nothing to print yet', 'warn'); return; } $('#tp-print').innerHTML = '<div class="pg">' + b.svg + '</div>' + (tpFig().cap ? b.cap.map(t => '<p>' + esc(t) + '</p>').join('') : ''); tpPrintPreview('Figure'); }
 // the caption under a saved Compare figure is the figure's own; every other chart carries the method
-function tpFootFor(svg) { if (TP.ui.tab === 'compare') { const F = tpFig(); return F.cap ? tpFootSvg(svg, tpFigBuild({ exp: true }).cap) : svg; } return tpFootSvg(svg); }
+function tpFootFor(svg) { if (TP.ui.tab === 'compare') { const F = tpFig(); return F.cap ? tpFootSvg(svg, tpFigBuild({ exp: true }).cap) : svg; } return tpFootSvg(svg, TP.ui.tab === 'curves' && TP.sel.sub === 'turn' ? tpMethodShort().concat(tpTurnCaption()) : null); }
+// the line under a saved Resynthesis figure
+function tpTurnCaption() {
+  const p = tpPlate(), comp = tpCurComp(tpRes()), F = p && comp && tpTurnFor(p, comp), g = F && F.g; if (!g || !g.kb) return [];
+  return ['Resynthesis: K = basal + induced, plateau = basal / K. Basal rate of ' + tpTurnName(g.target) + ' ' + tpF(g.kb, 3) + ' h-1 (half-life ' + tpF(g.t12, 3) + ' h, ' + (g.source === 'typed' ? 'typed by hand' : g.pooled.n + (g.pooled.n === 1 ? ' trace' : ' traces pooled')) + '); the induced rate of each concentration is fitted with it held.'];
+}
 
 /* ───── §8 exports ───── */
 // A number leaves as a number, a missing value as nothing (never 0), and text that looks like a formula is made inert.
@@ -6015,6 +6252,17 @@ function tpMethod() {
     ['kv', 'Intervals', '95 % t-intervals in log10 space from the covariance σ²(JᵀJ)⁻¹; the interval of KDeg50 uses the covariance of both parameters'],
     ['kv', 'Bounds', 'if K does not saturate over the concentrations tested, KDegMax and KDeg50 are only “≥” and the efficiency (the initial slope) is the number to read; KDeg50 below the lowest concentration is “<”']
   ]);
+  // 5b · resynthesis
+  add('Resynthesis · basal turnover and induced degradation', [
+    ['eq', 'Model', 'dP/dt = ks − (kb + ki)·P  (constant synthesis ks, first-order basal loss kb, loss ki added by the degrader);  in units of the untreated level:  y(t) = Pss + (1 − Pss)·e^(−(kb + ki)·t),  Pss = kb / (kb + ki)'],
+    ['eq', 'From one trace', 'K = kb + ki and P = kb / K, so  kb = K·P  and  ki = K·(1 − P)'],
+    ['kv', 'Assumes', 'synthesis unchanged by the treatment, a steady degrader activity over the read, and an untreated level that holds (the vehicle correction). kb is degradation plus dilution by cell division'],
+    ['kv', 'Traces pooled for kb', 'concentrations whose trace reaches its plateau, with a well determined K slower than the read interval, ' + Math.round(TP_TURN.minD * 100) + ' % degradation or more, a plateau of at least ' + TP_TURN.minP + ', and no recovery, second phase or late loss'],
+    ['kv', 'Pooled kb', 'per target of a plate: the weighted geometric mean (weight 1/SE² of ln kb; SE from the intervals of K and P, with at least ' + TP_TURN.sdP + ' on P); 95 % interval from the larger of that precision and the scatter between traces. Spread = geometric SD. “moves with dose”: a slope of ln kb against log10 c significant at 95 % and over ' + TP_TURN.drift + '× across the range'],
+    ['kv', 'Induced rate', 'every trace fitted again with kb held at the pooled value (or ln 2 / the half-life typed by hand): one parameter, ki ≥ 0; 95 % profile-likelihood interval widened by the interval of kb. “fits poorly”: residuals over ' + TP_TURN.misfit + '× those of the free fit'],
+    ['eq', 'Induced rate against concentration', 'ki(c) = kmax·c / (K50 + c)    (the least squares, hook rule and bounds of Analysis B); needs ' + Math.round((1 - M.flatP) * 100) + ' % added degradation at two concentrations or more'],
+    ['eq', 'Predicted at steady state', 'Dmax = kmax / (kmax + kb);   DC50 = K50·kb / (kmax + kb)']
+  ].concat([].concat.apply([], plates.map(p => tpTurnOf(p).map(g => ['kv', p.name + ' · ' + tpTurnName(g.target), g.kb ? 'kb ' + tpF(g.kb, 3) + ' h-1, half-life ' + tpF(g.t12, 3) + ' h (' + (g.source === 'typed' ? 'typed by hand' : g.pooled.n + ' trace' + (g.pooled.n === 1 ? '' : 's') + (g.pooled.fold ? ', spread ' + tpF(g.pooled.fold, 3) + '×' : '') + (g.pooled.verdict === 'drift' ? ', moves with dose' : g.pooled.verdict === 'disagree' ? ', traces disagree' : '')) + ')' : 'no trace gives a basal rate'])))));
   // 6 · reference concentration and the headline
   add('Reference concentration and headline', [
     ['kv', 'c_ref', 'K at c_ref, t½, onset and recovery belong to the reference concentration: the lowest concentration whose initial rate v0 = K·Dmax is within 20 % of the best one among the concentrations with a valid K'],
@@ -6173,14 +6421,33 @@ function tpExportXLSX() {
   rows.forEach(r => { const hk = new Set(((r.comp.A && r.comp.A._hook_concs) || []).map(v => v.toFixed(3))); r.comp.concs.forEach(cc => cc.live.forEach(id => { const f = cc.wellFits[id]; if (!f || !f.ok) return; const v = f.degrading ? f.P : f.level; dp.push([r.plate.name, r.comp.compound, r.comp.target, tpNMConc(cc.c), id, tpSigF(v, 5), tpSigF((1 - v) * 100, 4), f.degrading ? (f.plateau === 'reached' ? 'yes' : 'no') : 'no degradation', hk.has(tpLog10M(cc.c).toFixed(3)) ? 'yes' : '']); })); }); sh.dp = dp;
   // DC50 over time
   const dt = [['Plate', 'Compound', 'Target', 'Time (h)', 'DC50 (nM)', 'Qualifier', 'Dmax (%)', 'Flags']]; rows.forEach(r => (r.comp.dc50t || []).forEach(d => dt.push([r.plate.name, r.comp.compound, r.comp.target, d.t, d.dc50, d.q, d.dmax, d.flags]))); sh.dt = dt;
+  sh.turn = tpTurnRows(); sh.turnC = tpTurnConcRows();
   // Read down the sheet, never across: Analysis A (DC50, Dmax) is one table and Analysis B (Michaelis\u2013Menten) the one under it, one row per compound each.
   const nHead = 1 + rows.length, stack = (blocks, name) => { const ws = SheetKit.sheet(blocks.map(b => Object.assign({}, b, { aoa: b.aoa.map(r => r.map(tpX)) }))); XLSX.utils.book_append_sheet(wb, ws, name); };
   stack([{ title: 'ANALYSIS A \u2014 DOSE\u2013RESPONSE (DC50, Dmax, kinetics)', aoa: sh.Results.slice(0, nHead) }, { title: 'ANALYSIS B \u2014 MICHAELIS\u2013MENTEN (KDegMax, KDeg50, efficiency)', note: 'A compound whose rate could not be resolved at enough concentrations has empty cells', aoa: sh.MM },
+    { title: 'RESYNTHESIS \u2014 BASAL TURNOVER AND INDUCED DEGRADATION', note: 'Basal rate pooled per target of a plate; induced rates fitted with it held', aoa: sh.turn },
     { title: 'METHOD IN SHORT', aoa: sh.Results.slice(nHead).filter(r => r.length).map(r => [r[0]]) }], 'Results');
-  stack([{ title: 'PER CONCENTRATION', aoa: sh.pc }, { title: 'PER WELL (Dmax-response points)', aoa: sh.dp }, { title: 'DC50 OVER TIME', aoa: sh.dt }], 'Details');
+  stack([{ title: 'PER CONCENTRATION', aoa: sh.pc }, { title: 'PER WELL (Dmax-response points)', aoa: sh.dp }, { title: 'DC50 OVER TIME', aoa: sh.dt }, { title: 'RESYNTHESIS \u2014 PER CONCENTRATION', aoa: sh.turnC }], 'Details');
   stack([{ title: 'WELLS \u2014 one row per well and read', aoa: tpWellRows(false) }], 'Wells');
   stack([{ aoa: tpMethodSheet() }], 'Method');
   XLSX.writeFile(wb, tpFile('Results', 'xlsx')); tpToast('Workbook written');
+}
+// resynthesis as tables: one row per compound, then one per concentration (rates in h-1, the unit of the rest of the workbook)
+function tpTurnRows() {
+  const out = [['Plate', 'Compound', 'Target', 'Basal rate (h-1)', 'Half-life (h)', 'Half-life low (h)', 'Half-life high (h)', 'Basal rate from', 'Traces pooled', 'Spread (x)', 'Traces', 'Induced max (h-1)', 'Induced max is', 'Half of it at (nM)', 'That is', 'Efficiency (nM-1*h-1)', 'R2', 'Steady-state Dmax (%)', 'Steady-state DC50 (nM)', 'Note']];
+  TP.plates.forEach(p => tpTurnOf(p).forEach(g => g.compounds.forEach(it => {
+    const B = it.mm, ok = B && B.ok, q = g.pooled;
+    out.push([p.name, it.comp.compound, g.target, g.kb ? tpSigF(g.kb) : null, g.t12 ? tpSigF(g.t12) : null, g.t12Lo ? tpSigF(g.t12Lo) : null, g.t12Hi ? tpSigF(g.t12Hi) : null, g.source === 'typed' ? 'half-life typed by hand' : g.source ? 'the traces' : null, q ? q.n : 0, q && q.fold ? tpSigF(q.fold, 3) : null, q ? ({ agree: 'agree', rough: 'roughly agree', disagree: 'disagree', drift: 'move with the dose', one: 'one trace' })[q.verdict] : null,
+      ok ? tpSigF(B.Kmax) : null, ok ? (B.saturated ? 'a value' : 'a lower bound') : null, ok ? tpSigF(B.K50) : null, ok ? (B.K50q === '=' ? 'a value' : B.K50q === '<' ? 'an upper bound' : 'a lower bound') : null, ok ? tpSigF(B.Eff) : null, ok ? tpSigF(B.r2, 4) : null, it.ss ? tpSigF(it.ss.Dmax, 3) : null, it.ss ? tpSigF(it.ss.DC50) : null, ok ? B.note || '' : B ? B.why : 'no basal rate']);
+  })));
+  return out;
+}
+function tpTurnConcRows() {
+  const out = [['Plate', 'Compound', 'Target', 'Concentration (nM)', 'Basal rate of this trace (h-1)', 'Induced rate of this trace (h-1)', 'Pooled', 'Why not', 'Induced rate, shared basal (h-1)', 'Qualifier', 'Low', 'High', 'Level at steady state', 'Residual SD, shared basal', 'Residual SD, free fit', 'Fits poorly']];
+  TP.plates.forEach(p => tpTurnOf(p).forEach(g => g.compounds.forEach(it => it.comp.concs.forEach((cc, i) => {
+    const row = it.rows[i], r = row.rate; out.push([p.name, it.comp.compound, g.target, tpNMConc(cc.c), !row.why ? tpSigF(row.own.kb) : null, !row.why ? tpSigF(row.own.ki) : null, row.why ? 'no' : 'yes', row.why || '', r ? tpSigF(r.ki) : null, r ? r.q : null, r ? tpSigF(r.lo) : null, r && r.hi != null ? tpSigF(r.hi) : null, r ? tpSigF(r.pss, 4) : null, r ? tpSigF(r.rmse, 3) : null, r && r.rmseFree != null ? tpSigF(r.rmseFree, 3) : null, r ? (r.misfit ? 'yes' : '') : null]);
+  }))));
+  return out;
 }
 function tpExportCSV() {
   if (tpTC()) { tpExportCSVTC(); return; }
@@ -6196,7 +6463,9 @@ function tpExportPrism() {
   const out = [['Method']].concat(tpMethodText().map(t => [t]), [[]]);
   rows.forEach(r => { const c = r.comp, cs = c.concs; out.push(['Compound', c.compound, 'Target', c.target, 'Plate', r.plate.name]); out.push(['Fractional signal (mean)', 'Time (h)'].concat(cs.map(x => tpNMConc(x.c)))); r.res.t.forEach((t, k) => out.push(['', tpSigF(t, 6)].concat(cs.map(x => tpSigF(x.mean[k], 6))))); out.push([]); out.push(['SD', 'Time (h)'].concat(cs.map(x => tpNMConc(x.c)))); r.res.t.forEach((t, k) => out.push(['', tpSigF(t, 6)].concat(cs.map(x => tpSigF(x.sd[k], 6))))); out.push([]);
     out.push(['K against concentration', 'Concentration (nM)', 'K (h-1)', 'Used in the fit']); c.concs.forEach((cc, i) => { const f = cc.fit, b = c.B.rows[i]; out.push(['', tpNMConc(cc.c), f && f.degrading ? tpSigF(f.K) : null, b ? (b.use ? 'yes' : 'no') : '']); }); out.push([]);
-    out.push(['Dmax against concentration', 'Concentration (nM)', 'Dmax (%)']); c.concs.forEach(cc => out.push(['', tpNMConc(cc.c), cc.fit && cc.fit.degrading ? tpSigF(cc.fit.Dmax * 100, 4) : (cc.fit && cc.fit.ok ? 0 : null)])); out.push([], []); });
+    out.push(['Dmax against concentration', 'Concentration (nM)', 'Dmax (%)']); c.concs.forEach(cc => out.push(['', tpNMConc(cc.c), cc.fit && cc.fit.degrading ? tpSigF(cc.fit.Dmax * 100, 4) : (cc.fit && cc.fit.ok ? 0 : null)])); out.push([]);
+    const tu = tpTurnFor(r.plate, c); if (tu && tu.g.kb) { out.push(['Induced rate against concentration (basal ' + tpSigF(tu.g.kb) + ' h-1)', 'Concentration (nM)', 'Induced rate (h-1)']); c.concs.forEach((cc, i) => { const q = tu.it.rows[i].rate; out.push(['', tpNMConc(cc.c), q ? tpSigF(q.ki) : null]); }); out.push([]); }
+    out.push([]); });
   tpDownload(tpFile('Prism', 'csv'), tpBlob(tpCSV(out))); tpToast('Prism tables written');
 }
 /* the three files ProNect writes — so the rest of the lab's workflow keeps working */
@@ -6225,7 +6494,7 @@ function tpChartSVGLight() {
   if (tab === 'compare') return tpFigBuild({ exp: true }).svg || null;
   if (tab === 'curves' && (TP.sel.sub === 'raw' || !res.compounds.length)) return tpChartRaw(tpRawModel(p, res), { view: 'raw', W: 1000, H: 560, light: true });
   const comp = tpCurComp(res), ci = tpCurConc(comp), sub = TP.sel.sub, W = 1000, ex = tpEx(p), cc = comp.concs[ci], exPts = {}; cc.live.forEach(id => exPts[id] = ex.pts[id] || []);
-  return sub === 'kin' ? tpChartKin(res, comp, { view: 'kin', W: W, H: 560, sel: ci, legend: true, light: true, pts: exPts, masks: ex.masks }) : sub === 'dr' ? tpChartDR(res, comp, { view: 'dr', W: W, H: 560, light: true }) : sub === 'k' ? tpChartK(res, comp, { view: 'k', W: W, H: 560, light: true }) : sub === 't' ? tpChartT(res, comp, { view: 't', W: W, H: 420, light: true }) : sub === 'heat' ? tpChartHeat(res, comp, { W: W, light: true }) : sub === 'res' ? tpChartRes(res, comp, ci, { view: 'res', W: W, H: 380, light: true }) : tpChartFO(res, comp, ci, { view: 'fo', W: W, H: 380, light: true });
+  return sub === 'kin' ? tpChartKin(res, comp, { view: 'kin', W: W, H: 560, sel: ci, legend: true, light: true, pts: exPts, masks: ex.masks }) : sub === 'dr' ? tpChartDR(res, comp, { view: 'dr', W: W, H: 560, light: true }) : sub === 'k' ? tpChartK(res, comp, { view: 'k', W: W, H: 560, light: true }) : sub === 'turn' ? tpChartTurn(res, comp, { view: 'turn', W: W, H: 460, light: true }) : sub === 't' ? tpChartT(res, comp, { view: 't', W: W, H: 420, light: true }) : sub === 'heat' ? tpChartHeat(res, comp, { W: W, light: true }) : sub === 'res' ? tpChartRes(res, comp, ci, { view: 'res', W: W, H: 380, light: true }) : tpChartFO(res, comp, ci, { view: 'fo', W: W, H: 380, light: true });
 }
 function tpSavePNG() {
   const svg0 = tpChartSVGLight(), svg = svg0 && tpFootFor(svg0); if (!svg) { tpToast('Nothing to save yet', 'warn'); return; }
@@ -7198,13 +7467,14 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { deep: true, sel: '#tp-method', t: 'How this was calculated', place: 'top', miss: MISS, b: 'Normalisation, equations and what was left out, in words, from the live settings. The workbook, Prism tables and saved figures carry the same text.' }] },
 
       { id: 'curves', label: 'Curves', sel: tabEl('curves'), go: to('curves'), needs: 'data',
-        lead: 'Each compound\'s traces and fits, in views: the kinetics, the raw reads, the dose–response, K against dose, the heat map and the checks on the fit.',
-        do: ['Pick a compound on the left and a view across the top: **Kinetics**, **Raw (RLU)**, **Dmax–response**, **K-response**, **Over time**, **Heat map**, **Residuals**, **First-order check**.',
+        lead: 'Each compound\'s traces and fits, in views: the kinetics, the raw reads, the dose–response, K against dose, resynthesis, the heat map and the checks on the fit.',
+        do: ['Pick a compound on the left and a view across the top: **Kinetics**, **Raw (RLU)**, **Dmax–response**, **K-response**, **Resynthesis**, **Over time**, **Heat map**, **Residuals**, **First-order check**.',
           'Click a read to leave it out (a red cross puts it back); shift-drag across the plot to leave a time range out for the whole plate. Only that compound is refitted.',
           'Type a minimum and maximum for any axis; leave a box empty for automatic.',
           'A time course has its own views: the level over time, by dose, and a heat map.'],
         ref: [['Dashed line', 'The fit; the dotted lines mark the plateau, t½ and the delay.'],
           ['Dashed trace', 'A concentration past the optimum (a hook), left out of the fit.'],
+          ['Resynthesis', 'K split into the target’s basal turnover (its half-life) and the rate the compound adds, with the Dmax and DC50 they predict at steady state.'],
           ['First-order check', 'A plain log plot: a straight line means a first-order decay.']],
         steps: [{ sel: '#pane-curves', t: 'The curves', place: 'top', miss: MISS, b: 'Views across the top, doses under them. Hover a trace for its numbers; export the figure as PNG or SVG from **Export**.' }] },
 

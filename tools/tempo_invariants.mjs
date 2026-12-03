@@ -37,6 +37,9 @@
 // K37 one frame for every Curves view (time course and degradation): list, card, tabs, option row, axes row and chart start in the same place whichever view is open
 // K40 a read missing in one vehicle well does not move the reference · K41 a time axis with no unit asks and uses the answer · K42 opening another analysis never overwrites History
 // K43 a compound well with no concentration is a trace, not a dose · K44 undo covers time zero and a removed plate · K45 masks in DC50-over-time, free y0 with a fixed plateau, pasted units said
+// K46 resynthesis: planted basal turnover, induced rates, their hyperbola and the steady-state Dmax / DC50 are recovered; an inactive compound gets none
+// K47 resynthesis: only traces that can give the basal rate are pooled; a rate that moves with the dose is said; a typed half-life is used, kept in the project and undone; leaving a well out recomputes
+// K48 resynthesis: the view, the exported figure, the workbook, Prism and the Method carry it; minutes convert; a time course has no such view
 // K15 Analysis settings is four tabs of aligned rows: every control has a caption, sits in one column on its tab, Apply stays in view whichever tab is open, and Apply reads the tabs that are hidden
 import { chromium } from 'playwright';
 import fs from 'fs';
@@ -848,7 +851,7 @@ try {
       o.svg = /data-chart="raw"/.test(tpChartSVGLight() || '');
       // a plate with no layout at all (every well says nothing): the Curves tab is not an empty state, only this view is on offer, and it groups by row
       ids.forEach(id => { const w = p.wells[id]; if (w.kind === 'sample') { w.role = undefined; delete w.role; w.compound = ''; w.target = ''; w.conc = null; } }); p._mx = null; TP.sel.sub = 'kin'; await tpRunPlate(p); tpTab('plate'); tpTab('curves'); await wait(300);
-      o.noCmp = !!document.getElementById('tp-rawchart') && /No compound wells yet/.test(document.getElementById('pane-curves').textContent) && [...document.querySelectorAll('#pane-curves .segw')[0].querySelectorAll('button')].filter(b => b.disabled).length === 7;
+      o.noCmp = !!document.getElementById('tp-rawchart') && /No compound wells yet/.test(document.getElementById('pane-curves').textContent) && [...document.querySelectorAll('#pane-curves .segw')[0].querySelectorAll('button')].filter(b => b.disabled).length === tpSubs().length - 1;
       M = tpRawModel(p, tpRes(p)); o.byRow = M.by === 'row' && M.groups.length === 8 && M.groups.every(x => x.kind === 'row');
       // left-out wells are not drawn
       tpRawSet('by', 'well'); const n1 = tpRawModel(p, tpRes(p)).groups.length; tpEx(p).wells = ['A1', 'A2']; const n2 = tpRawModel(p, tpRes(p)).groups.length; o.leftOut = n2 === n1 - 2; tpEx(p).wells = [];
@@ -1436,6 +1439,69 @@ try {
   check('K40–K45 no page errors', !errs.length, errs.slice(0, 3).join(' | '));
   await c.close();
 } catch (e) { findings.push('✗ K40 the checks ran to the end: ' + String(e && e.message || e).split('\n')[0]); console.log(findings[findings.length - 1]); }
+
+/* ───── K46–K48 resynthesis ───── */
+try {
+  const c = await browser.newContext({ viewport: { width: 1180, height: 1000 }, acceptDownloads: true }), pg = await c.newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(e.message)); await pg.route(/^https?:/, r => r.abort()); await pg.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
+  await pg.goto('file://' + FILE); await pg.waitForFunction(() => typeof tpAnalyse === 'function');
+  const q = (fn, a) => pg.evaluate(fn, a);
+  await q(() => { window._rs = [{ name: 'A', kb: 0.08, kimax: 1.0, K50: 40 }, { name: 'B', kb: 0.08, kimax: 0.3, K50: 15 }, { name: 'C', kb: 0.08, kimax: 0.04, K50: 20 }, { name: 'N', kb: 0.08, kimax: 0.0005, K50: 20 }]; });
+
+  const K46 = await q(() => [{ seed: 5 }, { seed: 9 }, { seed: 5, noise: 2.5 }].map(o => {
+    const p = tpSynthPlate(Object.assign({ compounds: _rs, reads: 200 }, o)), g = tpTurnover(tpAnalyse(p, {}, {}), {}, {})[0], by = {}; g.compounds.forEach(x => by[x.comp.compound] = x);
+    const near = (v, t, tol) => Math.abs(v / t - 1) <= tol, mm = (n, a, b, tk, t5) => by[n].mm.ok && near(by[n].mm.Kmax, a, tk) && near(by[n].mm.K50, b, t5);
+    const ss = (n, kimax, K50, tol) => by[n].ss && Math.abs(by[n].ss.Dmax - 100 * kimax / (kimax + 0.08)) < 3 && near(by[n].ss.DC50, K50 * 0.08 / (kimax + 0.08), tol);
+    return { kb: near(g.kb, 0.08, 0.18) && g.pooled.verdict === 'agree' && g.kbLo < g.kb && g.kb < g.kbHi, A: mm('A', 1, 40, 0.12, 0.12), B: mm('B', 0.3, 15, 0.18, 0.25), C: mm('C', 0.04, 20, 0.2, 0.6), ssA: ss('A', 1, 40, 0.15), ssB: ss('B', 0.3, 15, 0.25), N: !by.N.mm.ok && by.N.ss === null,
+      zero: by.N.rows.slice(0, 7).every(r => !r.rate || r.rate.ki < 0.03), ci: by.A.rows.filter(r => r.rate && r.c > 3).every(r => r.rate.lo < r.rate.ki && r.rate.ki < r.rate.hi) };
+  }));
+  check('K46 resynthesis recovers what was planted (basal rate, induced maximum and its half, steady-state Dmax and DC50, a weak compound too) and gives an inactive compound nothing', K46.every(x => Object.values(x).every(Boolean)), JSON.stringify(K46));
+
+  const K47 = await q(async () => {
+    const o = {}, wait = () => new Promise(r => setTimeout(r, 500));
+    // what is pooled: only traces that reached their plateau, with degradation enough, and that did not come back
+    const d = tpSynthDemoSpecs(), p = tpSynthPlate({ seed: 4, compounds: [d[0], d[4], d[8], d[5]], reads: 180 }), r = tpAnalyse(p, {}, {}), g = tpTurnover(r, {}, {})[0];
+    let bad = 0, n = 0; g.compounds.forEach(x => x.rows.forEach((row, i) => { const f = x.comp.concs[i].fit; if (row.why) return; n++; if (!f.degrading || f.plateau !== 'reached' || f.Kq === '>' || !f.ciOK || f.Dmax < 0.2 || (f.rebound && f.rebound.pct >= 15)) bad++; }));
+    o.pool = bad === 0 && n === g.pooled.n && n > 0; o.reb = g.compounds.find(x => x.comp.compound === 'Rebound-E').rows.some(x => /recovers/.test(x.why || ''));
+    // a basal rate that depends on the dose is said
+    const mk = (kb, c) => ({ c, kb: kb * (1 + 0.02 * Math.sin(c)), se: 0.08 }), drift = tpTurnPool([mk(0.16, 1), mk(0.13, 4), mk(0.1, 16), mk(0.08, 62), mk(0.065, 250)]), flat = tpTurnPool([mk(0.081, 1), mk(0.079, 4), mk(0.083, 16), mk(0.078, 62), mk(0.08, 250)]);
+    o.drift = drift.verdict === 'drift' && !drift.drift.up && flat.verdict === 'agree' && !flat.drift;
+    // a typed half-life
+    TP.plates = [tpSynthPlate({ seed: 5, compounds: _rs, reads: 160 })]; TP.res = {}; TP.ex = {}; TP.pi = 0; TP_UNDO.stack = []; TP_UNDO.redo = []; const q0 = TP.plates[0]; await tpRunPlate(q0); tpRender(); tpTab('curves'); tpSub('turn');
+    const auto = tpTurnOf(q0)[0].t12, inp = document.querySelector('#tp-t12'); inp.value = '4'; tpTurnSet(inp); await wait(); const ty = tpTurnOf(q0)[0];
+    o.typed = ty.source === 'typed' && Math.abs(ty.t12 - 4) < 1e-9 && ty.pooled && Math.abs(Math.LN2 / ty.pooled.kb - auto) < 1e-9 && tpProject().ex[q0.id].turn[ty.target] === 4;
+    tpUndo(); await wait(); o.undo = tpTurnOf(q0)[0].source === 'traces';
+    const bad2 = document.querySelector('#tp-t12'); bad2.value = '-3'; tpTurnSet(bad2); await wait(); o.neg = tpTurnOf(q0)[0].source === 'traces';
+    // a half-life typed where no trace can give one
+    const slow = tpSynthPlate({ seed: 5, compounds: [_rs[2]], reads: 60 }), s0 = tpTurnover(tpAnalyse(slow, {}, {}), {}, {})[0], s1 = tpTurnover(tpAnalyse(slow, {}, {}), {}, { turn: { [s0.target]: Math.LN2 / 0.08 } })[0];
+    o.none = !s0.kb && /type its half-life/.test(tpTurnVerdict(s0)) && s1.kb > 0 && s1.compounds[0].rows.some(x => x.rate && x.rate.ki > 0.02);
+    // leaving wells out recomputes
+    const before = tpTurnOf(q0)[0].kb; tpToggleWell('A1'); await wait(); tpToggleWell('B1'); await wait(); const after = tpTurnOf(q0)[0].kb, fresh = tpTurnover(tpRes(q0), TP.S, tpEx(q0))[0].kb; o.refit = after !== before && after === fresh;
+    // so does a concentration taken out of one compound's fit (only that compound is refitted)
+    const c0 = tpRes(q0).compounds[0], i0 = c0.B.rows.findIndex(x => x.use), n0 = tpTurnOf(q0)[0].compounds[0].mm.n; tpForceMM(c0.key, i0); await wait(); o.one = tpTurnOf(q0)[0].compounds[0].mm.n === n0 - 1 && tpTurnOf(q0)[0].compounds[0].mm.rows[i0].use === false;
+    return o;
+  });
+  check('K47 only traces that can give the basal rate are pooled; a rate that moves with the dose is said; a typed half-life is used, kept and undone (and gives rates where no trace could); leaving a well out recomputes', Object.values(K47).every(Boolean), JSON.stringify(K47));
+
+  const K48 = await q(async () => {
+    const o = {}, wait = () => new Promise(r => setTimeout(r, 400));
+    TP.plates = [tpSynthPlate({ seed: 5, compounds: _rs, reads: 160 })]; TP.res = {}; TP.ex = {}; TP.pi = 0; TP.sel.comp = null; await tpRunPlate(TP.plates[0]); tpRender(); tpTab('curves'); tpSub('turn');
+    const bad = []; tpRes().compounds.forEach(c => { tpPickComp(c.key); const t = document.querySelector('#pane-curves').innerText; if (/NaN|undefined|Infinity|\[object/.test(t) || !document.querySelector('#tp-chart svg[data-chart="turn"]') || !document.querySelector('#tp-turntbl')) bad.push(c.compound); });
+    o.views = !bad.length; tpPickComp(tpRes().compounds[0].key);
+    const tops = [...document.querySelectorAll('#pane-curves .segw[aria-label="View"] button')].map(b => b.offsetTop); o.oneRow = new Set(tops).size === 1;
+    const svg = tpChartSVGLight(); o.fig = /data-chart="turn"/.test(svg) && !/NaN/.test(svg) && /Resynthesis: K = basal \+ induced[\s\S]*half-life/.test(tpFootFor(svg).replace(/<[^>]+>/g, ' '));
+    const m = tpMethodText().join('\n'); o.method = /kb = K·P/.test(m) && /DC50 = K50·kb/.test(m) && /half-life [\d.]+ h \(\d+ traces/.test(m);
+    const R = tpTurnRows(), C = tpTurnConcRows(); o.rows = R.length === 5 && C.length === 1 + tpRes().compounds.reduce((s, c) => s + c.concs.length, 0) && R.slice(1).every(x => x.length === R[0].length && typeof x[3] === 'number') && C.slice(1).every(x => x.length === C[0].length);
+    const H = [], dl = window.tpDownload; window.tpDownload = (n, b) => H.push(b); tpExportPrism(); window.tpDownload = dl; o.prism = /Induced rate against concentration/.test(await H[0].text());
+    const wb = { sheets: [] }; window.XLSX = { utils: { book_new: () => wb, aoa_to_sheet: x => x, book_append_sheet: (k, ws, n) => k.sheets.push([n, ws]) }, writeFile: () => {} }; tpExportXLSX(); o.xlsx = ['Results', 'Details'].every(n => /RESYNTHESIS/.test(JSON.stringify((wb.sheets.find(x => x[0] === n) || [])[1] || '')));
+    const hv = () => document.querySelector('#tp-turn .statrow .stat .v').textContent, h0 = hv(); TP.ui.units.time = 'min'; tpRenderCurves(); const h1 = hv(); o.min = Math.abs(parseFloat(h0) / parseFloat(h1) - 60) < 1.5 && /min⁻¹/.test(document.querySelector('#tp-turn').innerText); TP.ui.units.time = 'h';
+    await tpLoadExample('timecourse'); await wait(); tpTab('curves'); await wait(); o.tc = !/Resynthesis/.test(document.querySelector('#pane-curves').innerText) && !/Resynthesis/.test(tpMethodText().join(' '));
+    return o;
+  });
+  check('K48 resynthesis is on every compound, on one row of views, in the saved figure, the Method, the tables, Prism and the workbook; minutes convert; a time course has none', Object.values(K48).every(Boolean), JSON.stringify(K48));
+  check('K46–K48 no page errors', !errs.length, errs.slice(0, 3).join(' | '));
+  await c.close();
+} catch (e) { findings.push('✗ K46 the checks ran to the end: ' + String(e && e.message || e).split('\n')[0]); console.log(findings[findings.length - 1]); }
 
 await browser.close();
 if (findings.length) { console.log('\n' + findings.length + ' finding(s), ' + passed + ' checks passed.'); process.exit(1); }

@@ -9506,3 +9506,16 @@ The kit saved into the entry that was *open*, whatever was on screen by then. Re
 - BCA: a pasted or demo plate resets `BCA_STAMP`, so the new entry carries its own time.
 - Lumina: *New analysis* threw when Setup had never been opened (`lsClearAll` → `lsGo` on an unbuilt dialog).
 - Not covered: Echo has its own History and was not checked. What had already been overwritten is not recoverable from History.
+
+## Tempo: Curves › Resynthesis (2026-12-03, K46–K48)
+
+Constant synthesis against first-order loss: `dP/dt = ks − (kb + ki)·P`, so the one-phase fit gives `K = kb + ki`, `P = kb/K`, hence `kb = K·P` (target's turnover: degradation + dilution by division) and `ki = K·(1 − P)`. Engine `tpTurnover` (after `tpMM`), view `tpChartTurn` / `tpTurnStats` / `tpTurnTable`, cache `res._turn` (dropped in `tpRefit`).
+
+- **Pooled kb** per target of a plate (`tpTurnPool`, weighted geometric mean). Only traces with plateau reached, K well determined and resolvable, ≥ 20 % degradation, P ≥ 0.05, no rebound / second phase / late loss (`tpTurnWhy`). A plateau that is not reached gives kb about 50 % high.
+- **Every trace again with kb held** (`tpTurnTrace`, one parameter): slow traces get a rate too. Then the Analysis B machinery on ki (`tpMM`), and at steady state `Dmax = kmax/(kmax + kb)`, `DC50 = K50·kb/(kmax + kb)`.
+- **Typed half-life** per target: `ex.turn[target]` (hours), in the project and in undo.
+- Analysis B fits `K = KDegMax·c/(KDeg50 + c)` through the origin while K tends to kb, so on planted resynthesis data its KDeg50 reads low (28 against 40, 7 against 15) and the induced fit recovers it. Analysis B is unchanged (the lab's Prism analysis).
+- `tpMMFit` also starts from the middle of the range: a first K of 0 left every start on the lower bound (weak compound: K50 1.5 against 20).
+- On the real fixture plate: t½ ≈ 6.9 h from 15 traces, spread 1.3×, kb falling 2× with concentration (said on screen); induced hyperbolas R² 0.97–0.99 where Analysis B gave 0.21–0.96.
+- Synthetic plates take `{kb, kimax, K50}` specs (`tpSynthTruth`). The built-in example plates do not follow the model.
+- Not done: pooling kb across plates; a washout experiment (recovery half-time should equal t½) would test it directly; Compare and Results do not carry the new numbers.
