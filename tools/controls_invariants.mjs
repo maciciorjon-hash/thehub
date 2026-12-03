@@ -12,6 +12,7 @@
 // CT5  a button with an icon and a word has space between them (a space inside a flex box is dropped)
 // CT6  a field outside a table is a field's height (27 px or more)
 // CT7  no control is left in the browser's own 13.33 px type
+// CT8  in the dark theme the browser's own parts (an empty tick box, a menu's list, a scrollbar) are dark too
 import { chromium } from 'playwright';
 import fs from 'fs';
 import path from 'path';
@@ -70,6 +71,7 @@ for(const [id,A] of Object.entries(APPS)){ if(only&&!only.includes(id))continue;
  const seen=new Map();let i=0;
  for(const t of tabs){await run(t);const o=await p.evaluate(DETECT);for(const f of o)if(!seen.has(f))seen.set(f,i);
   await run(`document.querySelectorAll('details:not([open])').forEach(d=>d.open=true)`);for(const f of await p.evaluate(DETECT))if(!seen.has(f))seen.set(f,i+'d');i++;}
+ const cs=await p.evaluate(()=>{document.documentElement.setAttribute('data-theme','dark');return getComputedStyle(document.documentElement).colorScheme;});if(cs!=='dark')seen.set('CT8 dark theme, but color-scheme is "'+cs+'"','dark');
  const src=fs.readFileSync(path.join(ROOT,`apps/${id}/${id}.html`),'utf8');
  if(!src.includes(':root{accent-color:var(--accent);}'))seen.set('CT4 the app has no :root accent-color rule','src');
  if(seen.size){failed++;console.log(`✗ ${id}: ${seen.size}`);for(const [f,t] of seen)console.log('    ['+t+'] '+f.slice(0,300));}else{passed++;console.log(`✓ ${id}: every control strip is one thing`);}

@@ -390,11 +390,11 @@ their warm glyphs on purpose.
 
 ## Control strips (2026-12-03)
 
-A toolbar, an options panel or a row of fields reads as one thing. `tools/controls_invariants.mjs` measures it on every tab of every app (CT1–CT7).
+A toolbar, an options panel or a row of fields reads as one thing. `tools/controls_invariants.mjs` measures it on every tab of every app (CT1–CT8).
 
 - Controls side by side share one height (32 px) and one type size. Style them by the strip's class, never with `style="…font-size…;padding…"` on each element: Echo's Curves > Style panel had its own 23 px / 11 px copy.
 - A field with a label above: sentence-case label (`--fs-2`, `--text3`), then a 32 px control row, so a select, a slider and a tick sit on one line (Echo `.cv-opts` / `.cv-opt` / `.cv-opt-c`).
-- Every app starts its stylesheet with `:root{accent-color:var(--accent);}`.
+- Every app starts its stylesheet with `:root{accent-color:var(--accent);}` and `@media screen{:root[data-theme="dark"]{color-scheme:dark;}}`.
 - A button with an icon and a word takes `gap` (a leading space inside a flex box is dropped).
 - A short class name is a shared name: Hit Finder's `.nn` chip also styled every criterion's number box.
 

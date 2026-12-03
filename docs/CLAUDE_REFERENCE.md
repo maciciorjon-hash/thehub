@@ -7701,10 +7701,10 @@ How to find a hang again: CDP `Debugger.pause` after 45 s without progress, prin
 ## Control strips, one shape (2026-12-03)
 
 From Jon's screenshot of Echo > Curves > Style (23 px / 11 px selects under a 32 px / 12 px toolbar, uppercase labels, slider and tick off the line, browser-blue tick).
-New `tools/controls_invariants.mjs` (CT1–CT7, in CI with the data apps) measured all 18 apps; also fixed: Echo `.stbtn`/`.sx-link` icon-text gap and the Plots toolbar's inline sizes;
+New `tools/controls_invariants.mjs` (CT1–CT8, in CI with the data apps) measured all 18 apps; also fixed: Echo `.stbtn`/`.sx-link` icon-text gap and the Plots toolbar's inline sizes;
 Hit Finder criteria boxes (`.nn` chip class collided with `.inp.nn`); Tempo Auto button type; Helix ORF row; Incubator search; Western Blot ribbon type and unstyled Font size menu;
-`:root{accent-color:var(--accent);}` in every app and the shell. Proven red on the previous code (18/18 apps).
-Not measured: dialogs the sweep does not open, dark theme, phone widths.
+`:root{accent-color:var(--accent);}` and a dark `color-scheme` in every app and the shell. Proven red on the previous code (18/18 apps).
+Not measured: dialogs the sweep does not open, dark-theme geometry, phone widths.
 
 ## Current state
 
