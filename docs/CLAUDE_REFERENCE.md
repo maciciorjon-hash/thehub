@@ -9459,17 +9459,23 @@ Jon's run had one prefix on every plate, so *Group plates by* made one useless g
 - **Setup › Assay › Groups › Group by** now also reads the Sample ID: *without its well* (`BRD4_post_A1` → `BRD4_post`; only a separated well A1–P24 is dropped), *some of its parts* (`2`, `1,2`, `-1`), or a table of `Sample ID = group` (`*` wildcard, unmatched = "Other"). One reader, `_groupOfRow(barcode, sampleId, mode, map)`; merge, not-fitted list, Review, preview, exports ("Grouped by") and History all go through it. With a Sample ID rule a plate holds several groups, so the Review shows them read-only, and compounds with one ID on several plates of a group are replicates.
 - **Suggested groupings** (`_gkSuggest`): every plate name and Sample ID is split into parts; each part and pair of parts is scored (2–12 groups, balanced, present in ≥ 60 %, bonus when values read as pre/post·wt/ko·cell lines·time points; replicate numbers, concentrations and — in a Sample ID — the widest meaningless part, i.e. the compound's name, are never offered). Up to four one-line chips under the preview; one click applies, the one in use is marked, nothing is applied by itself. **Names only**: the readings are not looked at.
 
-## Echo: the readings weigh the suggested groupings (E88, 2026-12-03)
+## Echo: the readings weigh the suggested groupings (E88, E89, 2026-12-03)
 
-Follow-up to E87, which read names only. `echoReview` now keeps `window._rvResp = {rows, y}` (each compound transfer as % of
-its plate's plain control mean; with No normalisation, % readings as they are and raw counts over the plate's 90th percentile)
-and `_gkRead` compares, for each suggested grouping, the same thing in two of its groups: the same compound (plate groupings)
-or the same Sample ID apart from the grouping parts, **source well included** (`BRD4_pre_A1` with `BRD4_post_A1`). Conditions
-that sit in different source wells are therefore not paired, and the chip claims nothing. A comparison needs 3 shared doses
-(log10 within 0.15); it differs when the signed mean difference is ≥ 15 points and > 3 SE where there are replicates.
-`_gkBonus` adds up to 30 points to the name score; alike curves cost nothing; readings never add a candidate the names did
-not offer (replicates, doses, compound names stay out). Chip: "4 of 9 differ" / "9 alike"; tooltip names the direction and
-an example pair. Multi-assay runs read names only. Smart DMSO and edge correction are not applied to this quick comparison.
+`echoReview` keeps `window._rvResp = {rows, y}` (each compound transfer as % of its plate's plain control mean; with No
+normalisation, % readings as they are and raw counts over the plate's 90th percentile). `_gkRead` has two cases only:
+- **the same Sample ID in two groups** is the same compound (`_gkPaired`): dose by dose, 3 shared doses (log10 within 0.15),
+  differs at a signed mean ≥ 15 points and > 3 SE where there are replicates → "4 of 21 differ" / "21 alike";
+- **otherwise the groups hold different compounds** (`_gkSets`): per compound the mean over the doses all groups cover,
+  group medians, rank-sum p < 0.01 over the pairs, ≥ 10 points, ≥ 5 compounds a group → "post lower: 35 vs 80 %" / "similar signal".
+
+**The first version (6545697) paired Sample IDs by "name apart from the grouping part, source well included"
+(`BRD4_pre_A1` with `BRD4_post_A1`). Jon: they are not the same compound. Never infer compound identity from a name or a well.**
+
+**Names are not one lab's names (E89).** Jon: pre/post was only an example. `_gkBuild` reads parts (any separator or
+bracket; a point between digits is a decimal), letters glued to a number at the start or the end, and words that move or
+that only some names carry; capitals are one group. Suggestions without a rule of their own are written as a
+`sid-custom`/`custom` table (`_gkTable`: short patterns, verified against every name, else every name listed). The condition
+and cell-line vocabulary only ranks. E89 is the battery of styles; add a style there when one is missed.
 
 ## Tempo audit: ten defects, K40–K45 (2026-12-03)
 

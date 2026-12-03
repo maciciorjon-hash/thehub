@@ -4679,7 +4679,7 @@ function _groupOf(bc, mode, map) {
 // the only place the difference is written. "sid-nowell" drops the well the name ends with (the compound's
 // source well, `_A1`), which leaves what the person typed: BRD4_post_A1 → BRD4_post. "sid-custom" is a table
 // of `Sample ID = group` lines (`*` matches any text); an ID no line names is "Other".
-const _SID_WELL = /[\s_.\-]+[A-Pa-p]0*(?:[1-9]|1\d|2[0-4])$/;
+const _SID_WELL = /[\s_.\-|\/:;,#]+[A-Pa-p]0*(?:[1-9]|1\d|2[0-4])$/;
 function _isSidMode(mode) { return mode === 'sid-nowell' || mode === 'sid-custom' || mode === 'sid-part'; }
 function _mapMode(mode) { return mode === 'custom' || mode === 'sid-custom' || mode === 'sid-part'; }
 function _groupOfRow(bc, sampleId, mode, map) {
@@ -4690,6 +4690,8 @@ function _groupOfRow(bc, sampleId, mode, map) {
   if (mode === 'sid-part') { const parts = _gkParts(s), pick = String(map || '').split(/[,\s]+/).map(Number).filter(n => n && isFinite(n)).map(n => parts[n > 0 ? n - 1 : parts.length + n]).filter(x => x != null); return pick.length ? pick.join('_') : 'Other'; }
   return s.replace(_SID_WELL, '') || s;
 }
+// Group names that differ in capitals only are one group in the run; counts shown before it say so too.
+function _oneSpelling() { const m = new Map(); return g => { const lo = String(g).toLowerCase(); if (!m.has(lo)) m.set(lo, g); return m.get(lo); }; }
 function _groupCfg() { const m = document.getElementById('p-group-mode')?.value || 'first'; return { mode: m, map: _mapMode(m) ? (document.getElementById('p-group-map')?.value || '') : '' }; }
 
 // ── Which reader file reads which destination plate ──────────────────────────────────────────────────────────
@@ -4824,7 +4826,8 @@ function _updateGroupPreview0() {
     const rows = window._rvEchoRows;
     if (!rows || !rows.length) { el.textContent = 'Shown here once the Echo file is loaded.'; return; }
     const by = {}, ids = new Set();
-    rows.forEach(r => { if (ids.has(r.sampleId)) return; ids.add(r.sampleId); const k = _groupOfRow(r.barcode, r.sampleId, g0.mode, g0.map); by[k] = (by[k] || 0) + 1; });
+    const one = _oneSpelling();
+    rows.forEach(r => { if (ids.has(r.sampleId)) return; ids.add(r.sampleId); const k = one(_groupOfRow(r.barcode, r.sampleId, g0.mode, g0.map)); by[k] = (by[k] || 0) + 1; });
     const ks = Object.keys(by).sort(natCmp);
     el.innerHTML = ks.length + ' group' + (ks.length === 1 ? '' : 's') + ': ' + ks.slice(0, 6).map(k => '<b>' + esc(k) + '</b> <span>(' + by[k] + ' compound' + (by[k] === 1 ? '' : 's') + ')</span>').join(' · ') + (ks.length > 6 ? ' …' : '')
       + (ks.length > 1 && ks.length === ids.size ? ' <span class="gp-warn">— every Sample ID is its own group; the rule found nothing in common (does the name end with its well?)</span>' : '')
@@ -4840,21 +4843,22 @@ function _updateGroupPreview0() {
     + (ks.length === 1 && names.length > 1 ? ' <span class="gp-warn">— every plate is in one group; if these are different targets, change the rule</span>' : '');
 }
 // ── Suggested groupings ──────────────────────────────────────────────────────────────────────────────────────
-// Nobody should have to tell the software that BRD4_pre_A1 and BRD4_post_A1 are two conditions: the names say it.
-// _gkSuggest reads every plate barcode and every Sample ID of the run, splits each into its parts (on _ - . and
-// spaces; a trailing well like _A1 is not a part), and asks of each part — and of pairs of parts — whether it
-// DIVIDES the run into groups worth comparing:
-//   · 2–12 groups, none of them a lone leftover, none a name of its own (a part that is different for every
-//     compound is an identifier, not a group) and none the whole run (a part every name shares says nothing);
-//   · roughly balanced, and present in (nearly) every name;
-//   · what the values look like, which is the context: pre/post, ctrl/treated, wt/ko, dox, cell-line names and
-//     time points (24h) read as conditions and rank first; replicate numbers (01, rep2, n3) and concentrations
-//     (10uM) are NOT groups — replicates are what a group pools — so they are never offered.
-// A part of the plate barcode and a part of the Sample ID that split the run the same way are one suggestion. The
-// one already in use is marked, not offered again. Nothing is applied until a chip is clicked.
-// The READINGS then weigh in (_gkRead): a grouping whose groups measure the same thing differently is moved up, and
-// every chip says what they showed. They only rank and annotate what the names offered — a difference between
-// replicate plates is noise, not a group — and groups whose curves are alike keep their place: that is a result too.
+// People name compounds and plates in their own way, so nothing here expects a particular word or layout. _gkSuggest
+// reads every plate barcode and every Sample ID of the run (a trailing well like _A1 is not part of the name) in four
+// ways, and asks of each reading whether it DIVIDES the run into groups worth comparing:
+//   · a part of the name, or two parts — parts are what lies between _ - . | / : ; , # spaces and brackets;
+//   · the letters a name starts with when a number follows (SetA001 · SetB050);
+//   · the letters it ends with after a number (100crude · 300pure);
+//   · a word that is not in a fixed place, or only some names carry (alpha_500 · 600_alpha; CMP-300-neg vs the rest).
+// Worth comparing: 2–12 groups, none a lone leftover, none a name of its own (a value different for every compound is
+// an identifier) and none the whole run; roughly balanced and present in (nearly) every name. Capitals do not make two
+// groups. Words people use for conditions, cell-line names and time points rank first but are not required; replicate
+// numbers and concentrations are never offered. A grouping the app has no rule for is written out as a table, which
+// can be read and edited. Readings that split the run alike are one suggestion; the one in use is marked; nothing is
+// applied until a chip is clicked.
+// The READINGS then weigh in (_gkRead). The same Sample ID in two groups is the same compound, and is compared dose by
+// dose. Different Sample IDs are different compounds whatever their names share, so those groups are only compared as
+// sets. Readings rank and annotate what the names offered, they never add a grouping.
 const _GK_RE = {
   cond: /^(pre|post|before|after|ctrl|control|vehicle|veh|dmso|treated|untreated|ut|wt|wildtype|ko|kd|mut|mutant|parental|induced|uninduced|dox|nodox|plus|minus|neg|pos|baseline|d\d+|day\d+)$/i,
   cell: /^(hek\d*t?|hela|jurkat|mcf-?7|a549|k562|u2os|hct-?116|hepg2|ramos|molm-?13|mv-?4-?11|kelly|293t?|vcap|lncap|22rv1|thp-?1|hl-?60|a375|pc-?3|dld-?1|rpe-?1|cos-?7|raji|imr-?32)$/i,
@@ -4863,84 +4867,124 @@ const _GK_RE = {
   rep: /^(?:r|rep|replicate|n|run|exp|expt)?0*\d{1,2}$/i };
 const _GK_BONUS = { cond: 30, cell: 25, time: 20, text: 0, dose: -25, rep: -70 };
 const _GK_WORD = { cond: 'looks like a condition', cell: 'looks like cell lines', time: 'looks like time points' };
-function _gkParts(s) { return String(s == null ? '' : s).trim().replace(_SID_WELL, '').split(/[\s_.\-]+/).filter(Boolean); }
+const _GK_SEP = /(?:[^\p{L}\p{N}+.]|(?<!\d)\.|\.(?!\d))+/u;   // a point between digits is a decimal, "+" says something (dox+)
+function _gkWords(s) { return String(s == null ? '' : s).trim().split(_GK_SEP).filter(Boolean); }
+function _gkParts(s) { return _gkWords(String(s == null ? '' : s).trim().replace(_SID_WELL, '')); }
+const _GK_UNIT = /^(?:[pnuµm]?[ml]|h|hr|hrs|hour|hours|min|mins|d|day|days|x|st|nd|rd|th)$/i;
 function _gkKind(vals) {
   const f = re => vals.filter(v => re.test(v)).length / vals.length;
   for (const k of ['cond', 'cell', 'time', 'dose', 'rep']) if (f(_GK_RE[k]) >= .8) return k;
   return 'text';
 }
 function _gkPartName(sp) { return sp.map(n => n > 0 ? 'part ' + n : n === -1 ? 'last part' : 'part ' + (-n) + ' from the end').join(' + '); }
+// The table that gives exactly these labels: short patterns when they do, else every name written out.
+function _gkTable(units, lab, how, src) {
+  const rest = src === 'bc' ? 'Other' : null, want = u => lab.get(u) || 'Other';
+  const labels = [...new Set(units.map(want))].filter(l => l !== 'Other').sort((a, b) => b.length - a.length);
+  const tries = how === 'start' ? [l => l + '*'] : how === 'end' ? [l => '*' + l, l => '*' + l + '*'] : [l => '*' + l + '*'];
+  for (const pat of tries) {
+    const map = labels.map(l => pat(l) + ' = ' + l).concat(rest && units.some(u => want(u) === 'Other') ? ['* = Other'] : []).join('\n');
+    if (units.every(u => (_groupTable(u, map) || 'Other').toLowerCase() === want(u).toLowerCase())) return map;
+  }
+  return units.map(u => u + ' = ' + want(u)).join('\n');
+}
 function _gkBuild(rows) {
   const interRe = /inter|dilution|source|prefill/i;
   rows = rows.filter(r => !interRe.test(r.barcode));
   const out = { rows, cands: [] };
   if (!rows.length) return out;
   const sids = [...new Set(rows.map(r => r.sampleId))], bcs = [...new Set(rows.map(r => r.barcode))];
-  const sigOf = fn => { const ix = new Map(); return rows.map(r => { const l = fn(r); if (!ix.has(l)) ix.set(l, ix.size); return ix.get(l); }).join(','); };
+  const sigOf = fn => { const ix = new Map(); return rows.map(r => { const l = String(fn(r)).toLowerCase(); if (!ix.has(l)) ix.set(l, ix.size); return ix.get(l); }).join(','); };
   out.sigOf = sigOf;
-  const consider = (units, tok, spec) => {
-    const lab = new Map();
-    units.forEach(u => { const t = tok(u), pick = spec.map(n => t[n > 0 ? n - 1 : t.length + n]); lab.set(u, pick.every(x => x != null) ? pick.join('_') : null); });
-    const have = units.filter(u => lab.get(u) != null), cov = have.length / units.length;
+  // One way of reading a name: labelOf(unit) → its group, or null. Spellings that differ in capitals only are one group, shown as most often written.
+  const consider = (units, labelOf) => {
+    const raw = new Map(), spell = new Map();
+    units.forEach(u => { const l = labelOf(u); if (l == null) return; raw.set(u, l); const lo = l.toLowerCase(); let m = spell.get(lo); if (!m) spell.set(lo, m = new Map()); m.set(l, (m.get(l) || 0) + 1); });
+    const lab = new Map(); raw.forEach((l, u) => lab.set(u, [...spell.get(l.toLowerCase())].sort((a, b) => b[1] - a[1])[0][0]));
+    const have = units.filter(u => lab.has(u)), cov = have.length / units.length;
     if (cov < .6) return null;
     const cnt = new Map(); have.forEach(u => cnt.set(lab.get(u), (cnt.get(lab.get(u)) || 0) + 1));
     const k = cnt.size, n = have.length;
     if (k < 2 || k > 12 || k >= n) return null;
-    const H = -[...cnt.values()].reduce((a, c) => a + (c / n) * Math.log(c / n), 0), bal = H / Math.log(k), kind = _gkKind([...cnt.keys()]);
+    const H = -[...cnt.values()].reduce((a, c) => a + (c / n) * Math.log(c / n), 0), bal = H / Math.log(k), kind = _gkKind([...cnt.keys()].filter(v => v !== 'Other'));
     let sc = 40 * bal + 25 * cov + _GK_BONUS[kind];
     if (k === 2) sc += 5;
     if (k > 6) sc -= (k - 6) * 5;
     if (n / k < 2) sc -= 25;
-    return { spec, lab, cnt, k, n, cov, kind, sc };
+    return { lab, cnt, k, n, cov, kind, sc };
   };
   const gen = (src, units, tok) => {
-    const P = Math.min(8, Math.max(0, ...units.map(u => tok(u).length))), singles = [];
-    for (let i = 1; i <= P; i++) for (const sp of [i, -i]) { const c = consider(units, tok, [sp]); if (c) singles.push(c); }
+    const base = u => src === 'sid' ? String(u).trim().replace(_SID_WELL, '') : String(u).trim();
+    const part = spec => { const c = consider(units, u => { const t = tok(u), pick = spec.map(n => t[n > 0 ? n - 1 : t.length + n]); return pick.every(x => x != null) ? pick.join('_') : null; }); if (c) { c.spec = spec; c.how = 'part'; } return c; };
+    const T = units.map(tok), P = Math.min(8, Math.max(0, ...T.map(t => t.length))), singles = [];
+    for (let i = 1; i <= P; i++) for (const sp of [i, -i]) { const c = part([sp]); if (c) singles.push(c); }
     // Of several parts that vary, the one with the most values and no meaning of its own (cmpd1…cmpd6, crossed with the cell line and the time) is the compound's name, not a group.
     // (Only in a Sample ID: in a plate name BRD2 / BRD3 / BRD4 is exactly the group you want.)
     if (src === 'sid') { const mx = Math.max(0, ...singles.map(c => c.k)), second = Math.max(0, ...singles.map(c => c.k).filter(x => x < mx));
       if (second > 0) singles.filter(c => c.k === mx && c.kind === 'text').forEach(c => { c.sc -= 35; }); }
     const good = singles.filter(c => c.sc >= 45 && c.spec[0] > 0).slice(0, 5);
     for (let a = 0; a < good.length; a++) for (let b = a + 1; b < good.length; b++) {
-      const c = consider(units, tok, [good[a].spec[0], good[b].spec[0]].sort((x, y) => x - y));
+      const c = part([good[a].spec[0], good[b].spec[0]].sort((x, y) => x - y));
       if (c && c.k <= 12) { c.sc = (good[a].sc + good[b].sc) / 2 - 5; c.kind = good[a].kind === good[b].kind ? good[a].kind : 'text'; singles.push(c); }
     }
+    // letters glued to a number, at the start or at the end of the name
+    const glued = (how, re) => { const c = consider(units, u => { const m = base(u).match(re); return m && !(how === 'end' && _GK_UNIT.test(m[1])) ? m[1] : null; }); if (c) { c.how = how; c.sc -= 5; singles.push(c); } };
+    glued('start', /^(\p{L}{2,})(?=\d)/u);
+    glued('end', /\d(\p{L}{2,})[)\]]?$/u);
+    // words that move about, or that only some names have: sets of words no name carries two of
+    const W = new Map();
+    T.forEach((t, i) => t.forEach((w, j) => {
+      if (w.length < 2 || /^\d+(?:\.\d+)?$/.test(w) || /^[a-p]0*\d{1,2}$/i.test(w) || _GK_RE.dose.test(w) || _GK_RE.rep.test(w)) return;
+      const lo = w.toLowerCase(); let e = W.get(lo); if (!e) W.set(lo, e = { w, at: new Set(), from: new Set(), end: new Set() });
+      e.at.add(i); e.from.add(j); e.end.add(t.length - j);
+    }));
+    const least = Math.max(2, Math.ceil(units.length * .1));
+    const words = [...W.values()].filter(e => e.at.size >= least && e.at.size < units.length).sort((a, b) => b.at.size - a.at.size).slice(0, 40);
+    // words that always sit in the same place, in a part that has only a few values, are that "part" already
+    const isPart = set => ['from', 'end'].some(d => { const pos = new Set(set.flatMap(e => [...e[d]])); if (pos.size !== 1) return false; const j = [...pos][0];
+      const there = T.map(t => t[d === 'from' ? j : t.length - j]); return there.every(w => w != null) && new Set(there.map(w => w.toLowerCase())).size <= 12; });
+    words.forEach(seed => {
+      const set = [seed], cov = new Set(seed.at);
+      words.forEach(e => { if (set.length < 5 && !set.includes(e) && ![...e.at].some(i => cov.has(i))) { set.push(e); e.at.forEach(i => cov.add(i)); } });
+      if (isPart(set) || (units.length - cov.size && units.length - cov.size < least)) return;
+      const ix = new Map(units.map((u, i) => [u, i]));
+      const c = consider(units, u => { const e = set.find(e => e.at.has(ix.get(u))); return e ? e.w : 'Other'; });
+      if (c) { c.how = 'word'; c.words = set.map(e => e.w); c.sc -= 10; singles.push(c); }
+    });
     singles.forEach(c => { c.src = src; });
     return singles;
   };
-  const all = gen('sid', sids, _gkParts).concat(gen('bc', bcs, b => String(b).split(/[\s_.\-]+/).filter(Boolean)));
+  const all = gen('sid', sids, _gkParts).concat(gen('bc', bcs, _gkWords));
   const best = new Map();
   all.forEach(c => {
     if (c.sc < 50) return;
     c.rowLabel = c.src === 'sid' ? r => c.lab.get(r.sampleId) || 'Other' : r => c.lab.get(r.barcode) || 'Other';
     c.sig = sigOf(c.rowLabel);
-    const o = best.get(c.sig);
-    if (!o || c.sc > o.sc || (c.sc === o.sc && ((c.src === 'sid' && o.src === 'bc') || (c.src === o.src && c.spec[0] > 0 && o.spec[0] < 0)))) best.set(c.sig, c);
+    const o = best.get(c.sig), pos = x => x.how === 'part' && x.spec[0] > 0;
+    if (!o || c.sc > o.sc || (c.sc === o.sc && ((c.src === 'sid' && o.src === 'bc') || (c.src === o.src && pos(c) && !pos(o))))) best.set(c.sig, c);
   });
   out.cands = [...best.values()].sort((a, b) => b.sc - a.sc).slice(0, 8).map(c => {
-    const units = c.src === 'sid' ? sids : bcs, u0 = units.find(u => c.lab.get(u) != null);
-    const groups = [...c.cnt.entries()].sort((a, b) => b[1] - a[1] || natCmp(a[0], b[0]));
+    const units = c.src === 'sid' ? sids : bcs, u0 = units.find(u => c.lab.get(u) != null && c.lab.get(u) !== 'Other');
+    const groups = [...c.cnt.entries()].sort((a, b) => (a[0] === 'Other') - (b[0] === 'Other') || b[1] - a[1] || natCmp(a[0], b[0]));
     let mode, map = '';
-    if (c.src === 'sid') { mode = 'sid-part'; map = c.spec.join(','); }
-    else if (units.every(b => c.lab.get(b) === _groupOf(b, 'first'))) mode = 'first';
-    else { mode = 'custom'; map = units.map(b => b + ' = ' + (c.lab.get(b) || 'Other')).join('\n'); }
+    if (c.how === 'part' && c.src === 'sid') { mode = 'sid-part'; map = c.spec.join(','); }
+    else if (c.how === 'part' && units.every(b => String(c.lab.get(b)).toLowerCase() === _groupOf(b, 'first').toLowerCase())) mode = 'first';
+    else { mode = c.src === 'sid' ? 'sid-custom' : 'custom'; map = _gkTable(units, c.lab, c.how, c.src); }
+    const what = c.how === 'part' ? _gkPartName(c.spec) : c.how === 'start' ? 'first letters' : c.how === 'end' ? 'ending' : 'word';
     const e = (c.src === 'sid' ? 'Sample ID ' : 'Plate ') + u0 + ' → ' + c.lab.get(u0);
-    return { title: (c.src === 'sid' ? 'Sample ID, ' : 'Plate name, ') + _gkPartName(c.spec), mode, map, groups: groups.slice(0, 4), more: Math.max(0, groups.length - 4), k: c.k, sig: c.sig, sc: c.sc, kind: c.kind, src: c.src, spec: c.spec, rowLabel: c.rowLabel,
+    return { title: (c.src === 'sid' ? 'Sample ID, ' : 'Plate name, ') + what, mode, map, groups: groups.slice(0, 4), more: Math.max(0, groups.length - 4), k: c.k, sig: c.sig, sc: c.sc, kind: c.kind, how: c.how, src: c.src, rowLabel: c.rowLabel,
       why: e + (_GK_WORD[c.kind] ? ' · ' + _GK_WORD[c.kind] : '') + (c.cov < 1 ? ' · in ' + Math.round(c.cov * 100) + ' % of the names' : '') };
   });
   return out;
 }
-// What the readings say about a suggested grouping. The same thing measured in two of its groups — the same compound
-// (a plate grouping), or the same Sample ID apart from the parts that make the group, source well included
-// (BRD4_pre_A1 with BRD4_post_A1) — is compared dose by dose, in % of each plate's control. It differs when the
-// signed mean over the shared doses is 15 points or more (noise averages out; a shift of potency or Dmax does not)
-// and, where there are replicates, three standard errors of it.
-const _GK_DIFF = 15, _GK_MIN_DOSES = 3, _GK_DOSE_TOL = .15;
-function _gkRest(s, spec) {
-  s = String(s == null ? '' : s).trim();
-  const well = (s.match(_SID_WELL) || [''])[0].replace(/^[\s_.\-]+/, ''), t = _gkParts(s), out = spec.map(n => n > 0 ? n - 1 : t.length + n);
-  return t.filter((x, i) => !out.includes(i)).concat(well ? [well] : []).join('_').toLowerCase();
-}
+// What the readings say about a suggested grouping, in % of each plate's control.
+// The same Sample ID in two groups is the same compound: compared dose by dose, it differs when the signed mean over
+// the shared doses is 15 points or more (noise averages out; a shift of potency or Dmax does not) and, where there are
+// replicates, three standard errors of it.
+// With no Sample ID in two groups they hold different compounds — nothing in a name proves otherwise — so they are
+// compared as sets: each compound's mean signal over the doses all groups cover, the medians of the groups, and a
+// rank-sum test (p < 0.01 over the pairs, 10 points apart, five compounds a group).
+const _GK_DIFF = 15, _GK_MIN_DOSES = 3, _GK_DOSE_TOL = .15, _GK_SET_DIFF = 10, _GK_SET_N = 5, _GK_SET_P = .01;
 function _gkCompare(A, B) {
   const diffs = [], se = []; let ss = 0, df = 0;
   [A, B].forEach(M => M.forEach(d => { if (d.y.length > 1) { const m = d.y.reduce((p, q) => p + q, 0) / d.y.length; d.y.forEach(v => { ss += (v - m) ** 2; }); df += d.y.length - 1; } }));
@@ -4954,23 +4998,27 @@ function _gkCompare(A, B) {
   return { d, differs: Math.abs(d) >= _GK_DIFF && Math.abs(d) > 3 * err };
 }
 function _gkRead(rows, c, y) {
-  const keys = new Map();   // what is being compared → group → dose → readings
+  const G = new Map();   // group → Sample ID → dose → readings
   rows.forEach(r => {
     const v = y.get(r); if (v === undefined) return;
-    const l = c.rowLabel(r); if (l === 'Other') return;
-    const key = c.src === 'sid' ? _gkRest(r.sampleId, c.spec) : r.sampleId;
-    let G = keys.get(key); if (!G) keys.set(key, G = new Map());
-    let M = G.get(l); if (!M) { G.set(l, M = new Map()); M.sid = r.sampleId; }
+    const l = c.rowLabel(r); if (l === 'Other' && c.how !== 'word') return;
+    let g = G.get(l); if (!g) G.set(l, g = new Map());
+    let M = g.get(r.sampleId); if (!M) g.set(r.sampleId, M = new Map());
     const x = +r.log10Conc.toFixed(2); let d = M.get(x); if (!d) M.set(x, d = { x, y: [] }); d.y.push(v);
   });
+  const L = [...G.keys()].sort(natCmp), where = new Map();
+  L.forEach(l => G.get(l).forEach((M, sid) => { let a = where.get(sid); if (!a) where.set(sid, a = []); a.push(l); }));
+  const shared = [...where].filter(([, a]) => a.length > 1);
+  return shared.length ? _gkPaired(G, shared, c.k) : _gkSets(G, L);
+}
+function _gkPaired(G, shared, k) {
   let n = 0, m = 0, cmp = 0, dif = 0, ex = null; const sizes = [], higher = new Map();
-  keys.forEach(G => {
-    if (G.size < 2) return;
-    const L = [...G.keys()].sort(natCmp); let seen = false, diff = false, big = null;
+  shared.forEach(([sid, L]) => {
+    let seen = false, diff = false, big = null;
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
-      const A = G.get(L[i]), B = G.get(L[j]), q = _gkCompare(A, B); if (!q) continue;
+      const q = _gkCompare(G.get(L[i]).get(sid), G.get(L[j]).get(sid)); if (!q) continue;
       seen = true; cmp++;
-      const e = { a: A.sid, b: B.sid, la: L[i], lb: L[j], d: q.d, differs: q.differs };
+      const e = { sid, la: L[i], lb: L[j], d: q.d, differs: q.differs };
       if (!ex || (e.differs && (!ex.differs || Math.abs(e.d) > Math.abs(ex.d)))) ex = e;
       if (q.differs) { dif++; diff = true; if (!big || Math.abs(q.d) > Math.abs(big.d)) big = e; }
     }
@@ -4979,18 +5027,56 @@ function _gkRead(rows, c, y) {
   });
   sizes.sort((a, b) => a - b);
   const top = [...higher.entries()].sort((a, b) => b[1] - a[1])[0];
-  return { n, m, frac: cmp ? dif / cmp : 0, med: m ? sizes[Math.floor(m / 2)] : 0, ex,
-    higher: c.k === 2 && m > 1 && top && top[1] >= .8 * m ? top[0] : null, higherN: top ? top[1] : 0 };
+  return { sets: false, n, m, frac: cmp ? dif / cmp : 0, med: m ? sizes[Math.floor(m / 2)] : 0, ex,
+    higher: k === 2 && m > 1 && top && top[1] >= .8 * m ? top[0] : null, higherN: top ? top[1] : 0 };
 }
-// Up to 30 points for a grouping whose groups differ: all of them when half of the comparisons do, less on the word of one or two compounds.
-function _gkBonus(q) { return q && q.n ? 30 * Math.min(1, q.frac * 2) * Math.min(1, q.n / 3) : 0; }
+// Two-sided p of the Wilcoxon rank-sum test, normal approximation.
+function _gkRankP(a, b) {
+  const all = a.map(v => [v, 0]).concat(b.map(v => [v, 1])).sort((p, q) => p[0] - q[0]); let R = 0;
+  for (let i = 0; i < all.length;) { let j = i; while (j < all.length && all[j][0] === all[i][0]) j++; for (let t = i; t < j; t++) if (!all[t][1]) R += (i + j + 1) / 2; i = j; }
+  const n = a.length, m = b.length, z = Math.max(0, Math.abs(R - n * (n + 1) / 2 - n * m / 2) - .5) / Math.sqrt(n * m * (n + m + 1) / 12);
+  const t = 1 / (1 + .2316419 * z);
+  return 2 * Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * t * (.31938153 + t * (-.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+}
+function _gkSets(G, L) {
+  const range = L.map(l => { let a = Infinity, b = -Infinity; G.get(l).forEach(M => M.forEach(d => { a = Math.min(a, d.x); b = Math.max(b, d.x); })); return [a, b]; });
+  const lo = Math.max(...range.map(r => r[0])) - _GK_DOSE_TOL, hi = Math.min(...range.map(r => r[1])) + _GK_DOSE_TOL;
+  const S = [];
+  L.forEach(l => {
+    const v = []; G.get(l).forEach(M => { const d = [...M.values()].filter(d => d.x >= lo && d.x <= hi); if (d.length >= _GK_MIN_DOSES) v.push(d.reduce((s, e) => s + e.y.reduce((p, q) => p + q, 0) / e.y.length, 0) / d.length); });
+    if (v.length < _GK_SET_N) return;
+    const o = v.slice().sort((a, b) => a - b), h = o.length >> 1;
+    S.push({ g: l, v, n: v.length, med: o.length % 2 ? o[h] : (o[h - 1] + o[h]) / 2 });
+  });
+  if (S.length < 2) return { sets: true, n: 0 };
+  S.sort((a, b) => a.med - b.med);
+  const pairs = S.length * (S.length - 1) / 2; let best = null;
+  for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) {
+    const d = S[j].med - S[i].med, differs = d >= _GK_SET_DIFF && _gkRankP(S[i].v, S[j].v) * pairs < _GK_SET_P;
+    if (!best || (differs && !best.differs) || (differs === best.differs && d > best.d)) best = { lo: S[i], hi: S[j], d, differs };
+  }
+  return { sets: true, n: S.length, differs: best.differs, lo: best.lo, hi: best.hi };
+}
+// Up to 30 points for a grouping under which the same compounds differ (all of them when half of the comparisons do, less on the word of one or two);
+// 15 when two sets of different compounds clearly read apart, which says less about the grouping.
+function _gkBonus(q) { return !q || !q.n ? 0 : q.sets ? (q.differs ? 15 : 0) : 30 * Math.min(1, q.frac * 2) * Math.min(1, q.n / 3); }
 function _gkWhy(c, q) {
   if (!q) return '';
-  if (!q.n) return ' · Readings: nothing is measured in two of these groups at ' + _GK_MIN_DOSES + ' shared doses, so they cannot be compared.';
-  const e = q.ex, eg = e ? ' Compared, e.g., ' + (e.a === e.b ? e.a + ' in ' + e.la + ' and ' + e.lb : e.a + ' with ' + e.b) + '.' : '';
-  if (!q.m) return ' · Readings: ' + q.n + ' compared, none differs by ' + _GK_DIFF + ' % of control or more on average over the shared doses.' + eg;
-  return ' · Readings: ' + q.m + ' of ' + q.n + ' compared differ by ' + _GK_DIFF + ' % of control or more on average over the shared doses (median ' + Math.round(q.med) + ' %)'
+  if (q.sets) {
+    if (!q.n) return ' · Readings: no Sample ID is in two of these groups, and the groups are too small to compare as sets (' + _GK_SET_N + ' compounds with ' + _GK_MIN_DOSES + ' shared doses each).';
+    const one = s => Math.round(s.med) + ' % of control in ' + s.g + ' (' + s.n + ' compounds)';
+    return ' · Readings: no Sample ID is in two of these groups, so they are compared as sets of different compounds: median signal over the shared doses is ' + one(q.lo) + ' and ' + one(q.hi) + (q.differs ? '.' : ', not clearly apart.');
+  }
+  if (!q.n) return ' · Readings: the compounds in two of these groups have fewer than ' + _GK_MIN_DOSES + ' shared doses, so they cannot be compared.';
+  const e = q.ex, eg = e ? ' Compared, e.g., ' + e.sid + ' in ' + e.la + ' and ' + e.lb + '.' : '';
+  if (!q.m) return ' · Readings: ' + q.n + ' compound' + (q.n === 1 ? '' : 's') + ' in two groups, none differs by ' + _GK_DIFF + ' % of control or more on average over the shared doses.' + eg;
+  return ' · Readings: ' + q.m + ' of ' + q.n + ' compounds in two groups differ by ' + _GK_DIFF + ' % of control or more on average over the shared doses (median ' + Math.round(q.med) + ' %)'
     + (q.higher ? '; the signal is higher in ' + q.higher + ' in ' + q.higherN + ' of ' + q.m : '') + '.' + eg;
+}
+function _gkTag(q) {
+  if (!q || !q.n) return null;
+  if (q.sets) { const g = String(q.lo.g); return q.differs ? { on: true, t: (g.length > 14 ? g.slice(0, 13) + '…' : g) + ' lower: ' + Math.round(q.lo.med) + ' vs ' + Math.round(q.hi.med) + ' %' } : { on: false, t: 'similar signal' }; }
+  return q.m ? { on: true, t: q.m + ' of ' + q.n + (q.m === 1 ? ' differs' : ' differ') } : { on: false, t: q.n + ' alike' };
 }
 // No normalisation: readings already in % are compared as they are; raw counts are put on a % scale by the plate's own high readings.
 function _gkRawRef(vals) {
@@ -5016,7 +5102,7 @@ function updateGroupSuggest() {
   el.innerHTML = '<div class="gk-h">Suggested groupings, from the names ' + (read ? 'and the readings' : 'in your files') + '</div>' + L.map((x, i) => '<button type="button" class="gk-chip' + (x.same ? ' on' : '') + '" onclick="gkApply(' + i + ')" title="' + esc(x.why) + '"' + (x.same ? ' aria-pressed="true"' : '') + '>'
     + '<span class="gk-t">' + esc(x.title) + (x.same ? '<i>in use</i>' : (i === 0 && !inUse ? '<i>best guess</i>' : '')) + '</span>'
     + '<span class="gk-g">' + x.groups.map(g => '<b>' + esc(g[0]) + '</b> (' + g[1] + ')').join(' · ') + (x.more ? ' · +' + x.more + ' more' : '') + '</span>'
-    + (x.read && x.read.n ? '<span class="gk-r' + (x.read.m ? ' dif' : '') + '">' + (x.read.m ? x.read.m + ' of ' + x.read.n + (x.read.m === 1 ? ' differs' : ' differ') : x.read.n + ' alike') + '</span>' : '')
+    + (g => g ? '<span class="gk-r' + (g.on ? ' dif' : '') + '">' + esc(g.t) + '</span>' : '')(_gkTag(x.read))
     + '</button>').join('');
 }
 function gkApply(i) {
@@ -16708,6 +16794,7 @@ async function echoReview() {
   R.freeFiles = RES.leftFiles.map(f => f.file);
   RES.ambiguous.forEach(a => add('warn', (a.files.length > 1 ? 'Files ' + a.files.join(', ') + ' all look like' : '“' + a.files[0] + '” looks like') + ' plate' + (a.plates.length > 1 ? 's ' + a.plates.join(', ') : ' ' + a.plates[0]) + ' — not paired, because a guess would put one plate’s readings under another’s compounds. Choose the file for each plate below.'));
   let ctrlOnCpd = 0;
+  const spelling = _oneSpelling();
   const resp = new Map();                // transfer → its reading in % of the plate's control, for the grouping suggestions
   const multi = !!document.getElementById('multi-assay-chk')?.checked;
   const pts = new Map();                 // group|compound → readings
@@ -16737,7 +16824,7 @@ async function echoReview() {
       if (ctrl.has(x.well)) ctrlOnCpd++;
       if (v === null || v === undefined || !isFinite(v)) { if (!seen.has(x.well)) { rec.unread++; seen.add(x.well); } return; }
       if (ctrl.has(x.well)) return;
-      const xg = _groupOfRow(p.name, x.sampleId, g.mode, g.map); rowGroups.add(xg);
+      const xg0 = _groupOfRow(p.name, x.sampleId, g.mode, g.map), xg = _isSidMode(g.mode) ? spelling(xg0) : xg0; rowGroups.add(xg);
       const k = xg + '\u0001' + x.sampleId;
       pts.set(k, (pts.get(k) || 0) + 1);
       if (!doseSet.has(k)) doseSet.set(k, new Set()); doseSet.get(k).add(+x.log10Conc.toFixed(4));
