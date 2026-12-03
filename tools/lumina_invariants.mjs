@@ -37,7 +37,7 @@
 //
 //   node tools/lumina_invariants.mjs [--url=URL] [--xlsx=PATH]      exit 1 on any finding
 // SheetJS comes from the page's own CDN tag; --xlsx serves a local copy for an offline run.
-//   L46 edge multiplier           Optional. The outer wells' readings × 0.80–1.20, set with a slider in Setup and on Results; the recorded reading is kept.
+//   L46 edge multiplier           Optional. The outer wells' readings × 0.80–1.50, set with a slider in Setup and on Results; the recorded reading is kept.
 //   L47 live on the plate         The slider over the plate redraws the wells while dragged; one drag is one undo step.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -1224,7 +1224,7 @@ try {
   check('L45 an exponent with no unit is molar; a plain number takes the unit chosen; units written are read', r.a.length === 6 && near(r.a[0], 1e-6) && near(r.a[1], 1e-7) && near(r.a[2], 5e-9) && near(r.a[3], 2.5e-6) && near(r.a[4], 3e-7) && near(r.a[5], 1e-7) && near(r.b[0], 5e-6) && near(r.b[1], 1e-9), JSON.stringify(r));
 } catch (err) { check('L45 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
-// L46 — Edge multiplier (2026-12-03). A slider, 0.80–1.20, that multiplies the readings of the outer wells (controls included) and nothing else.
+// L46 — Edge multiplier (2026-12-03). A slider, 0.80–1.50, that multiplies the readings of the outer wells (controls included) and nothing else.
 try {
   const r = await ev(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms)), LET = 'ABCDEFGH', pos = (r, c) => LET[r] + (c + 1);
@@ -1272,8 +1272,8 @@ try {
   });
   check('L46 the multiplier at 1.00 changes nothing; at 1.10 a plate whose outer wells read 1/1.1 is the undistorted one, controls included', r.offErr > 1 && r.oneSame < 1e-9 && r.onErr < 1e-6 && Math.abs(r.ctrl - r.ctrlTruth) < 1e-6, JSON.stringify([r.offErr, r.oneSame, r.onErr, r.ctrl]));
   check('L46 only outer wells are multiplied, the reading itself is kept, and the raw export and protocol say the value', r.kept && r.exp && /1\.10/.test(r.proto), JSON.stringify([r.kept, r.exp, r.proto]));
-  check('L46 the value stays within 0.80–1.20, is part of the analysis (data id, fit), travels with the session and ⌘Z; it also works on an additive baseline', r.moved && r.hi === 1.2 && r.lo === 0.8 && r.undone === 1.2 && r.loaded.join() === 'manual,1.1' && r.gain === 'manual', JSON.stringify([r.moved, r.hi, r.lo, r.undone, r.loaded, r.gain]));
-  check('L46 Setup shows the slider only for Multiplier; dragging shows the number, letting go sets it', r.hidden && r.range === '0.8,1.2,1' && r.live.join() === '× 1.15,1' && r.set === 1.15 && /1\.15/.test(r.note), JSON.stringify([r.hidden, r.range, r.live, r.set, r.note]));
+  check('L46 the value stays within 0.80–1.50, is part of the analysis (data id, fit), travels with the session and ⌘Z; it also works on an additive baseline', r.moved && r.hi === 1.5 && r.lo === 0.8 && r.undone === 1.5 && r.loaded.join() === 'manual,1.1' && r.gain === 'manual', JSON.stringify([r.moved, r.hi, r.lo, r.undone, r.loaded, r.gain]));
+  check('L46 Setup shows the slider only for Multiplier; dragging shows the number, letting go sets it', r.hidden && r.range === '0.8,1.5,1' && r.live.join() === '× 1.15,1' && r.set === 1.15 && /1\.15/.test(r.note), JSON.stringify([r.hidden, r.range, r.live, r.set, r.note]));
   check('L46 the slider on Results refits the curves and keeps the keyboard', r.res.had && r.res.mul === 1.02 && r.res.refit && r.res.focus, JSON.stringify(r.res));
 } catch (err) { check('L46 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
@@ -1288,7 +1288,7 @@ try {
     const sig = state.plates[0].signal; for (let r = 0; r < 8; r++) for (let c = 0; c < 12; c++) sig[pos(r, c)] = ring(pos(r, c)) ? 100000 : 110000;
     switchTab('input'); switchSubtab('layout'); await wait(200);
     const bar = document.getElementById('lm-edgebar'), sl = document.getElementById('lm-ebr'), val = p => document.querySelector('.well[data-pos="' + p + '"] .w-val');
-    _lmUndo.length = 0; const o = { shown: bar.offsetHeight > 0, before: JSON.stringify(sig), undo: 0 };
+    _lmUndo.length = 0; const o = { lim: [sl.min, sl.max].join(), shown: bar.offsetHeight > 0, before: JSON.stringify(sig), undo: 0 };
     const drag = v => { sl.value = v; sl.dispatchEvent(new Event('input', { bubbles: true })); };
     drag('1.05'); await wait(50); o.mid = [state.activeSubtab, state.edgeMode, val('A5').textContent, val('B5').textContent, sl === document.getElementById('lm-ebr')];
     drag('1.1'); await wait(50); o.end = [val('A5').textContent, val('B5').textContent, document.getElementById('lm-ebnote').textContent];
@@ -1300,7 +1300,7 @@ try {
     lmSetEdge('correct'); await wait(50); o.corr = bar.offsetHeight; lmSetEdge('off'); LM_VALS = null; switchSubtab('layout');
     return o;
   });
-  check('L47 the slider over the plate redraws the wells while it is dragged: Readings view, % of vehicle, outer wells only, the slider itself stays', r.shown && r.mid[0] === 'signal' && r.mid[1] === 'manual' && r.mid[4] && r.mid[2] !== r.end[0] && r.end[0] === '100%' && r.end[1] === '100%' && r.marked.join() === 'true,false', JSON.stringify([r.shown, r.mid, r.end, r.marked]));
+  check('L47 the slider over the plate redraws the wells while it is dragged: Readings view, % of vehicle, outer wells only, the slider itself stays', r.lim === '0.8,1.5' && r.shown && r.mid[0] === 'signal' && r.mid[1] === 'manual' && r.mid[4] && r.mid[2] !== r.end[0] && r.end[0] === '100%' && r.end[1] === '100%' && r.marked.join() === 'true,false', JSON.stringify([r.shown, r.mid, r.end, r.marked]));
   check('L47 counts show the multiplied outer well, the stored readings are untouched, one drag is one ⌘Z step; hidden while the edge is corrected from the controls', r.steps === 1 && r.same && /110/.test(r.raw[0]) && r.raw[0] === r.raw[1] && /80/.test(r.low) && r.back.join() === 'off,1,1' && r.corr === 0, JSON.stringify([r.steps, r.same, r.raw, r.low, r.back, r.corr]));
 } catch (err) { check('L47 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
