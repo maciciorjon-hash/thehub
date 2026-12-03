@@ -9464,3 +9464,14 @@ that sit in different source wells are therefore not paired, and the chip claims
 `_gkBonus` adds up to 30 points to the name score; alike curves cost nothing; readings never add a candidate the names did
 not offer (replicates, doses, compound names stay out). Chip: "4 of 9 differ" / "9 alike"; tooltip names the direction and
 an example pair. Multi-assay runs read names only. Smart DMSO and edge correction are not applied to this quick comparison.
+
+## Tempo audit: ten defects, K40–K45 (2026-12-03)
+
+Jon (Spanish): re-check Tempo, find bugs, beta test, fix, propose. All ten were reproduced in a headless browser first; K40–K45 fail on the previous build.
+
+- **A read missing in one vehicle well moved the whole reference** (ratio of means divided the mean of the remaining wells by the T0 of all of them; one blank/OVRFLW of a heavily seeded well halved it). Each read now uses the T0 of the wells that have it (also vehicle-per-time). Identical numbers when nothing is missing, so ProNect equivalence is unchanged.
+- **Open project / Edit in Tempo wrote over the History entry of what was on screen** (HistoryKit keeps the open entry's id). `tpHistRelease()` saves it and lets go before anything replaces `TP.plates`. *Lumina's Edit in Lumina does the same (reproduced, not fixed); Beacon and BCA unchecked.*
+- **"What unit is the time axis in?" did nothing**: `tpAddFiles` passed `{unit}` to `tpReadTables`, which took one argument, so it asked again for ever. The answer now reaches both readers; only the waiting tables are re-read; a paste asks too.
+- **A compound well with no concentration** entered the K fit as 0 ("the fit did not converge") and read "0 pM". It is now a trace (K, t½, Dmax) and no point of a dose–response; label "no dose". A vehicle well turned into a compound no longer keeps 0.
+- Undo now covers **time zero** (the snapshot lacked it, though the toast said undone) and **removing a plate**.
+- **DC50 over time** ignored time ranges left out. **y0 free** was dropped when the plateau was fixed. **Paste layout** silently kept the old concentration for an unknown unit; the wells are named. A hook note was overwritten by the KDeg50-below-range note.

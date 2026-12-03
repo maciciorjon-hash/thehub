@@ -2757,7 +2757,7 @@ function tpParseProNectCSV(rows, name) {
 // the protocol (name, iterations, interval), "Results, <readout>, <settings>", then a header "Iteration, TimeInMinutes, A:1 … H:12" and one row per iteration — wells are COLUMNS,
 // labelled row:column, the time is the reader's own clock (not the nominal interval). A protocol with two readouts gives two such blocks: one plate each.
 // Returns { plates:[…] } · { error } · { need:'time-unit' } · null when this is not that file.
-function tpParseGloMax(rows, name) {
+function tpParseGloMax(rows, name, asked) {
   if (!rows || rows.length < 6) return null;
   var cell = function (r, i) { return r && r[i] != null ? String(r[i]).trim() : ''; };
   var heads = [];
@@ -2781,7 +2781,7 @@ function tpParseGloMax(rows, name) {
     for (var k = h.i + 1; k < rows.length; k++) { var r2 = rows[k]; if (!r2 || tpNum(r2[0]) == null || tpParseTime(r2[1]) == null) break; data.push(r2); }
     if (data.length < 3) return;
     var ts = data.map(function (r2) { return tpNum(r2[1]); });
-    if (unit == null) unit = tpGuessUnit(ts);
+    if (unit == null) unit = asked || tpGuessUnit(ts);
     if (unit == null) { unitNeeded = true; return; }
     ts = ts.map(function (t) { return t * unit; });
     var tpr = tpTimeProblem(ts); if (tpr) { errors.push(tpr); return; }
@@ -2827,7 +2827,7 @@ function tpGuessUnit(ts) {
   return ok.length === 1 ? ok[0][0] : (ok.length ? ok.filter(function (u) { return u[0] === 1; })[0] ? 1 : ok[0][0] : null);
 }
 // rows: array of arrays (SheetJS header:1 with blanks kept, or tpParseCSV). Returns {plate, how} or null.
-function tpParseGrid(rows, name) {
+function tpParseGrid(rows, name, asked) {
   if (!rows || rows.length < 4) return null;
   var nR = rows.length, nC = Math.max.apply(null, rows.map(function (r) { return r.length; }));
   // A) time down the page: a row with ≥ 4 well labels (header), numeric cells below it
@@ -2849,7 +2849,7 @@ function tpParseGrid(rows, name) {
       var ts = data.map(function (r, ix) { return tc >= 0 ? tpParseTime(r[tc]) : ix; });
       if (ts.some(function (t) { return t == null; })) return null;
       var isClock = data.some(function (r) { return tc >= 0 && (typeof r[tc] === 'string' && /:/.test(r[tc])); });
-      if (tc >= 0 && !isClock && !(rows[best.i][tc] instanceof Date)) { var u = uh != null ? uh : tpGuessUnit(ts); if (u == null) return { need: 'time-unit', rows: rows, name: name }; ts = ts.map(function (t) { return t * u; }); }
+      if (tc >= 0 && !isClock && !(rows[best.i][tc] instanceof Date)) { var u = uh != null ? uh : (asked || tpGuessUnit(ts)); if (u == null) return { need: 'time-unit', rows: rows, name: name }; ts = ts.map(function (t) { return t * u; }); }
       var p = tpNewPlate(tpCleanName(name) || 'Plate', 'Table, time down'); p.times = ts; p.tZero = ts[0];
       var nMiss = 0;
       best.ids.forEach(function (o) { var vals = data.map(function (r) { var v = tpNum(r[o.c]); if (v == null) nMiss++; return v; }); if (vals.some(function (v) { return v != null; })) p.wells[o.id] = { id: o.id, kind: 'sample', compound: '', target: '', cell: '', conc: null, raw: vals, pn: null }; });
@@ -2872,7 +2872,7 @@ function tpParseGrid(rows, name) {
       var cols = []; for (var c4 = bestC.c + 1; c4 < rows[tRow].length; c4++) { var tv = tpParseTime(rows[tRow][c4]); if (tv != null) cols.push({ c: c4, t: tv, raw: rows[tRow][c4] }); }
       var ts2 = cols.map(function (o) { return o.t; });
       var isClock2 = cols.some(function (o) { return typeof o.raw === 'string' && /:/.test(o.raw); });
-      if (!isClock2) { var u2 = tpTimeUnitOf(rows[tRow][bestC.c]) || tpTimeUnitOf(rows[Math.max(0, tRow - 1)][bestC.c]); if (u2 == null) u2 = tpGuessUnit(ts2); if (u2 == null) return { need: 'time-unit', rows: rows, name: name }; ts2 = ts2.map(function (t) { return t * u2; }); }
+      if (!isClock2) { var u2 = tpTimeUnitOf(rows[tRow][bestC.c]) || tpTimeUnitOf(rows[Math.max(0, tRow - 1)][bestC.c]); if (u2 == null) u2 = asked || tpGuessUnit(ts2); if (u2 == null) return { need: 'time-unit', rows: rows, name: name }; ts2 = ts2.map(function (t) { return t * u2; }); }
       for (var q2 = 1; q2 < ts2.length; q2++) if (!(ts2[q2] > ts2[q2 - 1])) return { error: 'The time axis does not increase strictly (read ' + (q2 + 1) + ' is not later than read ' + q2 + ').' };
       var p2 = tpNewPlate(tpCleanName(name) || 'Plate', 'Table, time across'); p2.times = ts2; p2.tZero = ts2[0]; var nm2 = 0;
       bestC.rs.forEach(function (o) { var vals = cols.map(function (cc2) { var v = tpNum(rows[o.i][cc2.c]); if (v == null) nm2++; return v; }); if (vals.some(function (v) { return v != null; })) p2.wells[o.id] = { id: o.id, kind: 'sample', compound: '', target: '', cell: '', conc: null, raw: vals, pn: null }; });
@@ -2885,21 +2885,22 @@ function tpParseGrid(rows, name) {
 
 // One door for every table a person drops: ProNect first (known from real files), then the generic detectors.
 // tables = [{ name, rows }] (a workbook gives several, a CSV one). Returns { plates:[…], how:[…], notes:[…], need:null|'time-unit' }.
-function tpReadTables(tables) {
-  var out = { plates: [], how: [], notes: [], need: null };
+function tpReadTables(tables, opt) {
+  // opt.unit (minutes per unit) is the person's answer to "what unit is the time axis in?"; needTables are the ones still waiting for it
+  var asked = opt && opt.unit > 0 ? opt.unit : null, out = { plates: [], how: [], notes: [], need: null, needTables: [] };
   (tables || []).forEach(function (t) {
     var pn = null;
     try { pn = tpParseProNectCSV(t.rows, t.name); } catch (e) { pn = null; }
     if (pn && pn.error) { out.notes.push(t.name + ': ' + pn.error); return; }
     if (pn) { out.plates.push(pn); out.how.push(pn.source); return; }
-    var gm = null; try { gm = tpParseGloMax(t.rows, t.name); } catch (e) { gm = null; }
+    var gm = null; try { gm = tpParseGloMax(t.rows, t.name, asked); } catch (e) { gm = null; }
     if (gm && gm.error) { out.notes.push(t.name + ': ' + gm.error); return; }
-    if (gm && gm.need) { out.need = gm.need; out.notes.push(t.name + ': the time axis has no unit — say whether it is seconds, minutes or hours.'); return; }
+    if (gm && gm.need) { out.need = gm.need; out.needTables.push(t); out.notes.push(t.name + ': the time axis has no unit — say whether it is seconds, minutes or hours.'); return; }
     if (gm) { gm.plates.forEach(function (q) { out.plates.push(q); out.how.push(q.source); }); return; }
-    var g = tpParseGrid(t.rows, t.name);
+    var g = tpParseGrid(t.rows, t.name, asked);
     if (g && g.plate) { out.plates.push(g.plate); out.how.push(g.plate.source); g.plate.notes.forEach(function (n) { out.notes.push(n); }); }
     else if (g && g.error) out.notes.push(t.name + ': ' + g.error);
-    else if (g && g.need) { out.need = g.need; out.notes.push(t.name + ': the time axis has no unit — say whether it is seconds, minutes or hours.'); }
+    else if (g && g.need) { out.need = g.need; out.needTables.push(t); out.notes.push(t.name + ': the time axis has no unit — say whether it is seconds, minutes or hours.'); }
     else out.notes.push(t.name + ': no kinetic table found (a row of well labels with a time column, or a column of well labels with the time along the top).');
   });
   return out;
@@ -3006,13 +3007,16 @@ function tpNormalise(plate, S, ex) {
   // 5) the vehicle trace — of the plate-wide vehicle wells, and of each rule's own
   function mkRef(used) {
     var vr = main.map(function (i) { return tpMean(used.map(function (id) { return x[id][i]; })); }), rf = null;
+    // the vehicle read against its own T0 at read i, from the wells that HAVE that read: a mean of fewer wells over the T0 of all of them
+    // moves the reference by the difference in loading between wells (one overflowed read of a heavily seeded well halved it)
+    var M0 = tpMean(used.map(function (id) { return base[id]; }));
+    var rom = main.map(function (i) { var has = used.filter(function (id) { return x[id][i] != null; }); if (!has.length) return null; return tpMean(has.map(function (id) { return x[id][i]; })) / tpMean(has.map(function (id) { return base[id]; })); });
     if (N.veh === 'ratioOfMeans') {
-      var M0 = tpMean(used.map(function (id) { return base[id]; }));
-      rf = vr.map(function (m) { return m == null ? null : m / M0; });
+      rf = rom;
     } else if (N.veh === 'meanOfRatios') {
       rf = main.map(function (i) { return tpMean(used.map(function (id) { return x[id][i] != null ? x[id][i] / base[id] : null; })); });
     } else if (N.veh === 'perTime') {
-      rf = vr.slice();
+      rf = rom.map(function (m) { return m == null ? null : m * M0; });   // the vehicle read of that time (equal to the plain mean when no well misses it)
     }
     if (rf && N.smooth === 'med3') rf = rf.map(function (v, k) { if (k === 0 || k === rf.length - 1) return v; var a = [rf[k - 1], v, rf[k + 1]]; return tpMedian(a); });
     return { ref: rf, raw: vr };
@@ -3195,11 +3199,11 @@ function tpFitTrace(t, y, o) {
   if (notReached && o.plateau === 'auto' || o.plateau === 'fixed') {
     // Jon's rule: fix the plateau to the mean of the last N reads (what the curve has actually reached) and fit only K
     var Nl = Math.min(o.lastN, Math.max(5, Math.floor(0.25 * n))), Pf = tpMean(yy.slice(n - Nl));
-    var vpf = tpVP(tt, yy, { Kmin: c.Kmin, Kmax: c.Kmax, lag: res.lag || 0, Pfix: Pf });
-    var pf = tpProfileCI(vpf, n, c.neff, c.infl, 1 + (res.lag ? 1 : 0));
+    var vpf = tpVP(tt, yy, { Kmin: c.Kmin, Kmax: c.Kmax, lag: res.lag || 0, Pfix: Pf, y0free: y0free });
+    var pf = tpProfileCI(vpf, n, c.neff, c.infl, 1 + (res.lag ? 1 : 0) + (y0free ? 1 : 0));
     res.Pfree = vp.P; res.Kfree = vp.K; res.K = vpf.K; res.KLo = pf.KLo; res.KHi = pf.KHi; res.P = Pf; res.PLo = Pf; res.PHi = Pf; res.plateau = 'fixed'; res.lastN = Nl;
-    res.model = { type: res.lag ? 'M3' : 'M1', P: Pf, K: vpf.K, y0: 1, lag: res.lag || 0 };
-    sse = vpf.sse; resid = tt.map(function (ti, i) { return yy[i] - (Pf + (1 - Pf) * Math.exp(-vpf.K * Math.max(0, ti - (res.lag || 0)))); }); res.resid = resid; res.r2 = sst > 0 ? 1 - sse / sst : null;
+    res.model = { type: res.lag ? 'M3' : 'M1', P: Pf, K: vpf.K, y0: vpf.y0, lag: res.lag || 0 }; res.y0 = vpf.y0;
+    sse = vpf.sse; resid = tt.map(function (ti, i) { return yy[i] - (Pf + (vpf.y0 - Pf) * Math.exp(-vpf.K * Math.max(0, ti - (res.lag || 0)))); }); res.resid = resid; res.r2 = sst > 0 ? 1 - sse / sst : null;
     res.flags.push('K: plateau fixed to the mean of the last ' + Nl + ' reads (Dmax is a lower bound)');
     if (1 - Pf < o.minEffect) {   // the curve has hardly moved by the end of the read: not a degradation that can be measured
       res.degrading = false; res['class'] = 'no-effect'; res.level = mu; res.K = null; res.P = null; res.Dmax = null; res.flags = ['K: no degradation resolved'];
@@ -3380,13 +3384,14 @@ function tpMM(items, S, force) {
   S = tpSet(S); var M = S.mm; force = force || {};
   var rows = items.map(function (it) {
     var r = { c: it.c, K: it.K, Kq: it.Kq, P: it.P, use: false, reason: null, grade: it.grade, plateau: it.plateau, ci: it.ciOK, hook: false };
-    if (!it.fit || !it.fit.ok) r.reason = 'not fitted';
+    if (!(it.c > 0)) r.reason = 'no concentration: its trace is fitted, but it is no point of a dose–response';
+    else if (!it.fit || !it.fit.ok) r.reason = 'not fitted';
     else if (!it.degrading || it.P == null || it.P >= M.flatP) r.reason = 'no significant degradation observed';
     else if (it.Kq === '>') r.reason = 'K faster than the read interval';
     else if (M.ciRule && !it.ciOK) r.reason = 'K not well determined (CI includes 0 or is wider than 10× K)';
     else if (M.fixedPlateau === 'exclude' && it.plateau === 'fixed') r.reason = 'plateau not reached (K is biased high when the plateau is fixed)';
     else r.use = true;
-    var f = force[tpCKey(it.c)]; if (f === 'in' && it.K != null && it.fit && it.fit.ok && it.degrading) { r.use = true; r.reason = null; r.forced = 'in'; } else if (f === 'out' && r.use) { r.use = false; r.reason = 'left out by you'; r.forced = 'out'; }
+    var f = force[tpCKey(it.c)]; if (f === 'in' && it.c > 0 && it.K != null && it.fit && it.fit.ok && it.degrading) { r.use = true; r.reason = null; r.forced = 'in'; } else if (f === 'out' && r.use) { r.use = false; r.reason = 'left out by you'; r.forced = 'out'; }
     return r;
   });
   var valid = rows.filter(function (r) { return r.use; }).sort(function (a, b) { return a.c - b.c; });
@@ -3417,7 +3422,7 @@ function tpMM(items, S, force) {
   out.Kmax = Km; out.KmaxCI = ci(lk, seK); out.K50 = K5; out.K50CI = ci(lk - le, se5);
   out.saturated = satur; out.Kmaxq = satur ? '=' : '≥';
   var cMin = Math.min.apply(null, cs); out.K50q = !satur ? '≥' : (K5 < cMin * 0.999 ? '<' : '='); out.effq = out.K50q === '<' ? '≥' : '=';
-  if (out.K50q === '<') out.note = 'K is already near its maximum at the lowest valid concentration: KDeg50 lies below the range tested (a bound) and the efficiency is a lower bound.';
+  if (out.K50q === '<') out.note = (out.note ? out.note + ' ' : '') + 'K is already near its maximum at the lowest valid concentration: KDeg50 lies below the range tested (a bound) and the efficiency is a lower bound.';
   if (f.r2 != null && f.r2 < 0.8) out.note = (out.note ? out.note + ' ' : '') + 'The hyperbola fits K poorly (R² ' + (+f.r2.toFixed(2)) + ').';
   if (!satur) { out.note = (out.note ? out.note + ' ' : '') + 'K does not saturate over the concentrations tested: the efficiency (KDegMax/KDeg50, the initial slope) is defined; KDegMax and KDeg50 only as bounds.'; }
   if (pts.length < M.minPts) out.note = (out.note ? out.note + ' ' : '') + 'Only ' + pts.length + ' valid K values: the intervals are wide.';
@@ -3461,7 +3466,7 @@ function tpCompound(cx, key) {
   });
   var comp = { key: key, compound: g.compound, target: g.target, plate: plate.id, concs: concs, flags: [] };
   var pts = [];
-  concs.forEach(function (cc) { cc.live.forEach(function (id) { var f = cc.wellFits[id]; if (!f || !f.ok) return; var bound = false, val; if (f.degrading) { val = f.P * 100; bound = f.plateau !== 'reached'; } else val = f.level * 100; pts.push({ x: tpLog10M(cc.c), y: val, bound: bound, id: id }); }); });
+  concs.forEach(function (cc) { if (!(cc.c > 0)) return; cc.live.forEach(function (id) { var f = cc.wellFits[id]; if (!f || !f.ok) return; var bound = false, val; if (f.degrading) { val = f.P * 100; bound = f.plateau !== 'reached'; } else val = f.level * 100; pts.push({ x: tpLog10M(cc.c), y: val, bound: bound, id: id }); }); });
   var dr = tpFitDR(pts, S, g.target || plate.name);
   if (dr && !dr.fail) { dr.Sample_ID = g.compound; var nb = dr._nBound, nAll = pts.length; if (nb && nb >= nAll / 3) { dr.Flag_Reason = (dr.Flag_Reason ? dr.Flag_Reason + '; ' : '') + 'K: plateau not reached in ' + nb + ' of ' + nAll + ' wells (Dmax and DC50 are conservative)'; dr.Flag = 'Yes'; } comp.A = dr; }
   else comp.A = { fail: dr ? dr.fail : 'few-points', n: dr ? dr.n : 0 };
@@ -3476,7 +3481,7 @@ function tpCompound(cx, key) {
   var tl = (S.report.times || []).filter(function (T) { return T > 0 && T <= t[nT - 1] + 1e-9; });
   comp.dc50t = tl.map(function (T) {
     var k = 0; for (var i = 0; i < nT; i++) if (Math.abs(t[i] - T) < Math.abs(t[k] - T)) k = i;
-    var pp = []; concs.forEach(function (cc) { cc.live.forEach(function (id) { var y = wellY(id), a = [y[k - 1], y[k], y[k + 1]].filter(function (v) { return v != null; }); if (a.length) pp.push({ x: tpLog10M(cc.c), y: 100 * tpMean(a) }); }); });
+    var pp = []; concs.forEach(function (cc) { cc.live.forEach(function (id) { var y = wellY(id), a = [k - 1, k, k + 1].filter(function (j) { return !(cx.maskFn && j >= 0 && j < nT && cx.maskFn(j)); }).map(function (j) { return y[j]; }).filter(function (v) { return v != null; }); if (a.length) pp.push({ x: tpLog10M(cc.c), y: 100 * tpMean(a) }); }); });
     var r = tpFitDR(pp, S, ''); var ok = !!(r && !r.fail);
     return { t: T, ok: ok, dc50: ok ? r.DC50_nM : null, dmax: ok ? r.Dmax_pct : null, flags: ok ? r.Flag_Reason : (r ? r.fail : ''), q: ok ? (/EC50>range/.test(r.Flag_Reason) ? '>' : /EC50<range/.test(r.Flag_Reason) ? '<' : /No effect/.test(r.Flag_Reason) ? 'n.d.' : '=') : null };
   });
@@ -3770,15 +3775,20 @@ const TP_ABOUT = { name: 'Tempo', ver: 'tempo/1' };
 // Undo: what you can take back is what you decided — wells and reads left out, time ranges, K-fit overrides, and the layout (roles, names, concentrations).
 // A step stores the plate's left-out state and a compact copy of its layout, never the reads.
 const TP_UNDO = { stack: [], redo: [] };
-function tpLaySnap(p) { const o = {}; Object.keys(p.wells).forEach(id => { const w = p.wells[id]; o[id] = [w.kind, w.role || null, w.compound, w.target, w.conc, w.cu || null]; }); return JSON.stringify({ w: o, n: tpRules(p) }); }
-function tpLayRestore(p, snap) { const all = JSON.parse(snap), o = all.w || all; if (all.w) { if (all.n && all.n.length) p.norm = all.n; else delete p.norm; } Object.keys(o).forEach(id => { const w = p.wells[id], a = o[id]; if (!w) return; w.kind = a[0]; if (a[1]) w.role = a[1]; else delete w.role; w.compound = a[2]; w.target = a[3]; w.conc = a[4]; if (a[5]) w.cu = a[5]; else delete w.cu; }); p._mx = null; }
+function tpLaySnap(p) { const o = {}; Object.keys(p.wells).forEach(id => { const w = p.wells[id]; o[id] = [w.kind, w.role || null, w.compound, w.target, w.conc, w.cu || null]; }); return JSON.stringify({ w: o, n: tpRules(p), z: p.tZero }); }
+function tpLayRestore(p, snap) { const all = JSON.parse(snap), o = all.w || all; if (all.w) { if (all.n && all.n.length) p.norm = all.n; else delete p.norm; if (all.z != null) p.tZero = all.z; } Object.keys(o).forEach(id => { const w = p.wells[id], a = o[id]; if (!w) return; w.kind = a[0]; if (a[1]) w.role = a[1]; else delete w.role; w.compound = a[2]; w.target = a[3]; w.conc = a[4]; if (a[5]) w.cu = a[5]; else delete w.cu; }); p._mx = null; }
 function tpUndoMark(label) { const p = tpPlate(); if (!p) return; TP_UNDO.stack.push({ pid: p.id, label: label, ex: JSON.stringify(tpEx(p)), lay: tpLaySnap(p) }); if (TP_UNDO.stack.length > 60) TP_UNDO.stack.shift(); TP_UNDO.redo = []; }
 function tpUndoStep(from, to, verb) {
   const s = TP_UNDO[from].pop(); if (!s) { tpToast('Nothing to ' + verb, ''); return false; }
+  if (s.plate) {   // a plate removed, or put back
+    TP_UNDO[to].push(s); const at = TP.plates.findIndex(q => q.id === s.plate.id), done = () => { tpAfterLoad(); tpsLive(); tpAutosaveSoon(); tpToast((verb === 'undo' ? 'Undone: ' : 'Redone: ') + s.label); };
+    if (at >= 0) { tpDropPlate(at); done(); } else { TP.plates.splice(Math.min(s.at, TP.plates.length), 0, s.plate); TP.ex[s.plate.id] = s.exo; TP.pi = TP.plates.indexOf(s.plate); TP.sel.comp = null; TP.wsel = new Set(); tpRunPlate(s.plate).then(done); }
+    return true;
+  }
   const p = TP.plates.find(q => q.id === s.pid); if (!p) return false;
   TP_UNDO[to].push({ pid: p.id, label: s.label, ex: JSON.stringify(tpEx(p)), lay: tpLaySnap(p) });
   TP.ex[p.id] = JSON.parse(s.ex); tpLayRestore(p, s.lay); TP.pi = TP.plates.indexOf(p);
-  tpRunPlate(p).then(() => { tpRender(); tpToast((verb === 'undo' ? 'Undone: ' : 'Redone: ') + s.label); }); return true;
+  tpRunPlate(p).then(() => { tpRender(); tpsLive(); tpToast((verb === 'undo' ? 'Undone: ' : 'Redone: ') + s.label); }); return true;
 }
 function tpUndo() { return tpUndoStep('stack', 'redo', 'undo'); }
 function tpRedo() { return tpUndoStep('redo', 'stack', 'redo'); }
@@ -3867,8 +3877,8 @@ async function tpReadFile(file) {
   if (ext === 'json') { let o; try { o = JSON.parse(text); } catch (e) { throw new Error('This is not valid JSON.'); } return { json: o, name: base }; }
   return { tables: [{ name: base, rows: tpParseCSV(text) }] };
 }
-async function tpAddFiles(files, opt) {
-  const msgs = []; let added = 0, opened = false;
+async function tpAddFiles(files) {
+  const msgs = [], waiting = []; let added = 0, opened = false;
   for (const f of files) {
     try {
       const r = await tpReadFile(f);
@@ -3879,20 +3889,31 @@ async function tpAddFiles(files, opt) {
         if (p) { p.name = tpUniqueName(p.name || r.name); TP.plates.push(p); added++; msgs.push(f.name + ': ' + Object.keys(p.wells).length + ' wells, ' + p.times.length + ' reads'); if (p.notes.length) p.notes.forEach(n => msgs.push(n)); continue; }
         msgs.push(f.name + ': this JSON is not a ProNect kinetic export (no Wells and TimeValues)'); continue;
       }
-      const out = tpReadTables(r.tables, opt);
+      const out = tpReadTables(r.tables);
       out.plates.forEach(p => { p.name = tpUniqueName(p.name); TP.plates.push(p); added++; msgs.push(p.name + ': ' + Object.keys(p.wells).length + ' wells, ' + p.times.length + ' reads · ' + p.source); });
       out.notes.forEach(n => msgs.push(n));
-      if (out.need === 'time-unit') tpAskTimeUnit(f);
+      if (out.need === 'time-unit') waiting.push.apply(waiting, out.needTables);
     } catch (e) { msgs.push(f.name + ': ' + (e && e.message || e)); }
   }
-  if (added) { TP.pi = TP.plates.length - 1; TP.sel.comp = null; TP.wsel = new Set(); await tpRunPlate(tpPlate()); tpAfterLoad(); const sm = tpsSummary(tpPlate()); if (sm && sm.n && sm.none === sm.n && !(tpsK && tpsK.isOpen())) tpsOpen(2); }   // a reader file has no layout: ask for it
+  if (added) await tpShowNew();
+  if (waiting.length) tpAskTimeUnit(waiting);
   return msgs;
 }
-function tpAskTimeUnit(file) {
-  tpDialog('<h3>What unit is the time axis in?</h3><div class="bd">The column of times has no unit in its header. Say what it is and the file is read again.<div class="segw" style="margin-top:12px"><button onclick="tpRetryUnit(1/60)">Seconds</button><button onclick="tpRetryUnit(1)">Minutes</button><button onclick="tpRetryUnit(60)">Hours</button></div></div><div class="ft"><button class="btn" onclick="tpCloseDialog()">Cancel</button></div>');
-  tpAskTimeUnit._file = file;
+// plates just read: the last one on screen, fitted; a reader file has no layout, so Setup asks for it
+async function tpShowNew() { TP.pi = TP.plates.length - 1; TP.sel.comp = null; TP.wsel = new Set(); await tpRunPlate(tpPlate()); tpAfterLoad(); const sm = tpsSummary(tpPlate()); if (sm && sm.n && sm.none === sm.n && !(tpsK && tpsK.isOpen())) tpsOpen(2); else tpsLive(); }
+function tpAskTimeUnit(tables) {
+  tpDialog('<h3>What unit is the time axis in?</h3><div class="bd">The column of times has no unit in its header, and the spacing does not say. Choose it and the reads are placed on that time axis.<div style="margin-top:12px"><span class="segw"><button onclick="tpRetryUnit(1/60)">Seconds</button><button onclick="tpRetryUnit(1)">Minutes</button><button onclick="tpRetryUnit(60)">Hours</button></span></div></div><div class="ft"><button class="btn" onclick="tpCloseDialog()">Cancel</button></div>');
+  tpAskTimeUnit._tables = tables;
 }
-async function tpRetryUnit(u) { tpCloseDialog(); const f = tpAskTimeUnit._file; if (!f) return; const msgs = await tpAddFiles([f], { unit: u }); tpToast(msgs.join(' · ')); }
+// only the tables that were waiting are read again: a workbook's other sheets are already on screen
+async function tpRetryUnit(u) {
+  tpCloseDialog(); const t = tpAskTimeUnit._tables; tpAskTimeUnit._tables = null; if (!t || !t.length) return;
+  const out = tpReadTables(t, { unit: u }), msgs = [];
+  out.plates.forEach(p => { p.name = tpUniqueName(p.name); TP.plates.push(p); msgs.push(p.name + ': ' + Object.keys(p.wells).length + ' wells, ' + p.times.length + ' reads · ' + p.source); });
+  out.notes.forEach(n => msgs.push(n));
+  if (out.plates.length) await tpShowNew();
+  tpToast(msgs.join(' · '), out.plates.length ? '' : 'warn');
+}
 /* ───── History — every analysis, kept under its name (tools/historykit). What is kept is the project file: plates, reads, layout, left-out wells and settings. ───── */
 function tpHasReads() { return TP.plates.some(p => (p.times || []).length && Object.keys(p.wells || {}).length); }
 const tpHist = HistoryKit.create({
@@ -3937,7 +3958,7 @@ function tpAfterLoad() {
 // a table pasted from Excel (on the page, or into Setup › Reads)
 async function tpPasteTable(text) {
   const out = tpReadTables([{ name: 'Pasted table', rows: tpParseCSV(text) }]);
-  if (!out.plates.length) return { ok: false, msg: out.notes[0] || 'No kinetic table found in what was pasted' };
+  if (!out.plates.length) { if (out.need === 'time-unit') tpAskTimeUnit(out.needTables); return { ok: false, msg: out.notes[0] || 'No kinetic table found in what was pasted' }; }
   out.plates.forEach(p => { p.name = tpUniqueName(p.name); TP.plates.push(p); }); TP.pi = TP.plates.length - 1; TP.wsel = new Set(); await tpRunPlate(tpPlate()); tpAfterLoad();
   return { ok: true, msg: 'Pasted: ' + Object.keys(tpPlate().wells).length + ' wells, ' + tpPlate().times.length + ' reads — say what the wells hold' };
 }
@@ -3952,14 +3973,20 @@ async function tpLoadExample(k) {
 }
 // AUDIT-KEEP: the name the sweeps and audits call to put an example on screen
 function loadTestData() { return tpLoadExample(); }
-function tpRemovePlate(i) { const p = TP.plates[i]; if (!p) return; TP.plates.splice(i, 1); delete TP.res[p.id]; delete TP.ex[p.id]; TP.pi = Math.max(0, Math.min(TP.pi, TP.plates.length - 1)); TP.sel.comp = null; TP.wsel = new Set(); tpAfterLoad(); tpAutosaveSoon(); }
+function tpDropPlate(i) { const p = TP.plates[i]; TP.plates.splice(i, 1); delete TP.res[p.id]; delete TP.ex[p.id]; TP.pi = Math.max(0, Math.min(TP.pi, TP.plates.length - 1)); TP.sel.comp = null; TP.wsel = new Set(); }
+// removing a plate takes its layout and what was left out with it: it is a step like any other, so ⌘Z brings it all back
+function tpRemovePlate(i) { const p = TP.plates[i]; if (!p) return; TP_UNDO.stack.push({ plate: p, exo: tpEx(p), at: i, label: 'a plate removed' }); if (TP_UNDO.stack.length > 60) TP_UNDO.stack.shift(); TP_UNDO.redo = []; tpDropPlate(i); tpAfterLoad(); tpAutosaveSoon(); tpToast(p.name + ' removed — ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z') + ' brings it back'); }
 function tpSetPlate(i) { TP.nx = null; TP.pi = i; TP.sel.comp = null; TP.sel.conc = null; TP.wsel = new Set(); tpAfterLoad(); }
 function tpRenamePlate(i) { const p = TP.plates[i]; if (!p) return; tpDialog('<h3>Name this plate</h3><div class="bd"><input class="inp" id="tp-rn" style="width:100%" value="' + esc(p.name) + '" maxlength="80"></div><div class="ft"><button class="btn" onclick="tpCloseDialog()">Cancel</button><button class="btn primary" id="tp-rn-ok">Rename</button></div>'); $('#tp-rn').select(); const go = () => { const v = tpCleanName($('#tp-rn').value); if (v) { p.name = v; tpAutosaveSoon(); } tpCloseDialog(); tpRender(); }; $('#tp-rn-ok').onclick = go; $('#tp-rn').onkeydown = e => { if (e.key === 'Enter') go(); }; }
 
 /* ───── autosave & projects ───── */
 function tpProject() { return { schema: 'tempo/project/1', app: TP_ABOUT.ver, saved: new Date().toISOString(), S: TP.S, pi: TP.pi, units: TP.ui.units, plates: TP.plates.map(p => { const q = Object.assign({}, p); delete q.truth; return q; }), ex: TP.ex, lbLink: TP.lbLink }; }
+// Another analysis is about to replace the one on screen (a project, a session resumed, one sent back by Labbook): the one on screen is kept
+// as it is and History lets go of its entry. Without this the next save wrote the newcomer OVER it.
+async function tpHistRelease() { try { await tpHist.save(); } catch (e) {} tpHist.id = null; tpHist.sig = ''; tpHist.sfx = ''; }
 async function tpLoadProject(o) {
   if (!o || o.schema !== 'tempo/project/1' || !Array.isArray(o.plates)) throw new Error('Not a Tempo project.');
+  await tpHistRelease(); TP_UNDO.stack = []; TP_UNDO.redo = [];
   TP.plates = o.plates; TP.ex = o.ex || {}; TP.S = tpSet(o.S); TP.sel.sub = tpTC() ? 'tc' : 'kin'; tpHeader(); TP.pi = Math.min(o.pi || 0, TP.plates.length - 1); TP.res = {}; TP.sel.comp = null; TP.wsel = new Set(); TP.lbLink = o.lbLink || null;
   if (o.units) Object.assign(TP.ui.units, o.units);
   await tpRunAll(); tpAfterLoad();
@@ -3995,7 +4022,7 @@ function tpNiceTicks(lo, hi, n) {
   const raw = span / (n || 5), mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag, step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, t = [];
   for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-6; v += step) t.push(+v.toPrecision(12)); return t;
 }
-function tpAxConc(v, cu) { return cu === 'mass' ? tpDoseText(v, 'mass') : v >= 1000 ? (+(v / 1000).toPrecision(3)) + ' µM' : v < 1 ? (+(v * 1000).toPrecision(3)) + ' pM' : (+v.toPrecision(3)) + ' nM'; }
+function tpAxConc(v, cu) { return v == null || !(v > 0) ? 'no dose' : cu === 'mass' ? tpDoseText(v, 'mass') : v >= 1000 ? (+(v / 1000).toPrecision(3)) + ' µM' : v < 1 ? (+(v * 1000).toPrecision(3)) + ' pM' : (+v.toPrecision(3)) + ' nM'; }
 // a chart frame: scales, gridlines, axes, titles. o = { W,H, m:{l,r,t,b}, x:{lo,hi,log,label,ticks,fmt}, y:{…}, pal }
 /* Axis ranges the person set, per chart (view) and axis (x, y, y2): TP.ui.ax[view][id] = [min|null, max|null], in the units the axis is read in
    (h or min, nM, %, the K unit). A chart that is given a `view` takes them; `a.disp` = { f: internal → shown, g: shown → internal } where those differ
@@ -4247,7 +4274,7 @@ function tpRawTime(v) {
 function tpChartDR(res, comp, o) {
   o = Object.assign({ W: 620, H: 380, light: false }, o || {}); const pal = tpPal(o.light), A = comp && comp.A;
   if (!A || A.fail) return tpSvg(o.W, 120, '<text x="20" y="40" fill="' + pal.text2 + '" font-size="13" font-family="IBM Plex Sans,Arial,sans-serif">Not enough concentrations with a measurable plateau for a dose–response (' + esc(A && A.n != null ? A.n + ' found, 4 needed' : '') + ').</text>', pal);
-  const cs = comp.concs.map(c => c.c), lo = Math.min.apply(null, cs) / 2.5, hi = Math.max.apply(null, cs) * 2.5;
+  const cs = comp.concs.map(c => c.c).filter(c => c > 0), lo = Math.min.apply(null, cs) / 2.5, hi = Math.max.apply(null, cs) * 2.5;
   const F = tpFrame({ W: o.W, H: o.H, pal: pal, id: 'cd', view: o.view, x: { lo: lo, hi: hi, log: true, label: 'Concentration', fmt: tpAxConc }, y: { lo: -5, hi: 110, label: 'Degradation at the plateau (%)', ticks: [0, 25, 50, 75, 100] } });
   let s = '<defs>' + F.clip + '</defs>' + F.s + '<g clip-path="url(#cd)">';
   const hookC = new Set((A._hook_concs || []).map(v => v.toFixed(3)));
@@ -4259,7 +4286,7 @@ function tpChartDR(res, comp, o) {
   s += '<line x1="' + F.m.l + '" x2="' + (F.m.l + F.iw) + '" y1="' + F.Y(dmax).toFixed(1) + '" y2="' + F.Y(dmax).toFixed(1) + '" stroke="' + pal.warn + '" stroke-dasharray="1 4" stroke-width="1.4"/>';
   if (dc != null && !/EC50[<>]range|No effect/.test(A.Flag_Reason || '')) s += '<line x1="' + F.X(dc).toFixed(1) + '" x2="' + F.X(dc).toFixed(1) + '" y1="' + F.m.t + '" y2="' + (F.m.t + F.ih) + '" stroke="' + pal.accent + '" stroke-dasharray="1 4" stroke-width="1.4"/>';
   const n = comp.concs.length; const ptsX = [];
-  comp.concs.forEach((cc, i) => { cc.live.forEach(id => { const f = cc.wellFits[id]; if (!f || !f.ok) return; const v = f.degrading ? 100 - f.P * 100 : 100 - f.level * 100, bound = f.degrading && f.plateau !== 'reached', x = F.X(cc.c), y = F.Y(v), hk = hookC.has(tpLog10M(cc.c).toFixed(3)), col = tpRamp(pal, i, n);
+  comp.concs.forEach((cc, i) => { if (!(cc.c > 0)) return; cc.live.forEach(id => { const f = cc.wellFits[id]; if (!f || !f.ok) return; const v = f.degrading ? 100 - f.P * 100 : 100 - f.level * 100, bound = f.degrading && f.plateau !== 'reached', x = F.X(cc.c), y = F.Y(v), hk = hookC.has(tpLog10M(cc.c).toFixed(3)), col = tpRamp(pal, i, n);
     if (hk) s += '<path d="M' + x.toFixed(1) + ' ' + (y - 5.5).toFixed(1) + 'l5.5 5.5l-5.5 5.5l-5.5 -5.5z" fill="' + pal.bg + '" stroke="' + pal.warn + '" stroke-width="1.6"/>';
     else s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.3" fill="' + (bound ? pal.bg : col) + '" stroke="' + col + '" stroke-width="1.7"/>' + (bound ? '<path d="M' + x.toFixed(1) + ' ' + (y - 6).toFixed(1) + 'l0 -5m-2.5 2.5l2.5 -2.5l2.5 2.5" stroke="' + col + '" stroke-width="1.2" fill="none"/>' : ''); }); });
   s += '</g>'; const inY = y => y >= F.m.t + 10 && y <= F.m.t + F.ih, inX = x => x >= F.m.l && x <= F.m.l + F.iw - 60;
@@ -4271,7 +4298,7 @@ function tpChartDR(res, comp, o) {
 // 3) Jon's Michaelis–Menten: the K of each concentration and the hyperbola through the valid ones
 function tpChartK(res, comp, o) {
   o = Object.assign({ W: 620, H: 380, light: false }, o || {}); const pal = tpPal(o.light), B = comp && comp.B;
-  const rows = (B && B.rows || []).filter(r => r.K != null), cs = comp.concs.map(c => c.c), lo = Math.min.apply(null, cs) / 2.5, hi = Math.max.apply(null, cs) * 2.5;
+  const rows = (B && B.rows || []).filter(r => r.K != null && r.c > 0), cs = comp.concs.map(c => c.c).filter(c => c > 0), lo = Math.min.apply(null, cs) / 2.5, hi = Math.max.apply(null, cs) * 2.5;
   if (!rows.length) return tpSvg(o.W, 100, '<text x="20" y="40" fill="' + pal.text2 + '" font-size="13" font-family="IBM Plex Sans,Arial,sans-serif">No concentration shows a degradation with a measurable K.</text>', pal);
   let kMax = Math.max.apply(null, rows.map(r => r.K)); if (B.ok && B.curve) kMax = Math.max(kMax, B.curve(hi) * 1.02);
   rows.forEach((r, i) => { const f = comp.concs.find(c => c.c === r.c).fit; if (f && f.KHi && isFinite(f.KHi)) kMax = Math.max(kMax, Math.min(f.KHi, kMax * 1.6)); });
@@ -4303,7 +4330,7 @@ function tpChartT(res, comp, o) {
   o = Object.assign({ W: 780, H: 340, light: false }, o || {}); const pal = tpPal(o.light), d = (comp.dc50t || []).filter(x => x.ok);
   if (!d.length) return tpSvg(o.W, 100, '<text x="20" y="40" fill="' + pal.text2 + '" font-size="13" font-family="IBM Plex Sans,Arial,sans-serif">Not enough concentrations at the reporting times for a potency over time.</text>', pal);
   const half = o.W / 2 - 10, tMax = Math.max.apply(null, d.map(x => x.t)) * 1.05; let s = '';
-  const vals = d.filter(x => x.dc50 != null && x.q === '=').map(x => x.dc50), cmin = Math.min.apply(null, comp.concs.map(c => c.c)), cmax = Math.max.apply(null, comp.concs.map(c => c.c));
+  const vals = d.filter(x => x.dc50 != null && x.q === '=').map(x => x.dc50), cmin = Math.min.apply(null, comp.concs.map(c => c.c).filter(c => c > 0)), cmax = Math.max.apply(null, comp.concs.map(c => c.c).filter(c => c > 0));
   const lo = Math.min(cmin, vals.length ? Math.min.apply(null, vals) : cmin) / 2, hi = Math.max(cmax, vals.length ? Math.max.apply(null, vals) : cmax) * 2;
   const F1 = tpFrame({ W: half, H: o.H, pal: pal, id: 'cp1', view: o.view, m: { r: 10 }, x: { lo: 0, hi: tpTT(tMax), label: tpTimeLabel() }, y: { lo: lo, hi: hi, log: true, label: 'DC50', fmt: tpAxConc } });
   s += '<g>' + F1.s + '<defs>' + F1.clip + '</defs><g clip-path="url(#cp1)">';
@@ -4443,7 +4470,7 @@ function tpNormName() {
   if (tpTC()) return (N.veh === 'none' ? 'own T0 only (no control step)' : N.veh === 'perTime' ? 'control at each time' : N.veh === 'meanOfRatios' ? 'T0 and control, mean of ratios' : 'T0 and control') + (N.bkg ? ', background subtracted' : '');
   return isPN ? 'ProNect-compatible (background − T0 − vehicle)' : (N.veh === 'perTime' ? 'vehicle at each time (AN331)' : N.veh === 'meanOfRatios' ? 'T0 and vehicle, mean of ratios' : 'T0 and vehicle') + (N.bkg ? ', background subtracted' : '');
 }
-function tpSetTZero(v) { const p = tpPlate(); if (!p) return; p.tZero = +v; tpRunPlate(p).then(() => tpRender()); }
+function tpSetTZero(v) { const p = tpPlate(); if (!p || p.tZero === +v) return; tpUndoMark('time zero'); p.tZero = +v; tpRunPlate(p).then(() => tpRender()); }
 function tpSetNorm(k, v) { TP.S.norm[k] = (k === 't0n') ? Math.max(1, Math.min(20, Math.round(+v) || 1)) : v; tpSaveSettings(); tpRunAll(); }
 
 /* the plate itself */
@@ -4593,6 +4620,7 @@ function tpApplySel() {
   // a concentration that is not a number (or is negative) is said, not skipped while the toast claims the wells were updated
   if (nv !== '') { const v0 = tpNum(nv); if (v0 == null || v0 < 0 || !tpDoseIn(v0, un)) { tpToast('“' + nv.slice(0, 24) + '” is not a concentration (a number of 0 or more) — nothing was changed', 'warn'); return; } }
   tpUndoMark('wells changed');
+  let nodose = 0;
   ids.forEach(id => {
     const w = p.wells[id];
     if (role === 'bkg') { w.kind = 'bkg'; delete w.role; } else if (role === 'blank') { w.kind = 'blank'; delete w.role; } else if (role) { w.kind = 'sample'; w.role = role; }
@@ -4602,8 +4630,9 @@ function tpApplySel() {
     if (nv !== '') { const v = tpNum(nv), d = tpDoseIn(v, un); if (d && v >= 0) { w.conc = d.conc; if (d.cu) w.cu = d.cu; else delete w.cu; } }
     else if (role === 'veh') w.conc = 0;
     if (role === 'veh') w.conc = 0;
+    if (role === 'dose' && w.conc === 0) { w.conc = null; delete w.cu; nodose++; }
   });
-  p._mx = null; tpToast(ids.length + ' well' + (ids.length > 1 ? 's' : '') + ' updated'); tpRunPlate(p).then(() => { tpRender(); });
+  p._mx = null; if (nodose && !tpTC()) tpToast(nodose + ' well' + (nodose > 1 ? 's have' : ' has') + ' no concentration yet: give one, or the trace is fitted on its own', 'warn'); else tpToast(ids.length + ' well' + (ids.length > 1 ? 's' : '') + ' updated'); tpRunPlate(p).then(() => { tpRender(); });
 }
 function tpToggleOut() { tpUndoMark('wells left out or put back'); const p = tpPlate(), ex = tpEx(p), ids = [...TP.wsel].filter(id => p.wells[id]); const all = ids.every(i => ex.wells.includes(i)); ex.wells = all ? ex.wells.filter(i => ids.indexOf(i) < 0) : [...new Set(ex.wells.concat(ids))]; tpRunPlate(p).then(() => tpRender()); }
 function tpSeriesDlg() {
@@ -4625,22 +4654,23 @@ function tpSeriesDlg() {
 }
 function tpPasteLayoutDlg() {
   tpDialog('<h3>Paste a layout</h3><div class="bd"><p style="margin-top:0">One well per line, columns separated by tabs (copy them from Excel): <span class="mono">Well · ' + (tpTC() ? 'Condition · Dose' : 'Compound · Concentration') + ' · Unit · Role</span>. Unit is nM, µM…' + (tpTC() ? ', or ng/mL, µg/mL, mg/mL for a dose by mass' : '') + '; role is one of ' + (tpTC() ? 'condition (or compound), control (or vehicle)' : 'compound, vehicle') + ', background, blank (optional: a concentration of 0 is a ' + (tpTC() ? 'control' : 'vehicle') + ').</p><textarea class="inp mono" id="tp-pl-t" style="width:100%;height:170px;padding:8px" placeholder="A1\tRP-001\t1000\tnM\ncompound\nH1\tRP-001\t0"></textarea></div><div class="ft"><button class="btn" onclick="tpCloseDialog()">Cancel</button><button class="btn primary" id="tp-pl-ok">Apply</button></div>');
-  $('#tp-pl-ok').onclick = () => { tpUndoMark('a pasted layout'); const r = tpPasteLayout($('#tp-pl-t').value); tpCloseDialog(); tpToast(r.msg, r.n ? '' : 'warn'); if (r.n) tpRunPlate(tpPlate()).then(() => tpRender()); };
+  $('#tp-pl-ok').onclick = () => { tpUndoMark('a pasted layout'); const r = tpPasteLayout($('#tp-pl-t').value); tpCloseDialog(); tpToast(r.msg, r.n && !r.lost ? '' : 'warn'); if (r.n) tpRunPlate(tpPlate()).then(() => tpRender()); };
 }
 function tpPasteLayout(text) {
   const p = tpPlate(); if (!p) return { n: 0, msg: 'Load a plate first' };
   const rows = tpParseCSV(text), head = rows[0] && rows[0].map(x => String(x).trim().toLowerCase()), hasHead = head && /well/.test(head[0]);
   const idx = { w: 0, c: 1, n: 2, u: 3, r: 4 }; if (hasHead) { const f = re => head.findIndex(x => re.test(x)); idx.w = f(/well/); idx.c = f(/compound|sample|name|condition/); idx.n = f(/conc|dose/); idx.u = f(/unit/); idx.r = f(/role|type/); }
-  let n = 0, bad = 0;
+  let n = 0, bad = 0; const lost = [];
   rows.slice(hasHead ? 1 : 0).forEach(r => {
     const wid = tpWellId(r[idx.w]); if (!wid || !p.wells[wid.id]) { bad++; return; }
     const w = p.wells[wid.id], role = String(r[idx.r] || '').toLowerCase(); const cv = idx.n >= 0 ? tpNum(r[idx.n]) : null, ud = idx.u >= 0 && r[idx.u] ? tpUnitConc(r[idx.u]) : { cu: null, f: 1 }, um = ud && !(ud.cu && !tpTC()) ? ud.f : null;
     if (idx.c >= 0 && r[idx.c] != null) w.compound = tpCleanName(r[idx.c]);
     if (/^bkg|^back/.test(role)) { w.kind = 'bkg'; delete w.role; } else if (/^blank/.test(role)) { w.kind = 'blank'; delete w.role; } else { w.kind = 'sample'; if (/^veh|^dmso|^ctrl|^control/.test(role)) { w.role = 'veh'; w.conc = 0; } else delete w.role; }
-    if (cv != null && um != null) { w.conc = cv * um; if (ud.cu) w.cu = ud.cu; else delete w.cu; }
+    if (cv != null && um != null && cv >= 0) { w.conc = cv * um; if (ud.cu) w.cu = ud.cu; else delete w.cu; }
+    else if (idx.n >= 0 && String(r[idx.n] == null ? '' : r[idx.n]).trim() !== '' && w.kind === 'sample' && w.role !== 'veh') lost.push(wid.id + ' (' + [r[idx.n], idx.u >= 0 ? r[idx.u] : ''].filter(Boolean).join(' ').slice(0, 24) + ')');
     n++;
   });
-  return { n: n, msg: n ? n + ' well' + (n > 1 ? 's' : '') + ' set' + (bad ? ' · ' + bad + ' line' + (bad > 1 ? 's' : '') + ' did not match a well on this plate' : '') : 'No line matched a well on this plate' };
+  return { n: n, lost: lost.length, msg: n ? n + ' well' + (n > 1 ? 's' : '') + ' set' + (bad ? ' · ' + bad + ' line' + (bad > 1 ? 's' : '') + ' did not match a well on this plate' : '') + (lost.length ? ' · concentration NOT changed for ' + lost.slice(0, 4).join(', ') + (lost.length > 4 ? ' and ' + (lost.length - 4) + ' more' : '') + ': not a number with a unit this experiment takes' : '') : 'No line matched a well on this plate' };
 }
 /* ───── Setup: the same walk as Echo, Lumina and Beacon ─────
    Reads · Time · Controls · Compounds · Review, with Back / Next. The dialog and its pieces are the Setup kit's (tools/setupkit); what is here is what Tempo's steps are.
@@ -5097,7 +5127,7 @@ function tpCompStats(comp, cc) {
     tpStatV('KDegMax/KDeg50', B && B.ok ? tpQ(B.effq === '≥' ? '≥' : '', tpF(B.Eff, 3)) + '<small>nM⁻¹h⁻¹</small>' : '—', B && B.ok && B.EffCI ? tpF(B.EffCI[0], 2) + ' – ' + tpF(B.EffCI[1], 2) : '', 'The efficiency, like kcat/Km: potency and speed in one number. It is the initial slope of K against concentration, so it is defined even when K does not saturate.') +
     tpStatV('Log[KDegMax/KDeg50]', B && B.ok ? tpQ(B.effq === '≥' ? '≥' : '', tpF(B.LogEff, 3)) : '—', B && B.ok ? 'n = ' + B.n + ' · R² ' + tpF(B.r2, 3) : '', 'The number to rank compounds by.') + '</div>' +
     (B && B.note ? '<p class="hint" style="margin:8px 0 0">' + esc(B.note) + '</p>' : '') + (B && B.si ? '<p class="hint" style="margin:8px 0 0">With substrate inhibition (the hook modelled): KDegMax ' + tpF(tpKV(B.si.Kmax), 3) + ' h⁻¹ · KDeg50 ' + tpF(B.si.K50, 3) + ' nM · Ki ' + tpFmtNM(B.si.Ki) + ' · best at ' + tpFmtNM(B.si.copt) + '.</p>' : ''));
-  if (ref) fam.push('<div class="fam">Kinetics at ' + esc(tpAxConc(comp.cref)) + ' <span class="muted" style="font-weight:400">· the lowest concentration within 20% of the best initial rate</span></div><div class="statrow">' +
+  if (ref) fam.push('<div class="fam">' + (comp.cref > 0 ? 'Kinetics at ' + esc(tpAxConc(comp.cref)) + ' <span class="muted" style="font-weight:400">· the lowest concentration within 20% of the best initial rate</span>' : 'Kinetics <span class="muted" style="font-weight:400">· the trace with no concentration</span>') + '</div><div class="statrow">' +
     tpStatV('K', ref.K != null ? tpQ(ref.Kq, tpFmtK(ref.K)) : '—', ref.KLo != null && isFinite(ref.KHi) ? 'CI ' + tpF(tpKV(ref.KLo), 2) + ' – ' + tpF(tpKV(ref.KHi), 2) : '') +
     tpStatV('t½', ref.t12 != null ? tpFmtT(ref.t12, 3) : '—', ref.t50obs != null ? 'to half of Dmax, observed: ' + tpFmtT(ref.t50obs, 3) : '') +
     tpStatV('Dmax', ref.Dmax != null ? tpQ(ref.Dq, Math.round(ref.Dmax * 100) + '%') : '—', ref.v0 != null ? 'initial rate ' + tpF(ref.v0 * 100, 3) + ' %/h' : '') +
@@ -5908,7 +5938,7 @@ function tpMethod() {
     nl.push(['t', 'Each read is divided by the vehicle read of the same time (AN331); the well’s own T0 is not used.' + (N.smooth === 'med3' ? ' The vehicle trace is smoothed with a running median of 3 reads.' : '')]);
   } else {
     nl.push(['eq', '2 · Own start', 'u(w,t) = x(w,t) / x0(w),   x0(w) = mean of x(w,·) over ' + (N.t0n === 1 ? 'the first read' : 'the first ' + N.t0n + ' reads') + (N.t0src === 'pre' ? ' (the last pre-reads before time zero when the plate has them, else from time zero)' : ' from time zero')]);
-    nl.push(['eq', '3 · Vehicle', N.veh === 'ratioOfMeans' ? 'V(t) = mean of x(v,t) / mean of x0(v)    over the vehicle wells v (ratio of means: the wells pooled)' : N.veh === 'meanOfRatios' ? 'V(t) = mean of [ x(v,t) / x0(v) ]    over the vehicle wells v (mean of ratios)' : 'V(t) = 1    (no vehicle step: substrate depletion is NOT corrected)']);
+    nl.push(['eq', '3 · Vehicle', N.veh === 'ratioOfMeans' ? 'V(t) = mean of x(v,t) / mean of x0(v)    over the vehicle wells v that have read t (ratio of means: the wells pooled)' : N.veh === 'meanOfRatios' ? 'V(t) = mean of [ x(v,t) / x0(v) ]    over the vehicle wells v (mean of ratios)' : 'V(t) = 1    (no vehicle step: substrate depletion is NOT corrected)']);
     if (N.smooth === 'med3' && N.veh !== 'none') nl.push(['t', 'V(t) is smoothed with a running median of 3 reads.']);
     nl.push(['eq', '4 · Fractional signal', N.veh === 'none' ? 'y(w,t) = u(w,t)' : 'y(w,t) = u(w,t) / V(t)    (so y = 1 at T0 for the vehicle: Y0 = 1)']);
   }
@@ -6419,7 +6449,7 @@ function tpLabbookRows(p, res) {
   res.compounds.forEach(c => {
     const A = c.A; if (!A || A.fail) return;
     const nd = /No effect/.test(A.Flag_Reason), xs = [], ys = [];
-    c.concs.forEach(cc => cc.live.forEach(id => { const f = cc.wellFits[id]; if (!f || !f.ok) return; const v = f.degrading ? f.P : f.level; xs.push(+tpLog10M(cc.c).toFixed(4)); ys.push(+(100 - v * 100).toFixed(2)); }));
+    c.concs.forEach(cc => cc.live.forEach(id => { const f = cc.wellFits[id]; if (!(cc.c > 0) || !f || !f.ok) return; const v = f.degrading ? f.P : f.level; xs.push(+tpLog10M(cc.c).toFixed(4)); ys.push(+(100 - v * 100).toFixed(2)); }));
     const txt = tpFlagsOf(c);
     rows.push({ compound: c.compound, target: c.target || '', potency: nd ? null : A.DC50_nM, nd: nd, effect: Math.round(A.Dmax_pct), hill: nd ? null : +(+A.HillSlope).toFixed(2), r2: +(+A.R2).toFixed(3), flag: !!txt, note: txt, flagReason: txt, assay: 'kd', plate: p.name,
       curve: { x: xs, y: ys, ex: [], p: [100 - A._tc, A._logec50, A._hill, 100 - A._bot].map(v => +(+v).toFixed(4)), gain: true, n: xs.length, ci: (!nd && A.CI_DC50_lower != null && A.CI_DC50_upper != null) ? [A.CI_DC50_lower, A.CI_DC50_upper] : null, yl: 'Dmax (% degradation)' },
@@ -6448,7 +6478,7 @@ function tpSyncLb() { const b = $('#tp-lb-btn'); if (!b) return; b.textContent =
 async function tpOpenFromLabbook(o) {
   let sess = o.session; if (sess && sess.z) sess = await tpUnpack(sess.z);
   if (!sess || !sess.plate || !sess.plate.wells) { tpToast('That analysis could not be opened.', 'err'); return; }
-  const p = sess.plate; TP.plates = [p]; TP.pi = 0; TP.ex = {}; TP.ex[p.id] = sess.ex || { wells: [], pts: {}, masks: [], mm: {} }; TP.S = tpSet(sess.S); if (sess.units) Object.assign(TP.ui.units, sess.units); TP.res = {}; TP.wsel = new Set();
+  const p = sess.plate; await tpHistRelease(); TP.plates = [p]; TP.pi = 0; TP.ex = {}; TP.ex[p.id] = sess.ex || { wells: [], pts: {}, masks: [], mm: {} }; TP.S = tpSet(sess.S); if (sess.units) Object.assign(TP.ui.units, sess.units); TP.res = {}; TP.wsel = new Set();
   TP.lbLink = { expId: o.expId || null, setId: o.setId || null, label: o.label || '' }; TP_UNDO.stack = []; TP_UNDO.redo = [];
   await tpRunPlate(p); const comp = o.compound && tpRes(p).compounds.find(c => c.compound === o.compound); if (comp) { TP.sel.comp = comp.key; TP.sel.conc = null; }
   tpAfterLoad(); tpTab('curves'); tpToast('Opened from Labbook' + (o.label ? ' — ' + o.label : '') + '. Change it, then press Update in Labbook.');

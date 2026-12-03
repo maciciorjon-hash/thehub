@@ -35,6 +35,8 @@
 // K36 the induction fit: a rise or a fall that settles gets one phase (k, plateau, delay with profile intervals): planted values recovered, intervals cover, a plateau not reached is fixed and said so, a peak is not fitted, the screens and files carry it
 // K39 Compare is the figure (no Graph tab): every number drawn is made from the wells — the mean, SD, SEM and 95 % interval, the percent and log₂ measures, RLU with and without the background and the fold over T0 — a well or a read left out stays out, the datasets ticked are the ones drawn, the dose view reads the level at one time and carries the two fits, and the screen, the PNG/SVG and the caption are one figure
 // K37 one frame for every Curves view (time course and degradation): list, card, tabs, option row, axes row and chart start in the same place whichever view is open
+// K40 a read missing in one vehicle well does not move the reference · K41 a time axis with no unit asks and uses the answer · K42 opening another analysis never overwrites History
+// K43 a compound well with no concentration is a trace, not a dose · K44 undo covers time zero and a removed plate · K45 masks in DC50-over-time, free y0 with a fixed plateau, pasted units said
 // K15 Analysis settings is four tabs of aligned rows: every control has a caption, sits in one column on its tab, Apply stays in view whichever tab is open, and Apply reads the tabs that are hidden
 import { chromium } from 'playwright';
 import fs from 'fs';
@@ -1355,6 +1357,85 @@ try {
   check('K39 the screen, the saved image and the caption are one figure (the caption says n, the error and that the wells are technical replicates; it can be left off the image)', r.same2 && r.cap && r.foot && r.noCap, JSON.stringify([r.same2, r.cap, r.foot, r.noCap]));
   check('K39 a degradation\'s dose view carries Analysis A\'s curve (half-way at the DC50, the DC50 in the legend) and Analysis B\'s K–response', r.half && r.dc50 && r.kfit && r.svgs, JSON.stringify([r.half, r.dc50, r.kfit, r.svgs]));
 } catch (e) { findings.push('✗ K39 the checks ran to the end: ' + String(e && e.message || e).split('\n')[0]); }
+
+// ── K40–K46 found by the audit of 2026-12-03 ──────────────────────────────────────────────────────────────────────────────
+try {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 1000 } }), pg = await c.newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(e.message)); await pg.route(/^https?:/, r => r.abort()); await pg.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
+  await pg.goto('file://' + FILE); await pg.waitForFunction(() => typeof tpTab === 'function');
+  const q = f => pg.evaluate(f);
+
+  const K40 = await q(() => {
+    const mk = () => { const p = tpSynthPlate({ seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 60, noise: 0, wellCV: 0 }); p.wells.H1.raw = p.wells.H1.raw.map(v => (v - 300) * 3 + 300); return p; };   // one vehicle well seeded three times as heavily
+    const out = {};
+    ['ratioOfMeans', 'perTime', 'meanOfRatios'].forEach(v => { const p = mk(), a = tpNormalise(p, { norm: { veh: v } }, {}); p.wells.H1.raw[20] = null; const b = tpNormalise(p, { norm: { veh: v } }, {}); const k = v === 'perTime' ? 'perTime' : v; out[k] = Math.abs(b.ref[20] / a.ref[20] - 1); });
+    return out;
+  });
+  check('K40 a read missing in one vehicle well does not move the reference (each read uses the T0 of the wells that have it), in every vehicle recipe', K40.ratioOfMeans < 0.01 && K40.perTime < 0.01 && K40.meanOfRatios < 0.01, JSON.stringify(K40));
+
+  const K41 = await q(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 400));
+    const tab = (h, f) => { const r = [[h, 'A1', 'A2', 'A3', 'A4']]; for (let i = 0; i < 30; i++) r.push([String(i * f), '100', '101', '102', '103']); return r.map(x => x.join(',')).join('\n'); };
+    await tpAddFiles([new File([tab('Time', 0.001)], 'u.csv'), new File([tab('Time (min)', 5)], 'ok.csv')]);
+    const asked = document.querySelector('#tp-dlg').classList.contains('open'), before = TP.plates.length;
+    await tpRetryUnit(60); await wait();
+    const o = { asked, before, plates: TP.plates.map(p => p.name).sort().join(), t1: (TP.plates.find(p => p.name === 'u') || { times: [] }).times[1], again: document.querySelector('#tp-dlg').classList.contains('open') };
+    if (tpsK && tpsK.isOpen()) tpsK.close(); await wait();
+    const r = await tpPasteTable(tab('Time', 0.001).replace(/,/g, '\t')); o.pasteAsks = !r.ok && document.querySelector('#tp-dlg').classList.contains('open');
+    await tpRetryUnit(1); await wait(); o.pasted = TP.plates.length; if (tpsK && tpsK.isOpen()) tpsK.close(); tpCloseDialog(); await wait();
+    return o;
+  });
+  check('K41 a time axis without a unit asks, and the answer is used: the reads land on it, only the waiting table is read again, nothing is asked twice (files and a paste)', K41.asked && K41.before === 1 && K41.plates === 'ok,u' && Math.abs(K41.t1 - 0.06) < 1e-9 && !K41.again && K41.pasteAsks && K41.pasted === 3, JSON.stringify(K41));
+
+  const K42 = await q(async () => {
+    await tpHist.load();
+    const mk = (n, s) => tpSynthPlate({ name: n, seed: s, reads: 60 }), names = () => tpHist.list.map(r => r.data.plates.map(p => p.name).join('+'));
+    TP.plates = [mk('AAA', 31)]; TP.res = {}; TP.ex = {}; TP.pi = 0; tpHist.id = null; await tpRunPlate(TP.plates[0]); tpRender(); await tpHist.save();
+    await tpLoadProject({ schema: 'tempo/project/1', plates: [mk('BBB', 32)], S: TP.S }); await tpHist.save(); const afterProject = names();
+    await tpOpenFromLabbook({ session: { v: 1, S: TP.S, plate: mk('CCC', 33) } }); await tpHist.save(); const afterLb = names();
+    const a = tpHist.list.find(r => r.data.plates[0].name === 'AAA'); if (a) { tpHist.open(a.id); await new Promise(r => setTimeout(r, 2500)); }
+    return { afterProject, afterLb, back: TP.plates.map(p => p.name).join(), openIsA: !!a && tpHist.id === a.id, end: names().length };
+  });
+  check('K42 opening a project or an analysis from Labbook never writes over the History entry of what was on screen; opening from History still lands on its own entry', K42.afterProject.includes('AAA') && K42.afterProject.includes('BBB') && ['AAA', 'BBB', 'CCC'].every(n => K42.afterLb.includes(n)) && K42.back === 'AAA' && K42.openIsA && K42.end === K42.afterLb.length, JSON.stringify(K42));
+
+  const K43 = await q(async () => {
+    const o = {}, bad = [];
+    const scan = () => { for (const t of ['curves', 'results', 'compare', 'plate']) { tpTab(t); const subs = t === 'curves' ? tpSubs().map(s => s[0]) : [null]; subs.forEach(s => { if (s) tpSub(s); const m = document.querySelector('#pane-' + t).innerHTML.match(/.{30}(NaN|Infinity|undefined).{10}/); if (m) bad.push([t, s, m[0]]); }); } };
+    // two wells of one compound lose their concentration: the rest of the compound is still analysed
+    const full = tpSynthPlate({ seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 100 }), p = JSON.parse(JSON.stringify(full)); ['A1', 'A2'].forEach(i => p.wells[i].conc = null);
+    const c = tpAnalyse(p, {}, {}).compounds[0], ref = tpAnalyse(full, {}, { wells: new Set(['A1', 'A2']) }).compounds[0], z = c.concs.findIndex(x => !(x.c > 0));
+    o.mm = c.B.ok && ref.B.ok && Math.abs(c.B.K50 / ref.B.K50 - 1) < 1e-6; o.dr = !c.A.fail && c.A.DC50_nM === ref.A.DC50_nM; o.row = c.B.rows[z].use === false && /no concentration/.test(c.B.rows[z].reason) && !!c.concs[z].fit.K;
+    const forced = tpAnalyse(p, {}, { mm: { [c.key + '\u0002' + tpCKey(null)]: 'in' } }).compounds[0]; o.force = forced.B.rows[z].use === false;
+    TP.plates = [p]; TP.res = {}; TP.ex = {}; TP.pi = 0; TP.sel.comp = null; await tpRunPlate(p); scan();
+    // a compound that has no concentration at all: one trace, with its K
+    const one = tpSynthPlate({ seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 100 }); Object.keys(one.wells).forEach(id => { const w = one.wells[id]; if (tpRole(w) !== 'dose') return; if (w.conc > 200) w.conc = null; else delete one.wells[id]; });
+    TP.plates = [one]; TP.res = {}; TP.pi = 0; TP.sel.comp = null; await tpRunPlate(one); const s = tpRes().compounds[0];
+    o.one = !!(s.ref && s.ref.K > 0) && s.cref == null && tpLabbookRows(one, tpRes()).length === 0; scan(); o.label = tpAxConc(null) === 'no dose';
+    // a vehicle well made a compound does not keep 0 as its concentration
+    TP.plates = [tpSynthPlate({ seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 60 })]; TP.res = {}; TP.pi = 0; await tpRunPlate(TP.plates[0]); tpTab('plate'); TP.wsel = new Set(['H1']); tpRenderPlate(); document.querySelector('#tp-sr').value = 'dose'; document.querySelector('#tp-sc').value = 'Degrader-A'; tpApplySel(); o.veh = TP.plates[0].wells.H1.conc === null;
+    o.bad = bad; return o;
+  });
+  check('K43 a compound well with no concentration is a trace, not a dose: the dose–response and the K fit are those of the rest, it cannot be forced in, one such trace still has its K, no view shows NaN, and a vehicle well turned compound does not keep 0', K43.mm && K43.dr && K43.row && K43.force && K43.one && K43.label && K43.veh && !K43.bad.length, JSON.stringify(K43));
+
+  const K44 = await q(async () => {
+    const wait = () => new Promise(r => setTimeout(r, 500));
+    TP.plates = [tpSynthPlate({ name: 'U', seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 60 })]; TP.res = {}; TP.ex = {}; TP.pi = 0; TP_UNDO.stack = []; TP_UNDO.redo = []; const p = TP.plates[0]; await tpRunPlate(p);
+    const o = {}; tpSetTZero(p.times[3]); await wait(); tpUndo(); await wait(); o.tz = p.tZero === 0; tpRedo(); await wait(); o.tzr = p.tZero === p.times[3];
+    tpEx(p).wells = ['H1']; tpRemovePlate(0); o.gone = TP.plates.length === 0; tpUndo(); await wait(); o.back = TP.plates[0] === p && tpEx(p).wells.join() === 'H1' && !!tpRes(p); tpRedo(); await wait(); o.again = TP.plates.length === 0; tpUndo(); await wait(); o.end = TP.plates.length === 1;
+    return o;
+  });
+  check('K44 undo takes back time zero and a removed plate (with what had been left out), and redo does them again', Object.values(K44).every(Boolean), JSON.stringify(K44));
+
+  const K45 = await q(() => {
+    const p = tpSynthPlate({ seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 150 }), m = tpAnalyse(p, {}, { masks: [[1.7, 2.3]] }).compounds[0].dc50t;
+    const slow = tpSynthPlate({ seed: 5, compounds: [tpSynthDemoSpecs()[8]], reads: 60 }), f = tpAnalyse(slow, { fit: { y0: 'free' } }, {}).compounds[0].concs.map(x => x.fit).filter(x => x.plateau === 'fixed' && x.degrading);
+    TP.plates = [p]; TP.res = {}; TP.pi = 0; const lay = tpPasteLayout('Well\tCompound\tConcentration\tUnit\nA1\tX\t5\tnanomolar\nB1\tX\t7\tuM');
+    return { masked: m[0].t === 2 && !m[0].ok && m[1].ok, free: f.length > 0 && f.every(x => x.y0 === x.model.y0 && x.y0 !== 1), said: lay.lost === 1 && /NOT changed for A1/.test(lay.msg) && p.wells.A1.conc === 1000 && p.wells.B1.conc === 7000 };
+  });
+  check('K45 a time range left out is out of the DC50 over time; a free y0 stays free when the plateau is fixed; a pasted concentration that cannot be applied is named', K45.masked && K45.free && K45.said, JSON.stringify(K45));
+  check('K40–K45 no page errors', !errs.length, errs.slice(0, 3).join(' | '));
+  await c.close();
+} catch (e) { findings.push('✗ K40 the checks ran to the end: ' + String(e && e.message || e).split('\n')[0]); console.log(findings[findings.length - 1]); }
 
 await browser.close();
 if (findings.length) { console.log('\n' + findings.length + ' finding(s), ' + passed + ' checks passed.'); process.exit(1); }
