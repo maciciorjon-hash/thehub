@@ -197,6 +197,7 @@
 //                            made of plasmids has Plate · Plasmids (· Compounds): naming wells and blocks is a fold under the selection, not a step.
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
+//   B70 manual addition   No shipped design (PRESET_SEED, EXTRA_PRESET_SEED) adds a compound with the serial-dilution calculator: every compound addition is the manual addition block (spike).
 //   B60 spark ns oa        Six presets (HB_SPARK_SC1..6): DELE1-HiBiT by hand, 96-well, two plates of three compounds in duplicate with rows A and H empty and the DMSO in column 12; the
 //       scenarios            steps and days of each scenario (OA none / 3 h before / at seeding / removed), the PROTAC 10x going onto the volume the steps above left (11.11 onto 100, 10 onto 90),
 //                            seeding, OA and AFC counted over both plates, and the layouts that do not ask for empty outer rows left as they were
@@ -3246,7 +3247,9 @@ async function suite(opts) {
         e.blocks.forEach((b, i) => { const d = +b.date.slice(8) - +e.startDate.slice(8); if (d !== days[i]) bad('B60', key + ' days', '"' + b.title + '" is on day ' + d + ', expected ' + days[i]); });
         const pr = e.blocks.find(b => /PROTAC addition/.test(b.title)), I = pr && pr.calc.inputs;
         if (!I || +I.wellVolUL !== wv) bad('B60', key + ' volume', 'the PROTAC goes onto ' + (I && I.wellVolUL) + ' µL, expected ' + wv + ' (' + (wv === 100 ? '90 cells + 10 OA → 11.11 µL' : '90 µL → 10 µL') + ')');
-        if (!I || I.topFinalNM !== 20000 || I.nPoints !== 11 || I.df !== 3 || I.foldX !== 10 || I.nCompounds !== 6) bad('B60', key + ' series', 'the series is ' + JSON.stringify(I));
+        if (!I || pr.calc.kind !== 'spike' || !I.series || I.foldX !== 10) bad('B60', key + ' module', 'the PROTAC is not the usual manual addition from 10x: ' + (pr && pr.calc.kind) + ' ' + JSON.stringify(I));
+        const st = pr && (calcValuesOf(pr, e) || {}).seriesText;
+        if (!/11 concentrations, 3-fold from 20 µM/.test(st || '')) bad('B60', key + ' series', 'the step does not read the series off the plate: ' + st);
         // two plates of three compounds, rows A and H empty, DMSO in column 12
         const pl = [e.plate].concat(e.morePlates || []); if (pl.length !== 2) { bad('B60', key + ' plates', pl.length + ' plates, expected 2'); continue; }
         pl.forEach((p, k) => {
@@ -3267,6 +3270,14 @@ async function suite(opts) {
       const p0 = L.build(o); if (Object.keys(p0.wells).length !== 96 || !p0.wells.A1 || !p0.wells.H12) bad('B60', 'edge off', 'with the outer rows on, the bands no longer fill rows A–H');
       if ((L.more(o) || []).length) bad('B60', 'edge off', 'a plate without edgeRows drew more plates (CTG "# plates" is copies per readout)');
       if (compoundsPerPlate({ format: '96', nPoints: 11, nReps: 2 }) !== 4 || compoundsPerPlate({ format: '96', nPoints: 11, nReps: 2, edgeRows: 1 }) !== 3) bad('B60', 'per plate', 'a 96-well plate holds 4 compounds in duplicate, 3 with rows A and H empty');
+    });
+
+    // B70 — every compound addition a shipped design makes is the manual addition block (`spike`), never the serial-dilution
+    // calculator (Jon, 2026-11-26: "todas las adiciones de compuesto son con el bloque de manual addition que usamos siempre").
+    if (run('B70')) await guard('B70', 'manual addition only', async () => {
+      const seeds = Object.assign({}, PRESET_SEED, EXTRA_PRESET_SEED);
+      Object.keys(seeds).forEach(k => ((seeds[k] || {}).blocks || []).forEach(b => { tick('B70');
+        if (b.calc && b.calc.kind === 'serial') bad('B70', k, '"' + b.title + '" uses the serial-dilution calculator'); }));
     });
 
     // B61 — SC3 + ISRIB: the same screen with the series running down the rows, two plates carrying the same compounds, ISRIB on one of them.

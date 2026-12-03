@@ -8953,6 +8953,12 @@ Jon (Spanish): on day 1 the medium is made complete with OA (oligomycin stock **
 Jon (Spanish): the PROTAC step I wrote was a custom serial-dilution step (`serial` calculator, tube 1 / tubes 2-7 / transfer), not what he uses. **Rule: reuse the module that exists before writing a custom step.** It is now the `spike` calculator with `series:true`, 10x, `wellVolUL:90` (own: the fresh medium leaves 90), `nWells:192`, and the same wording as `NB_COMMON.cmpd` ("Prepare each concentration at 10x ... as on the plate map. {{c.seriesText}}" / add 1/10 / vehicle row H). B61 now asks for kind `spike`, series on, 10x, 90 µL.
 - **Engine:** the ISRIB final and stock used to reach *every* `spike` through `SETUP_CALC_MAP` (so the PROTAC series would have been given 0.3 µM and 10 mM). A step now names its own setup fields: `calc.setupMap={finalUM:'isribUM',stockUM:['isribStockMM',1000]}` on the day-0 ISRIB step only; `applySetupToBlocks` and the Designer's "the parameters" badge read it. I4 caught the first attempt (keyed on `series`, which the test flips).
 
+### Every compound addition is the manual addition block (2026-11-26, B70)
+
+Jon (Spanish): "todas las adiciones de compuesto son con el bloque de manual addition que usamos siempre. no inventes". `_hbSparkOA` (SC1–SC6) was the last shipped design with a `serial` calculator for the PROTAC; it is now the `spike` calculator, `series:true`, 10x, the same wording as `NB_COMMON.cmpd` and the SC3 + ISRIB run; the series is read off the plate (`{{c.seriesText}}`). `_presetV29`. B60 asks for the module and the series text; **B70** fails any `PRESET_SEED`/`EXTRA_PRESET_SEED` block with `calc.kind==='serial'` (proven on a build of the old source: 6 findings). This replaces the earlier open item "Edit setup does not reach the serial calculator" for these designs.
+
+Live the same day: SC1_HB20261125 written (SC3 without OA), both runs 10 µM top, 3-fold, 7 points, one 96-well plate each; SC3's OA is a 1x OA medium swap (`mixparts`, 90 µL × 96 × 1.2) 2 h before the PROTAC; both PROTAC steps switched to the manual addition block.
+
 ## Lumina: a series that is not a constant fold — Type the values (L39, 2026-11-13)
 
 Jon (Spanish): a serial dilution that is not constant (1 µM, 100 nM, then threefold down to 412 pM down the rows) could not be drawn; "put the dilution by hand as text, by rows".

@@ -5668,11 +5668,13 @@ function _hbSparkOA(n){
     html:'<ol><li>Aspirate the OA-containing medium from every well.</li><li>Add 90 &micro;L of fresh '+M+' per well.</li></ol>'});
   var pd=(n===5)?0:1;   // 5: OA and PROTAC both go on at seeding
   var pw='Incubate at 37 &deg;C, 5% CO&#8322;.';
+  // The usual manual addition from 10x (the `spike` calculator, as every other preset): one tube a concentration as on the plate
+  // map, 1/10 of the well volume. Never a serial-dilution recipe of its own (Jon, 2026-11-26: every compound addition is this block).
   var pb={d:pd,title:'PROTAC addition',
-    calc:{kind:'serial',inputs:{name:'PROTACs',topFinalNM:20000,foldX:10,df:3,nPoints:11,volPerPoint:40,wellVolUL:100,stockUM:10000,nCompounds:6,diluent:M}},
-    pub:'PROTACs were serially diluted ({{nPoints}} points, {{df}}-fold from {{topConc}} nM, made at 10&times;) and added by hand to the wells at 1/10 of the volume, with the {{vehicle}} control in the last column, and the cells were treated for {{treatH}} h'
+    calc:{kind:'spike',inputs:{name:'PROTAC',wellVolUL:100,foldX:10,series:true,finalUM:0,stockUM:0,nWells:144,excess:1.1,diluent:M}},
+    pub:'PROTACs were added by hand at {{c.fold}} ({{c.addUL}} per well, made in {{c.diluent}}), with matched {{vehicle}} in the control wells, and the cells were treated for {{treatH}} h'
       +(n>=3&&n!==5?(n===6?' after the OA had been removed':' in the presence of OA'):(n===5?' together with the OA':''))+'.',
-    html:'<ol><li>Tube 1 at {{c.topTube}}: {{c.stockUL}} of the {{c.stockConc}} stock + {{c.firstDiluentUL}} {{c.diluent}} ({{c.dilution}}).</li><li>Tubes 2&ndash;{{c.nPoints}}: {{c.keepUL}} {{c.diluent}} in each.</li><li>Transfer {{c.transferUL}} down the series ({{c.df}}), mixing, with a fresh tip each time. One series per compound.</li><li>Add {{c.addUL}} of each point to its wells ({{c.wellVol}} already there &rarr; {{c.newVol}}) &mdash; {{c.series}} in the well. Add {{c.addUL}} of {{c.diluent}} with the matched {{vehicle}} to the control column.</li><li>Check the plates against the plate maps.</li><li>'+pw+'</li></ol>'};
+    html:'<ol><li>Prepare each concentration at {{c.fold}} in {{c.diluent}}, one tube per concentration, as on the plate map. {{c.seriesText}}</li><li>Add {{c.addUL}} of the {{c.fold}} to each treated well ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Add {{c.addUL}} of vehicle ({{c.diluent}} with matched {{vehicle}}) to the {{vehicle}} wells.</li><li>'+pw+'</li></ol>'};
   // The chain only adds: it cannot know that the aspirated OA medium left the well, so the 90 µL that stays is stated, and it is the plan.
   if(n===6){ pb.calc.inputs.wellVolUL=90; pb.calc.own={wellVolUL:true}; }
   bl.push(pb);
@@ -13498,7 +13500,7 @@ function _seedPresetsInner(){
   // you have changed is left alone. (This upgrade itself is still a blunt refresh — no built-in
   // can have been edited through the new field before the field existed — and it is what stamps
   // the signatures that make every later bump safe.)
-  var upgrade=!LB.data._presetV28;
+  var upgrade=!LB.data._presetV29;
   EXP_TYPES.forEach(function(t){
     var cur=LB.data.presets[t.id];
     var edited = cur && cur._seedSig && !_sigSame(cur._seedSig,_presetSig(cur)) && !_presetWordsUnedited(cur);
@@ -13512,7 +13514,7 @@ function _seedPresetsInner(){
       if(!cur._seedSig) cur._seedSig=_presetSig(cur);   // stamp what is there, whatever it is
     }
   });
-  if(upgrade) LB.data._presetV28=true;
+  if(upgrade) LB.data._presetV29=true;
   // The one-time flag meant a preset added later could never reach an existing notebook. The
   // inner check is what makes this safe to run every load: it only fills in what is missing and
   // never touches a preset you have edited.
