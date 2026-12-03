@@ -9544,3 +9544,20 @@ Jon (Spanish): ticks on experiment steps do not sync to the second computer. A t
 - Second path, found reading `_syncMerge`: one click before the first cloud read set `_userTouched`, and every record this load's migrations had stamped then counted as edited here and beat the other computer's ticks. `_noteTouch` keeps the fingerprint at the first touch (`_touchFp`); a record unchanged since is still the load's own.
 - Not changed: two devices editing the same experiment between syncs keep the later record, the other in Recover → Versions.
 - Guard L37 in `tools/labbook_audit_invariants.mjs` (5 findings on the old code). Not seen on Jon's second computer.
+
+## Tempo › Layout from Labbook, and the dialog as a kit (2026-12-03, K49–K52)
+
+A GloMax time-course file carries no layout. Tempo takes it from a Labbook experiment: button in Setup › Controls (`#tps-lb`, where a layout-less file opens) and on the Plate tab (`#tp-lb-lay`), only inside dHUB with Labbook access.
+
+- **LbMapKit** (`tools/lbmapkit/` + `tools/sync_lbmapkit.py`, in the pre-commit and CI): Beacon's dialog moved out (door, polling, list, name match, keys, rows, notes, previews; ids `lbm-*`, were `blb-*`). The app gives `texts / suspend / resume / open / view / change / click / use`. The kit also swallows a paste on the window. What a well means stays in each app (`bLbWell`, `tpLbWell`).
+- **Labbook** (`lbPlateMapsForApps`) now also sends each experiment's `lines`, each plate's `groups` and bracket `words`, and `plateTypes(p)` (a map naming no types of its own went out with none).
+- **A well with reads and no place becomes a blank**, never left empty: Tempo's `tpRole` counts a well with no compound as **vehicle**. Listed with why; wells of the map with no reads listed too.
+- **Roles**: no substrate / "background, no cells…" types → background; DMSO however Labbook writes it → vehicle; untransfected, mock, donor/acceptor, no HaloTag ligand, unreadable concentration, unnamed dose in no block → kept apart.
+- **"Blank / media" wells** are background only if they read < 20 % of the compound and vehicle wells (their own reads say it), else kept apart; a select overrides. "Unused" → blank.
+- **Read as** Degradation / Time course, in the dialog (starts on the current one, never switched by itself). Time course takes doses by mass and a well type of the map's own as a condition with no dose; a degradation names both instead. A compound with no concentration lands as a dose-less trace (K43).
+- Same compound under two types → `compound · type`; a type with its own vehicle wells → a normalisation rule (`tpRuleAdd`), also when the other vehicle wells have no type.
+- **Target** = the plate's own `cellLine`; else empty, with the experiment's cell lines as chips and the bracket / group words as suggestions. `e.cellLines` is not written by itself: on a real run it still said the preset's line while the plate's bracket named another.
+- Rows: which Labbook plate goes on which plate of reads (384 map ↔ 384 reads; ≤ 96 ↔ 96). One undo step for all plates, with the experiment switch (`TP_UNDO` entry `multi` + `kind`); `tpLaySnap` now holds `w.cell`.
+- Invariants K49–K52 at the end of `tools/tempo_invariants.mjs` (host page, real Labbook + Tempo in two frames, invented notebook; `--labbook=`), 17 bugs put back and caught; LY1–LY5 pass on the kit. Checked read-only on the 2026-11-23 backup: all 39 plate-map experiments convert.
+- **Open**: never tried with a real GloMax file next to its experiment. On the backup's DOX run, rows D–F have concentrations with no compound name (kept apart, named). A time course with its own-vehicle conditions and others without (SPARK NS) reads the others against all vehicle wells.
+

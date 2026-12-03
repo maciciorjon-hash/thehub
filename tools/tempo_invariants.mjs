@@ -40,10 +40,15 @@
 // K46 resynthesis: planted basal turnover, induced rates, their hyperbola and the steady-state Dmax / DC50 are recovered; an inactive compound gets none
 // K47 resynthesis: only traces that can give the basal rate are pooled; a rate that moves with the dose is said; a typed half-life is used, kept in the project and undone; leaving a well out recomputes
 // K48 resynthesis: the view, the exported figure, the workbook, Prism and the Method carry it; minutes convert; a time course has no such view
+// K49 layout from Labbook: a well of the map is what it is; one with reads and no place is kept apart (never counted as vehicle) and named with why; media wells are background by what they read
+// K50 a time course from Labbook: doses by mass, conditions without a dose, one series and one vehicle rule per condition; a degradation names them instead
+// K51 two plates, targets per cell line; the reads stay; one ⌘Z (and redo) covers layout, rules, cell line and the experiment switch
+// K52 the door: no button outside dHUB or without Labbook access; nothing applied by opening or by a name match; Setup comes back; paste does not reach the page
 // K15 Analysis settings is four tabs of aligned rows: every control has a caption, sits in one column on its tab, Apply stays in view whichever tab is open, and Apply reads the tabs that are hidden
 import { chromium } from 'playwright';
 import fs from 'fs';
 import path from 'path';
+import http from 'http';
 import { fileURLToPath } from 'url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..');
@@ -1502,6 +1507,135 @@ try {
   check('K46–K48 no page errors', !errs.length, errs.slice(0, 3).join(' | '));
   await c.close();
 } catch (e) { findings.push('✗ K46 the checks ran to the end: ' + String(e && e.message || e).split('\n')[0]); console.log(findings[findings.length - 1]); }
+
+/* ───── K49–K52 layout from Labbook ───── a small host with the real Labbook and the real Tempo in two frames (what dHUB gives them) and a made-up notebook.
+   --labbook=PATH tries another copy of Labbook. */
+let lbServer = null;   // closed whatever happens: an open server would keep a failed run alive
+try {
+  const W = (typeId, extra) => Object.assign({ typeId }, extra || {});
+  const mix = {};
+  mix.A1 = W('dose', { compound: 'Cmpd-1', conc: '10 µM' }); mix.A2 = W('dose', { compound: 'Cmpd-1', conc: '1 μM' }); mix.A3 = W('dose', { compound: 'Cmpd-1', conc: '100' }); mix.A4 = W('dose', { compound: 'Cmpd-1', conc: '508 pM' });
+  mix.A5 = W('dmso'); mix.A6 = W('dose', { compound: 'DMSO' }); mix.A7 = W('dose', { compound: 'Cmpd-1', label: 'DMSO' }); mix.A8 = W('nosub');
+  mix.B1 = W('untr'); mix.B2 = W('dose', { compound: 'Cmpd-1', conc: 'see map' }); mix.B3 = W('treatment', { conc: '2 µM' }); mix.B4 = W('dose', { compound: 'Dox', conc: '1 ug/mL' }); mix.B5 = W('p:X'); mix.B6 = W('noht');
+  mix.C1 = W('blank', { groupId: 'g1' }); mix.C2 = W('blank', { groupId: 'g1' }); mix.C3 = W('u'); mix.H12 = W('dose', { compound: 'Cmpd-1', conc: '10 µM' });
+  const mixPlate = { format: '96', cellLine: 'HeLa', types: [{ id: 'p:X', name: 'Condition X' }, { id: 'blank', name: 'Blank / media' }, { id: 'u', name: 'Unused' }], groups: { g1: { label: 'Parental' } }, wells: mix };
+  const tcTypes = [{ id: 'a0', name: 'No stress' }, { id: 'p1', name: 'Stress + PROTAC' }, { id: 'p2', name: 'Other + PROTAC' }];
+  const tc = {}; tc.A1 = W('a0'); tc.A2 = W('a0');
+  ['p1', 'p2'].forEach((t, i) => { const l = i ? 'C' : 'B'; tc[l + '1'] = W(t, { compound: 'Cmpd-2', conc: '1 µM' }); tc[l + '2'] = W(t, { compound: 'Cmpd-2', conc: '100 nM' }); tc[l + '3'] = W(t, { compound: 'Cmpd-2', label: 'DMSO' }); });
+  tc.D1 = W('dose', { compound: 'Dox', conc: '500 ng/mL' }); tc.D2 = W('dose', { compound: 'Dox', conc: '1 µg/mL' });
+  const dr = n => { const w = {}; ['C1', 'C2', 'C3', 'C4'].forEach((p, k) => { w[p] = W('dose', { compound: n, conc: ['10 µM', '1 µM', '100 nM', '10 nM'][k] }); }); w.D1 = W('dmso'); return w; };
+  const exp = (id, code, plate, more, updated, extra) => Object.assign({ id, code, title: 'Run ' + code, kind: 'exp', blocks: [], plate, morePlates: more || [], updated, created: updated }, extra || {});
+  const TREE = { projects: [], generalSections: [], pages: {}, notebook: {}, tags: [], presets: {}, antibodies: [], attachments: {}, experiments: {
+    m: exp('m', 'KD_MIX01', mixPlate, [], 9, { cellLines: 'HeLa' }),
+    t: exp('t', 'SP_TC20260101', { format: '96', types: tcTypes, wells: tc }, [], 8),
+    two: exp('two', 'SP_TC20260101_B', { format: '96', types: [], wells: dr('Cmpd-3'), cellLine: 'LineA' }, [{ format: '96', types: [], wells: dr('Cmpd-3'), cellLine: 'LineB' }], 7, { cellLines: 'LineA, LineC' }),
+    big: exp('big', 'BIG_384', { format: '384', types: [], wells: { P24: W('dose', { compound: 'Cmpd-9', conc: '1 µM' }) } }, [], 6)
+  } };
+  const HOST = `<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="frame-tempo" src="/apps/tempo/tempo.html" style="width:1300px;height:900px;border:0"></iframe><iframe id="frame-labbook" style="width:1300px;height:300px;border:0"></iframe>
+<script>window.__access = true; window.__asked = 0; window._isAppAccessible = function(){ return window.__access; }; window.openApp = function(){};
+window.hubEnsureApp = function(id){ if (id !== 'labbook') return false; window.__asked++; var f = document.getElementById('frame-labbook'); if (!f.getAttribute('src')) f.src = '/apps/labbook/labbook.html'; return true; };</script>`;
+  const LABBOOK = path.resolve(arg('labbook', path.join(ROOT, 'apps/labbook/labbook.html')));
+  const server = lbServer = http.createServer((req, res) => {
+    const u = decodeURIComponent(req.url.split('?')[0]);
+    if (u === '/host') { res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(HOST); }
+    const f = u === '/apps/tempo/tempo.html' ? FILE : u === '/apps/labbook/labbook.html' ? LABBOOK : path.join(ROOT, u);
+    fs.readFile(f, (e, b) => { if (e) { res.statusCode = 404; return res.end(); } res.setHeader('content-type', f.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/javascript'); res.end(b); });
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const BASE = 'http://127.0.0.1:' + server.address().port;
+  const open = async (url = '/host') => {
+    const c = await browser.newContext({ viewport: { width: 1320, height: 1000 } });
+    await c.route(/^https?:/, r => r.request().url().startsWith(BASE) ? r.continue() : r.abort());
+    const pg = await c.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message));
+    await pg.addInitScript(t => { try { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); localStorage.setItem('hub_labbook', t); localStorage.setItem('assist_seen', '1'); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, JSON.stringify(TREE));
+    await pg.goto(BASE + url);
+    const f = url === '/host' ? await (await pg.$('#frame-tempo')).contentFrame() : pg.mainFrame();
+    await f.waitForFunction(() => typeof tpAnalyse === 'function' && typeof tpLbOpen === 'function');
+    return { c, pg, f, errs };
+  };
+  // reads on A1–D8: flat 1000 counts, the C row (the map's media wells) near nothing
+  const load = (f, n = 1, o = {}) => f.evaluate(async ([n, o]) => {
+    TP.plates = []; TP.res = {}; TP.ex = {}; TP.pi = 0; TP_UNDO.stack = []; TP_UNDO.redo = [];
+    for (let i = 0; i < n; i++) { const p = tpNewPlate((o.name || 'run') + (i ? ' ' + (i + 1) : ''), 'pasted'); p.times = [0, 30, 60, 90, 120, 150]; p.tZero = 0;
+      'ABCD'.split('').forEach(r => { for (let c = 1; c <= 8; c++) { const id = r + c, v = r === 'C' && c <= 2 ? (o.media || 20) : 1000 + c; p.wells[id] = { id, kind: 'sample', compound: '', target: '', cell: '', conc: null, raw: [v, v * 0.99, v * 0.97, v * 0.96, v * 0.95, v * 0.94], pn: null }; } });
+      p.fmt = tpFmtOf(p.wells); TP.plates.push(p); }
+    await tpRunAll(); tpAfterLoad(); tpTab('plate');
+  }, [n, o]);
+  const dialog = async f => { await f.click('#tp-lb-lay'); await f.waitForSelector('.lbm-exp', { timeout: 20000 }); };
+  const pick = (f, id) => f.click(`[data-exp="${id}"]`);
+  const use = async f => { await f.click('#lbm-ok'); await f.waitForFunction(() => !TP.ui.busy && TP.plates.every(p => TP.res[p.id])); await new Promise(r => setTimeout(r, 250)); };
+  const wells = (f, i = 0) => f.evaluate(i => { const o = {}; Object.values(TP.plates[i].wells).forEach(w => { const r = tpRole(w); o[w.id] = r === 'dose' ? [w.compound, w.conc, w.cu || '', w.target] : r; }); return o; }, i);
+  const layout = f => f.evaluate(() => JSON.stringify([TP.S.kind, TP.plates.map(p => [tpLaySnap(p), p.norm || null])]));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  { const { c, f, errs } = await open(); await load(f); await dialog(f); await pick(f, 'm');
+    const text = await f.$eval('#lbm-main', e => e.textContent); await use(f); const m = await wells(f);
+    const want = { A1: ['Cmpd-1', 10000, '', 'HeLa'], A2: ['Cmpd-1', 1000, '', 'HeLa'], A3: ['Cmpd-1', 100, '', 'HeLa'], A4: ['Cmpd-1', 0.508, '', 'HeLa'], A5: 'veh', A6: 'veh', A7: 'veh', A8: 'bkg', B3: ['Compound 1', 2000, '', 'HeLa'], C1: 'bkg', C2: 'bkg', C3: 'blank' };
+    // B3 is a dose with no compound name: with no block it must not pool, so it is kept apart
+    want.B3 = 'blank';
+    const bad = Object.keys(want).filter(k => !same(m[k], want[k]));
+    check('K49 a well of the map is what it is: doses in nM from any way of writing them with the plate’s cell line as target, DMSO however Labbook writes it, no substrate and dim media wells as background, unused kept apart', !bad.length, JSON.stringify(bad.map(k => [k, m[k]])));
+    const rest = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'C3', 'C4', 'D1', 'D8'].filter(k => m[k] !== undefined);
+    check('K49 a well with reads and no place on the plate is kept apart, never left to count as vehicle', rest.every(k => m[k] === 'blank') && Object.values(m).filter(v => v === 'veh').length === 3, JSON.stringify(rest.map(k => [k, m[k]])));
+    const says = [['B1', 'untransfected'], ['B2', 'not a number'], ['B3', 'no block'], ['B4', 'by mass'], ['B5', 'condition with no compound'], ['B6', 'HaloTag']].filter(([w, why]) => !new RegExp('kept apart: [^.]*' + why + '[^.]*—[^.]*\\b(' + w + '\\b|B1–B6)', 'i').test(text) && !new RegExp(why + '[\\s\\S]{0,80}\\b' + w + '\\b').test(text));
+    check('K49 every well that cannot be mapped is named with why; wells with reads off the map and wells of the map without reads are listed', !says.length && /with reads are not on the map: kept apart/.test(text) && /of the map have no reads — H12/.test(text) && /Parental/.test(text) && /Taken as background/.test(text), JSON.stringify(says) + ' ' + text.slice(0, 900));
+    const res = await f.evaluate(() => ({ c: tpRes().compounds.map(x => x.compound), v: tpRes().nm.vehUsed.slice().sort().join() }));
+    check('K49 the analysis runs on the layout, against the map’s vehicle wells only', res.c.join() === 'Cmpd-1' && res.v === 'A5,A6,A7', JSON.stringify(res));
+    await f.evaluate(() => tpUndo()); await new Promise(r => setTimeout(r, 500));
+    await load(f, 1, { media: 900 }); await dialog(f); await pick(f, 'm');
+    const t2 = await f.$eval('#lbm-main', e => e.textContent); const sel = await f.$eval('#tp-lb-media', e => e.value);
+    await f.selectOption('#tp-lb-media', 'bkg'); await new Promise(r => setTimeout(r, 100));
+    await f.fill('#tp-lb-tg0', 'Reporter-X'); await use(f); const m2 = await wells(f);
+    check('K49 media wells that read like cells are kept apart unless the person says background; a typed target is the one written', sel === 'blank' && /Kept apart\./.test(t2) && m2.C1 === 'bkg' && m2.A1[3] === 'Reporter-X', JSON.stringify([sel, m2.C1, m2.A1]));
+    check('K49 no page errors', !errs.length, errs.slice(0, 3).join(' | ')); await c.close(); }
+
+  { const { c, f, errs } = await open(); await load(f); await dialog(f); await pick(f, 't');
+    const t1 = await f.$eval('#lbm-main', e => e.textContent);
+    check('K50 read as a degradation, doses by mass and conditions without a dose are named, not guessed', /by mass — read it as a time course[^.]*—[^.]*D1/.test(t1) && /No stress[\s\S]{0,40}A1/.test(t1), t1.slice(0, 700));
+    await f.selectOption('#tp-lb-kind', 'timecourse'); await new Promise(r => setTimeout(r, 150)); await use(f); const m = await wells(f);
+    check('K50 read as a time course, a condition with no dose lands as one, and doses by mass keep their unit', same(m.A1, ['No stress', null, '', '']) && same(m.D1, ['Dox', 0.5, 'mass', '']) && same(m.D2, ['Dox', 1, 'mass', '']) && await f.evaluate(() => TP.S.kind === 'timecourse' && tpRes().kind === 'timecourse'), JSON.stringify([m.A1, m.D1, m.D2]));
+    const rules = await f.evaluate(() => tpRules(TP.plates[0]).map(r => r.x.slice().sort().join() + '/' + r.y.slice().sort().join()).sort());
+    check('K50 one compound under two conditions is two series, each read against its own vehicle', m.B1[0] === 'Cmpd-2 · Stress + PROTAC' && m.C1[0] === 'Cmpd-2 · Other + PROTAC' && same(rules, ['B1,B2/B3', 'C1,C2/C3']), JSON.stringify([m.B1, m.C1, rules]));
+    check('K50 no page errors', !errs.length, errs.slice(0, 3).join(' | ')); await c.close(); }
+
+  { const { c, pg, f, errs } = await open(); await load(f, 2);
+    await f.evaluate(() => { const w = TP.plates[1].wells.A1; w.compound = 'Hand-typed'; w.conc = 5; w.cell = 'old'; TP.plates[0].norm = [{ x: ['A2'], y: ['A3'] }]; TP.ex[TP.plates[0].id] = { wells: ['D8'], pts: {}, masks: [], mm: {} }; });
+    const reads = () => f.evaluate(() => JSON.stringify(TP.plates.map(p => [p.times, Object.keys(p.wells).map(k => p.wells[k].raw)])));
+    const r0 = await reads(), l0 = await layout(f), n0 = await f.evaluate(() => TP_UNDO.stack.length);
+    await dialog(f); await pick(f, 'two'); await f.fill('#tp-lb-tg0', 'typed'); await f.click('[data-chip="LineC"][data-tg="0"]', { delay: 120 });
+    check('K51 a cell line offered as a chip is taken by one click, also straight after typing in the box', await f.$eval('#tp-lb-tg0', e => e.value) === 'LineC');
+    await f.fill('#tp-lb-tg0', 'LineA'); await use(f); const a = await wells(f, 0), b = await wells(f, 1), l1 = await layout(f);
+    check('K51 two plates of an experiment go on two plates of reads, each with its own cell line as target', same(a.C1, ['Cmpd-3', 10000, '', 'LineA']) && same(b.C1, ['Cmpd-3', 10000, '', 'LineB']), JSON.stringify([a.C1, b.C1]));
+    check('K51 the reads and the left-out wells are as they were', await reads() === r0 && await f.evaluate(() => TP.ex[TP.plates[0].id].wells.join() === 'D8'));
+    await f.evaluate(() => document.activeElement.blur()); await pg.keyboard.press('ControlOrMeta+z'); await f.waitForFunction(() => !TP.ui.busy); await new Promise(r => setTimeout(r, 400));
+    check('K51 one ⌘Z gives every plate its old layout, rules and cell line back', await layout(f) === l0 && await f.evaluate(n => TP_UNDO.stack.length === n, n0), (await layout(f)).slice(0, 300));
+    await f.evaluate(() => tpRedo()); await new Promise(r => setTimeout(r, 600));
+    check('K51 redo puts it back', await layout(f) === l1);
+    await load(f); await f.evaluate(() => tpUndoMark('before')); const k0 = await layout(f);
+    await dialog(f); await pick(f, 't'); await f.selectOption('#tp-lb-kind', 'timecourse'); await new Promise(r => setTimeout(r, 150)); await use(f); await f.evaluate(() => tpUndo()); await new Promise(r => setTimeout(r, 700));
+    check('K51 undo of a layout that changed the experiment changes it back', await layout(f) === k0 && await f.evaluate(() => tpRes().kind !== 'timecourse'), (await layout(f)).slice(0, 200));
+    check('K51 no page errors', !errs.length, errs.slice(0, 3).join(' | ')); await c.close(); }
+
+  { const alone = await open('/apps/tempo/tempo.html'); await load(alone.f);
+    check('K52 opened alone there is no Labbook button', await alone.f.evaluate(() => { tpsOpen(2); const none = !document.querySelector('#tps-lb'); tpsKit().close(); return none && !document.querySelector('#tp-lb-lay'); })); await alone.c.close();
+    const { c, pg, f, errs } = await open(); await load(f);
+    check('K52 Labbook is not loaded before it is asked for, and without access there is no button', await pg.evaluate(() => window.__asked === 0) && await (async () => { await pg.evaluate(() => { window.__access = false; }); const r = await f.evaluate(() => { tpRender(); tpsOpen(2); const none = !document.querySelector('#tps-lb'); tpsKit().close(); tpLbOpen(); return none && !document.querySelector('#tp-lb-lay') && !document.querySelector('#lbm.on'); }); await pg.evaluate(() => { window.__access = true; }); await f.evaluate(() => tpRender()); return r && await pg.evaluate(() => window.__asked === 0); })());
+    await f.evaluate(() => tpsOpen(2)); await f.click('#tps-lb'); await f.waitForSelector('.lbm-exp');
+    const l0 = await layout(f);
+    check('K52 no name, nothing selected, nothing applied by opening', await f.evaluate(() => !document.querySelector('.lbm-exp.on') && document.querySelector('#lbm-ok').disabled) && await layout(f) === l0);
+    await pick(f, 'big'); check('K52 a 384-well map is not offered to 96-well reads', await f.$eval('[data-row="0"] option[value="0"]', o => o.disabled) && await f.$eval('#lbm-ok', e => e.disabled));
+    await f.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/plain', 'Time (min)\tA1\tA2\tA3\tA4\n0\t1\t2\t3\t4\n10\t1\t2\t3\t4\n20\t1\t2\t3\t4'); document.querySelector('.lbm-x').focus(); document.querySelector('.lbm-x').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+    await new Promise(r => setTimeout(r, 300));
+    check('K52 a paste does not reach the page behind', await f.evaluate(() => TP.plates.length === 1));
+    await pg.keyboard.press('Escape'); await new Promise(r => setTimeout(r, 300));
+    check('K52 from Setup, Escape returns to the same step', await f.evaluate(() => tpsKit().isOpen() && tpsKit().step === 2 && !document.querySelector('#lbm.on')));
+    await f.click('#tps-lb'); await f.waitForSelector('.lbm-exp'); await pick(f, 'two'); await use(f);
+    check('K52 from Setup, using a layout comes back to the step with it on the plate', await f.evaluate(() => tpsKit().isOpen() && tpsKit().step === 2 && /D1/.test(document.querySelector('#tps-ctls input[data-role="veh"]').value)));
+    await f.evaluate(() => tpsKit().close()); await load(f, 1, { name: 'SP_TC20260101_B read' }); await dialog(f); await f.waitForSelector('.lbm-exp.on');
+    check('K52 the experiment with the longest code in the plate’s name is preselected, and nothing is applied', await f.$eval('.lbm-exp.on', e => e.dataset.exp) === 'two' && await f.evaluate(() => Object.values(TP.plates[0].wells).every(w => !w.compound)));
+    check('K52 no page errors', !errs.length, errs.slice(0, 3).join(' | ')); await c.close(); }
+} catch (e) { findings.push('✗ K49 the checks ran to the end: ' + String(e && e.message || e).split('\n')[0]); console.log(findings[findings.length - 1]); }
+finally { if (lbServer) { lbServer.closeAllConnections(); lbServer.close(); } }
 
 await browser.close();
 if (findings.length) { console.log('\n' + findings.length + ' finding(s), ' + passed + ' checks passed.'); process.exit(1); }

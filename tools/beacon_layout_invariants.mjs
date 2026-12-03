@@ -81,7 +81,7 @@ async function open(url = '/host') {
   await f.evaluate(() => bRenderAll());
   return { ctx, pg, f, errs };
 }
-const openDialog = async f => { await f.click('#bn-lb'); await f.waitForSelector('.blb-exp', { timeout: 20000 }); };
+const openDialog = async f => { await f.click('#bn-lb'); await f.waitForSelector('.lbm-exp', { timeout: 20000 }); };
 const pick = async (f, id) => { await f.click(`[data-exp="${id}"]`); };
 const mapNow = (f, i = 0) => f.evaluate(i => { const pl = state.plates[i], o = {}; Object.keys(pl.map).forEach(p => { const m = pl.map[p]; o[p] = m.k === 'cpd' ? [bSeriesById(m.s).name, m.c] : m.k; }); return o; }, i);
 
@@ -93,14 +93,14 @@ if (run('LY5')) await guard('LY5', async () => {
   check('LY5', 'in dHUB: a button', await f.evaluate(() => !document.getElementById('bn-lb').hidden));
   check('LY5', 'Labbook not loaded before it is asked for', await pg.evaluate(() => window.__asked === 0 && !document.getElementById('frame-labbook').getAttribute('src')));
   await pg.evaluate(() => { window.__access = false; });
-  check('LY5', 'no access: no button, and the call does nothing', await f.evaluate(() => { bRenderAll(); bsOpen(2); const none = !document.getElementById('bs-lb'); bsClose(); bLbOpen(); return none && document.getElementById('bn-lb').hidden && !document.querySelector('#blb.on'); }) && await pg.evaluate(() => window.__asked === 0));
+  check('LY5', 'no access: no button, and the call does nothing', await f.evaluate(() => { bRenderAll(); bsOpen(2); const none = !document.getElementById('bs-lb'); bsClose(); bLbOpen(); return none && document.getElementById('bn-lb').hidden && !document.querySelector('#lbm.on'); }) && await pg.evaluate(() => window.__asked === 0));
   await ctx.close();
 });
 
 if (run('LY1')) await guard('LY1', async () => {
   const { ctx, f, errs } = await open(); await openDialog(f); await pick(f, 'm');
-  const text = await f.$eval('#blb-main', e => e.textContent);
-  await f.click('#blb-ok');
+  const text = await f.$eval('#lbm-main', e => e.textContent);
+  await f.click('#lbm-ok');
   const m = await mapNow(f);
   const want = { A1: 'noLigand', A2: 'noLigand', A3: 'noSubstrate', A4: 'mock', A5: 'donorOnly', A6: 'acceptorOnly', A8: 'veh', A9: 'veh', A10: 'veh', B1: ['Cmpd-1', 10000], B2: ['Cmpd-1', 10000], B3: ['Cmpd-1', 0.508], B4: ['Cmpd-1', 25] };
   Object.keys(want).forEach(p => check('LY1', p, JSON.stringify(m[p]) === JSON.stringify(want[p]), m[p]));
@@ -111,7 +111,7 @@ if (run('LY1')) await guard('LY1', async () => {
 });
 
 if (run('LY2')) await guard('LY2', async () => {
-  const { ctx, f } = await open(); await openDialog(f); await pick(f, 'p'); await f.click('#blb-ok');
+  const { ctx, f } = await open(); await openDialog(f); await pick(f, 'p'); await f.click('#lbm-ok');
   const m = await mapNow(f);
   check('LY2', 'two pairs, two series', m.C1[0] === 'Cmpd-1 · N1 + H' && m.E1[0] === 'Cmpd-1 · N2 + H', [m.C1, m.E1]);
   const rules = await f.evaluate(() => state.plates[0].norm.map(r => r.x.slice().sort().join() + ' / ' + r.y.slice().sort().join()).sort());
@@ -119,14 +119,14 @@ if (run('LY2')) await guard('LY2', async () => {
   // the numbers: pair 1's DMSO reads twice pair 2's; each dose reads its own DMSO, so relative to its own it is 1
   const rel = await f.evaluate(() => { const pl = state.plates[0]; Object.keys(pl.map).forEach(p => { pl.donor[p] = 1000; pl.acceptor[p] = /^[CD]/.test(p) ? 200 : 100; }); bAfterChange(); return bDoseData(true).groups.map(g => g.pts.map(q => q.reps.map(r => +r.v.toFixed(3)))).flat(2); });
   check('LY2', 'each pair is relative to its own DMSO', rel.length === 8 && rel.every(v => v === 1), rel);
-  await f.evaluate(() => bClearCore()); await openDialog(f); await pick(f, 'l'); await f.click('#blb-ok');
+  await f.evaluate(() => bClearCore()); await openDialog(f); await pick(f, 'l'); await f.click('#lbm-ok');
   const a = await mapNow(f, 0), b = await mapNow(f, 1);
   check('LY2', 'two cell lines, two series', a.C1 && b.C1 && a.C1[0] === 'Cmpd-1 · HEK293' && b.C1[0] === 'Cmpd-1 · HeLa', [a.C1, b.C1]);
-  await f.evaluate(() => bClearCore()); await openDialog(f); await pick(f, 's'); await f.click('#blb-ok');
+  await f.evaluate(() => bClearCore()); await openDialog(f); await pick(f, 's'); await f.click('#lbm-ok');
   const s = await mapNow(f), names = ['B1', 'B2', 'B3'].map(p => s[p] && s[p][0]);
   check('LY2', 'a screen column is a compound', new Set(names).size === 3 && ['C', 'D', 'E'].every(l => [1, 2, 3].every(c => s[l + c] && s[l + c][0] === names[c - 1])), s);
   await f.evaluate(() => bClearCore()); await openDialog(f); await pick(f, 'o');
-  const t = await f.$eval('#blb-main', e => e.textContent), off = await f.$eval('#blb-ok', e => e.disabled);
+  const t = await f.$eval('#lbm-main', e => e.textContent), off = await f.$eval('#lbm-ok', e => e.disabled);
   check('LY2', 'an unnamed dose in no block is left out, not pooled', off && /no block/.test(t), t.slice(0, 400));
   await ctx.close();
 });
@@ -138,12 +138,12 @@ if (run('LY3')) await guard('LY3', async () => {
   const r0 = await reads(), m0 = await mapNow(f);
   await openDialog(f); await pick(f, 'g');
   check('LY3', 'a 384 layout is not offered to 96-well readings', await f.$eval('[data-row="0"] option[value="0"]', o => o.disabled));
-  await pick(f, 'p'); await f.selectOption('[data-row="1"]', '-1'); await f.click('#blb-ok');
+  await pick(f, 'p'); await f.selectOption('[data-row="1"]', '-1'); await f.click('#lbm-ok');
   check('LY3', 'the readings are as they were', await reads() === r0);
   check('LY3', 'a plate not chosen is untouched', JSON.stringify(await mapNow(f, 1)) === JSON.stringify({ A1: 'veh' }), await mapNow(f, 1));
   await f.evaluate(() => bUndo());
   check('LY3', 'Undo gives the old layout back', JSON.stringify(await mapNow(f)) === JSON.stringify(m0) && await f.evaluate(() => state.series.length === 0));
-  await f.evaluate(() => bClearCore()); await openDialog(f); await pick(f, 'p'); await f.click('#blb-ok');
+  await f.evaluate(() => bClearCore()); await openDialog(f); await pick(f, 'p'); await f.click('#lbm-ok');
   const before = await mapNow(f);
   const ok = await f.evaluate(() => { const grid = v => Array.from({ length: 8 }, () => Array(12).fill(v).join('\t')).join('\n'); bPasteText(grid(1000)); bPasteText(grid(100)); return state.plates.length === 1 && bComplete(state.plates[0]); });
   check('LY3', 'readings pasted after the layout keep it', ok && JSON.stringify(await mapNow(f)) === JSON.stringify(before));
@@ -153,18 +153,18 @@ if (run('LY3')) await guard('LY3', async () => {
 if (run('LY4')) await guard('LY4', async () => {
   const { ctx, pg, f } = await open();
   await openDialog(f);
-  check('LY4', 'no name, nothing selected', await f.evaluate(() => !document.querySelector('.blb-exp.on') && document.getElementById('blb-ok').disabled));
+  check('LY4', 'no name, nothing selected', await f.evaluate(() => !document.querySelector('.lbm-exp.on') && document.getElementById('lbm-ok').disabled));
   check('LY4', 'an experiment with no plate is not listed', await f.evaluate(() => !document.querySelector('[data-exp="n"]')));
   for (let i = 0; i < 14; i++) await pg.keyboard.press('Tab');
-  check('LY4', 'Tab stays in the dialog', await f.evaluate(() => !!document.activeElement.closest('#blb')));
+  check('LY4', 'Tab stays in the dialog', await f.evaluate(() => !!document.activeElement.closest('#lbm')));
   // ⌘V on a button of the dialog must not wake the plate's paste (it moves the focus to its hidden box).
-  await f.focus('.blb-x'); await pg.keyboard.press('ControlOrMeta+v');
-  check('LY4', '⌘V does not reach the plate', await f.evaluate(() => document.activeElement.classList.contains('blb-x')));
+  await f.focus('.lbm-x'); await pg.keyboard.press('ControlOrMeta+v');
+  check('LY4', '⌘V does not reach the plate', await f.evaluate(() => document.activeElement.classList.contains('lbm-x')));
   await pg.keyboard.press('Escape');
-  check('LY4', 'Escape closes it', await f.evaluate(() => !document.querySelector('#blb.on')));
+  check('LY4', 'Escape closes it', await f.evaluate(() => !document.querySelector('#lbm.on')));
   await f.evaluate(() => { state.plates[0].file = 'SP_NB20260101_CRBN_read2.xlsx'; bAfterChange(); });
-  await openDialog(f); await f.waitForSelector('.blb-exp.on');
-  check('LY4', 'the longest code in the file name is preselected', await f.$eval('.blb-exp.on', e => e.dataset.exp) === 'q');
+  await openDialog(f); await f.waitForSelector('.lbm-exp.on');
+  check('LY4', 'the longest code in the file name is preselected', await f.$eval('.lbm-exp.on', e => e.dataset.exp) === 'q');
   check('LY4', 'a match applies nothing', await f.evaluate(() => Object.keys(state.plates[0].map).length === 0));
   await pg.keyboard.press('Escape');
   await ctx.close();
@@ -172,8 +172,8 @@ if (run('LY4')) await guard('LY4', async () => {
   const s = await open();
   // opened once from the Plate tab before Setup has ever been drawn, so this dialog's listener is the older of the two
   await openDialog(s.f); await s.pg.keyboard.press('Escape');
-  await s.f.evaluate(() => bsOpen(2)); await s.f.click('#bs-lb'); await s.f.waitForSelector('.blb-exp'); await s.pg.keyboard.press('Escape'); await s.pg.waitForTimeout(250);
-  check('LY4', 'from Setup, Escape returns to the same step', await s.f.evaluate(() => bsK.isOpen() && bsK.step === 2 && !document.querySelector('#blb.on')));
+  await s.f.evaluate(() => bsOpen(2)); await s.f.click('#bs-lb'); await s.f.waitForSelector('.lbm-exp'); await s.pg.keyboard.press('Escape'); await s.pg.waitForTimeout(250);
+  check('LY4', 'from Setup, Escape returns to the same step', await s.f.evaluate(() => bsK.isOpen() && bsK.step === 2 && !document.querySelector('#lbm.on')));
   await s.ctx.close();
 });
 

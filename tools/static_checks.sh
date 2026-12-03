@@ -43,6 +43,7 @@ run "Sheet kit"                        "$PY" tools/sync_sheetkit.py --check
 run "Statistics kit"                   "$PY" tools/sync_statskit.py --check
 run "Pattern kit"                      "$PY" tools/sync_patternkit.py --check
 run "Edge-effect kit"                  "$PY" tools/sync_edgekit.py --check
+run "Labbook layout kit"               "$PY" tools/sync_lbmapkit.py --check
 run "Spelling kit"                      "$PY" tools/sync_spellkit.py --check
 run "Structure kit (ACS 1996)"         "$PY" tools/sync_chemkit.py --check
 run "Results table kit"                "$PY" tools/sync_resultskit.py --check

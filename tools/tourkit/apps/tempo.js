@@ -24,6 +24,7 @@
         lead: 'The plate as it was read: which well is what, and the reads of each. Two experiments share it: a kinetic degradation and a time course.',
         do: ['Pick the experiment on the two cards (or the **Experiment** switch once a plate is open).',
           '**Setup** walks through Reads · Time · Controls · Compounds · Review. On **Controls**, drag a box over the plate to mark Vehicle, Background, Blank or Left out.',
+          'Inside dHUB, **Layout from Labbook** (Setup › Controls, or the Plate tab) takes an experiment’s plate map: compounds, concentrations, vehicle and background wells.',
           'Or drop a ProNect export (`normalized_data.json` with `raw_kinetic.csv`) or a GloMax time-course file; the layout travels with a ProNect file.',
           'Doses can be molar (nM) or by mass (ng/mL, µg/mL, mg/mL) — mass is for a time course.'],
         ref: [['Vehicle', 'The wells everything is divided by (DMSO). In a time course they are the **control**.'],
