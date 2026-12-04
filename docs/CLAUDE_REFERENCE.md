@@ -9587,6 +9587,8 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
   placeholder printing as `<code>_Picklist.csv`, and a list item holding only a list (two bullets). Words only.
 - A results table (BCA) now suppresses "No results attached yet".
 - Guards: T25–T27 (`tools/labbook_style_invariants.mjs`), proven against the previous build. R4 skips the inputs panel.
-- Audit method: every preset built plus every run of the 23 Nov backup, a census of computed sizes by role. Left alone: three finished runs
-  (Aug–Sep) still carry unnumbered prose followed by a numbered recap of old tick lists.
+- Audit method: every preset built plus every run of the 23 Nov backup, a census of computed sizes by role. The old tick recaps and unnumbered
+  prose in four finished runs were cleaned in the live notebook the same day, at Jon's yes (originals in that browser's localStorage,
+  `lb_clean_originals_20261204`). The local `Backup/` stopped at 23 Nov: audit the live notebook when it is behind.
+  A floating picture does not move with the text: after a size change, check no `floatImgs` picture covers a line.
   Presets and unfinished runs with that shape in `Seed + compounds` are rewritten as one numbered list (`_recapOnce`).
