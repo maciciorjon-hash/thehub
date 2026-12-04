@@ -44,7 +44,7 @@
 
       { id: 'setup', label: 'Setup', sel: '#bs-open', go: function(){ switchTab('plate'); },
         lead: 'The way in, five steps with Back and Next: **Assay · Readings · Controls · Compounds · Review**. It opens by itself the first time, and any time from the **Setup** button.',
-        do: ['**Assay** — the analysis name, protein–protein or displacement, the plate format and optional notes (target, cell line, time point).',
+        do: ['**Assay** — the Assay ID, protein–protein or displacement, the plate format and optional notes (target, cell line, time point).',
           '**Readings** — drop the Excel files, paste from Excel, or type the values into a grid.',
           '**Controls** — say where each control is (`A1:D1`); the plate beside it shows what you typed.',
           '**Compounds** — paste the names, give the top concentration, dilution, points and replicates, and place them; **Review** lists what is still missing.'],

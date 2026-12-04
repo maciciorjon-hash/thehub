@@ -135,8 +135,11 @@ for (const [id, A] of Object.entries(APPS)) {
   check(`M4 ${id}: an Excel workbook and "Plot as image (.png)" are in the menu`, items.some(i => i.t === 'Excel workbook') && items.some(i => i.t === 'Plot as image (.png)'), items.map(i => i.t));
   check(`M4 ${id}: every item has a title and says what it makes`, items.every(i => i.t && i.s), items.filter(i => !i.t || !i.s).map(i => i.t));
   if (id === 'lumina') {   // Units and Export: one at a time
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);   // the open Export menu lies over the Units button
     await pg.click('#rs-units-btn'); await pg.waitForTimeout(200);
-    check(`M3 lumina: Units and Export are never both open`, (await isOpen(pg, '#rs-units')) && !(await isOpen(pg, '#rs-exp')));
+    const u1 = await isOpen(pg, '#rs-units');
+    await pg.click('#rs-exp-btn'); await pg.waitForTimeout(200);
+    check(`M3 lumina: Units and Export are never both open`, u1 && (await isOpen(pg, '#rs-exp')) && !(await isOpen(pg, '#rs-units')));
   }
   await pg.keyboard.press('Escape');
   // M5 ── Setup after the tabs

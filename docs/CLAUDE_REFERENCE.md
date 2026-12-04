@@ -9592,3 +9592,20 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
   `lb_clean_originals_20261204`). The local `Backup/` stopped at 23 Nov: audit the live notebook when it is behind.
   A floating picture does not move with the text: after a size change, check no `floatImgs` picture covers a line.
   Presets and unfinished runs with that shape in `Seed + compounds` are rewritten as one numbered list (`_recapOnce`).
+
+## Data apps: one plate, one tab row, one Setup (2026-12-04, PK1–PK14)
+
+- **PlateKit** (`tools/platekit/plate.css`, `tools/sync_platekit.py`, in `static_checks.sh`) is the plate card of Lumina, Beacon and Tempo.
+  Tempo's Plate tab was rebuilt on it. Edit the kit, never the copies.
+- **Tab row:** `.tab-end` (MenuKit CSS) closes it: Analysis settings (Lumina, Tempo), then Export. The row needs `overflow:visible` or the
+  menu is clipped. Lumina's `rs-set-btn` / `rs-exp-btn` moved there (`lmOpenSettings`, `lmExportMenu`); Beacon's Export is static (`bExportMenu`).
+- **Export order:** workbook, tables to paste, files, curves, picture, app-specific. Tempo's results card lost its duplicate Copy table / Excel.
+- **Setup:** Assay · Readings · Controls · Compounds · Review. Tempo's Reads + Time became Assay + Readings; the time sections live in
+  `#tps-time` and are redrawn by `tpsTimeSync` (never under the focus). An Assay ID typed before any read waits in `TPS.form.id`.
+- **Lumina bounds** (`_lmBound`, `_flagWords`): screen only. `getResultColumns`, the workbook and `luminaResultRows` are unchanged.
+- Bugs found on the way: Beacon's done steps had an empty tick and no right-click on a well; double-click did nothing in Lumina and Beacon and
+  their arrows died after a click (pointer capture / no focus); ⌘Z after Lumina's Clear all lost the name; Tempo's empty Plate tab overlapped;
+  Lumina's Setup legend drew one swatch.
+- Kit rules found by the other suites: a finished step's tick is `--accent` with the number left out of the markup (never `font-size:0`);
+  text in a well is never under 10px (dark sweep at 1024×768); segmented controls in the plate card are 32px with their border.
+- Open, and Jon's call: `docs/DATA_APPS_UNIFICATION_PLAN_2026-12-04.md` (Echo untouched; the plate's step order and panel modes still differ).

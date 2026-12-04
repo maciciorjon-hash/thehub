@@ -471,7 +471,7 @@ try {
         // 1 clickable and not natively focusable: it must carry a tabindex (and a name)
         document.querySelectorAll('[onclick]').forEach(e => { if (!vis(e) || e.closest('#tp-tip')) return; if (/^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY|LABEL)$/i.test(e.tagName)) return; if (e.tabIndex < 0 && !e.querySelector('button,a,input,select')) out.push('mouse only: ' + d(e)); });
         // 2 a button / chip a pointer lands on is at least 24 px each way (WCAG 2.2 target size)
-        document.querySelectorAll('button,[role=button],.wchip,.pchip .x,.pill[tabindex]').forEach(e => { if (!vis(e) || e.closest('.tab-ink,svg')) return; const r = e.getBoundingClientRect(); if (r.height < 23.5 || r.width < 23.5) out.push('small ' + Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + d(e)); });
+        document.querySelectorAll('button,[role=button],.wchip,.lm-ptab .pt-x,.pill[tabindex]').forEach(e => { if (!vis(e) || e.closest('.tab-ink,svg')) return; const r = e.getBoundingClientRect(); if (r.height < 23.5 || r.width < 23.5) out.push('small ' + Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + d(e)); });
         // 3 a pill's ink on its own tint: 4.5:1 in both themes
         const lum = c => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
         const rgb = s => { const m = s.match(/[\d.]+/g).map(Number); return m; };
@@ -801,7 +801,7 @@ try {
       o.qc = /Rule 1/.test(document.getElementById('pane-plate').textContent);
       tpUndo(); await new Promise(r => setTimeout(r, 600)); o.undone = tpRules(p).length === 0; tpRedo(); await new Promise(r => setTimeout(r, 600)); o.redone = tpRules(p).length === 1;
       // turning a control well into background takes it out of the rule
-      TP.wsel = new Set([Y[0]]); tpRenderPlate(); document.getElementById('tp-sr').value = 'bkg'; tpApplySel(); await new Promise(r => setTimeout(r, 600)); o.yGone = tpRules(p)[0].y.join() === Y[1];
+      TP.wsel = new Set([Y[0]]); tpRenderPlate(); tpMarkRole('bkg'); await new Promise(r => setTimeout(r, 600)); o.yGone = tpRules(p)[0].y.join() === Y[1];
       tpNormDelete(0); await new Promise(r => setTimeout(r, 600)); o.deleted = tpRules(p).length === 0 && !p.norm;
       // Setup › Controls: the rules typed
       tpsOpen(2); await new Promise(r => setTimeout(r, 500)); document.getElementById('tps-rx').value = 'A1:A2'; document.getElementById('tps-ry').value = 'A3'; document.getElementById('tps-radd').click(); await new Promise(r => setTimeout(r, 200));
@@ -1075,7 +1075,7 @@ try {
       o.text = [tpDoseText(0.1, 'mass'), tpDoseText(1, 'mass'), tpDoseText(2500, 'mass'), tpDoseText(0.0005, 'mass'), tpDoseText(1000), tpDoseText(0.5)].join(' | ');
       const p = tpPlate(), pick = ['A7', 'A8', 'B7', 'B8', 'C7', 'C8']; Object.keys(p.wells).forEach(id => { if (pick.indexOf(id) >= 0) { const w = p.wells[id]; w.kind = 'sample'; delete w.role; w.compound = ''; w.conc = null; delete w.cu; } });
       // typed in the well editor: 100 ng/mL
-      TP.wsel = new Set(['A7', 'A8']); tpRenderPlate(); document.getElementById('tp-sr').value = 'dose'; document.getElementById('tp-sc').value = 'Dox2'; document.getElementById('tp-sn').value = '100'; document.getElementById('tp-su').value = 'ng/mL'; tpApplySel(); await wait(400);
+      TP.wsel = new Set(['A7', 'A8']); tpRenderPlate(); tpSetMode('cpd'); document.getElementById('tp-sc').value = 'Dox2'; document.getElementById('tp-sn').value = '100'; document.getElementById('tp-su').value = 'ng/mL'; tpApplySel(); await wait(400);
       o.e1 = [p.wells.A7.conc, p.wells.A7.cu]; o.opts = [...document.querySelectorAll('#tp-su option')].map(x => x.value).join();
       // and back as it was typed
       TP.wsel = new Set(['A7']); tpRenderPlate(); o.shown = [document.getElementById('tp-sn').value, document.getElementById('tp-su').value];
@@ -1420,7 +1420,7 @@ try {
     TP.plates = [one]; TP.res = {}; TP.pi = 0; TP.sel.comp = null; await tpRunPlate(one); const s = tpRes().compounds[0];
     o.one = !!(s.ref && s.ref.K > 0) && s.cref == null && tpLabbookRows(one, tpRes()).length === 0; scan(); o.label = tpAxConc(null) === 'no dose';
     // a vehicle well made a compound does not keep 0 as its concentration
-    TP.plates = [tpSynthPlate({ seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 60 })]; TP.res = {}; TP.pi = 0; await tpRunPlate(TP.plates[0]); tpTab('plate'); TP.wsel = new Set(['H1']); tpRenderPlate(); document.querySelector('#tp-sr').value = 'dose'; document.querySelector('#tp-sc').value = 'Degrader-A'; tpApplySel(); o.veh = TP.plates[0].wells.H1.conc === null;
+    TP.plates = [tpSynthPlate({ seed: 5, compounds: tpSynthDemoSpecs().slice(0, 1), reads: 60 })]; TP.res = {}; TP.pi = 0; await tpRunPlate(TP.plates[0]); tpTab('plate'); TP.wsel = new Set(['H1']); tpRenderPlate(); tpSetMode('cpd'); document.querySelector('#tp-sc').value = 'Degrader-A'; tpApplySel(); o.veh = TP.plates[0].wells.H1.conc === null;
     o.bad = bad; return o;
   });
   check('K43 a compound well with no concentration is a trace, not a dose: the dose–response and the K fit are those of the rest, it cannot be forced in, one such trace still has its K, no view shows NaN, and a vehicle well turned compound does not keep 0', K43.mm && K43.dr && K43.row && K43.force && K43.one && K43.label && K43.veh && !K43.bad.length, JSON.stringify(K43));
