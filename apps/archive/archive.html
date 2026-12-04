@@ -1663,6 +1663,17 @@ var PrintKit = (function(){
         <div id="wb-result"></div>
       </div>
       <div class="calc-box">
+        <div class="calc-box-title">Sample prep: LDS + DTT</div>
+        <div class="calc-source">4× LDS and 10× DTT, each 1× in the final sample</div>
+        <div class="grid-2" style="gap:10px;margin-bottom:10px">
+          <div class="field"><label>Number of samples</label><input type="number" id="wb-sp-n" value="8" min="1" step="1" oninput="calcWBSample()"></div>
+          <div class="field"><label>Lysate per sample (µL)</label><input type="number" id="wb-sp-lys" value="20" min="0" step="any" oninput="calcWBSample()"></div>
+          <div class="field"><label>Final volume per sample (µL, optional)</label><input type="number" id="wb-sp-fin" value="" min="0" step="any" oninput="calcWBSample()"></div>
+          <div class="field"><label>Excess multiplier</label><input type="number" id="wb-sp-ex" value="1.1" min="1" step="0.05" oninput="calcWBSample()"></div>
+        </div>
+        <div id="wb-sp-result"></div>
+      </div>
+      <div class="calc-box">
         <div class="calc-box-title">Antibody dilution</div>
         <div class="calc-source">Volume of antibody to add to blocking/diluent buffer for each incubation</div>
         <div class="grid-2" style="gap:10px;margin-bottom:10px">
@@ -5665,7 +5676,26 @@ function calcWesternBlot() {
     '<tr class="tot"><td>Total lysis buffer</td><td>' + total.toFixed(1) + ' µL</td><td>' + volPerWell + ' µL/well × ' + n + ' wells' + _ovx(excess) + '</td></tr></table>' +
     '<div class="proto-note" style="margin-top:8px;margin-bottom:0">Prepare on ice; add to washed cells; incubate 10 min in fridge, redistributing once.</div>';
   calcWBAb();
+  calcWBSample();
   renderExportPanel('westernblot', generateWesternBlotSteps());
+}
+// 4× LDS and 10× DTT, each 1× in the final sample; with no final volume typed there is no top-up.
+function _wbSample(){
+  var n=gdn('wb-sp-n')||0, L=gdn('wb-sp-lys')||0, ex=gdn('wb-sp-ex')||1.1, fin=gdn('wb-sp-fin')||0;
+  var T=fin>0?fin:L/(1-1/4-1/10), lds=T/4, dtt=T/10, top=T-L-lds-dtt; if(Math.abs(top)<1e-6) top=0;
+  return {n:n, L:L, ex:ex, T:T, lds:lds, dtt:dtt, top:top, mix:lds+dtt+Math.max(0,top), ok:n>0&&L>0};
+}
+function calcWBSample(){
+  var el=document.getElementById('wb-sp-result'); if(!el) return;
+  var M=_wbSample(), k=M.n*M.ex;
+  if(!M.ok){ el.innerHTML='<div class="proto-note">Type the number of samples and the lysate per sample.</div>'; refreshExportPanel('westernblot'); return; }
+  var row=function(nm,per){ return '<tr><td>'+nm+'</td><td>'+per.toFixed(2)+' µL</td><td style="color:var(--accent-ink)">'+(per*k).toFixed(1)+' µL</td></tr>'; };
+  el.innerHTML='<table class="proto-table" style="margin-top:10px"><tr><th>Component</th><th>Per sample</th><th>Mix for '+M.n+_ovx(M.ex)+'</th></tr>'
+    +'<tr><td>Lysate</td><td>'+M.L.toFixed(2)+' µL</td><td>—</td></tr>'
+    +row('4× LDS sample buffer',M.lds)+row('10× DTT',M.dtt)+(M.top>0?row('RIPA buffer',M.top):'')
+    +'<tr class="tot"><td>Mix to add</td><td>'+M.mix.toFixed(2)+' µL</td><td>'+(M.mix*k).toFixed(1)+' µL</td></tr></table>'
+    +(M.top<0?'<div class="proto-note">The lysate and the two buffers do not fit in '+M.T.toFixed(1)+' µL.</div>':'');
+  refreshExportPanel('westernblot');
 }
 function calcWBAb(){
   var vol=gdn('wb-ab-vol')||10, n=gdn('wb-ab-n')||1, pri=gdn('wb-ab-pri')||1000, sec=gdn('wb-ab-sec')||5000;
@@ -5678,6 +5708,11 @@ function calcWBAb(){
     +'</div>';
   refreshExportPanel('westernblot');
 }
+function _wbSampleSteps(){ var M=_wbSample(), k=M.n*M.ex;
+  return {label:'Sample prep ('+M.n+' samples)', bullets:M.ok?[
+    'Lysate per sample: '+M.L.toFixed(2)+' µL',
+    'Mix: '+(M.lds*k).toFixed(1)+' µL 4× LDS + '+(M.dtt*k).toFixed(1)+' µL 10× DTT'+(M.top>0?(' + '+(M.top*k).toFixed(1)+' µL RIPA buffer'):''),
+    'Add '+M.mix.toFixed(2)+' µL per sample ('+M.T.toFixed(2)+' µL final)']:['Type the number of samples and the lysate per sample.']}; }
 function generateWesternBlotSteps() {
   var volPerWell = gdn('wb-format') || 75, n = gdn('wb-n') || 6, piDil = gdn('wb-pi') || 100, benzDil = gdn('wb-benz') || 1000, excess = gdn('wb-excess') || 1.1;
   var total = volPerWell * n * excess;
@@ -5691,6 +5726,7 @@ function generateWesternBlotSteps() {
     'Total: ' + total.toFixed(1) + ' µL (' + volPerWell + ' µL/well × ' + n + ' wells' + _ovx(excess) + ')',
     'Prepare on ice; add to washed cells; incubate 10 min in fridge, redistributing once'
   ]},
+  _wbSampleSteps(),
   { label: 'Antibody dilution' + (abN>1?(' ('+abN+' membranes)'):''), bullets: [
     'Primary (1:' + abPri + '): ' + fmt(abVolUL/abPri,2) + ' µL antibody in ' + abVol + ' mL diluent' + (abN>1?(' → '+fmt(abVolUL/abPri*abN,2)+' µL in '+fmt(abVol*abN,1)+' mL total'):''),
     'Secondary (1:' + abSec + '): ' + fmt(abVolUL/abSec,2) + ' µL antibody in ' + abVol + ' mL diluent' + (abN>1?(' → '+fmt(abVolUL/abSec*abN,2)+' µL in '+fmt(abVol*abN,1)+' mL total'):'')

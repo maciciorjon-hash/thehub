@@ -209,7 +209,7 @@
 //   B64 echo step         The Echo compound step has inputs and says only what they say: every preset and the library carry the echo calculator (plates, compounds, concentrations, replicates, DMSO — fed by the setup), the words quote its boxes, and no step names a time or a rule nobody recorded ("allow about 3 h", "working window", "first thing", "keep DMSO at or below", a backfill to load). A box left empty reads "—", never a hidden default. A run not started takes the new step; a ticked, noted, typed-wait or finished one is left as written.
 //   B67 hours from setup  The hours of a treatment are the setup's Treatment (h), not words in the step: no step says "note the time" (the chip and the timer do), the Echo step writes no number of hours, and the read is as many days after the compound as the hours say (6 h → the same day, 20 h → the next), for a new run, an edited setup and a run made before — never over a read someone moved by hand or one with a tick.
 //   B69 nb 384            NanoBRET SPARK screen on 384 wells drawn as Jon draws it (NB_SPARK_SCREEN384 live, NB_SPARK_SCREEN384_PERM): only the 136 wells in use are seeded, controls in row B in fours with a gap (-ligand, donor, acceptor, mock), 12 compounds in triplicate across columns 2-19 with the series down the rows in two bands (D-F, G-I), a 12-well DMSO block touching them in columns 20-21, nothing else filled; the mix spiked into the cells (4 µL inside the 36), live compounds the same day after a 2 h wait, permeabilised digitonin 4 µL then the compound 4.44 µL onto 40 µL; no edge flag
-//   B68 turboid           PR_TURBOID (Jon's TurboID proteomics): 8 six-well plates (4 replicates x a 6-condition bait plate and a 4-condition control plate), each step's wells equal the plate map's (24/16 seeded, 4+12+8+8+8 medium swaps = 40, 16 MLN4924, 20+16 biotin, 40 lysed), the design's media/dox/biotin/MLN4924 per condition, days 0,0,1x5,2x6, waits 900/240/60 = 20 h from T0 to lysis, the control biotin starting from 2,002 µL, dox dilutions equal the setup's ng/mL
+//   B68 turboid           PR_TURBOID (Jon's TurboID proteomics): 8 six-well plates (4 replicates x a 6-condition bait plate and a 4-condition control plate), each step's wells equal the plate map's (24/16 seeded, 4+12+8+8+8 medium swaps = 40, 16 MLN4924, 20+16 biotin, 40 lysed), the design's media/dox/biotin/MLN4924 per condition, days 0,0,1x5,2x6, waits 900/180/60 = 19 h from T0 to lysis, the control biotin starting from 2,002 µL, dox dilutions equal the setup's ng/mL
 //   B54 plate labels      Words round the plate: select wells and a dashed + sits beside the plate on all four sides over exactly the selected columns/rows; a label
 //                            is typed, edited, removed and undone; a wider one stacks outside a narrower one; nothing written round the plate sits on a well, a header or
 //                            another label; the card, the PNG, the print table and a copied layout all carry it. (the plate map could not say what a column was)
@@ -612,6 +612,7 @@ async function suite(opts) {
     C.fields.forEach(f => {
       if (owned[f.k] || f.t === 'cellline' || f.t === 'format') return;   // owned: I8; these two rescale on purpose
       if (f.show && !f.show(m.calc.inputs)) return;                        // a box that is not drawn cannot be typed into
+      if (f.t === 'lanes' || f.t === 'abs' || f.t === 'gelmap') return;    // sheets and a picture, not one box: labbook_audit L38 types into them
       const cur = m.calc.inputs[f.k];
       let val;
       if (f.t === 'check') val = !cur;
@@ -2687,18 +2688,18 @@ async function suite(opts) {
         }
         if (key === 'WB') {
           const sp = e.blocks.find(b => b.calc && b.calc.kind === 'spike'), seed = e.blocks.find(b => b.calc && b.calc.kind === 'seed');
-          const mp = e.blocks.filter(b => b.calc && b.calc.kind === 'mixparts');
+          const mp = e.blocks.filter(b => b.calc && (b.calc.kind === 'mixparts' || b.calc.kind === 'lds'));   // the lysis buffer and the sample prep
           if (sp.calc.inputs.wellVolUL !== seed.calc.inputs.volPerWell) bad('B45', 'WB', 'the compounds go into ' + sp.calc.inputs.wellVolUL + ' µL; the cells were seeded in ' + seed.calc.inputs.volPerWell);
           if (mp.length !== 2) bad('B45', 'WB', 'the lysis buffer and the sample buffer are not both calculators (' + mp.length + ')');
           // the setup asks how many samples; the compounds, the lysis buffer and the sample buffer are made for them
           if ([sp, ...mp].some(b => b.calc.inputs.nWells !== +e.setup.nSamples)) bad('B45', 'WB', 'the steps are made for ' + [sp, ...mp].map(b => b.calc.inputs.nWells).join('/') + ' wells; the setup says ' + e.setup.nSamples + ' samples');
           if (!/^\d+/.test(String(e.setup.nSamples))) bad('B45', 'WB', 'the setup does not ask how many samples');
-          // 96 samples is the 3,250 + 1,300 uL of the bench protocol; 60 is proportionally less
-          const sb = mp.find(b => /sample buffer/.test(b.calc.inputs.name)), tot = n => 43.1 * n * 1.1;
-          const vals = calcValuesOf(sb, e); if (!vals || vals.total.indexOf(nfmt(tot(+e.setup.nSamples))) !== 0) bad('B45', 'WB', 'the sample buffer total is ' + (vals && vals.total) + ', not ' + nfmt(tot(+e.setup.nSamples)) + ' µL for ' + e.setup.nSamples + ' samples');
+          // 20 µL of lysate a sample: LDS and DTT at 1× make 30.77 µL, so 10.77 µL of mix a sample, x 1.1
+          const sb = mp.find(b => b.calc.kind === 'lds'), tot = n => (20 / (1 - 1 / 4 - 1 / 10) - 20) * n * 1.1;
+          const vals = sb && calcValuesOf(sb, e); if (!vals || String(vals.mixTot).indexOf(nfmt(tot(+e.setup.nSamples))) !== 0) bad('B45', 'WB', 'the sample buffer mix is ' + (vals && vals.mixTot) + ', not ' + nfmt(tot(+e.setup.nSamples)) + ' µL for ' + e.setup.nSamples + ' samples');
           // Setup > Edit with another sample count reaches the steps
           { const prev = e.setup, next = JSON.parse(JSON.stringify(prev)); next.nSamples = 50; e.blocks = applySetupToBlocks(e.type, next, e.blocks, prev, e.presetKey); e.setup = next;
-            const nn = e.blocks.filter(b => b.calc && (b.calc.kind === 'spike' || b.calc.kind === 'mixparts')).map(b => b.calc.inputs.nWells);
+            const nn = e.blocks.filter(b => b.calc && (b.calc.kind === 'spike' || b.calc.kind === 'mixparts' || b.calc.kind === 'lds')).map(b => b.calc.inputs.nWells);
             if (nn.some(n => n !== 50)) bad('B45', 'WB edit', 'Setup > Edit to 50 samples left the steps at ' + nn.join('/'));
             const back = JSON.parse(JSON.stringify(e.setup)); back.nSamples = 96; e.blocks = applySetupToBlocks(e.type, back, e.blocks, e.setup, e.presetKey); e.setup = back; }
           // the plate map decides which wells: paint 40 wells and everything follows; a number typed over stays
@@ -3748,8 +3749,8 @@ async function suite(opts) {
       if (days !== '0,0,1,1,1,1,1,2,2,2,2,2,2') bad('B68', 'days', 'steps on days ' + days);
       const waits = e.blocks.map(b => b.waitMin || 0);
       const w = (re) => (blk(re) || {}).waitMin || 0;
-      if (w(/Dox medium, control line, Cys/) !== 900 || w(/MLN4924/) !== 240 || w(/Biotin pulse, control/) !== 60) bad('B68', 'waits', 'overnight ' + w(/Dox medium, control line, Cys/) + ' min, MLN4924 ' + w(/MLN4924/) + ' min, biotin ' + w(/Biotin pulse, control/) + ' min (want 900, 240, 60)');
-      if (waits.reduce((a, b) => a + b, 0) !== 1200) bad('B68', 'T0 to lysis', 'the waits add up to ' + waits.reduce((a, b) => a + b, 0) + ' min, not the 20 h of the design');
+      if (w(/Dox medium, control line, Cys/) !== 900 || w(/MLN4924/) !== 180 || w(/Biotin pulse, control/) !== 60) bad('B68', 'waits', 'overnight ' + w(/Dox medium, control line, Cys/) + ' min, MLN4924 ' + w(/MLN4924/) + ' min, biotin ' + w(/Biotin pulse, control/) + ' min (want 900, 180, 60)');
+      if (waits.reduce((a, b) => a + b, 0) !== 1140) bad('B68', 'T0 to lysis', 'the waits add up to ' + waits.reduce((a, b) => a + b, 0) + ' min, not the 19 h of the design (15 h, MLN4924 3 h, biotin 1 h)');
       // the control line's biotin starts from the well as the MLN4924 / DMSO left it, not from the bait line's biotin
       const ct = blk(/Biotin pulse, control/), bt = blk(/Biotin pulse, bait/);
       if (!ct || +ct.calc.inputs.wellVolUL !== 2002 || !(ct.calc.own || {}).wellVolUL) bad('B68', 'control biotin', 'starts from ' + (ct && ct.calc.inputs.wellVolUL) + ' µL, own ' + J(ct && ct.calc.own) + ' (want 2,002 µL typed: the wells hold 2,000 + the 2 µL of MLN4924 or DMSO)');

@@ -824,6 +824,7 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
         <div class="gd-acts">
           <label class="tb-chk"><input type="checkbox" id="gd-transparent" onchange="gdDraw()"> Transparent</label>
           <span id="gd-copy-msg" class="gd-copy-msg" style="display:none;">Copied!</span>
+          <button type="button" class="btn btn-sec pd-tb-btn" onclick="gdSendLabbook()" title="Set this gel as the gel map of a Western in Labbook, with its lane labels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>Send to Labbook</button>
           <button type="button" class="btn btn-sec pd-tb-btn" onclick="gdCopy()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>Copy</button>
           <button type="button" class="btn btn-primary pd-tb-btn" onclick="gdDownload()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11L12 15.5 16.5 11"/><path d="M4 20h16"/></svg>Export PNG</button>
         </div>
@@ -1435,6 +1436,19 @@ function gdHistSave() {
       brackets: JSON.parse(JSON.stringify(gdBrackets))
     }
   });
+}
+
+// The gel drawn here is the gel map of a Western in Labbook: its picture and the text of each lane.
+function gdSendLabbook() {
+  var dpr = window.devicePixelRatio;
+  window.devicePixelRatio = 2; gdDraw();
+  var png = document.getElementById('gd-canvas').toDataURL('image/png');
+  window.devicePixelRatio = dpr; gdDraw();
+  var title = (document.getElementById('gd-title').value || '').trim();
+  var ctx = {source:'blueprint', experiment:null, gel:{png:png, name:(title || 'gel-map').replace(/\s+/g, '-'),
+    lanes:gdWells.map(function(w){ return String(w.label || '').trim(); })}};
+  try { if (window.parent && window.parent !== window && window.parent.openApp) { gdHistSave(); window.parent.openApp('labbook', undefined, undefined, ctx); } else pdToast('Open Blueprint inside dHUB to send the gel to Labbook.'); }
+  catch (e) { pdToast('Could not reach Labbook.'); }
 }
 
 function gdCopy() {

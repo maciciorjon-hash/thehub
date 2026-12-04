@@ -74,6 +74,12 @@
 //                           an experiment made or edited offline or signed out reaches the cloud and stays on the device; a deletion goes either way and an edit made
 //                           after it survives; changed on both, the later one stays and the other is kept in Versions; a migration at boot is not an edit; a restored
 //                           backup still wins. (one `updated` for the whole tree decided every record: the later tree overwrote the cloud's, the other was replaced whole)
+//   L38 the western is typed once  A Western made from the preset has the set-up above the sample prep: gel, running buffer (MOPS unless changed), voltage, minutes,
+//                           transfer, blocking, lanes (pasted from a spreadsheet), gel map and one antibody row a target; the gel, antibody and Methods text follow an
+//                           input as it is changed; the sample prep makes 4× LDS and 10× DTT from the lysate and the samples; the gel map stays owned by the record
+//                           and a gel sent from Blueprint lands there. Lysis is RIPA + protease inhibitors + benzonase wherever a western or TurboID run lyses
+//   L39 a step says what to do  No step of a preset or of the step library carries an explanation ("so the vehicle is matched", "goes on now", "get nothing",
+//                           "note the start time"…), and the TurboID run is MLN4924 3 h, then biotin 1 h
 //
 //   node tools/labbook_audit_invariants.mjs [--url=URL] [--only=L1,L3]
 //   L31 the setup asks about the run  Edit setup opens on what the steps use (a setup saved earlier that said 10 plates beside a seeding step of 8 opened
@@ -1252,8 +1258,80 @@ try {
       o2.errs.forEach(m => bad('L36', 'page error: ' + m)); await ctx2.close();
     }
   }
+  // ── L38 ──
+  if (run('L38')) {
+    counts.L38 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    await page.evaluate(`window.__SW=${SEED}`);
+    const r = await page.evaluate(async () => {
+      const e = LB.data.experiments[__SW.wb];
+      e.setup.targets = 'BRD4, BRD3'; e.setup.loadCtrl = 'α-Tubulin';
+      const P = LB.data.projects.find(p => (p.sections || []).length);
+      const before = Object.keys(LB.data.experiments);
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key: 'WB', tpl: LB.data.presets.WB, startDate: todayStr(), type: 'WB', title: 'w', code: 'AU_WB38', setup: Object.assign(setupDefaults('WB'), { targets: 'BRD4, BRD3', loadCtrl: 'α-Tubulin', nSamples: 8 }) });
+      const w = Object.values(LB.data.experiments).find(x => before.indexOf(x.id) < 0);
+      openExp(w.id); await new Promise(r => setTimeout(r, 400));
+      const at = t => w.blocks.find(b => b.title === t);
+      const set = at('Western blot set-up'), prep = at('Sample prep'), gel = at('Gel and transfer'), prim = at('Block and primary antibody'), lys = at('Lysis');
+      const text = b => { const n = document.getElementById('blk-' + b.id); const rt = n && n.querySelector('.rt'); return rt ? rt.textContent.replace(/\s+/g, ' ') : ''; };
+      const out = { order: w.blocks.indexOf(set) >= 0 && w.blocks.indexOf(set) < w.blocks.indexOf(prep), buf: set && set.calc.inputs.runBuf, prim: set ? set.calc.inputs.prim.map(x => x.ab) : [],
+        lys: lys.calc.inputs.diluent + ' | ' + lys.calc.inputs.parts, prep: text(prep), gel0: text(gel) };
+      const host = () => document.querySelector('#blk-' + set.id);
+      const first = host().querySelector('.wbt-lanes input.wbc');
+      const dt = new DataTransfer(); dt.setData('text', '1\tMW\n2\tDMSO\n3\tcpd 1 µM');
+      first.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      const sel = host().querySelector('select[data-k="runBuf"]'); sel.value = 'MES'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      out.gelBuf = text(gel);   // read at once: the select alone must reach the gel step
+      const dil = host().querySelector('[data-wbk="prim"] input[data-c="dil"]'); dil.value = '1:1000'; dil.dispatchEvent(new Event('input', { bubbles: true }));
+      out.gel1 = text(gel); out.prim1 = text(prim); out.pub = fillCalcText(gel.pub, gel, w);
+      const lysIn = host().parentElement; prep.calc.inputs.lysUL = 13; prep.calc.inputs.finUL = 25; out.vals = calcValuesOf(prep, w);
+      // a gel from Blueprint
+      const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==';
+      _mergeDHubContext({ source: 'blueprint', experiment: { id: w.id }, gel: { png: px, name: 'g', lanes: ['MW', 'DMSO', 'cpd 1 µM'] } });
+      await new Promise(r => setTimeout(r, 900));
+      out.img = set.calc.inputs.gelImg; out.owned = !!_collectAttIds()[out.img]; out.mapDrawn = !!document.querySelector('#blk-' + gel.id + ' img.wb-map');
+      out.turbo = LB.data.presets.PR_TURBOID.blocks.find(b => b.title === 'Lysis').calc.inputs.parts;
+      out.lib = libSpec('lib:lysis').inputs.diluent + ' | ' + libSpec('lib:lysis').inputs.parts;
+      return out;
+    });
+    const want = 'Protease inhibitors 100x 10, Benzonase 1000x 1';
+    if (!r.order) bad('L38', 'no Western blot set-up above the sample prep');
+    if (r.buf !== 'MOPS') bad('L38', 'the running buffer does not start on MOPS: ' + r.buf);
+    if (r.prim.join() !== 'BRD4,BRD3') bad('L38', 'one primary row a target: ' + r.prim.join());
+    if (r.lys !== 'RIPA buffer | ' + want) bad('L38', 'Western lysis: ' + r.lys);
+    if (r.lib !== 'RIPA buffer | ' + want || r.turbo !== want) bad('L38', 'library / TurboID lysis: ' + r.lib + ' / ' + r.turbo);
+    if (!/20 µL of lysate.*8 samples.*67\.69 µL 4× LDS sample buffer and 27\.08 µL 10× DTT/.test(r.prep)) bad('L38', 'sample prep from 8 samples of 20 µL: ' + r.prep);
+    if (!/MOPS running buffer/.test(r.gel0)) bad('L38', 'gel text: ' + r.gel0);
+    if (!/MES running buffer/.test(r.gelBuf)) bad('L38', 'choosing MES did not reach the gel step: ' + r.gelBuf);
+    if (!/MES running buffer/.test(r.gel1) || !/3cpd 1 µM/.test(r.gel1)) bad('L38', 'the gel step does not follow the buffer and the pasted lanes: ' + r.gel1);
+    if (!/BRD4 · 1:1000 · overnight at 4 °C/.test(r.prim1)) bad('L38', 'the antibody step does not follow the sheet: ' + r.prim1);
+    if (!/MES running buffer at 145 V for 90 min/.test(r.pub) || /—|</.test(r.pub)) bad('L38', 'Methods: ' + r.pub);
+    if (!r.vals || r.vals.ldsPer !== '6.25 µL' || r.vals.dttPer !== '2.5 µL' || r.vals.mixPer !== '12 µL') bad('L38', '13 µL of lysate topped to 25 µL: ' + JSON.stringify(r.vals && [r.vals.ldsPer, r.vals.dttPer, r.vals.mixPer]));
+    if (!r.img || !r.owned || !r.mapDrawn) bad('L38', `gel from Blueprint: att ${r.img}, owned ${r.owned}, drawn ${r.mapDrawn}`);
+    errs.forEach(m => bad('L38', 'page error: ' + m)); await ctx.close();
+  }
+
+  // ── L39 ──
+  if (run('L39')) {
+    counts.L39 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(() => {
+      const plain = h => { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<\/li>/g, ' </li>'); return d.textContent.replace(/\s+/g, ' '); };
+      const all = [];
+      Object.entries(LB.data.presets).forEach(([k, P]) => (P.blocks || []).forEach(b => all.push([k + ' · ' + b.title, plain(b.html)])));
+      STEP_LIBRARY.forEach(s => all.push([s.id, plain(s.html)]));
+      const why = /\bso (the|that|every|adding|it)\b|goes on now|next step\.|get(s)? nothing|note the start time|\bThis is the\b|may change|still to be decided|stays? in the wells|stays in the well|no intermediate dilution|runs together|straight on to|too little to pipette|Keep it as you keep|the wait on this step|go on top|do not go into the plate|already in the well\.|only in these wells/i;
+      const hits = all.filter(a => why.test(a[1])).map(a => a[0] + ': ' + a[1].match(why)[0]);
+      const T = LB.data.presets.PR_TURBOID, b = t => T.blocks.find(x => x.title === t);
+      return { n: all.length, hits, mln: T.setup.mlnH, bio: T.setup.biotinH, w: b('MLN4924 (DMSO in the other wells)').waitMin || b('MLN4924 (DMSO in the other wells)').w, txt: plain(b('MLN4924 (DMSO in the other wells)').html), bt: plain(b('Biotin pulse, control line').html) };
+    });
+    if (r.n < 100) bad('L39', 'only ' + r.n + ' steps read');
+    r.hits.slice(0, 8).forEach(h => bad('L39', 'a step explains itself — ' + h));
+    if (r.mln !== 3 || r.bio !== 1 || r.w !== 180 || !/Incubate \{\{c\.wait\}\}/.test(r.txt) || !/Incubate/.test(r.bt)) bad('L39', `TurboID: MLN ${r.mln} h (wait ${r.w}), biotin ${r.bio} h: ${r.txt} | ${r.bt}`);
+    errs.forEach(m => bad('L39', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

@@ -541,6 +541,28 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 /* A number quoted from the step's calculator: marked so it reads as computed, not typed. */
 .cv{font-variant-numeric:tabular-nums;font-weight:600;color:var(--text);background:var(--accent-dim);border-radius:3px;padding:0 3px;display:inline-block;max-width:100%;white-space:normal;overflow-wrap:anywhere;}   /* a number and its unit move to the next line together (an inline box); a value that is a sentence (the series, the untransfected wells) wraps inside the column instead of sticking out of it */
 .cv.cv-none{color:var(--text3);background:none;}
+/* A token that is a list, a table or a picture stands on its own lines, as it would if it had been typed there. */
+.cv.cv-blk{display:block;background:none;padding:0;font-weight:400;}
+.wb-abs{margin:3px 0 3px 18px;list-style:disc;}
+.wb-tbl{border-collapse:collapse;margin:5px 0;}
+.wb-tbl th,.wb-tbl td{border:1px solid var(--border2);padding:2px 10px;text-align:left;}
+.wb-tbl th{font-weight:600;color:var(--text2);}
+img.wb-map{display:block;max-width:100%;max-height:340px;margin:6px 0;border-radius:var(--r-1);}
+/* The western's sheets: lanes and antibodies, typed or pasted like a spreadsheet. */
+.cc-inputs .wbw{grid-column:1/-1;justify-content:flex-start;}
+.wbt-scroll{overflow-x:auto;}
+.wbt{border-collapse:collapse;width:100%;}
+.wbt th{font-size:var(--fs-1);font-weight:600;color:var(--text3);text-align:left;padding:2px 6px;border:1px solid var(--border);}
+.wbt td{border:1px solid var(--border);padding:0;}
+.wbt .ci-f input,.ci-f .wbt input{width:100%;box-sizing:border-box;border:0;border-radius:0;background:transparent;min-height:28px;padding:3px 7px;min-width:78px;}
+.wbt .wbt-n{width:44px;text-align:center;color:var(--text3);font-size:var(--fs-2);}
+.wbt .wbt-x{width:30px;text-align:center;}
+.wbt-x button{border:0;background:none;color:var(--text3);cursor:pointer;font-size:var(--fs-4);width:100%;min-height:28px;}
+.wbt-x button:hover{color:var(--danger);}
+.wbt-bar{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;}
+.wb-btn{display:inline-flex;align-items:center;height:28px;box-sizing:border-box;padding:0 10px;border:1px solid var(--border2);border-radius:var(--r-1);background:var(--surface);color:var(--text);font:var(--fs-2) var(--sans);cursor:pointer;}
+.wb-btn:hover{border-color:var(--accent);}
+.ci-f .wb-btn span{font-size:inherit;}
 /* a calculator value that is a sentence (the series, the parts, the untransfected note) wraps; a number stays on one line. Keyed on the token, never a class on the span: the unfill regexes match class="cv" exactly. */
 .cv[data-c=seriesText],.cv[data-c=partsText],.cv[data-c=untrNote]{white-space:normal;}
 .cv.cv-e{display:none;}
@@ -5089,35 +5111,51 @@ NB_COMMON.suspSeed={
 // The substrate calculator every NanoBRET step starts from; the read channels are the reader's and differ.
 function _nbReadCalc(diluent,donorNm,acceptorNm){ return {kind:'reagent',inputs:{name:'NanoBRET Nano-Glo substrate',diluent:diluent,
   perWellUL:25,nWells:84,excess:1.2,wellVolUL:100,dilution:100,donorNm:donorNm,acceptorNm:acceptorNm}}; }
+// The lysis buffer for a western and the like: RIPA + protease inhibitors (100×) + benzonase (1000×), unless a protocol says otherwise (Jon, 2026-12-04).
+var LYSIS_PARTS='Protease inhibitors 100x 10, Benzonase 1000x 1';
+// The western's steps, said once: the preset, the step library and the Designer use these words, and every figure in them is an input.
+var WB_STEPS={
+  setup:{title:'Western blot set-up', html:'<p></p>',
+    inputs:{gel:'4–12% Bis-Tris',runBuf:'MOPS',runV:145,runMin:90,trMethod:'wet',trV:90,trMin:90,blockBuf:'',blockTime:'1 h',blockTemp:'RT',lanes:[],gelImg:'',
+      prim:[{ab:'',sp:'',dil:'',time:'overnight',temp:'4 °C'}],
+      sec:[{ab:'α-rabbit 800',sp:'',dil:'1:5000',time:'1 h',temp:'RT'},{ab:'α-mouse 800',sp:'',dil:'1:5000',time:'1 h',temp:'RT'}],
+      primTpl:[{ab:'{{targets}}',sp:'',dil:'',time:'overnight',temp:'4 °C'}],
+      secTpl:[{ab:'α-rabbit 800',sp:'',dil:'1:5000',time:'1 h',temp:'RT'},{ab:'α-mouse 800',sp:'',dil:'1:5000',time:'1 h',temp:'RT'},{ab:'{{loadCtrl}} (rhodamine)',sp:'',dil:'1:5000',time:'1 h',temp:'RT'}]}},
+  prep:{html:'<ol><li>Put {{c.lysUL}} of lysate in a tube for each of the {{c.samples}}.</li><li>Make the sample buffer mix ({{c.mixTot}}): {{c.mixText}}.</li><li>Add {{c.mixPer}} of the mix to each tube ({{c.finalUL}} per sample).</li><li>Denature{{c.heat}}.</li></ol>',
+    pub:'Lysates ({{c.lysUL}} per sample) were denatured in 1&times; LDS sample buffer with 1&times; DTT{{c.heat}}.'},
+  gel:{html:'<ol><li>Gel: {{c.wbGel}}, {{c.wbBuf}} running buffer.</li><li>Load the samples.{{c.wbLanes}}{{c.wbMap}}</li><li>Run at {{c.wbRunV}} for {{c.wbRunMin}}.</li><li>Transfer ({{c.wbTr}}) at {{c.wbTrV}} for {{c.wbTrMin}}.</li><li>Stain with Ponceau and image.</li></ol>',
+    pub:'Samples were resolved on {{c.wbGel}} gels in {{c.wbBuf}} running buffer at {{c.wbRunV}} for {{c.wbRunMin}} and transferred ({{c.wbTr}}) at {{c.wbTrV}} for {{c.wbTrMin}}.'},
+  prim:{html:'<ol><li>Block{{c.wbBlockIn}} for {{c.wbBlock}}.</li><li>Incubate with the primary antibodies.{{c.wbPrim}}</li></ol>',
+    pub:'Membranes were blocked{{c.wbBlockIn}} for {{c.wbBlock}} and probed with {{c.wbPrimPub}}.'},
+  sec:{html:'<ol><li>Wash.</li><li>Incubate with the secondary antibodies.{{c.wbSec}}</li></ol>',
+    pub:'Membranes were incubated with {{c.wbSecPub}}.'}
+};
 var PRESET_SEED={
   WB:{title:'Western blot',blocks:[
-    {d:0,title:'Seeding',calc:{kind:'seed',inputs:{cellLine:'HEK293',cellsPerWell:20000,volPerWell:90,format:'96',nPlates:4,excess:1.1}},pub:'{{cellLine}} cells were seeded in {{format}}-well plates and grown to ~80% confluence over 24\u201348 h.',html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) into clear {{format}}-well plates, 2 compounds per plate.</li><li>Incubate 24&ndash;48 h until ~80% confluent.</li></ol>'},
+    {d:0,title:'Seeding',calc:{kind:'seed',inputs:{cellLine:'HEK293',cellsPerWell:20000,volPerWell:90,format:'96',nPlates:4,excess:1.1}},pub:'{{cellLine}} cells were seeded in {{format}}-well plates and grown to ~80% confluence over 24\u201348 h.',html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) into clear {{format}}-well plates.</li><li>Incubate 24&ndash;48 h until ~80% confluent.</li></ol>'},
     {d:2,title:'Compound addition',
      calc:{kind:'spike',inputs:{name:'compounds',wellVolUL:90,foldX:10,series:true,finalUM:0,stockUM:0,nWells:96,excess:1.1,diluent:'DMEM + 10% FBS',stockFold:1000}},
      pub:'Compounds were serially diluted from {{c.stockFold}} DMSO stocks into {{c.diluent}} and added to the cells at {{c.fold}} ({{c.addUL}} into {{c.wellVol}}) for {{treatH}} h.',
-     html:'<ol><li>Serially dilute the compounds as {{c.stockFold}} stocks in DMSO.</li><li>Dilute each stock {{c.preDil}} in {{c.diluent}} to make the {{c.fold}}.</li><li>Add {{c.addUL}} of the {{c.fold}} to each of the {{c.nWells}} ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Incubate {{treatH}} h &mdash; note the start time.</li></ol>'},
+     html:'<ol><li>Serially dilute the compounds as {{c.stockFold}} stocks in DMSO.</li><li>Dilute each stock {{c.preDil}} in {{c.diluent}} to make the {{c.fold}}.</li><li>Add {{c.addUL}} of the {{c.fold}} to each of the {{c.nWells}} ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Incubate {{treatH}} h at 37 &deg;C.</li></ol>'},
     {d:2,title:'Lysis',
-     calc:{kind:'mixparts',inputs:{name:'lysis buffer',parts:'protease inhibitors 10, benzonase 1',diluent:'2% SDS, 50 mM Tris\u00b7HCl',volPerWell:20,nWells:96,excess:1.1,replace:true}},
+     calc:{kind:'mixparts',inputs:{name:'lysis buffer',parts:LYSIS_PARTS,diluent:'RIPA buffer',volPerWell:20,nWells:96,excess:1.1,replace:true}},
      pub:'Cells were lysed in {{c.perWell}} per well of {{c.diluent}} with protease inhibitors and benzonase, and stored at &minus;20 &deg;C.',
      html:'<ol><li>Aspirate; lyse in {{c.perWell}} per well: {{c.total}} of {{c.name}} for {{c.wells}} &mdash; {{c.partsText}} in {{c.diluent}}.</li><li>Store at &minus;20 &deg;C.</li></ol>'},
-    {d:3,title:'Sample prep',
-     // 4x LDS and 10x DTT in the proportions that give 43.1 uL of mix per sample with the 10% overage
-     // (3,250 + 1,300 uL for 96): the amounts are per mL of the finished mix, so they follow the sample count.
-     calc:{kind:'mixparts',inputs:{name:'sample buffer',parts:'4\u00d7 LDS 714.3, 10\u00d7 DTT 285.7',diluent:'water',volPerWell:43.1,nWells:96,excess:1.1}},
-     pub:'Lysates were denatured in LDS sample buffer with DTT.',
-     html:'<ol><li>Make {{c.total}} of {{c.name}} for {{c.wells}} (one per lysate): {{c.partsText}}.</li><li>Add {{c.perWell}} to each sample; denature.</li></ol>'},
-    {d:3,title:'Gel and transfer',w:180,pub:'Samples were resolved on MOPS gels at 145 V for 90 min and wet-transferred at 90 V for 90 min.',html:'<ol><li>Gel: MOPS, 145 V, 90 min.</li><li>Transfer: wet, 90 V, 90 min; image the Ponceau.</li></ol><p class="lb-fn">Variations: 170 V running &middot; iBlot dry transfer.</p>'},
-    {d:3,title:'Block and primary antibody',pub:'Membranes were blocked for 1 h at room temperature and probed overnight at 4 &deg;C for {{targets}}.',html:'<ol><li>Block 1 h at room temperature.</li><li>Primary antibodies overnight at 4 &deg;C &mdash; targets: <b>{{targets}}</b>.</li></ol><p class="lb-fn">Typical dilutions: &alpha;-BRD4 Rb 1:1000 (CST) &middot; &alpha;-BRD3 Ms 1:500 (Abcam) &middot; &alpha;-BRD2 Rb 1:1000 &middot; &alpha;-CRBN Rb 1:1000 &middot; &alpha;-VHL Rb 1:1000. Variation: primary 1 h at RT.</p>'},
-    {d:4,title:'Secondary antibody',w:60,pub:'Membranes were incubated with fluorescent secondary antibodies for 1 h at room temperature (1:5000).',html:'<ol><li>Wash.</li><li>Secondary antibodies 1 h at room temperature: {{loadCtrl}} Rho 1:5000 &middot; &alpha;-Rb/Ms 800 1:5000.</li></ol>'},
+    {d:3,title:WB_STEPS.setup.title,noPub:true,calc:{kind:'wbsetup',inputs:WB_STEPS.setup.inputs},html:WB_STEPS.setup.html},
+    {d:3,title:'Sample prep',calc:{kind:'lds',inputs:{nWells:96,lysUL:20,finUL:'',diluent:'RIPA buffer',ldsX:4,dttX:10,excess:1.1,heatC:'',heatMin:''}},
+     pub:WB_STEPS.prep.pub, html:WB_STEPS.prep.html},
+    {d:3,title:'Gel and transfer',w:180,pub:WB_STEPS.gel.pub,html:WB_STEPS.gel.html},
+    {d:3,title:'Block and primary antibody',pub:WB_STEPS.prim.pub,html:WB_STEPS.prim.html},
+    {d:4,title:'Secondary antibody',w:60,pub:WB_STEPS.sec.pub,html:WB_STEPS.sec.html},
     {d:4,title:'Image',pub:'Band intensities were quantified and normalised to {{loadCtrl}}.',html:'<ol><li>Image.</li></ol><p><b>Results</b></p><p></p>'}]},
   HB:{title:'HiBiT degradation',blocks:[
     {d:0,title:'Seeding',calc:{kind:'seed',inputs:{cellLine:'HEK293',cellsPerWell:3000,volPerWell:30,format:'384',nPlates:1,excess:1.5}},pub:'{{cellLine}} cells were seeded in {{format}}-well plates and left overnight.',html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) into the {{format}}-well plate(s).</li><li>Incubate overnight at 37 &deg;C.</li></ol>'},
-    {d:1,title:'Compound addition',pub:'Compounds were added keeping DMSO at or below 0.25%, and cells were treated for {{treatH}} h.',html:'<ol><li>Compound addition &mdash; {{dosing}}.</li><li>Echo: picklist <code>&lt;code&gt;_Picklist.csv</code>, DMSO &le; 0.25%. Manual: 1000&times; DMSO stocks &rarr; 10&times; in {{c.medium}} &rarr; add 1/10 volume.</li><li>Incubate {{treatH}} h &mdash; note the start time.</li></ol>'},
+    {d:1,title:'Compound addition',pub:'Compounds were added keeping DMSO at or below 0.25%, and cells were treated for {{treatH}} h.',html:'<ol><li>Compound addition &mdash; {{dosing}}.</li><li>Echo: picklist <code>&lt;code&gt;_Picklist.csv</code>, DMSO &le; 0.25%. Manual: 1000&times; DMSO stocks &rarr; 10&times; in {{c.medium}} &rarr; add 1/10 volume.</li><li>Incubate {{treatH}} h at 37 &deg;C.</li></ol>'},
     {d:1,title:'HiBiT Lytic + read',w:10,calc:{kind:'lytic',inputs:{format:'384',nPlates:1,cellVolPerWell:30,ratio:2,lgbitDil:100,subDil:50,excess:1.1}},pub:'Luminescence was read on a BMG PHERAstar at 0.2 s per well, normalised to the DMSO control and fitted with a four-parameter logistic model to give DC&#8325;&#8320; and D<sub>max</sub>.',html:'<ol><li>Make the lytic reagent: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature.</li><li>Read on the PHERAstar, 0.2 s per well; save the data.</li></ol>'},
     {d:1,title:'Results',html:'<p><b>Results</b></p><p></p>'}]},
   CTG:{title:'Cell viability',blocks:[
     {d:0,title:'Seed',calc:{kind:'seed',inputs:{cellLine:'SUDHL5',cellsPerWell:30000,volPerWell:90,format:'96',nPlates:4,excess:1.1}},pub:'{{cellLine}} cells were seeded in {{format}}-well plates, one plate per readout.',html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) in {{format}}-well plates &mdash; one copy per readout.</li></ol>'},
-    {d:0,title:'Compound addition',pub:'Cells were treated with compound serially diluted from {{topConc}} nM in {{df}}-fold steps over {{nPoints}} points alongside a DMSO control.',html:'<ol><li>Serial dilution: {{topConc}} nM top, DF {{df}}, {{nPoints}} points + DMSO control.</li><li>Add the compounds; straight back to 37 &deg;C.</li></ol>'},
+    {d:0,title:'Compound addition',pub:'Cells were treated with compound serially diluted from {{topConc}} nM in {{df}}-fold steps over {{nPoints}} points alongside a DMSO control.',html:'<ol><li>Serial dilution: {{topConc}} nM top, DF {{df}}, {{nPoints}} points + DMSO control.</li><li>Add the compounds and incubate at 37 &deg;C.</li></ol>'},
     {d:1,title:'CTG — 24 h readout',w:40,calc:{kind:'ctg',inputs:{format:'96',nPlates:2,volPerWell:50,excess:1.1}},pub:'Viability was measured 24 h after compound addition.',html:'<ol><li>Bring the 24 h plates and the reagent to room temperature.</li><li>Add {{c.addPerWell}} CellTiter-Glo per well &mdash; {{c.total}} for {{c.wells}}.</li><li>Shake; 10&ndash;20 min at room temperature.</li><li>Read luminescence; save the data (24 h).</li></ol>'},
     {d:3,title:'CTG — 72 h readout',w:40,calc:{kind:'ctg',inputs:{format:'96',nPlates:2,volPerWell:50,excess:1.1}},pub:'Viability was measured 72 h after compound addition. Luminescence was normalised to the vehicle control and fitted with a four-parameter logistic model.',html:'<ol><li>Bring the 72 h plates and the reagent to room temperature.</li><li>Add {{c.addPerWell}} CellTiter-Glo per well &mdash; {{c.total}} for {{c.wells}}.</li><li>Shake; 10&ndash;20 min at room temperature.</li><li>Read luminescence; save the data (72 h).</li></ol>'}]},
   NB:{title:'NanoBRET',blocks:[
@@ -5221,7 +5259,7 @@ var EXTRA_PRESET_SEED={
      // The prose carries the technique; the table above carries the numbers. Writing "at 1:50"
      // here is how a block came to name one of two ratios and keep naming it after the inputs
      // moved — the amounts have one home, and it is the calculator, which follows the setup.
-     html:'<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per DNA condition (each donor with the acceptor, each donor alone, the acceptor alone, the mock), each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 10&ndash;15 min at room temperature.</li><li>Dispense {{c.dispense}} of the mix into every well of the white {{format}}-well plate, following the plate map. The cells go on top.</li></ol>'},
+     html:'<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per DNA condition (each donor with the acceptor, each donor alone, the acceptor alone, the mock), each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 10&ndash;15 min at room temperature.</li><li>Dispense {{c.dispense}} of the mix into every well of the white {{format}}-well plate, following the plate map.</li></ol>'},
     {d:0,title:NB_COMMON.susp.title,aka:NB_COMMON.susp.aka,
      // 64 of the 96 wells are used; the 8 no-ligand control wells take the − suspension and
      // every other used well, the no-substrate controls included, takes the + one.
@@ -5259,7 +5297,7 @@ var EXTRA_PRESET_SEED={
        donorStock:'100',acceptorStock:'100',carrierStock:1000,fugeneRatio:3,optimemPerWell:10,
        nPair:76,nDonor:4,nAcceptor:4,nMock:4,nUntr:0,nPairCtrl:8,ctrlRatio:10,
        ctrlMode:'same amount as in the pair',excess:1.1}},
-     html:'<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per condition, each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 10&ndash;15 min at room temperature.</li><li>Dispense {{c.dispense}} of the mix into every well of the white {{format}}-well plate, following the plate map. The cells go on top.</li></ol>'},
+     html:'<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per condition, each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 10&ndash;15 min at room temperature.</li><li>Dispense {{c.dispense}} of the mix into every well of the white {{format}}-well plate, following the plate map.</li></ol>'},
     {d:0,title:NB_COMMON.susp.title,aka:NB_COMMON.susp.aka,
      // Only the −ligand controls take the − suspension; every other well, mock included, is +.
      calc:{kind:'nbsusp',inputs:{cellLine:'HeLa',cellsPerWell:20000,volPerWell:90,nPlus:92,nMinus:4,
@@ -5289,7 +5327,7 @@ var EXTRA_PRESET_SEED={
     {d:0,title:'Reverse transfection — master mix',
      calc:{kind:'rtxmix',inputs:{plasmid:'NanoBRET BET biosensor',ngPerWell:80,stockNgUl:1000,
        fugeneRatio:3,dispenseUL:10,nWells:80,excess:1.1,diluent:'Opti-MEM'}},
-     html:'<ol><li>Make the master mix for {{c.nWells}} ({{c.total}} in all), each well getting {{c.dispense}}: {{c.diluentUL}} of {{c.diluent}} first, then {{c.dnaUL}} of {{c.plasmid}} ({{c.dnaUg}} at {{c.stock}}; {{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} in all. Mix gently; do not vortex.</li><li>Incubate 5&ndash;15 min at room temperature.</li><li>Dispense {{c.dispense}} of the mix into every transfected well of the white {{format}}-well plate, following the plate map. {{c.untrNote}} The cells go on top.</li></ol>'},
+     html:'<ol><li>Make the master mix for {{c.nWells}} ({{c.total}} in all), each well getting {{c.dispense}}: {{c.diluentUL}} of {{c.diluent}} first, then {{c.dnaUL}} of {{c.plasmid}} ({{c.dnaUg}} at {{c.stock}}; {{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} in all. Mix gently; do not vortex.</li><li>Incubate 5&ndash;15 min at room temperature.</li><li>Dispense {{c.dispense}} of the mix into every transfected well of the white {{format}}-well plate, following the plate map. {{c.untrNote}}</li></ol>'},
     {d:0,title:NB_COMMON.susp.title,aka:NB_COMMON.susp.aka,
      calc:{kind:'nbsusp',inputs:{cellLine:'HEK293',cellsPerWell:20000,volPerWell:90,nPlus:80,nMinus:4,
        ligName:'HaloTag 618 ligand',stockUM:100,finalNM:100,excess:1.1}},
@@ -5324,13 +5362,13 @@ var EXTRA_PRESET_SEED={
      // No `pub` on purpose: seed is in CALC_PUB_FULL, so the calculator writes the Methods
      // sentence from the inputs — which follow the setup — and the bench text below is dropped
      // from the paragraph rather than published as an instruction.
-     html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of {{cellLine}} into white {{format}}-well plates &mdash; {{nPlates}} in total, one per set of four compounds at each readout.</li><li>Incubate overnight at 37 &deg;C.</li></ol>'},
+     html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of {{cellLine}} into white {{format}}-well plates &mdash; {{nPlates}} in total.</li><li>Incubate overnight at 37 &deg;C.</li></ol>'},
     {d:0,title:'Compound addition — dose series',
      // No calculator: the numbers that define this step are the setup's (top, fold, points) and
      // the plate map's (which well holds which). Inventing a calculator here would ask for a
      // stock concentration and a spike volume Jon has not fixed for this assay.
      pub:'Compounds were added the same day, serially diluted from {{topConc}} nM in {{df}}-fold steps over {{nPoints}} points, each compound occupying a pair of rows of the {{format}}-well plate with a DMSO vehicle control in the last column.',
-     html:'<ol><li>Serial dilution: {{topConc}} nM top, DF {{df}}, {{nPoints}} points across columns 1&ndash;11; column 12 is DMSO.</li><li>Rename the four placeholder compounds on the plate map to the ones you are running.</li><li>Add the compounds to every plate following the map.</li><li>Straight back to 37 &deg;C.</li></ol>'},
+     html:'<ol><li>Serial dilution: {{topConc}} nM top, DF {{df}}, {{nPoints}} points across columns 1&ndash;11; column 12 is DMSO.</li><li>Add the compounds to every plate following the map.</li><li>Incubate at 37 &deg;C.</li></ol>'},
     // Each readout has to be self-sufficient: SETUP_SCHEMA.CTG.apply drops whichever block you
     // did not ask for, so a sentence that leaned on its sibling would publish half an assay.
     // That is also why the reagent volume is repeated here — a `pub` replaces the calculator's
@@ -5373,7 +5411,7 @@ var EXTRA_PRESET_SEED={
      // No `w`. The wait machinery is for sub-day waits; an overnight is already expressed by the
      // next block being dated a day later, which is the same rule an Archive stage follows when
      // its durationH reaches 24 h.
-     html:'<ol><li>Cherry Pick.</li><li>Plate Reformat &mdash; the reactions are assembled directly on the assay plate.</li><li>Leave the plate on the bench overnight at room temperature.</li></ol>'},
+     html:'<ol><li>Cherry Pick.</li><li>Plate Reformat.</li><li>Incubate overnight at room temperature.</li></ol>'},
     {d:1,title:'Compound addition (Echo)',
      calc:{kind:'echo',inputs:{nPlates:16,nCompounds:20,nConc:7,nReps:2,dmsoMax:0.25}},
      pub:'Compounds were dispensed acoustically onto the assay plates from an Echo picklist, with DMSO held at or below {{dmsoMax}}%.',
@@ -5386,7 +5424,7 @@ var EXTRA_PRESET_SEED={
      // the calculator's sentence outright, so the volume is restated here — a Methods paragraph
      // that does not say it cannot be repeated.
      pub:'{{cellLine}} cells were seeded directly onto the dosed plates at {{cellsPerWell}} cells per well in 20 &micro;L and incubated for {{treatH}} h at 37 &deg;C, 5% CO&#8322;.',
-     html:'<ol><li>Count the cells and resuspend each reporter line in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}} ({{nPlates}} plates at {{c.volPerWell}} per well).</li><li>Add {{c.volPerWell}} of the suspension to each well, straight onto the dosed plates &mdash; do not aspirate; the compound is already in the well.</li><li>Incubate at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
+     html:'<ol><li>Count the cells and resuspend each reporter line in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}} ({{nPlates}} plates at {{c.volPerWell}} per well).</li><li>Add {{c.volPerWell}} of the suspension to each well on the dosed plates; do not aspirate.</li><li>Incubate at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
     {d:2,title:'HiBiT Lytic + read',w:10,
      // 32 plates: 16 for each of the two reporter lines, both lysed in one prep. That is why
      // this is not the seeding block's 16, and why the ratio is what applySetupToBlocks keeps.
@@ -5394,7 +5432,7 @@ var EXTRA_PRESET_SEED={
      // The reagent volume is stated as the ratio it is set by rather than as 10 µL, so the
      // sentence follows the calculator instead of going stale beside it.
      pub:'HiBiT-tagged protein levels were quantified with the Nano-Glo HiBiT Lytic assay (Promega): lytic reagent containing LgBiT at 1:100 and substrate at 1:50 was added at half the culture volume, the plates shaken at 300 rpm for 1 min and luminescence read on a BMG PHERAstar at 0.1 s per well after 10 min at room temperature. Luminescence was normalised to the vehicle control and fitted with a four-parameter logistic model to give DC&#8325;&#8320; and D<sub>max</sub>.',
-     html:'<ol><li>Make up the reagent &mdash; it covers both reporter lines in one prep: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
+     html:'<ol><li>Make up the reagent: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
   // The same screen with the order inverted, which is the only thing that differs: the cells go
   // down the day before and are attached by the time they are dosed, instead of being seeded on
   // top of compound that is already in the well. Everything else — the plate, the density, the
@@ -5406,7 +5444,7 @@ var EXTRA_PRESET_SEED={
    plateOn:true, layout:'d2b384', blocks:[
     {d:0,title:'Reaction set-up',
      pub:'Reactions were assembled on the assay plate by cherry-pick and plate reformat and left to react overnight at room temperature.',
-     html:'<ol><li>Cherry Pick.</li><li>Plate Reformat &mdash; the reactions are assembled on the source plate.</li><li>Leave it on the bench overnight at room temperature.</li></ol>'},
+     html:'<ol><li>Cherry Pick.</li><li>Plate Reformat.</li><li>Incubate overnight at room temperature.</li></ol>'},
     // Same day as the reaction, so the monolayer has settled by the time the Echo runs. That is
     // the whole reason for inverting the order, and it is why this block is d0 and not d1.
     {d:0,title:'Cell seeding',
@@ -5422,7 +5460,7 @@ var EXTRA_PRESET_SEED={
      // is what applySetupToBlocks keeps when "# assay plates" moves, so the two cannot drift.
      calc:{kind:'lytic',inputs:{format:'384',nPlates:32,cellVolPerWell:20,ratio:2,lgbitDil:100,subDil:50,excess:1.2}},
      pub:'HiBiT-tagged protein levels were quantified with the Nano-Glo HiBiT Lytic assay (Promega): lytic reagent containing LgBiT at 1:100 and substrate at 1:50 was added at half the culture volume, the plates shaken at 300 rpm for 1 min and luminescence read on a BMG PHERAstar at 0.1 s per well after 10 min at room temperature. Luminescence was normalised to the vehicle control and fitted with a four-parameter logistic model to give DC&#8325;&#8320; and D<sub>max</sub>.',
-     html:'<ol><li>Make up the reagent &mdash; it covers both reporter lines in one prep: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
+     html:'<ol><li>Make up the reagent: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
   // The degradation screen with no chemistry in it: the compound goes on first (Echo), the cells
   // are seeded on top of it the same morning, and the plate sits overnight before the read. It is
   // Degradation_D2B_1 without its reaction block — same plate, same density, same lytic prep, the
@@ -5445,13 +5483,13 @@ var EXTRA_PRESET_SEED={
     {d:0,title:'Cell seeding',w:1200,
      calc:{kind:'seed',inputs:{cellLine:'HEK293-HiBiT',cellsPerWell:3000,volPerWell:20,format:'384',nPlates:16,excess:1.5}},
      pub:'{{cellLine}} cells were seeded directly onto the dosed plates at {{cellsPerWell}} cells per well in 20 &micro;L and incubated for {{treatH}} h at 37 &deg;C, 5% CO&#8322;.',
-     html:'<ol><li>Count the cells and resuspend each reporter line in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}} ({{nPlates}} plates at {{c.volPerWell}} per well).</li><li>Add {{c.volPerWell}} of the suspension to each well, straight onto the dosed plates &mdash; do not aspirate; the compound is already in the well.</li><li>Incubate at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
+     html:'<ol><li>Count the cells and resuspend each reporter line in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}} ({{nPlates}} plates at {{c.volPerWell}} per well).</li><li>Add {{c.volPerWell}} of the suspension to each well on the dosed plates; do not aspirate.</li><li>Incubate at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
     {d:1,title:'HiBiT Lytic + read',w:10,
      // 32 plates: 16 per reporter line, both lysed in one prep — twice the seeding block's 16, the
      // ratio applySetupToBlocks keeps if "# assay plates" moves.
      calc:{kind:'lytic',inputs:{format:'384',nPlates:32,cellVolPerWell:20,ratio:2,lgbitDil:100,subDil:50,excess:1.2}},
      pub:'HiBiT-tagged protein levels were quantified with the Nano-Glo HiBiT Lytic assay (Promega): lytic reagent containing LgBiT at 1:100 and substrate at 1:50 was added at half the culture volume, the plates shaken at 300 rpm for 1 min and luminescence read on a BMG PHERAstar at 0.1 s per well after 10 min at room temperature. Luminescence was normalised to the vehicle control and fitted with a four-parameter logistic model to give DC&#8325;&#8320; and D<sub>max</sub>.',
-     html:'<ol><li>Make up the reagent &mdash; it covers both reporter lines in one prep: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
+     html:'<ol><li>Make up the reagent: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
   // The degradation screen run twice at once, differing in one thing: WHEN oligomycin + antimycin A
   // (OA) meets the cells. Setup B gets OA straight after seeding (13 h alone before the PROTAC),
   // Setup A the next morning (3 h alone). Everything else is shared and is therefore one step,
@@ -5474,31 +5512,31 @@ var EXTRA_PRESET_SEED={
     {d:0,title:'Prepare 5× OA',
      // No `pub`: the calculator writes this sentence from its own components, so it follows them.
      calc:{kind:'mixparts',inputs:{name:'5× OA',parts:'Oligomycin 0.8, Antimycin A 1.0',diluent:'DMEM',volPerWell:5,format:'384',nPlates:10,excess:1.1}},
-     html:'<ol><li>Make {{c.total}} of {{c.name}} for both setups ({{c.wells}} at {{c.perWell}} per well): combine {{c.partsText}} with {{c.diluentUL}} of {{c.diluent}}.</li><li>Mix thoroughly but gently.</li><li>Keep it as you keep your OA working solution &mdash; Setup B gets it tonight, Setup A tomorrow morning.</li></ol>'},
+     html:'<ol><li>Make {{c.total}} of {{c.name}} for both setups ({{c.wells}} at {{c.perWell}} per well): combine {{c.partsText}} with {{c.diluentUL}} of {{c.diluent}}.</li><li>Mix thoroughly but gently.</li></ol>'},
     {d:0,title:'Cell seeding',
      calc:{kind:'seed',inputs:{cellLine:'HeLa',cellsPerWell:4000,volPerWell:20,format:'384',nPlates:10,excess:1.1}},
      pub:'DELE1-HiBiT HeLa cells were seeded in white {{c.format}} assay plates at {{c.cellsPerWell}} per well in {{c.volPerWell}} ({{c.density}}).',
-     html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} ({{c.cells}}) for both setups.</li><li>Dispense {{c.volPerWell}} per well ({{c.cellsPerWell}}) into {{nPlates}} white {{c.format}} plates &mdash; half are Setup A, half Setup B. Label them.</li><li>Planned for 21:00. Setup B goes straight on to the OA step below; Setup A is left as it is &mdash; no OA yet &mdash; to attach overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
+     html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} ({{c.cells}}) for both setups.</li><li>Dispense {{c.volPerWell}} per well ({{c.cellsPerWell}}) into {{nPlates}} white {{c.format}} plates &mdash; half are Setup A, half Setup B. Label them.</li><li>Planned for 21:00. Incubate the Setup A plates overnight at 37 &deg;C, 5% CO&#8322;; Setup B takes the OA now.</li></ol>'},
     // The only step that puts liquid in a well before the Echo on this day, so it is the one
     // that says so to the volume chain (25 µL at the Echo, for both setups). Setup A's addition
     // is the same 5 µL into its own wells, not into these — declaring it too would count it twice.
     {d:0,title:'OA addition — Setup B (straight after seeding)',w:600,addUL:5,
      pub:'For Setup B, 5 &micro;L of 5&times; OA was added to each well immediately after seeding (Multidrop Combi), giving 25 &micro;L per well and oligomycin and antimycin A at 1&times;; the cells were held in OA for 13 h before the compounds were added.',
-     html:'<ol><li>Straight after seeding, load the 5&times; OA into the Multidrop Combi reservoir.</li><li>Dispense 5 &micro;L per well onto the Setup B plates only &mdash; 25 &micro;L per well, OA at 1&times;. Do not aspirate.</li><li>Back to 37 &deg;C. Setup B is now on OA alone: 13 h until the compound goes on.</li></ol>'},
+     html:'<ol><li>Straight after seeding, load the 5&times; OA into the Multidrop Combi reservoir.</li><li>Dispense 5 &micro;L per well onto the Setup B plates only &mdash; 25 &micro;L per well, OA at 1&times;. Do not aspirate.</li><li>Incubate 13 h at 37 &deg;C.</li></ol>'},
     {d:1,title:'OA addition — Setup A (3 h before the compound)',w:180,
      pub:'For Setup A, 5 &micro;L of 5&times; OA was added to each well 10 h after seeding (Multidrop Combi), giving 25 &micro;L per well and oligomycin and antimycin A at 1&times;; the cells were held in OA for 3 h before the compounds were added.',
-     html:'<ol><li>Planned for 07:00, 10 h after seeding: take out the Setup A plates &mdash; 20 &micro;L of cells and no OA yet.</li><li>Load the 5&times; OA into the Multidrop Combi reservoir and dispense 5 &micro;L per well onto the Setup A plates &mdash; 25 &micro;L per well, OA at 1&times;. Do not aspirate.</li><li>Back to 37 &deg;C. OA alone for 3 h before the compound.</li></ol>'},
+     html:'<ol><li>Planned for 07:00, 10 h after seeding: take out the Setup A plates &mdash; 20 &micro;L of cells and no OA yet.</li><li>Load the 5&times; OA into the Multidrop Combi reservoir and dispense 5 &micro;L per well onto the Setup A plates &mdash; 25 &micro;L per well, OA at 1&times;. Do not aspirate.</li><li>Incubate 3 h at 37 &deg;C.</li></ol>'},
     {d:1,title:'Compound addition (Echo)',w:360,
      calc:{kind:'echo',inputs:{nPlates:10,nCompounds:20,nConc:7,nReps:2,dmsoMax:0.25}},
      pub:'Compounds were dispensed acoustically onto all assay plates from an Echo picklist, with DMSO held at or below {{dmsoMax}}%, without removing the OA-containing medium, and the plates incubated for {{treatH}} h at 37 &deg;C, 5% CO&#8322;. Cells had therefore been in OA alone for 3 h (Setup A) or 13 h (Setup B) before the compounds were added.',
-     html:'<ol><li>Planned for 10:00. Run the Echo picklist onto all {{c.plates}}, Setup A and Setup B alike: {{c.compounds}} per plate at {{c.concs}}, {{c.reps}} each &mdash; do not remove or replace the OA-containing medium; OA stays in the well throughout.</li><li>Final DMSO in the well: at most {{c.dmso}}.</li><li>Incubate at 37 &deg;C, 5% CO&#8322;.</li><li>Attach the run\'s CSV to this experiment on the Files tab.</li></ol>'},
+     html:'<ol><li>Planned for 10:00. Run the Echo picklist onto all {{c.plates}}, Setup A and Setup B alike: {{c.compounds}} per plate at {{c.concs}}, {{c.reps}} each Do not remove the medium.</li><li>Final DMSO in the well: at most {{c.dmso}}.</li><li>Incubate at 37 &deg;C, 5% CO&#8322;.</li><li>Attach the run\'s CSV to this experiment on the Files tab.</li></ol>'},
     {d:1,title:'HiBiT Lytic + read',w:10,
      // 25 µL is what the well holds before the Echo (20 cells + 5 OA); the nanolitres the Echo adds
      // are ignored. Ratio 1 (Promega's own), not the lab's usual 1:2: the DELE1-HiBiT signal is low
      // and half the reagent would leave it near the background (Jon, 2026-09-29).
      calc:{kind:'lytic',inputs:{format:'384',nPlates:10,cellVolPerWell:25,ratio:1,lgbitDil:100,subDil:50,excess:1.2}},
      pub:'HiBiT-tagged protein levels were quantified with the Nano-Glo HiBiT Lytic assay (Promega): lytic reagent containing LgBiT at 1:100 and substrate at 1:50 was added at a 1:1 ratio to the culture volume, the plates shaken at 300 rpm for 1 min and luminescence read on a BMG PHERAstar at 0.1 s per well after 10 min at room temperature. Luminescence was normalised to the vehicle control and fitted with a four-parameter logistic model to give DC&#8325;&#8320; and D<sub>max</sub>; the two setups were compared at equal compound exposure.',
-     html:'<ol><li>Make up the reagent &mdash; one prep for every plate of both setups: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Planned for 16:00. Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data. Vehicle and assay controls are as on the plate map.</li></ol><p><b>Results</b></p><p></p>'}]},
+     html:'<ol><li>Make up the reagent &mdash; one prep for every plate of both setups: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Planned for 16:00. Add {{c.addPerWell}} per well ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature with gentle shaking.</li><li>Read on the PHERAstar, integration time 0.1 s per well; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
   // Kinetic degradation with the compound left open: the same plate, the same waits and the same
   // read, for a protein followed through time after ANY spike (a stress, an inhibitor, a degrader).
   // What the compound is lives in the setup's Compounds list, never in the steps. `codeTag` makes
@@ -5550,14 +5588,14 @@ var EXTRA_PRESET_SEED={
     {d:2,title:'Pre-read + OA addition',
      calc:{kind:'spike',inputs:{name:'OA',wellVolUL:90,foldX:10,series:false,finalUM:0,stockUM:0,nWells:96,excess:1.1,diluent:'CO₂-independent medium + 10% FBS'}},
      pub:'A pre-read was taken for normalisation and OA, made in {{c.diluent}}, was added to every well at {{c.fold}} ({{c.addUL}} per well): {{oligoHi}} &micro;M oligomycin + {{antiHi}} &micro;M antimycin A (high) or {{oligoLo}} + {{antiLo}} &micro;M (low) final, or the vehicle alone.',
-     html:'<ol><li>Pre-read the plate (normalisation).</li><li>Prepare at {{c.fold}} in {{c.diluent}}: OA high ({{oligoHi}} &micro;M oligomycin + {{antiHi}} &micro;M antimycin A, final), OA low ({{oligoLo}} + {{antiLo}} &micro;M, final) and the vehicle with the matched DMSO.</li><li>Add {{c.addUL}} per well as on the plate map: OA high to columns 3&ndash;4 and 7&ndash;8, OA low to 5&ndash;6 and 9&ndash;10, vehicle to 1&ndash;2 and 11&ndash;12 ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Back into the reader at once &mdash; this is t = 0.</li></ol>'},
+     html:'<ol><li>Pre-read the plate (normalisation).</li><li>Prepare at {{c.fold}} in {{c.diluent}}: OA high ({{oligoHi}} &micro;M oligomycin + {{antiHi}} &micro;M antimycin A, final), OA low ({{oligoLo}} + {{antiLo}} &micro;M, final) and the vehicle with the matched DMSO.</li><li>Add {{c.addUL}} per well as on the plate map: OA high to columns 3&ndash;4 and 7&ndash;8, OA low to 5&ndash;6 and 9&ndash;10, vehicle to 1&ndash;2 and 11&ndash;12 ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Put the plate back in the reader at once (t = 0).</li></ol>'},
     {d:2,title:'Kinetic read — OA alone',w:180,
      pub:'Luminescence was recorded at 37 &deg;C every {{intervalMin}} min for the first 3 h after the OA.',
      html:'<ol><li>Kinetic read on the GloMax at 37 &deg;C, every {{intervalMin}} min, for 3 h from the OA.</li></ol>'},
     {d:2,title:'PROTAC addition at 3 h',
      calc:{kind:'spike',inputs:{name:'PROTAC',wellVolUL:100,foldX:10,series:true,finalUM:0,stockUM:0,nWells:96,excess:1.1,diluent:'CO₂-independent medium + 10% FBS'}},
      pub:'At 3 h the PROTAC was added to columns 7&ndash;12 as a series at {{c.fold}} ({{c.addUL}} per well) and the vehicle to columns 1&ndash;6, all made in {{c.diluent}} holding the OA at the concentration of the well so that it was not diluted.',
-     html:'<ol><li>At 3 h take the plate out of the reader (keep it warm) and prepare at {{c.fold}} in {{c.diluent}}: the PROTAC series as on the plate map, {{c.seriesText}}</li><li>Make every tube in {{c.diluent}} that holds OA at the concentration of the well it goes to (high, low or none), so adding it does not dilute the OA.</li><li>Add {{c.addUL}} per well: the PROTAC series to columns 7&ndash;12 (DMSO matched in row H) and the same medium with the vehicle only to columns 1&ndash;6, so every well gets the same volume and the same DMSO ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Back into the reader straight away; note how long the plate was out.</li></ol>'},
+     html:'<ol><li>At 3 h take the plate out of the reader (keep it warm) and prepare at {{c.fold}} in {{c.diluent}}: the PROTAC series as on the plate map, {{c.seriesText}}</li><li>Make each tube in {{c.diluent}} with OA at the concentration of its wells (high, low or none).</li><li>Add {{c.addUL}} per well: the PROTAC series to columns 7&ndash;12 (DMSO matched in row H) and the same medium with the vehicle only to columns 1&ndash;6 ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Back into the reader straight away; note how long the plate was out.</li></ol>'},
     {d:2,title:'Kinetic read — after the PROTAC',
      pub:'The read continued at 37 &deg;C every {{intervalMin}} min to {{runMin}} min in all (15 h after the PROTAC). Traces were normalised to the pre-read and to the vehicle control.',
      html:'<ol><li>Resume the kinetic read at 37 &deg;C, every {{intervalMin}} min, to {{runMin}} min in all (15 h after the PROTAC).</li></ol>'}]},
@@ -5587,7 +5625,7 @@ var EXTRA_PRESET_SEED={
      html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of a {{format}}-well plate.</li><li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
     {d:1,title:'Compound treatment',w:1080,
      pub:'The medium was replaced with {{treatUL}} &micro;L of {{c.medium}} containing the compound, and the cells were treated for {{treatH}} h at 37 &deg;C, 5% CO&#8322;.',
-     html:'<ol><li>Replace the medium with {{treatUL}} &micro;L of {{c.medium}} containing the compound, as on the plate map.</li><li>Treat for {{treatH}} h at 37 &deg;C, 5% CO&#8322; &mdash; note the start time.</li></ol><p>The compound layout is still to be decided; the Echo is being tried for this step.</p>'},
+     html:'<ol><li>Replace the medium with {{treatUL}} &micro;L of {{c.medium}} containing the compound, as on the plate map.</li><li>Incubate {{treatH}} h at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
     {d:2,title:'Prepare lysis buffer',
      calc:{kind:'mixparts',inputs:{name:'lysis buffer',parts:'Lysis Buffer (5X) 200',diluent:'deionized water',volPerWell:10,format:'384',nPlates:1,nWells:384,excess:1.1}},
      html:'<ol><li>Make {{c.total}} of {{c.name}} ({{c.wells}} at {{c.perWell}} per well): combine {{c.partsText}} with {{c.diluentUL}} of {{c.diluent}} to make it 1X.</li></ol>'},
@@ -5596,19 +5634,19 @@ var EXTRA_PRESET_SEED={
      html:'<ol><li>Wash the cells once with PBS.</li><li>Replace the PBS with {{c.perWell}} of lysis buffer per well.</li><li>Shake at about 350 rpm at room temperature for 10 min.</li></ol>'},
     {d:2,title:'Prepare Acceptor mix',
      calc:{kind:'mixparts',inputs:{name:'Acceptor mix',parts:'Reaction Buffer 1 470, Activation Buffer 40, Acceptor Beads 20',diluent:'Reaction Buffer 2',volPerWell:5,format:'384',nPlates:1,nWells:384,excess:1.1}},
-     html:'<ol><li>Make {{c.total}} of {{c.name}} ({{c.wells}} at {{c.perWell}} per well): combine {{c.partsText}} with {{c.diluentUL}} of {{c.diluent}} &mdash; the two Reaction Buffers in equal parts, Activation Buffer at 1:25 and Acceptor Beads at 1:50 of the final volume.</li><li>Make it fresh and use it within 30 minutes.</li></ol>'},
+     html:'<ol><li>Make {{c.total}} of {{c.name}} ({{c.wells}} at {{c.perWell}} per well): combine {{c.partsText}} with {{c.diluentUL}} of {{c.diluent}}.</li><li>Make it fresh and use it within 30 minutes.</li></ol>'},
     {d:2,title:'Acceptor beads',w:60,
      pub:'{{c.perWell}} of AlphaLISA SureFire Ultra Acceptor bead mix was added to each well in the dark and the plate incubated for 1 h at room temperature.',
      html:'<ol><li>Add {{c.perWell}} of Acceptor mix to each well, in the dark.</li><li>Incubate for 1 h at room temperature.</li></ol>'},
     {d:2,title:'Prepare Donor mix',
      calc:{kind:'mixparts',inputs:{name:'Donor mix',parts:'Donor Beads 19.6',diluent:'Dilution Buffer',volPerWell:5,format:'384',nPlates:1,nWells:384,excess:1.1}},
-     html:'<ol><li>Make {{c.total}} of {{c.name}} ({{c.wells}} at {{c.perWell}} per well): combine {{c.partsText}} with {{c.diluentUL}} of {{c.diluent}} &mdash; 6 &micro;L of beads in 300 &micro;L of {{c.diluent}}. Donor beads are light sensitive: make it and use it in the dark.</li></ol>'},
+     html:'<ol><li>Make {{c.total}} of {{c.name}} ({{c.wells}} at {{c.perWell}} per well): combine {{c.partsText}} with {{c.diluentUL}} of {{c.diluent}}.</li><li>Make it and use it in the dark.</li></ol>'},
     {d:2,title:'Donor beads',w:240,
      pub:'{{c.perWell}} of Donor bead mix was added to each well in the dark and the plate incubated for at least 4 h (4 h to overnight) at room temperature.',
      html:'<ol><li>Add {{c.perWell}} of Donor mix to each well, in the dark.</li><li>Incubate for at least 4 h (4 h to overnight) at room temperature.</li></ol>'},
     {d:2,title:'AlphaLISA read',
      pub:'The plate was read on an AlphaScreen / AlphaLISA-compatible plate reader.',
-     html:'<ol><li>Read on a plate reader compatible with AlphaScreen / AlphaLISA; save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
+     html:'<ol><li>Read on a plate reader (AlphaLISA); save the data.</li></ol><p><b>Results</b></p><p></p>'}]},
   'CLONE_HIFI':{name:'Cloning — Restriction + HiFi (PX458)',baseType:'CLONE',title:'Cloning — Restriction + HiFi (PX458)',
    setup:{method:'NEBuilder HiFi'}, blocks:[
     {d:0,title:'Vector linearization',w:30,pub:'PX458 was linearized with BbsI for 30 min at 37 &deg;C, gel-purified and quantified.',html:'<ol><li>Linearize: digest 1 &micro;g PX458 with BbsI (NEB), 37 &deg;C for 30 min.</li><li>Confirm on a 1% gel (~9.3 kb); excise, NucleoSpin, NanoDrop.</li></ol>'},
@@ -5636,7 +5674,7 @@ function _hbSparkRead(rd){
     {d:rd,title:'AFC viability reagent',w:30,
     calc:{kind:'reagent',inputs:{name:'AFC substrate',diluent:'PBS',perWellUL:50,nWells:144,excess:1.1,dilution:125,replace:true}},
     pub:'Viability was multiplexed with the HiBiT read: the medium was aspirated and {{c.perWell}} per well of PBS containing the AFC fluorescent reagent at {{afcUM}} &micro;M was added and incubated for 30 min at 37 &deg;C.',
-    html:'<ol><li>Make the AFC reagent for all the wells in one tube: {{c.reagentUL}} {{c.name}} ({{c.dilution}}) + {{c.diluentUL}} {{c.diluent}} = {{c.total}} ({{afcUM}} &micro;M; {{c.perWell}} per well for {{c.nWells}}).</li><li>Aspirate the medium from the cells and add {{c.perWell}} per well.</li><li>Incubate 30 min at 37 &deg;C.</li></ol>'},
+    html:'<ol><li>Make the AFC reagent: {{c.reagentUL}} {{c.name}} ({{c.dilution}}) + {{c.diluentUL}} {{c.diluent}} = {{c.total}} ({{afcUM}} &micro;M; {{c.perWell}} per well for {{c.nWells}}).</li><li>Aspirate the medium from the cells and add {{c.perWell}} per well.</li><li>Incubate 30 min at 37 &deg;C.</li></ol>'},
     {d:rd,title:'HiBiT Lytic + read',w:10,
     calc:{kind:'lytic',inputs:{format:'96',nPlates:2,cellVolPerWell:50,ratio:1,lgbitDil:100,subDil:50,excess:1.2}},
     pub:'HiBiT-tagged protein levels were quantified with the Nano-Glo HiBiT Lytic assay (Promega): lytic reagent containing LgBiT at {{c.lgbitDil}} and substrate at {{c.substrateDil}} was added on top of the AFC reagent at equal volume, the plates shaken at 300 rpm for 1 min and, after 10 min at room temperature, AFC fluorescence (405 nm excitation, 495&ndash;505 nm emission) and luminescence (0.3 s per well) were read on a GloMax Discover. Luminescence, fluorescence and their ratio were each normalised to the vehicle control and fitted with a four-parameter logistic model to give DC&#8325;&#8320; and D<sub>max</sub>.',
@@ -5656,13 +5694,13 @@ function _hbSparkOA(n){
     calc:{kind:'seed',inputs:{cellLine:'HeLa',cellsPerWell:20000,volPerWell:90,format:'96',nPlates:2,nWells:144,excess:1.2}},
     pub:'DELE1-HiBiT {{cellLine}} cells were seeded in white {{format}}-well plates at {{cellsPerWell}} per well in {{c.volPerWell}} ({{c.density}}).',
     html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) into white {{format}}-well plates.</li>'
-      +(n<=3?'<li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li>':'<li>Add the OA now &mdash; next step.</li>')+'</ol>'});
+      +(n<=3?'<li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li>':'')+'</ol>'});
   var oa=function(d,title,w,when,tail){ var b={d:d,title:title,
       calc:{kind:'spike',inputs:{name:'OA',wellVolUL:90,foldX:10,series:false,finalUM:0,stockUM:0,nWells:144,excess:1.1,diluent:M}},
       pub:oaPub+when+'.',
       html:'<ol><li>'+oaPrep+'</li><li>'+oaAdd+'</li>'+tail+'</ol>'}; if(w) b.w=w; return b; };
-  if(n===3) bl.push(oa(1,'OA addition (3 h before the PROTAC)',180,', 3 h before the PROTAC','<li>Back to 37 &deg;C. OA alone for 3 h.</li>'));
-  if(n===4||n===5||n===6) bl.push(oa(0,'OA addition (straight after seeding)',0,', straight after seeding','<li>Back to 37 &deg;C, 5% CO&#8322;'+(n===5?' &mdash; the PROTAC goes on now.':' overnight.')+'</li>'));
+  if(n===3) bl.push(oa(1,'OA addition (3 h before the PROTAC)',180,', 3 h before the PROTAC','<li>Incubate 3 h at 37 &deg;C.</li>'));
+  if(n===4||n===5||n===6) bl.push(oa(0,'OA addition (straight after seeding)',0,', straight after seeding',(n===5?'':'<li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li>')));
   if(n===6) bl.push({d:1,title:'Remove the OA',
     pub:'The OA-containing medium was aspirated and replaced with 90 &micro;L of fresh {{c.medium}} before the PROTAC.'.replace('{{c.medium}}',M),
     html:'<ol><li>Aspirate the OA-containing medium from every well.</li><li>Add 90 &micro;L of fresh '+M+' per well.</li></ol>'});
@@ -5702,23 +5740,23 @@ function _hbSparkIsrib(){
   bl.push({d:0,title:'Cell seeding',
     calc:{kind:'seed',inputs:{cellLine:'HeLa',cellsPerWell:20000,volPerWell:90,format:'96',nPlates:2,nWells:192,excess:1.2}},
     pub:'DELE1-HiBiT {{cellLine}} cells were seeded in two white {{format}}-well plates from one suspension at {{cellsPerWell}} per well in {{c.volPerWell}} ({{c.density}}).',
-    html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of both white {{format}}-well plates. Label them: plate 1 is SC3 alone, plate 2 gets the ISRIB.</li><li>Plate 2 goes straight on to the ISRIB step; plate 1 goes to 37 &deg;C, 5% CO&#8322; overnight.</li></ol>'});
+    html:'<ol><li>Count the cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of both white {{format}}-well plates. Label them plate 1 and plate 2.</li><li>Incubate plate 1 overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'});
   bl.push({d:0,title:'ISRIB addition (plate 2 only)',
     calc:{kind:'spike',inputs:{name:'ISRIB',wellVolUL:90,foldX:10,series:false,finalUM:0.3,stockUM:10000,nWells:96,excess:1.1,diluent:M,minVolUL:1},own:{nWells:true},setupMap:{finalUM:'isribUM',stockUM:['isribStockMM',1000]}},
     pub:'ISRIB, made in {{c.diluent}} from a DMSO stock, was added to every well of plate 2 straight after seeding at {{c.fold}} ({{c.addUL}} per well): {{isribUM}} &micro;M final. Plate 1 received no ISRIB.',
-    html:'<ol><li>Prepare at {{c.fold}} in {{c.diluent}}: ISRIB ({{isribUM}} &micro;M final).</li><li>Add {{c.addUL}} per well to plate 2 only ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Back to 37 &deg;C, 5% CO&#8322; overnight, with plate 1.</li></ol>'});
+    html:'<ol><li>Prepare at {{c.fold}} in {{c.diluent}}: ISRIB ({{isribUM}} &micro;M final).</li><li>Add {{c.addUL}} per well to plate 2 only ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'});
   // The OA medium is made from the stocks and the final strengths the parameters hold: the µL per mL are the calculator's.
   // One tube a plate (96 wells x 90 µL, with 1.1x), so what goes into a tube is what that plate gets; plate 2's also carries the ISRIB.
   var mm=function(title,name,parts,tail){ return {d:1,title:title,
     calc:{kind:'mixparts',inputs:{name:name,parts:parts.replace(/\{\{(\w+)\}\}/g,function(m,k){ return ({oligoStockMM:6.3,oligoUM:1,antiStockMM:50,antiUM:10,isribStockMM:10,isribUM:0.3})[k]; }),partsTpl:parts,diluent:M,volPerWell:90,nWells:96,excess:1.1,minVolUL:1},own:{nWells:true}},
     html:'<ol><li>Make {{c.total}} of {{c.name}} ({{c.perWell}} for each of the {{c.wells}} of '+tail+'): {{c.partsText}} in {{c.diluentUL}} of {{c.diluent}}.</li>'
-      +(tail==='plate 2'?'<li>Make the ISRIB dilution first (the {{isribStockMM}} mM stock in {{c.diluent}}, the 1:X named above) and take the amount of it that is named above &mdash; the stock alone is too little to pipette.</li>':'')
-      +'<li>Mix by inversion and warm to 37 &deg;C. This is the medium for '+tail+(tail==='plate 2'?', ISRIB included':', no ISRIB')+'.</li></ol>'}; };
+      +(tail==='plate 2'?'<li>Make the ISRIB dilution first ({{isribStockMM}} mM stock in {{c.diluent}}, as in the table) and take the volume given there.</li>':'')
+      +'<li>Mix by inversion and warm to 37 &deg;C.</li></ol>'}; };
   bl.push(mm('OA medium for plate 1','OA medium','Oligomycin {{oligoStockMM}} mM>{{oligoUM}} µM, Antimycin A {{antiStockMM}} mM>{{antiUM}} µM','plate 1'));
   bl.push(mm('ISRIB + OA medium for plate 2','ISRIB + OA medium','Oligomycin {{oligoStockMM}} mM>{{oligoUM}} µM, Antimycin A {{antiStockMM}} mM>{{antiUM}} µM, ISRIB {{isribStockMM}} mM>{{isribUM}} µM','plate 2'));
   bl.push({d:1,title:'Fresh medium with OA (2 h before the PROTAC)',w:120,
     pub:'Both plates had the medium aspirated and replaced with 90 &micro;L per well of fresh '+M+' containing OA ({{oligoUM}} &micro;M oligomycin + {{antiUM}} &micro;M antimycin A); on plate 2 the fresh medium also contained ISRIB ({{isribUM}} &micro;M), so that the two plates were handled alike. The PROTAC was added 2 h later.',
-    html:'<ol><li>Aspirate the medium from every well of both plates &mdash; the ISRIB of the day before goes with it on plate 2.</li><li>Add 90 &micro;L per well of the OA medium to plate 1 and 90 &micro;L per well of the ISRIB + OA medium to plate 2.</li><li>Back to 37 &deg;C. OA ({{oligoUM}} &micro;M oligomycin + {{antiUM}} &micro;M antimycin A) for 2 h before the PROTAC; plate 2 stays in {{isribUM}} &micro;M ISRIB.</li></ol>'});
+    html:'<ol><li>Aspirate the medium from every well of both plates.</li><li>Add 90 &micro;L per well of the OA medium to plate 1 and 90 &micro;L per well of the ISRIB + OA medium to plate 2.</li><li>Incubate 2 h at 37 &deg;C.</li></ol>'});
   // The usual manual addition from 10x (the `spike` calculator, as every other preset): one tube a concentration as on the plate map,
   // 1/10 of the well volume onto the 90 µL the fresh medium leaves. The plate map (both plates, the same six compounds) is the series.
   bl.push({d:1,title:'PROTAC addition',
@@ -5791,7 +5829,7 @@ function _nbSparkScreen384(perm){
   tx.acceptorNg=10; tx.ratios='10'; tx.ctrlRatio=10; tx.minVolUL=0.1; tx.excess=1.1; tx.optimemPerWell=4; tx.intoCells=true;
   tx.nPair=120; tx.nPairCtrl=4; tx.nDonor=4; tx.nAcceptor=4; tx.nMock=4; tx.nUntr=0;
   mix.w=15;
-  mix.html='<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per condition, each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 10&ndash;15 min at room temperature.</li><li>The mixes do not go into the plate: each is added to the tube of cells of its condition in the next step.</li></ol>';
+  mix.html='<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per condition, each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 10&ndash;15 min at room temperature.</li></ol>';
   su.cellsPerWell=4000; su.volPerWell=32; su.nPlus=132; su.nMinus=4; su.excess=1.1; su.withMix=true;
   sus.html='<ol><li>Trypsinize {{c.cellLine}} and prepare {{c.volTotal}} of cell suspension at {{c.density}} in phenol-red-free Opti-MEM + 4% FBS ({{c.cellsTotal}}; {{c.cellsPerWell}} in {{c.volPerWell}} of cells per well, with the {{c.dispense}} of mix added to each well&rsquo;s share).</li><li>Set {{c.volMinus}} aside for the {{c.nMinus}} without ligand (the &minus;ligand controls).</li><li>Add {{c.ligUL}} of {{c.ligand}} ({{c.ligStock}} stock &rarr; {{c.ligFinal}}) to the remaining {{c.volPlus}}; mix gently.</li><li>Split the cells into one tube per transfection mix, as many wells to a tube as the mix table says (the pair mix into + ligand cells and into no-ligand cells for the &minus;ligand wells), and add each mix at {{c.dispense}} per well of its tube. Mix gently.</li></ol>';
   seed.title='Seed the cells with their mix';
@@ -5828,12 +5866,12 @@ EXTRA_PRESET_SEED.NB_SPARK_SCREEN384_PERM=_nbSparkScreen384(true);
 // TurboID proteomics, the cells half (Jon, 2026-11-24, LRRC58): a bait line and a control line, each in biological replicates (one flask a
 // replicate), seeded in normal DMEM; at T0 the medium is swapped for normal or Cys Low DMEM (tet-free FBS, Met and Gln put back in the
 // Cys Low) with dox; the next day MLN4924 (DMSO in the other wells) 4 h before a 60 min biotin pulse, then lysis, all arms at the same time
-// (T0 to lysis about 20 h). The wells of each step are the design's, typed in `own` calculators: the plate map holds the same conditions.
+// (T0 to lysis about 19 h). The wells of each step are the design's, typed in `own` calculators: the plate map holds the same conditions.
 // What the run does after the lysate (KingFisher, digestion, desalting) is the Archive protocol `turboid`, added to the run as dated stages.
 // The dox is a dilution from a 1 mg/mL stock (30 ng/mL = 1:33,333), as in the Western run. No `pub` quotes a number the calculator does not.
 EXTRA_PRESET_SEED.PR_TURBOID={name:'TurboID_Proteomics',baseType:'PR',
   title:'TurboID proteomics — bait vs control line, normal and Cys Low DMEM, ± dox ± biotin ± MLN4924',
-  setup:{format:'6',baitLine:'mT-LRRC58',ctrlLine:'mT-EGFP',nReps:4,cellsPerWell:800000,doxNg:30,doxCtrlNg:30,doxH:15,mlnH:4,biotinH:1,nSamples:40,proteinUg:300,maxUL:400},
+  setup:{format:'6',baitLine:'mT-LRRC58',ctrlLine:'mT-EGFP',nReps:4,cellsPerWell:800000,doxNg:30,doxCtrlNg:30,doxH:15,mlnH:3,biotinH:1,nSamples:40,proteinUg:300,maxUL:400},
   setupHide:['samples','trypsinRatio','acq'],
   setupAdd:[{f:'format',t:'format',lbl:'Format',d:'6',opts:['6']},
             {f:'baitLine',t:'txt',lbl:'Bait cell line',d:'mT-LRRC58'},
@@ -5843,18 +5881,18 @@ EXTRA_PRESET_SEED.PR_TURBOID={name:'TurboID_Proteomics',baseType:'PR',
             {f:'doxNg',t:'num',lbl:'Doxycycline, bait line (ng/mL)',d:30,hint:'Also the dilution in the bait-line dox steps (1 mg/mL stock: 30 ng/mL is 1:33,333).'},
             {f:'doxCtrlNg',t:'num',lbl:'Doxycycline, control line (ng/mL)',d:30,hint:'To be set by Western blot (anti-bait and streptavidin-HRP) so that the control matches the bait’s expression; it starts at the bait’s dose. Also the dilution in the control-line dox steps.'},
             {f:'doxH',t:'num',lbl:'Dox and medium swap to the MLN4924 day (h)',d:15},
-            {f:'mlnH',t:'num',lbl:'MLN4924 before the biotin pulse (h)',d:4,wait:1},
+            {f:'mlnH',t:'num',lbl:'MLN4924 before the biotin pulse (h)',d:3,wait:1},
             {f:'biotinH',t:'num',lbl:'Biotin pulse (h)',d:1,wait:1},
             {f:'maxUL',t:'num',lbl:'Largest lysate volume per sample (µL)',d:400,hint:'The Deepwell 96/500 µL plate works to about 400 µL.'}],
   plateOn:true, layout:'turboid6', blocks:[
     {d:0,title:'Seeding, bait line',
      calc:{kind:'seed',inputs:{cellLine:'HEK293 Flp-In T-REx',cellsPerWell:800000,volPerWell:2000,format:'6',nPlates:4,nWells:24,excess:1.1},own:{nWells:true}},
      pub:'{{baitLine}} cells were seeded at {{c.cellsPerWell}} per well in {{c.volPerWell}} of {{c.medium}} in 6-well plates, each replicate from its own flask.',
-     html:'<ol><li>Count the {{baitLine}} cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of the bait-line plates, as on the plate map: one plate for each replicate, seeded from that replicate&rsquo;s own flask. Note the passage, the count and the viability.</li><li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
+     html:'<ol><li>Count the {{baitLine}} cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of the bait-line plates, as on the plate map (one plate and one flask per replicate). Note the passage, the count and the viability.</li><li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
     {d:0,title:'Seeding, control line',
      calc:{kind:'seed',inputs:{cellLine:'HEK293 Flp-In T-REx',cellsPerWell:800000,volPerWell:2000,format:'6',nPlates:4,nWells:16,excess:1.1},own:{nWells:true}},
      pub:'{{ctrlLine}} cells were seeded at {{c.cellsPerWell}} per well in {{c.volPerWell}} of {{c.medium}} in 6-well plates, each replicate from its own flask.',
-     html:'<ol><li>Count the {{ctrlLine}} cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of the control-line plates, as on the plate map: one plate for each replicate, seeded from that replicate&rsquo;s own flask. Note the passage, the count and the viability.</li><li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
+     html:'<ol><li>Count the {{ctrlLine}} cells and resuspend them in {{c.medium}} at {{c.density}} &mdash; {{c.totalVol}} for {{c.wells}}.</li><li>Add {{c.volPerWell}} of the suspension to each well ({{c.cellsPerWell}}) of the control-line plates, as on the plate map (one plate and one flask per replicate). Note the passage, the count and the viability.</li><li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
     {d:1,title:'Wash and fresh medium without dox, bait line',
      calc:{kind:'mixparts',inputs:{name:'normal medium',parts:'',diluent:'DMEM + tet-free FBS',volPerWell:2000,nWells:4,excess:1.1,replace:true},own:{nWells:true}},
      pub:'The {{baitLine}} wells without doxycycline were washed once with PBS and given {{c.perWell}} of {{c.diluent}}.',
@@ -5866,7 +5904,7 @@ EXTRA_PRESET_SEED.PR_TURBOID={name:'TurboID_Proteomics',baseType:'PR',
     {d:1,title:'Dox medium, bait line, Cys Low DMEM',
      calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'Cys Low DMEM + tet-free FBS (Met and Gln re-supplemented)',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true}},
      pub:'The {{baitLine}} wells in Cys Low medium were washed once with PBS and given {{c.perWell}} of {{c.diluent}} containing doxycycline at {{doxNg}} ng/mL.',
-     html:'<ol><li>Make the 1&times; doxycycline medium ({{doxNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} bait-line wells in Cys Low medium once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each. The Cys Low swap happens now, with the dox, and only in these wells.</li></ol>'},
+     html:'<ol><li>Make the 1&times; doxycycline medium ({{doxNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} bait-line wells in Cys Low medium once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each.</li></ol>'},
     {d:1,title:'Dox medium, control line, normal DMEM',
      calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'DMEM + tet-free FBS',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true}},
      pub:'The {{ctrlLine}} wells were washed once with PBS and given {{c.perWell}} of {{c.diluent}} containing doxycycline at {{doxCtrlNg}} ng/mL.',
@@ -5874,29 +5912,29 @@ EXTRA_PRESET_SEED.PR_TURBOID={name:'TurboID_Proteomics',baseType:'PR',
     {d:1,title:'Dox medium, control line, Cys Low DMEM',w:900,
      calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'Cys Low DMEM + tet-free FBS (Met and Gln re-supplemented)',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true}},
      pub:'The {{ctrlLine}} wells in Cys Low medium were washed once with PBS and given {{c.perWell}} of {{c.diluent}} containing doxycycline at {{doxCtrlNg}} ng/mL, and all the plates were incubated overnight (about {{doxH}} h) at 37 &deg;C, 5% CO&#8322;.',
-     html:'<ol><li>Make the 1&times; doxycycline medium ({{doxCtrlNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} control-line wells in Cys Low medium once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each. The Cys Low swap happens now, with the dox, and only in these wells.</li><li>Incubate overnight, about {{doxH}} h, at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
-    {d:2,title:'MLN4924 (DMSO in the other wells)',
+     html:'<ol><li>Make the 1&times; doxycycline medium ({{doxCtrlNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} control-line wells in Cys Low medium once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each.</li><li>Incubate overnight, about {{doxH}} h, at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
+    {d:2,title:'MLN4924 (DMSO in the other wells)',w:180,
      calc:{kind:'spike',inputs:{name:'MLN4924',wellVolUL:2000,foldX:1000,series:false,finalUM:1,stockUM:10000,nWells:16,excess:1.1,diluent:'DMSO'},own:{nWells:true}},
      pub:'MLN4924 ({{c.finalConc}}) was added directly to each of the MLN4924 wells ({{c.addUL}} into {{c.wellVol}}) and the same volume of DMSO to each of the others, {{mlnH}} h before the biotin pulse.',
-     html:'<ol><li>Make the {{c.fold}} {{c.name}}: {{c.stockUL}} of the {{c.stockConc}} stock + {{c.diluentUL}} {{c.diluent}} = {{c.totalUL}} at {{c.interConc}} ({{c.dilution}}).</li><li>Add {{c.addUL}} straight into each of the {{c.nWells}} that take MLN4924, as on the plate map ({{c.wellVol}} already there &rarr; {{c.newVol}}, {{c.finalConc}} in the well); do not aspirate.</li><li>Add the same {{c.addUL}} of DMSO to each of the other wells, so the vehicle is matched.</li><li>Leave it {{mlnH}} h before the biotin; the MLN4924 stays in the wells until the lysis.</li></ol>'},
+     html:'<ol><li>Make the {{c.fold}} {{c.name}}: {{c.stockUL}} of the {{c.stockConc}} stock + {{c.diluentUL}} {{c.diluent}} = {{c.totalUL}} at {{c.interConc}} ({{c.dilution}}).</li><li>Add {{c.addUL}} to each of the {{c.nWells}} that take MLN4924, as on the plate map ({{c.wellVol}} &rarr; {{c.newVol}}, {{c.finalConc}}); do not aspirate.</li><li>Add {{c.addUL}} of DMSO to each of the other wells.</li><li>Incubate {{c.wait}} at 37 &deg;C.</li></ol>'},
     {d:2,title:'Biotin pulse, bait line',
      calc:{kind:'spike',inputs:{name:'biotin',wellVolUL:2000,foldX:5,series:false,finalUM:200,stockUM:1000,nWells:20,excess:1.1,diluent:'water'},own:{nWells:true}},
      pub:'Biotin (stock in water, {{c.stockConc}}) was added directly to each of the {{baitLine}} wells that take it ({{c.addUL}} into {{c.wellVol}}, {{c.finalConc}} in the well); the no-biotin wells received nothing.',
-     html:'<ol><li>Take {{c.totalUL}} of the {{c.stockConc}} biotin stock in {{c.diluent}} ({{c.addUL}} per well for {{c.nWells}}, plus overage); it goes straight into the wells, no intermediate dilution.</li><li>Add {{c.addUL}} of the stock per well ({{c.wellVol}} already in the well &rarr; {{c.newVol}}) to the {{c.nWells}} bait-line wells that take biotin ({{c.finalConc}}), as on the plate map; do not aspirate. The wells without biotin get nothing.</li><li>The pulse runs together with the control line&rsquo;s, with the MLN4924 still in the wells.</li></ol>'},
+     html:'<ol><li>Take {{c.totalUL}} of the {{c.stockConc}} biotin stock in {{c.diluent}}.</li><li>Add {{c.addUL}} to each of the {{c.nWells}} bait-line wells that take biotin, as on the plate map ({{c.wellVol}} &rarr; {{c.newVol}}, {{c.finalConc}}); do not aspirate.</li></ol>'},
     {d:2,title:'Biotin pulse, control line',
      calc:{kind:'spike',inputs:{name:'biotin',wellVolUL:2002,foldX:5,series:false,finalUM:200,stockUM:1000,nWells:16,excess:1.1,diluent:'water'},own:{nWells:true,wellVolUL:true}},
      pub:'Biotin (stock in water, {{c.stockConc}}) was added directly to each of the {{ctrlLine}} wells ({{c.addUL}} into {{c.wellVol}}, {{c.finalConc}} in the well) for {{biotinH}} h, together with the bait line, with the MLN4924 still in the wells.',
-     html:'<ol><li>Take {{c.totalUL}} of the {{c.stockConc}} biotin stock in {{c.diluent}} ({{c.addUL}} per well for {{c.nWells}}, plus overage); it goes straight into the wells, no intermediate dilution.</li><li>Add {{c.addUL}} of the stock per well ({{c.wellVol}} already in the well &rarr; {{c.newVol}}) to the {{c.nWells}} control-line wells ({{c.finalConc}}), as on the plate map, at the same time as the bait line; do not aspirate. The conditions for this line may change once the Western blot has set them.</li><li>The pulse is {{biotinH}} h, with the MLN4924 still in the wells.</li></ol>'},
+     html:'<ol><li>Take {{c.totalUL}} of the {{c.stockConc}} biotin stock in {{c.diluent}}.</li><li>At the same time as the bait line, add {{c.addUL}} to each of the {{c.nWells}} control-line wells, as on the plate map ({{c.wellVol}} &rarr; {{c.newVol}}, {{c.finalConc}}); do not aspirate.</li><li>Incubate {{biotinH}} h at 37 &deg;C.</li></ol>'},
     {d:2,title:'Stop and wash',
      pub:'Plates were placed on ice and washed two to three times with ice-cold PBS.',
-     html:'<ol><li>At the end of the pulse put the plates on ice and wash 2&ndash;3&times; with ice-cold PBS.</li></ol>'},
+     html:'<ol><li>Put the plates on ice and wash 2&ndash;3&times; with ice-cold PBS.</li></ol>'},
     {d:2,title:'Lysis',
-     calc:{kind:'mixparts',inputs:{diluent:'RIPA buffer',excess:1.2,nWells:40,name:'lysis buffer',parts:'Protease inhibitors 100x 10',replace:true,volPerWell:80}},
-     pub:'Cells were lysed in {{c.perWell}} per well of RIPA buffer with protease inhibitors for 15 min on ice, and the lysates cleared at 15,000 g for 10 min at 4 &deg;C.',
+     calc:{kind:'mixparts',inputs:{diluent:'RIPA buffer',excess:1.2,nWells:40,name:'lysis buffer',parts:LYSIS_PARTS,replace:true,volPerWell:80}},
+     pub:'Cells were lysed in {{c.perWell}} per well of RIPA buffer with protease inhibitors and benzonase for 15 min on ice, and the lysates cleared at 15,000 g for 10 min at 4 &deg;C.',
      html:'<ol><li>Lyse in {{c.perWell}} per well: {{c.total}} of {{c.name}} for {{c.wells}} &mdash; {{c.partsText}} in {{c.diluent}}. 15 min on ice.</li><li>Spin at 15,000 g for 10 min at 4 &deg;C and keep the supernatant.</li></ol>'},
     {d:2,title:'BCA',
      pub:'Protein was quantified by BCA in all {{nSamples}} lysates.',
-     html:'<ol><li>BCA protein quantification of the supernatants ({{nSamples}} lysates).</li><li>Aim for {{proteinUg}} &micro;g of protein per sample in no more than {{maxUL}} &micro;L; note each lysate&rsquo;s concentration for the KingFisher day.</li><li>Store the lysates until the KingFisher run.</li></ol>'}]};
+     html:'<ol><li>BCA protein quantification of the supernatants ({{nSamples}} lysates).</li><li>Aim for {{proteinUg}} &micro;g of protein per sample in no more than {{maxUL}} &micro;L; note each lysate&rsquo;s concentration.</li><li>Store the lysates.</li></ol>'}]};
 
 // ── Setup parameters (asked once, up front, in the New-experiment modal) ──
 // Each experiment type declares the handful of decisions you actually make when you plan it.
@@ -6352,7 +6390,7 @@ function _applySetupGates(type,setup,blocks,prevSetup,presetKey,anchor){
     var nx=blocks[blocks.indexOf(o)+1]; o.waitSameDay=!!(o.waitMin&&nx&&(+nx.dayOffset||0)===off0);
     sync();
   }); }
-var SETUP_CALC_MAP={rtxmix:{ngPerWell:'dnaNg',fugeneRatio:'fugeneRatio',nWells:'nWells'}, spike:{nWells:'nSamples'}, mixparts:{nWells:'nSamples'}, seed:{nWells:'nSamples',volPerWell:'volPerWell'}, nbsusp:{volPerWell:'volPerWell'},
+var SETUP_CALC_MAP={lds:{nWells:'nSamples'}, rtxmix:{ngPerWell:'dnaNg',fugeneRatio:'fugeneRatio',nWells:'nWells'}, spike:{nWells:'nSamples'}, mixparts:{nWells:'nSamples'}, seed:{nWells:'nSamples',volPerWell:'volPerWell'}, nbsusp:{volPerWell:'volPerWell'},
   echo:{nCompounds:'nCompounds',nConc:'nConc',nReps:'nReps',dmsoMax:'dmsoMax'}};
 // The read is as many days after the compound as the setup's hours say. "Treatment (h)" planted the wait and nothing else, so a
 // 6 h treatment still read the plate the next day (the preset's own Day 2) and the chip said "6 h → tomorrow" (Jon, 2026-11-18,
@@ -6435,6 +6473,11 @@ function applySetupToBlocks(type,setup,blocks,prevSetup,presetKey,basis){
         if(chg(_mp[ik])&&sv!=null&&sv!==''&&isFinite(+sv)&&I[ik]!==undefined&&!_own2(ik)) I[ik]=+sv; });
       // A working solution whose components are written as stock>final ("Oligomycin {{oligoStockMM}} mM>{{oligoUM}} µM") follows
       // the setup's stocks and finals; the µL per mL are the calculator's. A list the person retyped is theirs.
+      // The antibody sheets follow the setup's targets and loading control until a row of them is typed in.
+      if(b.calc.kind==='wbsetup') [['prim','primTpl','targets'],['sec','secTpl','loadCtrl']].forEach(function(m){
+        if(!I[m[1]]||!(prevSetup===undefined||chg(m[2]))) return;
+        if(b.calcSeed&&b.calcSeed[m[0]]!==undefined&&_canonJSON(b.calcSeed[m[0]])!==_canonJSON(I[m[0]])) return;
+        I[m[0]]=_wbFromTpl(I[m[1]],setup); });
       if(b.calc.kind==='mixparts'&&I.partsTpl!=null&&!_own2('parts')) I.parts=String(fillSetup(I.partsTpl,setup)).replace(/&micro;/g,'µ');
       // The ISRIB stock is the setup's too (mM there, µM in the calculator).
       // A step can name the setup fields that feed its own boxes ({finalUM:'isribUM', stockUM:['isribStockMM',1000]}: the field, then a factor, mM there and µM here).
@@ -6762,7 +6805,24 @@ var CALC_KINDS={
     {k:'excess',t:'num',lbl:'Excess ×',step:'0.05'},
     {k:'replace',t:'check',lbl:'Goes into the wells in place of the medium',show:function(I){ return I.replace!==undefined; }}],
     defaults:{name:'5× OA',parts:'Oligomycin 0.8, Antimycin A 1.0',diluent:'diluent',volPerWell:5,format:'384',nPlates:1,excess:1.1},
-    compute:function(v){ return mixpartsRecipe(v); } }
+    compute:function(v){ return mixpartsRecipe(v); } },
+  wbsetup:{ label:'Western blot set-up', open:true, fields:[
+    {k:'gel',t:'txt',lbl:'Gel'},{k:'runBuf',t:'select',lbl:'Running buffer',opts:['MOPS','MES']},
+    {k:'runV',t:'num',lbl:'Run (V)'},{k:'runMin',t:'num',lbl:'Run (min)'},
+    {k:'trMethod',t:'txt',lbl:'Transfer'},{k:'trV',t:'num',lbl:'Transfer (V)'},{k:'trMin',t:'num',lbl:'Transfer (min)'},
+    {k:'blockBuf',t:'txt',lbl:'Blocking buffer'},{k:'blockTime',t:'txt',lbl:'Blocking time'},{k:'blockTemp',t:'txt',lbl:'Blocking temperature'},
+    {k:'lanes',t:'lanes',lbl:'Lanes'},{k:'gelImg',t:'gelmap',lbl:'Gel map (optional)'},
+    {k:'prim',t:'abs',lbl:'Primary antibodies'},{k:'sec',t:'abs',lbl:'Secondary antibodies'}],
+    defaults:{gel:'4–12% Bis-Tris',runBuf:'MOPS',runV:145,runMin:90,trMethod:'wet',trV:90,trMin:90,blockBuf:'',blockTime:'1 h',blockTemp:'RT',lanes:[],gelImg:'',
+      prim:[{ab:'',sp:'',dil:'',time:'overnight',temp:'4 °C'}],sec:[{ab:'',sp:'',dil:'1:5000',time:'1 h',temp:'RT'}]},
+    compute:function(){ return ''; } },
+  lds:{ label:'Sample prep — LDS + DTT', open:true, fields:[
+    {k:'nWells',t:'num',lbl:'# samples'},{k:'lysUL',t:'num',lbl:'Lysate per sample (µL)',step:'any'},
+    {k:'finUL',t:'num',lbl:'Final volume per sample (µL)',step:'any',hint:'Empty: lysate + LDS + DTT. Type one to top each sample up to it.'},
+    {k:'diluent',t:'txt',lbl:'Top up with'},{k:'ldsX',t:'num',lbl:'LDS stock (×)'},{k:'dttX',t:'num',lbl:'DTT stock (×)'},
+    {k:'excess',t:'num',lbl:'Excess ×',step:'0.05'},{k:'heatC',t:'txt',lbl:'Denature at (°C)'},{k:'heatMin',t:'txt',lbl:'Denature for (min)'}],
+    defaults:{nWells:8,lysUL:20,finUL:'',diluent:'RIPA buffer',ldsX:4,dttX:10,excess:1.1,heatC:'',heatMin:''},
+    compute:function(v){ return ldsRecipe(v); } }
 };
 // ── NanoBRET reverse transfection ───────────────────────────────────────────────────────────
 // The two numbers you decide are the acceptor amount and how dilute the donor is relative to
@@ -6784,6 +6844,8 @@ var CALC_KINDS={
 // number never freezes into the prose and a corrected calculator reaches every step at once.
 // A kind with no entry here has no numbers a step may quote; a token it cannot answer prints —.
 var CALC_VALUES={
+  wbsetup:function(v){ return wbsetupValues(v); },
+  lds:function(v){ return ldsValues(v); },
   seed:function(v){ v=_calcEff(v,{nPlates:1,excess:1}); var wells=_seedWells(v); var dens=(+v.cellsPerWell)/(+v.volPerWell)/1000; var totUL=(+v.volPerWell)*wells*v.excess;
     return {density:nfmt(dens)+' M cells/mL', totalVol:mlfmt(totUL), cells:nfmt(dens*totUL/1000)+' M cells', volPerWell:nfmt(v.volPerWell)+' µL', cellsPerWell:nfmt(v.cellsPerWell)+' cells', nPlates:nfmt(v.nPlates), format:String(v.format||'')+'-well', wells:nfmt(wells)+' wells', cellLine:((cellLineDef(v.cellLine)||{}).label||String(v.cellLine||'cells')).replace(/\s*\(.*\)$/,''), medium:esc((cellLineDef(v.cellLine)||{}).medium||'culture medium')}; },
   rtxmix:function(v,ctx){ var n=+v.nWells||0, ex=+v.excess||1, W=n*ex, disp=+v.dispenseUL||0, tot=disp*W, ngw=+v.ngPerWell||0, dnaNg=ngw*W, stock=+v.stockNgUl||0;
@@ -6887,7 +6949,8 @@ function fillCalc(html,b,e){ if(!html||html.indexOf('{{c.')<0) return html||'';
   // A value that has nothing to say ('' — "the untransfected wells…" on a plate that has none) is
   // drawn as nothing; the token stays in the text, so editing the step cannot write it away.
   return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ var v=vals[k];
-    return '<span class="cv'+(v==null?' cv-none':(v===''?' cv-e':''))+'" contenteditable="false" data-c="'+k+'">'+(v==null?'—':v)+'</span>'; }); }
+    return '<span class="cv'+(v==null?' cv-none':(v===''?' cv-e':(_cvBlock(v)?' cv-blk':'')))+'" contenteditable="false" data-c="'+k+'">'+(v==null?'—':v)+'</span>'; }); }
+function _cvBlock(v){ return /^<(ul|table|img)\b/.test(String(v)); }
 // Plain text of the same, for the Methods paragraph, the index and any text export.
 function fillCalcText(html,b,e){ if(!html||html.indexOf('{{c.')<0) return html||'';
   var vals=calcValuesChained(b,e)||{}; if(html.indexOf('{{c.wait}}')>=0) vals.wait=_waitVal(b,e); return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ var v=vals[k]; return v==null?'—':v; }); }
@@ -6906,7 +6969,7 @@ function _unfillSetup(html){ if(!html||html.indexOf('data-s=')<0) return html||'
   return String(html).replace(/<span class="cv cv-s(?: cv-none)?"[^>]*data-s="(\w+)"[^>]*>[\s\S]*?<\/span>/g,'{{$1}}'); }
 // The span goes back to being the token before anything is stored.
 function _unfillCalc(html){ if(!html||html.indexOf('data-c=')<0) return html||'';
-  return String(html).replace(/<span class="cv(?: cv-none| cv-e)?"[^>]*data-c="(\w+)"[^>]*>[\s\S]*?<\/span>/g,'{{c.$1}}'); }
+  return String(html).replace(/<span class="cv(?: cv-none| cv-e| cv-blk)?"[^>]*data-c="(\w+)"[^>]*>[\s\S]*?<\/span>/g,'{{c.$1}}'); }
 function _csvList(v){ return String(v==null?'':v).split(',').map(function(x){ return x.trim(); }).filter(Boolean); }
 function _csvNum(v,i,dflt){ var L=_csvList(v).map(Number).filter(function(x){ return isFinite(x); });
   if(!L.length) return dflt; return (L[i]!=null?L[i]:L[0]); }
@@ -7316,6 +7379,151 @@ function mixpartsRecipe(v){
       +'Check the amounts: they are µL of stock <b>per mL</b> of the finished solution.</div>':'')
     +_subNote(e,{nPlates:'# plates',excess:'Excess ×'});
 }
+// ── Western blot (Jon, 2026-12-04) ───────────────────────────────────────────────────────────
+// Everything the western is run with is typed once, in the set-up step above the sample prep: gel and running buffer, voltage and
+// minutes, transfer, blocking, the lanes (a small sheet that takes a paste from Excel), a gel map picture (the person's own, or one drawn
+// in Blueprint) and the primary and secondary antibodies. The steps below say them through {{c.wb*}} tokens, so changing an input
+// changes the text. The sample prep has its own calculator: lysate per sample and number of samples give the 4× LDS and 10× DTT.
+var WB_AB_COLS=[['ab','Antibody'],['sp','Species'],['dil','Dilution'],['time','Time'],['temp','Temperature']];
+function _wbRows(v){ return (Array.isArray(v)?v:[]).filter(function(r){ return r&&WB_AB_COLS.some(function(c){ return String(r[c[0]]||'').trim(); }); }); }
+function _wbAbText(r){ var t=[String(r.time||'').trim(),String(r.temp||'').trim()].filter(Boolean).join(' at ');
+  var m=[String(r.sp||'').trim(),String(r.dil||'').trim()].filter(Boolean);
+  return {name:String(r.ab||'').trim()||'antibody', meta:m, when:t}; }
+function _wbAbList(v){ var L=_wbRows(v); if(!L.length) return '';
+  return '<ul class="wb-abs">'+L.map(function(r){ var a=_wbAbText(r);
+    return '<li><b>'+esc(a.name)+'</b>'+(a.meta.length?(' &middot; '+esc(a.meta.join(' · '))):'')+(a.when?(' &middot; '+esc(a.when)):'')+'</li>'; }).join('')+'</ul>'; }
+function _wbAbPub(v){ var L=_wbRows(v); if(!L.length) return '';
+  return _pubList(L.map(function(r){ var a=_wbAbText(r), in_=a.meta.concat(a.when?[a.when]:[]); return esc(a.name)+(in_.length?(' ('+esc(in_.join(', '))+')'):''); })); }
+function _wbLaneList(v){ var L=(Array.isArray(v)?v:[]).map(function(x){ return String(x==null?'':x); });
+  while(L.length&&!L[L.length-1].trim()) L.pop(); return L; }
+function _wbLaneTable(v){ var L=_wbLaneList(v); if(!L.length) return '';
+  return '<table class="wb-tbl"><tr><th>Lane</th><th>Sample</th></tr>'+L.map(function(x,i){ return '<tr><td>'+(i+1)+'</td><td>'+esc(x.trim())+'</td></tr>'; }).join('')+'</table>'; }
+function _wbUnit(x,u){ return (x===''||x==null)?'':(nfmt(+x)+' '+u); }
+function wbsetupValues(v){
+  var t=function(x){ return esc(String(x==null?'':x).trim()); };
+  var blk=[String(v.blockTime||'').trim(),String(v.blockTemp||'').trim()].filter(Boolean).join(' at ');
+  return {wbGel:t(v.gel), wbBuf:t(v.runBuf), wbRunV:_wbUnit(v.runV,'V'), wbRunMin:_wbUnit(v.runMin,'min'),
+    wbTr:t(v.trMethod), wbTrV:_wbUnit(v.trV,'V'), wbTrMin:_wbUnit(v.trMin,'min'),
+    wbBlockIn:t(v.blockBuf)?(' in '+t(v.blockBuf)):'', wbBlock:esc(blk),
+    wbLanes:_wbLaneTable(v.lanes), wbNLanes:nfmt(_wbLaneList(v.lanes).length)+' lanes',
+    wbMap:v.gelImg?('<img class="lb-att wb-map" data-att="'+esc(v.gelImg)+'">'):'',
+    wbPrim:_wbAbList(v.prim), wbSec:_wbAbList(v.sec), wbPrimPub:_wbAbPub(v.prim), wbSecPub:_wbAbPub(v.sec)}; }
+// Sample prep: the lysate goes into a final volume that holds the LDS and the DTT at 1×. With no final volume typed, there is no top-up:
+// the final volume is what the lysate and the two buffers add up to.
+function _ldsMix(v){
+  var n=+v.nWells>0?+v.nWells:0, L=+v.lysUL>0?+v.lysUL:0, xl=+v.ldsX>1?+v.ldsX:4, xd=+v.dttX>1?+v.dttX:10, ex=+v.excess>0?+v.excess:1;
+  var share=1-1/xl-1/xd, T=+v.finUL>0?+v.finUL:(L&&share>0?L/share:0), lds=T/xl, dtt=T/xd, top=T-L-lds-dtt;
+  if(Math.abs(top)<1e-6) top=0;
+  return {n:n,L:L,xl:xl,xd:xd,ex:ex,T:T,lds:lds,dtt:dtt,top:top,mix:lds+dtt+Math.max(0,top),k:n*ex}; }
+function _ldsParts(v,M,total){
+  var k=total?M.k:1, dl=String(v.diluent||'water');
+  var P=[[nfmt(M.xl)+'× LDS sample buffer',M.lds*k],[nfmt(M.xd)+'× DTT',M.dtt*k]];
+  if(M.top>0) P.push([dl,M.top*k]);
+  return P; }
+function ldsValues(v){ var M=_ldsMix(v), ok=M.L>0&&M.n>0, f=function(x){ return ok?(nfmt(x)+' µL'):null; };
+  var ht=String(v.heatC==null?'':v.heatC).trim(), hm=String(v.heatMin==null?'':v.heatMin).trim();
+  return {samples:M.n?(nfmt(M.n)+' sample'+(M.n===1?'':'s')):null, lysUL:M.L?(nfmt(M.L)+' µL'):null,
+    ldsPer:M.L?(nfmt(M.lds)+' µL'):null, dttPer:M.L?(nfmt(M.dtt)+' µL'):null, finalUL:M.L?(nfmt(M.T)+' µL'):null, mixPer:M.L?(nfmt(M.mix)+' µL'):null,
+    ldsTot:f(M.lds*M.k), dttTot:f(M.dtt*M.k), mixTot:f(M.mix*M.k),
+    mixText:ok?_pubList(_ldsParts(v,M,true).map(function(p){ return nfmt(p[1])+' µL '+esc(p[0]); })):null,
+    heat:(ht?(' at '+esc(ht)+' °C'):'')+(hm?(' for '+esc(hm)+' min'):'')}; }
+function ldsRecipe(v){ var M=_ldsMix(v);
+  if(!(M.L>0)) return '<b>Sample prep</b> &mdash; type the lysate in each sample (µL).';
+  if(!(M.n>0)) return '<b>Sample prep</b> &mdash; type the number of samples.';
+  var row=function(name,per){ return '<tr><td>'+name+'</td><td>'+nfmt(per)+' µL</td><td>'+_amt(per*M.k,'')+'</td></tr>'; };
+  return '<b>'+nfmt(M.n)+' sample'+(M.n===1?'':'s')+'</b>, '+nfmt(M.T)+' µL each'+_ovxL(M.ex)+'.'
+    +'<div class="cc-tblwrap"><table class="cc-tbl"><tr><th>Component</th><th>Per sample</th><th>Mix for all</th></tr>'
+    +'<tr><td>Lysate</td><td>'+nfmt(M.L)+' µL</td><td>&mdash;</td></tr>'
+    +row(nfmt(M.xl)+'× LDS sample buffer',M.lds)+row(nfmt(M.xd)+'× DTT',M.dtt)
+    +(M.top>0?row(esc(v.diluent||'water'),M.top):'')
+    +'<tr><td><b>Mix to add</b></td><td><b>'+nfmt(M.mix)+' µL</b></td><td>'+_amt(M.mix*M.k,'')+'</td></tr></table></div>'
+    +(M.top<0?'<div class="cc-warn">'+nfmt(M.L)+' µL of lysate and the two buffers do not fit in '+nfmt(M.T)+' µL. Use '+nfmt(Math.ceil(M.L/(1-1/M.xl-1/M.xd)*10)/10)+' µL or more.</div>':''); }
+// The set-up's inputs that are not one number or word: the lanes sheet, the antibody sheets and the gel map picture. `ref` is
+// "b:<block id>" in an experiment and "d:<module index>" in the Designer.
+function _wbGet(ref){ var m=String(ref).split(':');
+  if(m[0]==='d'){ var d=DS&&DS.mods[+m[1]]; return d&&d.calc?{inputs:d.calc.inputs,i:+m[1]}:null; }
+  var b=_blkById(m[1]); return b&&b.calc?{inputs:b.calc.inputs,b:b}:null; }
+function wbFieldHtml(f,v,ref){
+  var at=' data-wbk="'+f.k+'" data-wbref="'+ref+'"';
+  if(f.t==='gelmap') return '<div class="ci-f wbw"'+at+'><span>'+esc(f.lbl)+'</span>'
+    +(v?('<img class="lb-att wb-map" data-att="'+esc(v)+'" alt="Gel map">'):'')
+    +'<div class="wbt-bar"><label class="wb-btn">'+(v?'Replace picture':'Add picture')+'<input type="file" accept="image/*" hidden onchange="wbImg(this)"></label>'
+    +'<button type="button" class="wb-btn" onclick="wbBlueprint()">Draw in Blueprint</button>'
+    +(v?'<button type="button" class="wb-btn" onclick="wbImgDrop(this)">Remove</button>':'')+'</div></div>';
+  var lanes=f.t==='lanes', rows=Array.isArray(v)?v:[];
+  if(!rows.length) rows=[lanes?'':{}];
+  var cols=lanes?[['v','Sample']]:WB_AB_COLS;
+  var head='<tr>'+(lanes?'<th class="wbt-n">Lane</th>':'')+cols.map(function(c){ return '<th>'+c[1]+'</th>'; }).join('')+'<th class="wbt-x"></th></tr>';
+  var body=rows.map(function(r,i){ return '<tr>'+(lanes?'<td class="wbt-n">'+(i+1)+'</td>':'')
+    +cols.map(function(c,j){ var val=lanes?r:(r&&r[c[0]]);
+      return '<td><input class="wbc" data-c="'+c[0]+'" data-r="'+i+'" data-j="'+j+'" aria-label="'+(lanes?('Lane '+(i+1)):(c[1]+', row '+(i+1)))+'" value="'+esc(val==null?'':val)+'" oninput="wbCell(this)" onpaste="wbPaste(event,this)" onkeydown="wbKey(event,this)"></td>'; }).join('')
+    +'<td class="wbt-x"><button type="button" aria-label="Remove row" onclick="wbDelRow(this,'+i+')">&times;</button></td></tr>'; }).join('');
+  return '<div class="ci-f wbw"'+at+'><span>'+esc(f.lbl)+'</span><div class="wbt-scroll"><table class="wbt'+(lanes?' wbt-lanes':'')+'">'+head+body+'</table></div>'
+    +'<div class="wbt-bar"><button type="button" class="wb-btn" onclick="wbAddRow(this)">+ '+(lanes?'Lane':'Antibody')+'</button>'
+    +(lanes&&ref.charAt(0)==='b'?'<button type="button" class="wb-btn" onclick="wbFromPlate(this)">Fill from the plate map</button>':'')+'</div></div>'; }
+function _wbHost(n){ return n.closest('[data-wbk]'); }
+function _wbRead(h){ var lanes=!!h.querySelector('.wbt-lanes');
+  return Array.prototype.map.call(h.querySelectorAll('tr'),function(tr){ var c=tr.querySelectorAll('input.wbc'); if(!c.length) return null;
+    if(lanes) return c[0].value;
+    var o={}; Array.prototype.forEach.call(c,function(x){ o[x.getAttribute('data-c')]=x.value; }); return o; }).filter(function(x){ return x!==null; }); }
+function _wbSet(h,val,redraw){ var k=h.getAttribute('data-wbk'), ref=h.getAttribute('data-wbref'), g=_wbGet(ref); if(!g) return;
+  g.inputs[k]=val;
+  if(redraw){ var C=g.b?g.b.calc.kind:DS.mods[g.i].calc.kind, f=CALC_KINDS[C].fields.filter(function(x){ return x.k===k; })[0];
+    var box=document.createElement('div'); box.innerHTML=wbFieldHtml(f,val,ref); var n=box.firstChild; h.replaceWith(n); hydrateAtt(n); h=n; }
+  if(g.b){ var e=_curExp(); if(e){ refreshCalcRecipes(e); e.updated=Date.now(); } queueSave(); }
+  else dsLiveRefresh(g.i);
+  return h; }
+function wbCell(inp){ var h=_wbHost(inp); _wbSet(h,_wbRead(h)); }
+function wbAddRow(btn){ var h=_wbHost(btn), L=_wbRead(h); L.push(h.querySelector('.wbt-lanes')?'':{}); h=_wbSet(h,L,true);
+  var a=h&&h.querySelectorAll('tr:last-child input.wbc')[0]; if(a) a.focus(); }
+function wbDelRow(btn,i){ var h=_wbHost(btn), L=_wbRead(h); var e=_curExp(); if(e&&h.getAttribute('data-wbref').charAt(0)==='b') undoMark('Remove row',['experiments.'+e.id]);
+  L.splice(i,1); _wbSet(h,L,true); }
+function wbKey(ev,inp){ if(ev.key!=='Enter') return; ev.preventDefault();
+  var h=_wbHost(inp), r=+inp.getAttribute('data-r'), j=inp.getAttribute('data-j'), n=h.querySelector('input[data-r="'+(r+1)+'"][data-j="'+j+'"]');
+  if(n){ n.focus(); return; }
+  var L=_wbRead(h); L.push(h.querySelector('.wbt-lanes')?'':{}); h=_wbSet(h,L,true); n=h&&h.querySelector('input[data-r="'+(r+1)+'"][data-j="'+j+'"]'); if(n) n.focus(); }
+// A block copied out of a spreadsheet fills the sheet from the cell it was pasted into. In the lanes sheet a two-column paste whose
+// first column is the lane number keeps only the sample.
+function wbPaste(ev,inp){ var txt=((ev.clipboardData||window.clipboardData).getData('text')||'').replace(/\r/g,'').replace(/\n+$/,'');
+  if(txt.indexOf('\n')<0&&txt.indexOf('\t')<0) return;
+  ev.preventDefault();
+  var h=_wbHost(inp), lanes=!!h.querySelector('.wbt-lanes'), L=_wbRead(h), r=+inp.getAttribute('data-r'), j=+inp.getAttribute('data-j');
+  txt.split('\n').forEach(function(line,n){ var c=line.split('\t');
+    while(L.length<=r+n) L.push(lanes?'':{});
+    if(lanes){ if(c.length>1&&/^\s*\d+\s*$/.test(c[0])) c=c.slice(1); L[r+n]=c.map(function(x){ return x.trim(); }).filter(Boolean).join(' · '); }
+    else c.forEach(function(x,m){ var col=WB_AB_COLS[j+m]; if(col) L[r+n][col[0]]=x.trim(); }); });
+  _wbSet(h,L,true); }
+function wbFromPlate(btn){ var h=_wbHost(btn), e=_curExp(); if(!e) return;
+  var L=[]; expPlates(e).forEach(function(p){ Object.keys(p.wells||{}).sort(function(a,b){ return a.charAt(0).localeCompare(b.charAt(0))||(parseInt(a.slice(1),10)-parseInt(b.slice(1),10)); }).forEach(function(k){
+    var w=p.wells[k]; if(!w||!w.typeId||w.typeId==='blank') return; L.push([w.label,w.compound,w.conc].filter(function(x){ return x!=null&&String(x).trim()!==''; }).join(' · ')||k); }); });
+  if(!L.length){ toast('The plate map has no painted wells.'); return; }
+  var had=_wbLaneList(_wbRead(h));
+  var put=function(){ undoMark('Lanes from the plate map',['experiments.'+e.id]); _wbSet(h,L,true); };
+  if(!had.length) put(); else lbConfirm('Replace the '+had.length+' lanes with the '+L.length+' wells of the plate map?',{title:'Fill the lanes',ok:'Replace'}).then(function(ok){ if(ok) put(); }); }
+function wbImg(inp){ var f=inp.files&&inp.files[0], h=_wbHost(inp); if(!f) return; toast('Adding picture…');
+  _compressImage(f).then(function(d){ var id='att'+uid(); return _attPut(id,d).then(function(ok){ if(!ok) return; _wbSet(h,id,true); _attUpload(id,d); if(_curExp()) renderEditor(); }); })
+    .catch(function(){ toast('Could not add the picture.'); }); }
+function wbImgDrop(btn){ var h=_wbHost(btn), e=_curExp(); if(e) undoMark('Remove gel map',['experiments.'+e.id]); _wbSet(h,'',true); if(e) renderEditor(); }
+function wbBlueprint(){ try{ var H=window.parent&&window.parent!==window&&window.parent.openApp; if(H){ window.parent.openApp('pd','gel'); return; } }catch(e){}
+  toast('Open Labbook inside dHUB to draw the gel in Blueprint.'); }
+// A gel drawn in Blueprint lands in the western set-up of the experiment it is sent to: its picture, and its lane labels.
+function _wbTakeGel(e,gel,src){
+  var b=(e.blocks||[]).filter(function(x){ return x.calc&&x.calc.kind==='wbsetup'; }).sort(function(a,c){ return (a.done?1:0)-(c.done?1:0); })[0];
+  if(!b) return false;
+  var lanes=_wbLaneList(gel.lanes), put=function(takeLanes){
+    var id='att'+uid(); _attPut(id,gel.png).then(function(ok){ if(!ok) return; undoMark('Gel map from '+src,['experiments.'+e.id]);
+      b.calc.inputs.gelImg=id; if(takeLanes&&lanes.length) b.calc.inputs.lanes=lanes; e.updated=Date.now(); _attUpload(id,gel.png); save(); renderEditor(); toast('Gel map set on '+(e.code||e.title||'the experiment')); }); };
+  var had=_wbLaneList(b.calc.inputs.lanes);
+  if(!had.length||!lanes.length||JSON.stringify(had)===JSON.stringify(lanes)) put(true);
+  else lbConfirm('Replace the '+had.length+' lanes of this experiment with the '+lanes.length+' lanes of the gel?',{title:'Lanes',ok:'Replace',cancel:'Keep mine'}).then(function(ok){ put(!!ok); });
+  return true; }
+// The antibody sheets a preset starts from name the setup's targets and loading control: one row a target, until the sheet is typed in.
+function _wbFromTpl(tpl,setup){ var out=[];
+  (tpl||[]).forEach(function(r){ var ab=String(r.ab||'');
+    var each=ab==='{{targets}}'?_csvList(setup.targets):[fillSetup(ab,setup)];
+    if(!each.length) each=[''];
+    each.forEach(function(n){ var o=JSON.parse(JSON.stringify(r)); o.ab=n.replace(/^\s*\(/,'(').trim(); out.push(o); }); });
+  return out; }
 // A stock that is already the strength that goes in (stock = final × X) is added to the wells as it
 // is: there is no intermediate to make. The table used to print "diluted 1:1 · 0 µL of water" under a
 // red "barely a dilution" for a 1 mM biotin stock added straight to the wells (Jon, 2026-11-12).
@@ -7481,16 +7689,24 @@ function expCalcRecipe(b,e){ if(!b||!b.calc) return '';
 // closed. Only the recipe bodies are repainted: re-rendering the experiment would pull the caret
 // out of whatever is being typed in.
 function refreshCalcRecipes(e){ if(!e) return;
-  (e.blocks||[]).forEach(function(b){ if(!b.calc) return;
-    refreshCalcSpans(b,e);
+  (e.blocks||[]).forEach(function(b){
+    refreshCalcSpans(b,e);   // a step with no calculator may quote an earlier one's inputs (the western's gel follows its set-up)
+    if(!b.calc) return;
     var r=el('ccr-'+b.id); if(!r) return;
     r.innerHTML=withSeedFix("calcSeedFix('"+b.id+"')", function(){ return expCalcRecipe(b,e); }); }); }
 // The numbers the step's prose quotes ({{c.key}} spans) follow the calculator live, in place —
 // a full re-render would take the caret out of whatever is being typed.
 function refreshCalcSpans(b,e){ var row=el('blk-'+b.id); if(!row) return;
   var sp=row.querySelectorAll('.cv[data-c]'); if(!sp.length) return;
-  var vals=calcValuesOf(b,e)||{}; if(row.querySelector('.cv[data-c="wait"]')) vals.wait=_waitVal(b,e);
-  sp.forEach(function(x){ var v=vals[x.getAttribute('data-c')]; x.textContent=(v==null?'—':v); x.classList.toggle('cv-none',v==null); x.classList.toggle('cv-e',v===''); }); }
+  var vals=calcValuesChained(b,e)||{}; if(row.querySelector('.cv[data-c="wait"]')) vals.wait=_waitVal(b,e);
+  var pic=false;
+  sp.forEach(function(x){ var v=vals[x.getAttribute('data-c')], blk=v!=null&&_cvBlock(v);
+    if(blk){ if(x.getAttribute('data-v')!==String(v)){ x.innerHTML=v; x.setAttribute('data-v',v); if(/<img/.test(v)) pic=true; } }
+    else { x.textContent=(v==null?'—':_cvText(v)); x.removeAttribute('data-v'); }
+    x.classList.toggle('cv-none',v==null); x.classList.toggle('cv-e',v===''); x.classList.toggle('cv-blk',!!blk); });
+  if(pic) hydrateAtt(row); }
+// A value is escaped for the page where it is drawn as markup; written as text it is read back first.
+function _cvText(v){ var s=String(v); if(s.indexOf('&')<0) return s; var t=document.createElement('textarea'); t.innerHTML=s; return t.value; }
 // A select is only as honest as its widest option: the grid hands every field the same narrow
 // track, so a field whose choices are prose — a cell line with its modification, a control
 // scheme written as a sentence — is clipped to something nobody can read, and a select is the
@@ -7551,6 +7767,7 @@ function calcInputsHtml(b){ if(b.calc.kind==='archive') return archiveCalcHtml(b
     // A box that only means something for some versions of a step (a total for the old way of
     // writing it, a per-well volume for the new) is not drawn for the others.
     if(f.show&&!f.show(inp)) return '';
+    if(f.t==='lanes'||f.t==='abs'||f.t==='gelmap') return wbFieldHtml(f,v,'b:'+b.id);
     if(f.t==='cellline'){
       return '<label class="'+ciWide(CELL_LINES.map(function(cl){return cl.label;}))+'"><span>'+f.lbl+'</span>'+cellLineInputHtml(v,'onchange="calcCellLine(\''+b.id+'\',this.value)"')+'</label>'; }
     if(f.t==='format'){ var fo=['6','12','24','48','96','384'].map(function(x){ return '<option value="'+x+'"'+(String(v)===x?' selected':'')+'>'+x+'-well</option>'; }).join('');
@@ -7583,8 +7800,10 @@ function calcInputsHtml(b){ if(b.calc.kind==='archive') return archiveCalcHtml(b
     // since they were written; these never did, so a minus sign propagated into every recipe.
     return '<label class="ci-f"><span>'+f.lbl+_tag+'</span><input type="number" min="0" data-k="'+f.k+'"'+(f.step?' step="'+f.step+'"':'')+' value="'+esc(v==null?'':v)+'" oninput="calcUpd(\''+b.id+'\',\''+f.k+'\')"></label>';
   }).join('');
-  return '<div class="blk-calc" data-calc="'+b.id+'"><div class="cc-hd"><span class="cc-tag">'+tbIco(P_SIGMA,12)+' '+esc(C.label)+'</span><span class="grow"></span>'
-    +'<button class="lean-tog" title="The numbers this recipe is calculated from" onclick="leanToggle(this,\'.blk-calc\')">Inputs</button>'
+  // The western's inputs are the step: they start open until it is ticked.
+  var _open=C.open&&!b.done;
+  return '<div class="blk-calc'+(_open?' open':'')+'" data-calc="'+b.id+'"><div class="cc-hd"><span class="cc-tag">'+tbIco(P_SIGMA,12)+' '+esc(C.label)+'</span><span class="grow"></span>'
+    +'<button class="lean-tog" title="The numbers this recipe is calculated from" onclick="leanToggle(this,\'.blk-calc\')">'+(_open?'Hide inputs':'Inputs')+'</button>'
     +'<button class="cc-x" title="Remove calculator" onclick="calcRemove(\''+b.id+'\')">&times;</button></div>'
     +'<div class="cc-inputs">'+fields+'</div><div class="cc-recipe" id="ccr-'+b.id+'">'
     +withSeedFix("calcSeedFix('"+b.id+"')", function(){ return expCalcRecipe(b); })+'</div></div>';
@@ -7657,6 +7876,7 @@ function calcUpd(id,key){ var b=_blkById(id); if(!b||!b.calc) return; var wrap=d
   // A volume changed here changes what every later step starts from. That is the join: a change
   // in one section reaches the ones below it, live.
   if(e&&VOL_ADD[b.calc.kind]&&syncChainedInputs(e)) refreshCalcRecipes(e);
+  if(e&&b.calc.kind==='wbsetup') refreshCalcRecipes(e);
   var r=el('ccr-'+id); if(r) r.innerHTML=withSeedFix("calcSeedFix('"+id+"')", function(){ return expCalcRecipe(b,e); });
   refreshCalcSpans(b,e);
   // The join runs both ways: a condition renamed or added here has to reach the palette and the
@@ -7817,8 +8037,10 @@ var STEP_LIBRARY=[
    html:'<ol><li>Tube 1 at {{c.topTube}}: {{c.stockUL}} of the {{c.stockConc}} stock + {{c.firstDiluentUL}} {{c.diluent}} ({{c.dilution}}).</li><li>Tubes 2&ndash;{{c.nPoints}}: {{c.keepUL}} {{c.diluent}} in each.</li><li>Transfer {{c.transferUL}} down the series ({{c.df}}), mixing, with a fresh tip each time.</li><li>Add {{c.addUL}} of each point to its wells ({{c.wellVol}} already there &rarr; {{c.newVol}}) &mdash; {{c.series}} in the well.</li><li>Check the plate against the plate map.</li></ol>'},
   {id:'lib:transfection',label:'Transfection (FuGENE HD)',sub:'text step',
    pub:'Cells were transfected with FuGENE HD at a 3:1 ratio (&micro;L reagent : &micro;g DNA) in Opti-MEM and incubated overnight.',html:'<ol><li>DNA + carrier into Opti-MEM.</li><li>Add FuGENE HD at 3:1 (&micro;L : &micro;g DNA); mix gently; 10 min at room temperature.</li><li>Add dropwise to the cells.</li><li>Incubate ~20 h at 37 &deg;C.</li></ol>'},
-  {id:'lib:lysis',label:'Lysis',sub:'text step',
-   pub:'Cells were lysed in 20 &micro;L per well of 2% SDS, 50 mM Tris&middot;HCl with protease inhibitors and benzonase.',html:'<ol><li>Lyse in 20 &micro;L per well: 2% SDS, 50 mM Tris&middot;HCl, 100&times; protease inhibitors, 1000&times; benzonase.</li><li>Store at &minus;20 &deg;C.</li></ol>'},
+  {id:'lib:lysis',label:'Lysis (calc)',sub:'live prep calculator',calc:'mixparts',
+   inputs:{name:'lysis buffer',parts:LYSIS_PARTS,diluent:'RIPA buffer',volPerWell:20,nWells:96,excess:1.1,replace:true},
+   pub:'Cells were lysed in {{c.perWell}} per well of {{c.diluent}} with protease inhibitors and benzonase.',
+   html:'<ol><li>Aspirate; lyse in {{c.perWell}} per well: {{c.total}} of {{c.name}} for {{c.wells}} &mdash; {{c.partsText}} in {{c.diluent}}.</li></ol>'},
   {id:'lib:colony',label:'Colony pick',sub:'text step',
    pub:'Single colonies were picked into LB with ampicillin and grown overnight at 37 &deg;C.',html:'<ol><li>Pick colonies into 5 mL LB + amp.</li><li>Overnight at 37 &deg;C.</li></ol>'},
   {id:'lib:miniprep',label:'Miniprep + NanoDrop',sub:'text step',
@@ -7841,7 +8063,7 @@ var STEP_LIBRARY=[
    html:'<ol><li>Aspirate the medium.</li><li>Wash with PBS &mdash; the same volume as the medium, twice.</li><li>Aspirate completely.</li></ol>'},
   {id:'lib:incubate',label:'Incubation / wait',sub:'text step',gap:0,w:60,
    pub:'Plates were returned to 37 &deg;C.',
-   html:'<ol><li>Return the plate to 37 &deg;C, 5% CO&#8322;.</li><li>Note the start time &mdash; the wait on this step drives the clock and the timer.</li></ol>'},
+   html:'<ol><li>Incubate at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
   {id:'lib:harvest',label:'Harvest / trypsinize',sub:'text step',gap:1,
    pub:'Cells were trypsinized and resuspended.',
    html:'<ol><li>Aspirate; wash with PBS.</li><li>Add trypsin; 3&ndash;5 min at 37 &deg;C until the monolayer lifts.</li><li>Quench with medium; count.</li></ol>'},
@@ -7864,15 +8086,15 @@ var STEP_LIBRARY=[
   {id:'lib:read',label:'Plate read',sub:'text step',gap:0,
    pub:'The plate was read and the data saved.',
    html:'<ol><li>Read the plate; name the file after the experiment code.</li><li>Attach the reader file to this experiment on the Files tab.</li></ol>'},
-  {id:'lib:sampleprep',label:'Sample preparation (LDS)',sub:'text step',gap:0,
-   pub:'Lysates were denatured in LDS sample buffer with DTT.',
-   html:'<ol><li>Make the master mix: 4&times; LDS + 10&times; DTT, +10% overage.</li><li>Add it to each lysate; denature.</li></ol>'},
-  {id:'lib:gel',label:'Gel and transfer',sub:'text step',gap:0,w:180,
-   pub:'Samples were resolved by SDS-PAGE and wet-transferred.',
-   html:'<ol><li>Gel: MOPS, 145 V, 90 min.</li><li>Transfer: wet, 90 V, 90 min; image the Ponceau.</li></ol>'},
-  {id:'lib:antibody',label:'Block and antibodies',sub:'text step',gap:0,
-   pub:'Membranes were blocked for 1 h at room temperature and probed overnight at 4 &deg;C.',
-   html:'<ol><li>Block 1 h at room temperature.</li><li>Primary antibodies overnight at 4 &deg;C.</li><li>Wash; fluorescent secondaries 1 h at room temperature (1:5000).</li></ol>'},
+  {id:'lib:wbsetup',label:WB_STEPS.setup.title,sub:'gel, lanes, antibodies',calc:'wbsetup',gap:0,noPub:true,inputs:WB_STEPS.setup.inputs,html:WB_STEPS.setup.html},
+  {id:'lib:sampleprep',label:'Sample preparation (LDS + DTT)',sub:'live prep calculator',calc:'lds',gap:0,
+   pub:WB_STEPS.prep.pub, html:WB_STEPS.prep.html},
+  {id:'lib:gel',label:'Gel and transfer',sub:'follows the western set-up',gap:0,w:180,
+   pub:WB_STEPS.gel.pub, html:WB_STEPS.gel.html},
+  {id:'lib:antibody',label:'Block and primary antibody',sub:'follows the western set-up',gap:0,
+   pub:WB_STEPS.prim.pub, html:WB_STEPS.prim.html},
+  {id:'lib:secondary',label:'Secondary antibody',sub:'follows the western set-up',gap:1,w:60,
+   pub:WB_STEPS.sec.pub, html:WB_STEPS.sec.html},
   {id:'lib:image',label:'Image and quantify',sub:'text step',gap:1,
    pub:'Band intensities were quantified and normalised to the loading control.',
    html:'<ol><li>Image the membrane.</li><li>Quantify the bands; normalise to the loading control.</li></ol>'},
@@ -7905,7 +8127,8 @@ function insertStepBlock(spec, at){
     // A library step may ship the numbers it is actually run with, not only the calculator's
     // defaults — "add the 10× into 111.1 µL" is the step, and arriving on 100 µL would be wrong
     // every time.
-    if(spec.inputs) Object.keys(spec.inputs).forEach(function(k){ _in[k]=spec.inputs[k]; });
+    if(spec.inputs) Object.keys(spec.inputs).forEach(function(k){ _in[k]=JSON.parse(JSON.stringify(spec.inputs[k])); });
+    if(spec.calc==='wbsetup') [['prim','primTpl','targets'],['sec','secTpl','loadCtrl']].forEach(function(m){ if(_in[m[1]]) _in[m[0]]=_wbFromTpl(_in[m[1]],e.setup||{}); });
     blk.calc={kind:spec.calc,inputs:_in};
   }
   if(spec.pub) blk.pub=spec.pub;
@@ -7922,8 +8145,13 @@ function insertStepBlock(spec, at){
 // Archive protocols; the strip of draggable chips that used to sit under the steps is gone —
 // Jon: "no aporta nada".
 function libSpec(id){ return STEP_LIBRARY.filter(function(s){ return s.id===id; })[0]||_myModSpec(id)||null; }
+// A gel or antibody step says the western set-up's inputs: added to a run that has none, the set-up comes with it, above it.
+var WB_NEEDS_SETUP={'lib:gel':1,'lib:antibody':1,'lib:secondary':1};
 function _libInsert(id, at){
   var sp=libSpec(id); if(!sp) return;
+  var e=_curExp();
+  if(WB_NEEDS_SETUP[id]&&e&&!(e.blocks||[]).some(function(b){ return b.calc&&b.calc.kind==='wbsetup'; })){
+    _libInsert('lib:wbsetup',at); if(at!=null&&at>=0) at++; }
   insertStepBlock({title:sp.label.replace(/ \(calc\)$/,''), html:sp.html, calc:sp.calc,
     inputs:sp.inputs, w:sp.w, pub:sp.pub, noPub:sp.noPub}, at);
 }
@@ -9943,7 +10171,7 @@ function plateConditionCounts(e){
 // 84 wells" follows the map as you paint it, until you type over the number (b.calc.own) or the step
 // is ticked (what was pipetted is what the step says). The plan moves with it, so following the map
 // is not a deviation from the plan — the map IS the plan.
-var PLATE_FED={spike:['nWells'], rtxmix:['nWells'], reagent:['nWells'], mixparts:['nWells'], seed:['nWells']};
+var PLATE_FED={spike:['nWells'], rtxmix:['nWells'], reagent:['nWells'], mixparts:['nWells'], seed:['nWells'], lds:['nWells']};
 function plateDosedWells(e,any,line){ var n=0;
   expPlates(e).filter(function(p){ return !line||_sameLine(plateLine(p),line); }).forEach(function(p){ Object.keys(p.wells||{}).forEach(function(k){ var w=p.wells[k]; if(w&&w.typeId&&w.typeId!=='blank'&&(any||w.conc)) n++; }); });
   return n; }
@@ -9962,7 +10190,7 @@ function plateWellsFor(e,b){ var k=b&&b.calc&&b.calc.kind; if(!PLATE_FED[k]||!e)
   // no-reagent control: a read of "no substrate" is a well that never got it.
   else if(k==='reagent'){ if(!(+(b.calc.inputs&&b.calc.inputs.perWellUL)>0)) return null; n=plateReagentWells(e); }
   // A solution counted per well or sample is made for every well that holds something.
-  else if(k==='mixparts'||k==='seed'){ if(!(+(b.calc.inputs&&b.calc.inputs.nWells)>0)) return null; n=plateDosedWells(e,true,b.line); }   // a seeding counts its wells too, when the step has a count (not N plates of a format)
+  else if(k==='mixparts'||k==='seed'||k==='lds'){ if(!(+(b.calc.inputs&&b.calc.inputs.nWells)>0)) return null; n=plateDosedWells(e,true,b.line); }   // a seeding counts its wells too, when the step has a count (not N plates of a format)
   return n>0?n:null; }
 // A number typed over the plan is the number that run used: either the box said so (own) or it no
 // longer equals what the plan last planted (the same test the setup's own values pass).
@@ -13500,7 +13728,7 @@ function _seedPresetsInner(){
   // you have changed is left alone. (This upgrade itself is still a blunt refresh — no built-in
   // can have been edited through the new field before the field existed — and it is what stamps
   // the signatures that make every later bump safe.)
-  var upgrade=!LB.data._presetV29;
+  var upgrade=!LB.data._presetV30;
   EXP_TYPES.forEach(function(t){
     var cur=LB.data.presets[t.id];
     var edited = cur && cur._seedSig && !_sigSame(cur._seedSig,_presetSig(cur)) && !_presetWordsUnedited(cur);
@@ -13514,7 +13742,7 @@ function _seedPresetsInner(){
       if(!cur._seedSig) cur._seedSig=_presetSig(cur);   // stamp what is there, whatever it is
     }
   });
-  if(upgrade) LB.data._presetV29=true;
+  if(upgrade) LB.data._presetV30=true;
   // The one-time flag meant a preset added later could never reach an existing notebook. The
   // inner check is what makes this safe to run every load: it only fills in what is missing and
   // never touches a preset you have edited.
@@ -16688,6 +16916,8 @@ function _htmlLines(html,forPub){
 function _plain(html){ return _htmlLines(html).join(' '); }
 // Past-tense Nature-methods sentence per native calculator kind.
 var CALC_PUB={
+  wbsetup:function(){ return ''; },
+  lds:function(){ return 'Lysates were denatured in LDS sample buffer with DTT.'; },
   seed:function(v){ var line=(cellLineLabel(v.cellLine)||'Cells').replace(/\s*\(.*\)$/,''); var vol=+v.volPerWell, cpw=+v.cellsPerWell, dens=(isFinite(vol)&&vol>0)?(cpw/vol/1000):null;
     // A Methods sentence must not carry an em-dash where a number belongs: with no volume
     // there is no density, so the clause is dropped rather than published as "(— M/mL) in 0 µL/well".
@@ -19688,6 +19918,8 @@ function repStatsHtml(e){
 // on the condition -- the item is listed with no quantity instead of a guessed one. "Take these
 // three preps out of the freezer" is the useful half; the nanograms are in the block's own table.
 var CALC_NEEDS={
+  wbsetup:function(){ return []; },
+  lds:function(v){ var M=_ldsMix(v); return M.L>0&&M.n>0?[{k:'reagent',name:M.xl+'× LDS sample buffer',qty:M.lds*M.k,unit:'µL'},{k:'reagent',name:M.xd+'× DTT',qty:M.dtt*M.k,unit:'µL'}]:[]; },
   seed:function(v){
     v=_calcEff(v,{nPlates:1,excess:1});
     var wells=_seedWells(v);
@@ -23765,7 +23997,8 @@ function _attScanInto(ids){
   function scanFiles(arr){ (arr||[]).forEach(function(f){ if(f&&f.attId) ids[f.attId]=1; if(f&&f.thumbAttId) ids[f.thumbAttId]=1; }); }
   function rec(o){ if(!o||typeof o!=='object') return;
     scan(o.html); scan(o.pubReady); scanFloat(o.floatImgs); scanFiles(o.files);
-    (o.blocks||[]).forEach(function(b){ scan(b.html); scanFloat(b.floatImgs); scanFiles(b.files); }); }
+    (o.blocks||[]).forEach(function(b){ scan(b.html); scanFloat(b.floatImgs); scanFiles(b.files);
+      var gi=b.calc&&b.calc.inputs&&b.calc.inputs.gelImg; if(gi) ids[gi]=1; }); }
   return { rec:rec,
            map:function(m){ Object.keys(m||{}).forEach(function(k){ rec(m[k]); }); },
            file:function(f){ scanFiles([f]); } };
@@ -25607,7 +25840,7 @@ var MOD_CATS=[
   {id:'tx',    label:'Transfection',  ids:['lib:transfection','lib:rtxmix','lib:nbtx','lib:nbsusp','lib:nbseed']},
   {id:'cmpd',  label:'Compounds',     ids:['lib:compound','lib:compound-manual','lib:serial']},
   {id:'read',  label:'Readouts',      ids:['lib:ctg','lib:lytic','lib:nbsub','lib:read']},
-  {id:'prot',  label:'Protein',       ids:['lib:lysis','lib:sampleprep','lib:gel','lib:antibody','lib:image']},
+  {id:'prot',  label:'Protein',       ids:['lib:lysis','lib:wbsetup','lib:sampleprep','lib:gel','lib:antibody','lib:secondary','lib:image']},
   {id:'clone', label:'Cloning',       ids:['lib:pcr','lib:gibson','lib:transform','lib:colony','lib:miniprep','lib:seq']},
   {id:'gen',   label:'General',       ids:['lib:incubate','lib:reagent','lib:results','lib:free']}
 ];
@@ -25676,7 +25909,7 @@ function dsMod(spec){
   if(spec.calcObj) m.calc=JSON.parse(JSON.stringify(spec.calcObj));
   else if(spec.calc){
     var I=calcDefaults(spec.calc);
-    if(spec.inputs) Object.keys(spec.inputs).forEach(function(k){ I[k]=spec.inputs[k]; });
+    if(spec.inputs) Object.keys(spec.inputs).forEach(function(k){ I[k]=JSON.parse(JSON.stringify(spec.inputs[k])); });
     // applySetupToBlocks scales every block's plate count by its ratio to the seeding block's,
     // which is right for a preset whose blocks were authored together — D2B really does lyse two
     // plates per assay plate. Assembled by hand from the library it is an artefact: seeding
@@ -26726,6 +26959,9 @@ function dsPick(at){
     // list on the previous screen is where that gets corrected.
     var order=[]; cats.forEach(function(c){ c.ids.forEach(function(id){ if(ids.indexOf(id)>=0) order.push(id); }); });
     dsUndoMark();
+    var first=-1; order.forEach(function(id,i){ if(first<0&&WB_NEEDS_SETUP[id]) first=i; });
+    if(first>=0&&order.indexOf('lib:wbsetup')<0&&!DS.mods.some(function(m){ return m.calc&&m.calc.kind==='wbsetup'; })){
+      var sp0=order.indexOf('lib:sampleprep'); order.splice(sp0>=0&&sp0<first?sp0:first,0,'lib:wbsetup'); }
     var add=[]; order.forEach(function(id){ var sp=libSpec(id); if(!sp) return; add.push(dsSyncMod(dsMod(sp),DS.setup,true)); });
     Array.prototype.splice.apply(DS.mods,[pos,0].concat(add));
     close(); DS.step=2; dsDraw();
@@ -26856,6 +27092,9 @@ function dsInsTok(i,k){
     if(prevB){ rng=document.createRange();
       if(prevB.nodeType===3){ rng.setStart(prevB,prevB.length); } else { rng.selectNodeContents(prevB); rng.collapse(false); } }
   }
+  // Never inside a value: a line that ends in a token put the new one inside the old one's span, and saving wrote it away.
+  var inV=(rng.startContainer.nodeType===1?rng.startContainer:rng.startContainer.parentNode).closest('[contenteditable="false"]');
+  if(inV&&rt.contains(inV)){ rng=document.createRange(); rng.setStartAfter(inV); rng.collapse(true); }
   var hold=document.createElement('div'); hold.innerHTML=_fillSetupSpans(tok,D.setup);
   var node=hold.firstChild;
   var before=rng.startContainer.nodeType===3?rng.startContainer.data.slice(0,rng.startOffset):'';
@@ -26893,6 +27132,7 @@ function dsCalcHtml(m,i){
   var fields=C.fields.map(function(f){
     if(f.show&&!f.show(I)) return '';
     var v=I[f.k], own=owned[f.k];
+    if(f.t==='lanes'||f.t==='abs'||f.t==='gelmap') return wbFieldHtml(f,m.calc.inputs[f.k],'d:'+i);
     if(own){
       var shown=v; if(f.t==='cellline'){ shown=cellLineLabel(v); }
       else if(f.t==='format') shown=String(v)+'-well';
@@ -27504,7 +27744,7 @@ var PRINT_CSS='<style>@page{size:A4;margin:16mm 15mm 17mm}'
  +'#print-root h1{font-size:15pt}#print-root h2{font-size:12.5pt}#print-root h3{font-size:11pt}'
  +'#print-root .lb-note{border-left:2pt solid #666;background:#f3f3f3!important;padding:4px 9px;margin:6px 0}'
  +'#print-root .lb-note-warn{border-left:2.5pt solid #000}'
- +'#print-root .lb-check{list-style:none;padding-left:0}#print-root .cv{font-weight:600;padding:0;background:none!important}#print-root .cc-why{display:none}#print-root .cc-fold .cc-note,#print-root .cc-fold .cc-rule{display:block}'
+ +'#print-root .lb-check{list-style:none;padding-left:0}#print-root .cv{font-weight:600;padding:0;background:none!important}#print-root .cv.cv-blk{display:block;font-weight:400}#print-root .wb-tbl{border-collapse:collapse;margin:3px 0}#print-root .wb-tbl th,#print-root .wb-tbl td{border:.5pt solid #999;padding:1px 7px;text-align:left}#print-root .wb-abs{margin:2px 0 2px 16px}#print-root img.wb-map{max-width:100%;max-height:90mm}#print-root .cc-why{display:none}#print-root .cc-fold .cc-note,#print-root .cc-fold .cc-rule{display:block}'
  +'#print-root .pk-p{break-inside:auto;margin:6px 0 10px}#print-root .pk-g{break-inside:avoid}'
  +'#print-root .pk-g th{background:#f0f0f0!important;font-size:7pt;padding:2px 0}'
  +'#print-root .pk-g td{font-size:7pt;height:17px;padding:1px 2px}'
@@ -27544,8 +27784,8 @@ var PRINT_CSS='<style>@page{size:A4;margin:16mm 15mm 17mm}'
  +'#print-root .pd-pub .pub-h{font:700 7.5pt/1.2 sans-serif;letter-spacing:1px;text-transform:uppercase;color:#555;margin:9px 0 2px;break-after:avoid}'
  +'#print-root .pd-pub .pub-h:first-child{margin-top:0}#print-root .pd-pub p{margin:0 0 6px}'
  // The computed recipe is a table with a lead line: a thin blue rule, not a tinted card.
- +'#print-root .pd-recipe{font:400 8.5pt/1.4 sans-serif;color:#1a1a1a;padding:2px 0;margin:4px 0 6px;border:0;border-radius:0;background:none!important}#print-root .pd-recipe b{color:#000}'
- +'#print-root .pd-recipe .cc-tbl{border-collapse:collapse;margin:4px 0;width:100%}#print-root .pd-recipe .cc-tbl th{font-size:7pt;text-transform:uppercase;letter-spacing:.4px;color:#000;border:0;border-bottom:1pt solid #333;padding:2px 6px 2px 0;text-align:left;background:none!important}#print-root .pd-recipe .cc-tbl td{border:0;border-bottom:.5pt solid #ccc;padding:2px 6px 2px 0;vertical-align:top;background:none!important}'
+ +'#print-root .pd-recipe{font:400 8.5pt/1.4 sans-serif;color:#1a1a1a;padding:2px 0 0;margin:4px 0 8px;border:0;border-radius:0;background:none!important}#print-root .pd-recipe b{color:#000}'
+ +'#print-root .pd-recipe .cc-tbl{border-collapse:collapse;margin:4px 0 0;width:100%}#print-root .pd-recipe .cc-tbl th{font-size:7pt;text-transform:uppercase;letter-spacing:.4px;color:#000;border:0;border-bottom:1pt solid #333;padding:2px 6px 2px 0;text-align:left;background:none!important}#print-root .pd-recipe .cc-tbl td{border:0;border-bottom:.5pt solid #ccc;padding:2px 6px 2px 0;vertical-align:top;background:none!important}'
  +'#print-root .pd-recipe .cc-tblwrap{overflow:visible}#print-root .pd-recipe .cc-note{margin-top:4px;color:#333;padding:0;border:0;background:none!important}#print-root .pd-recipe .cc-rule{margin:4px 0 0;padding:0;border:0;background:none!important;font-size:8pt;color:#444}#print-root .pd-recipe .cc-dim{color:#666}#print-root .pd-recipe .cc-fix{display:none}#print-root .pd-recipe .cc-no{color:#666;padding-right:4px}'
  +'#print-root .pd-daygroup{margin-top:10px}#print-root .pd-dayhd{display:flex;align-items:baseline;gap:8px;margin:12px 0 4px;border-bottom:1pt solid #111;padding-bottom:3px;break-after:avoid}#print-root .pd-dayhd .pd-day{font:700 9pt/1 sans-serif;color:#000}#print-root .pd-dayhd .pd-bdate{font:400 8.5pt/1 sans-serif;color:#555}'
  +'#print-root .pd-foot{margin-top:18px;padding-top:6px;border-top:.5pt solid #bbb;font:400 7.5pt/1.4 sans-serif;color:#666;break-before:avoid;break-inside:avoid}'
@@ -30472,6 +30712,10 @@ function _cleanCtx(ctx){
   if(Array.isArray(o.tables)) o.tables=o.tables.filter(function(t){ return t&&typeof t==='object'; }).map(function(t){
     var c=Object.assign({},t); c.cols=_lbList(c.cols,false).map(String);
     c.rows=_lbList(c.rows,false).map(function(r){ return Array.isArray(r)?r:[r]; }); return c; });
+  // A gel drawn in Blueprint: a picture and the lane texts, nothing else.
+  if(o.gel){ var g=o.gel;
+    if(!(g&&typeof g.png==='string'&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(g.png)&&g.png.length<6000000)) delete o.gel;
+    else o.gel={png:g.png, name:String(g.name||'gel-map').replace(/[^\w.-]+/g,'-').slice(0,60), lanes:(Array.isArray(g.lanes)?g.lanes:[]).slice(0,60).map(function(x){ return String(x==null?'':x).slice(0,120); })}; }
   // Pictures from another app (Echo's plate maps). Only real image data URLs, a handful, of a size
   // the browser store will take — anything else is dropped rather than half-attached.
   if(Array.isArray(o.images)){
@@ -30541,7 +30785,7 @@ function _mergeDHubContext(ctx){
   // Numbers, tables and pictures are filed under an experiment the sender chose or one the person picks now —
   // having one open on screen is not a choice. A set already filed (a re-send) and an experiment named in the
   // message (Edit in … and back) go straight there; the open experiment is only offered first in the list.
-  var payload=(ctx.results&&ctx.results.length)||(ctx.tables&&ctx.tables.length)||(ctx.images&&ctx.images.some(function(im){ var fg=im&&(im.ribbon||im.blot); return !(fg&&_findFigFile(fg.id)); }))||(ctx.plate&&ctx.plate.wells);
+  var payload=(ctx.results&&ctx.results.length)||(ctx.tables&&ctx.tables.length)||(ctx.images&&ctx.images.some(function(im){ var fg=im&&(im.ribbon||im.blot); return !(fg&&_findFigFile(fg.id)); }))||(ctx.plate&&ctx.plate.wells)||(ctx.gel&&ctx.gel.png);
   if(!named&&payload){ _pickExpForContext(ctx); return; }
   var e=named||_curExp();
   // Nothing open to attach to. Telling the user to go back and press Send again *after* opening
@@ -30567,6 +30811,7 @@ function _mergeDHubContext(ctx){
     if(e.plate && plateCount(e.plate)>0){ lbConfirm('This experiment already has a plate map with '+plateCount(e.plate)+' wells. Replace it with the one from '+esc(ctx.source||'the other app')+'?',{title:'Replace the plate map?',ok:'Replace'}).then(function(ok){ if(ok) put(); }); }
     else put();
   }
+  if(ctx.gel&&ctx.gel.png&&!_wbTakeGel(e,ctx.gel,ctx.source||'Blueprint')) ctx.images=(ctx.images||[]).concat([{dataUrl:ctx.gel.png,name:(ctx.gel.name||'gel-map')+'.png',caption:'Gel map'}]);
   var imgs=Array.isArray(ctx.images)?ctx.images:[];
   if(imgs.length){
     // Each goes to the experiment's Files tab like a picture you had added there yourself — and a Ribbon figure
@@ -30589,7 +30834,7 @@ function _mergeDHubContext(ctx){
 // below the live ones.
 function _pickExpForContext(ctx){
   var n=((ctx.results||[]).concat(ctx.tables||[]).reduce(function(a,r){ return a+((r.rows||[]).length||0); },0));
-  var ni=(ctx.images||[]).length, what=n?(n+' row'+(n===1?'':'s')):(ctx.plate?'this plate map':(ni?(ni+' plate picture'+(ni===1?'':'s')):'this data'));
+  var ni=(ctx.images||[]).length, what=ctx.gel?'this gel map':n?(n+' row'+(n===1?'':'s')):(ctx.plate?'this plate map':(ni?(ni+' plate picture'+(ni===1?'':'s')):'this data'));
   var cur=_curExp(), items=Object.keys(LB.data.experiments).map(function(k){ return LB.data.experiments[k]; })
     .filter(function(x){ return x && x.kind!=='note'; })
     .sort(function(a,b){

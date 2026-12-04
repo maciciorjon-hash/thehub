@@ -182,11 +182,13 @@ try {
   // PV5 live
   await page.evaluate(`openExp('${ids.bio}'); openPdfExport()`);
   await page.waitForFunction(`(function(){ var h=document.getElementById('pdfx-prev'); return h&&h._pgv&&h._pgv.pages>0&&!h.classList.contains('pgv-busy'); })()`, null, { timeout: 30000 });
-  const n0 = await E(`document.getElementById('pdfx-prev')._pgv.pages`);
+  const n0 = await E(`document.getElementById('pdfx-prev')._pgv.pages`), len0 = await E(`PrintKit.doc(document.getElementById('pdfx-prev')._pgv,0).length`);
   await page.evaluate(`(function(){ var c=document.querySelector('#lb-dialog-card input[data-k=ticks]'); c.checked=true; var c2=document.querySelector('#lb-dialog-card input[data-k=why]'); c2.checked=true; var c3=document.querySelector('#lb-dialog-card input[data-k=plateText]'); c3.checked=true; _pdfxChange(); })()`);
   await page.waitForFunction(`(function(){ var h=document.getElementById('pdfx-prev'); return h&&!h.classList.contains('pgv-busy'); })()`, null, { timeout: 30000 }); await page.waitForTimeout(300);
   const n1 = await E(`document.getElementById('pdfx-prev')._pgv.pages`);
-  yes('PV5', `ticking the plate-as-text, rationale and checklist boxes changed the page count (${n0} → ${n1})`, n1 > n0);
+  const len1 = await E(`PrintKit.doc(document.getElementById('pdfx-prev')._pgv,0).length`);
+  // the extras may or may not need another sheet, so it is the document that must have grown
+  yes('PV5', `ticking the plate-as-text, rationale and checklist boxes did not reach the preview (${n0} → ${n1} pages, ${len0} → ${len1} characters)`, n1 >= n0 && len1 > len0 + 200);
   // a late layout from an older render never wins: two renders in a row, the second one is what stays
   const late = await page.evaluate(`(async function(){ var h=document.getElementById('pdfx-prev'); var a=buildPrintDoc(pdfOpts(),{kind:'exp',id:'${ids.bio}'},{}), b=buildPrintDoc(pdfOpts(),{kind:'exp',id:'${ids.wb}'},{});
     _pgvMount(h,a); _pgvMount(h,b); await new Promise(function(r){ setTimeout(r,2500); }); return {pages:h._pgv.pages, shows:(h.querySelector('.pgv-win iframe')&&h.querySelector('.pgv-win iframe').srcdoc.indexOf('Western blot of BRD4')>=0)}; })()`);
