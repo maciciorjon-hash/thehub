@@ -238,6 +238,8 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
 .tu-say{margin:0 0 4px;}
 .cv-main{display:flex;flex-direction:column;gap:14px;min-width:0;} .cv-main .card+.card{margin-top:0;}
 .cv-main .segw[aria-label="View"] button{padding:0 10px;}
+.cv-main .segw[aria-label="View"].fit1 button{padding:0 6px;} .cv-main .segw[aria-label="View"].fit2 button{padding:0 3px;font-size:var(--fs-2);}
+@media (min-width:900px){.cv-main .segw[aria-label="View"]{flex-wrap:nowrap;overflow-x:auto;}}
 .cv-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;} .cv-hd .l{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;} .cv-hd h2{margin:0;font-size:var(--fs-5);font-weight:600;letter-spacing:-.2px;}
 .chart{width:100%;overflow:hidden;} .chart svg{display:block;width:100%;height:auto;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
 .chart-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}
@@ -5845,7 +5847,11 @@ function tpCompStats(comp, cc) {
     tpStatV('Time-averaged loss', ref.auc ? tpF(ref.auc.mean * 100, 3) + '<small>%</small>' : '—', ref.auc ? 'AUC ' + tpF(ref.auc.h, 3) + ' h' : '') + '</div>');
   return fam.join('');
 }
-function tpRenderCurves() {
+function tpRenderCurves() { tpDrawCurves(); tpFitViews(); }
+// the views stay on one row whatever the font is: tighter only when they do not fit
+function tpFitViews() { const s = document.querySelector('#pane-curves .segw[aria-label="View"]'); if (!s) return; s.classList.remove('fit1', 'fit2'); ['fit1', 'fit2'].forEach(k => { if (s.scrollWidth > s.clientWidth + 1) { s.classList.remove('fit1'); s.classList.add(k); } }); }
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', tpFitViews);
+function tpDrawCurves() {
   const pane = $('#pane-curves'); if (!pane) return; const p = tpPlate(), res = tpRes(p);
   if (!p || !res) { pane.innerHTML = '<div class="card">' + (p ? '<div class="empty-state"><div class="es-t">Fitting…</div></div>' : '<div class="empty-state">' + ICO.curve + '<div class="es-t">Nothing to show yet</div><div class="es-s">Load a plate first; its curves appear here.</div><div class="es-a"><button class="btn primary" onclick="tpTab(\'plate\')">Go to Plate</button></div></div>') + '</div>'; return; }
   if (tpTC()) { tpRenderCurvesTC(p, res); return; }

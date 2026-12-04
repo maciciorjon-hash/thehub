@@ -9526,6 +9526,8 @@ Constant synthesis against first-order loss: `dP/dt = ks − (kb + ki)·P`, so t
 - Synthetic plates take `{kb, kimax, K50}` specs (`tpSynthTruth`). The built-in example plates do not follow the model.
 - Not done: pooling kb across plates; a washout experiment (recovery half-time should equal t½) would test it directly; Compare and Results do not carry the new numbers.
 
+**CI, 2026-12-04:** the nine views had 20 px to spare in IBM Plex and wrapped with the fallback font on the Linux runner, so K48 failed on `cc4b6b1`..`1879964`. `tpFitViews` (after every `tpRenderCurves`, and when a web font arrives) tightens the row only when it overflows (`fit1`, `fit2`); K48 now repeats the row check with Verdana and a wider-still font. A row that must stay on one line is checked with a wide font forced, not only the Mac’s.
+
 ## Echo: violin plots and comparison groups (2026-12-03, E90–E91)
 
 Jon (Spanish): turn the box plots into violin plots; make custom comparison groups on several variables at once ("compounds named G that are in group pre"), one per letter, for an SAR of series A, B, C of a 96-well chemistry plate, picked with pop-ups and dropdowns.

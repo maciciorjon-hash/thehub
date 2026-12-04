@@ -1493,7 +1493,8 @@ try {
     TP.plates = [tpSynthPlate({ seed: 5, compounds: _rs, reads: 160 })]; TP.res = {}; TP.ex = {}; TP.pi = 0; TP.sel.comp = null; await tpRunPlate(TP.plates[0]); tpRender(); tpTab('curves'); tpSub('turn');
     const bad = []; tpRes().compounds.forEach(c => { tpPickComp(c.key); const t = document.querySelector('#pane-curves').innerText; if (/NaN|undefined|Infinity|\[object/.test(t) || !document.querySelector('#tp-chart svg[data-chart="turn"]') || !document.querySelector('#tp-turntbl')) bad.push(c.compound); });
     o.views = !bad.length; tpPickComp(tpRes().compounds[0].key);
-    const tops = [...document.querySelectorAll('#pane-curves .segw[aria-label="View"] button')].map(b => b.offsetTop); o.oneRow = new Set(tops).size === 1;
+    const row = () => { const s = document.querySelector('#pane-curves .segw[aria-label="View"]'), b = [...s.querySelectorAll('button')]; return new Set(b.map(x => x.offsetTop)).size === 1 && s.scrollWidth <= s.clientWidth + 1 && b.every(x => x.scrollWidth <= x.clientWidth + 1); };
+    o.oneRow = row(); const wide = document.head.appendChild(document.createElement('style')); wide.textContent = ":root{--sans:Verdana,'DejaVu Sans',sans-serif!important}"; tpRenderCurves(); o.wideFont = row(); wide.textContent = ":root{--sans:Verdana,'DejaVu Sans',sans-serif!important} body button{letter-spacing:.6px!important}"; tpRenderCurves(); o.widerFont = row(); wide.remove(); tpRenderCurves();
     const svg = tpChartSVGLight(); o.fig = /data-chart="turn"/.test(svg) && !/NaN/.test(svg) && /Resynthesis: K = basal \+ induced[\s\S]*half-life/.test(tpFootFor(svg).replace(/<[^>]+>/g, ' '));
     const m = tpMethodText().join('\n'); o.method = /kb = K·P/.test(m) && /DC50 = K50·kb/.test(m) && /half-life [\d.]+ h \(\d+ traces/.test(m);
     const R = tpTurnRows(), C = tpTurnConcRows(); o.rows = R.length === 5 && C.length === 1 + tpRes().compounds.reduce((s, c) => s + c.concs.length, 0) && R.slice(1).every(x => x.length === R[0].length && typeof x[3] === 'number') && C.slice(1).every(x => x.length === C[0].length);
@@ -1503,7 +1504,7 @@ try {
     await tpLoadExample('timecourse'); await wait(); tpTab('curves'); await wait(); o.tc = !/Resynthesis/.test(document.querySelector('#pane-curves').innerText) && !/Resynthesis/.test(tpMethodText().join(' '));
     return o;
   });
-  check('K48 resynthesis is on every compound, on one row of views, in the saved figure, the Method, the tables, Prism and the workbook; minutes convert; a time course has none', Object.values(K48).every(Boolean), JSON.stringify(K48));
+  check('K48 resynthesis is on every compound, on one row of views (a wider font too), in the saved figure, the Method, the tables, Prism and the workbook; minutes convert; a time course has none', Object.values(K48).every(Boolean), JSON.stringify(K48));
   check('K46–K48 no page errors', !errs.length, errs.slice(0, 3).join(' | '));
   await c.close();
 } catch (e) { findings.push('✗ K46 the checks ran to the end: ' + String(e && e.message || e).split('\n')[0]); console.log(findings[findings.length - 1]); }
