@@ -1575,7 +1575,8 @@ async function suite(opts) {
     if (run('R4')) for (const { key, e } of made) await guard('R4', key, async () => {
       tick('R4');
       const sc = { kind: 'exp', id: e.id }, all = pdfTxt(ALLON, sc);
-      (e.blocks || []).forEach(b => { if (b.title && all.indexOf(text(b.title).trim()) < 0) bad('R4', key, `the record PDF has no step "${b.title}"`); });
+      (e.blocks || []).forEach(b => { if (b.calc && b.calc.kind === 'wbsetup') return;   /* inputs, not a step: its figures are said by the steps that quote them (T25) */
+        if (b.title && all.indexOf(text(b.title).trim()) < 0) bad('R4', key, `the record PDF has no step "${b.title}"`); });
       ['INV-AIM', 'INV-OUTCOME', 'INV-OBS', 'INV-LOG', 'INV-CPD-1', 'INV-FILE.csv', 'INV-PL'].forEach(m => { if (all.indexOf(m) < 0) bad('R4', key, `the record PDF (everything on) does not carry ${m}`); });
       const marks = { aim: 'INV-AIM', obs: 'INV-OBS', log: 'INV-LOG', results: 'INV-CPD-1', files: 'INV-FILE.csv', plateText: 'H12' };   // the grid draws the name too; the well list is what names H12
       if (e._invDev) marks.deviations = 'Deviations from plan';

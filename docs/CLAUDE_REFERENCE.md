@@ -9575,3 +9575,17 @@ Jon (Spanish): the standard lysis for a western is **RIPA + protease inhibitors 
 - **Wording**: explanations removed from preset and library steps (L39 holds the phrase list). Untouched steps of existing runs follow through `_rewordFromPresets`. Note: `_spikeWait` turns a literal "Incubate 3 h at 37 °C." into `{{c.wait}}`, so a preset spike step should say `{{c.wait}}` itself.
 - Guards **L38** (set-up, MOPS, inputs reach gel/antibody/Methods at once, LDS/DTT numbers, lysis, Blueprint gel owned) and **L39**. New blocks in `labbook_audit_invariants.mjs` must go before the closing `finally` **and** into the id list at the end.
 - A run's `primTpl`/`secTpl` are never re-planted by `_calcKeysFromPresets` (it would let Edit setup overwrite a sheet made for the run).
+
+## Labbook: inputs are not a step, one size in an experiment (2026-12-04, second pass)
+
+Jon: the western set-up "no es un checklist", too much space under it with the inputs hidden, and experiments with mixed sizes and bad numbering.
+
+- `isStepBlock(b)` / `stepBlocks(list)`: a `wbsetup` block is inputs. Every count, due list, carry-over, rail count, bench sheet and record PDF
+  asks `stepBlocks`. A new list of steps must too. Its row is `.bench-inputs`; open/closed is kept per session (`INPUTS_OPEN`).
+- Sizes: Observations were 15px, pasted and results tables 12, step footnotes 11, calculator headings 12 beside 13px steps. All `--fs-4`.
+- `_grammarWords()` (load pass, presets and runs; `_presetV31`): "4 wells bait-line wells", "(1 plates", two sentences run together, a
+  placeholder printing as `<code>_Picklist.csv`, and a list item holding only a list (two bullets). Words only.
+- A results table (BCA) now suppresses "No results attached yet".
+- Guards: T25–T27 (`tools/labbook_style_invariants.mjs`), proven against the previous build. R4 skips the inputs panel.
+- Audit method: every preset built plus every run of the 23 Nov backup, a census of computed sizes by role. Left alone: three finished runs
+  (Aug–Sep) still carry unnumbered prose followed by a numbered recap of old tick lists.

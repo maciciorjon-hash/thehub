@@ -48,6 +48,13 @@
 //                           15px with bare tables, monospace boxes and a circle on every line (Jon, 2026-11-30)
 //   T24 an Archive calculator opens  its boxes fold behind the same "Inputs" button as a native calculator's, headings and all. They were hidden by
 //                           the fold with no button to open them, so the BCA concentration could not be typed; the box headings stayed (Jon, 2026-11-30)
+//   T25 inputs are not a step   the western set-up is a panel: no tick, no wait, not in any count or due list, one line while hidden with its button on
+//                           screen. It was drawn as a step, with a tick, and left an empty text box under it (Jon, 2026-12-04: "eso no es un checklist")
+//   T26 one size in an experiment  Observations (text, headings, tables), results tables, footnotes and calculator headings are the side menu's size, a
+//                           list inside a step is lettered, a sample name does not break in two, and a run with a table never says it has no results
+//                           (Jon, 2026-12-04: "la letra no es homogénea, cambios de tamaño, malas enumeraciones"; they were 15, 12 and 11px)
+//   T27 step sentences read right  no preset ships "4 wells bait-line wells", "(1 plates", two sentences run together or a placeholder printing as
+//                           "<code>_Picklist.csv", and a run made with them is put right on load, its figures untouched
 //
 //   node tools/labbook_style_invariants.mjs [--url=URL] [--only=T1,T5]
 import { chromium } from 'playwright';
@@ -133,6 +140,13 @@ const SCENES = {
 SCENES.exp_arc_calc = `(function(){ var e=LB.data.experiments[window.__SW.ctg], b=e.blocks[e.blocks.length-1];
   _arcSchemaCache.stub=[{title:'Lysate',groups:[{label:'From your BCA',fields:[{id:'tk-conc',label:'Concentration',type:'number',value:'2'}]}]}];
   b.calc={kind:'archive',pid:'stub',inputs:{},recipe:'<p>Lysate</p>'}; b.done=false; openExp(e.id); setTimeout(function(){ document.querySelectorAll('.bench-group').forEach(function(g){ g.classList.remove('closed'); }); },100); })()`;
+SCENES.exp_wb = `(function(){ openExp(window.__SW.wb); setTimeout(function(){ document.querySelectorAll('.bench-group.folded .bench-day').forEach(function(h){ h.click(); });
+  var t=document.querySelector('.bench-inputs .blk-calc.open .lean-tog'); if(t) t.click(); },150); })()`;
+SCENES.exp_sizes = `(function(){ var e=LB.data.experiments[window.__SW.ctg];
+  e.html='<h3>Hypothesis</h3><p>Text.</p><table><tbody><tr><td>cell</td></tr></tbody></table><table class="lb-table"><tbody><tr><td>cell</td></tr></tbody></table>';
+  e.integration={tables:[{label:'BCA',columns:['Sample','Wells','Avg','Assay conc','Dilution','Final conc','Protein','Water','Note'],rows:[['Sample 12','F04 F05','0.540','0.352','10','3.522','45.42','34.58','']]}]};
+  var b=e.blocks[0]; delete b.tpl; b.done=false; b.html='<ol><li>Add:<ol><li>one</li></ol></li></ol><p class="lb-fn">Footnote.</p>';
+  openExp(e.id); setTimeout(function(){ document.querySelectorAll('.bench-group.folded .bench-day').forEach(function(h){ h.click(); }); },150); })()`;
 SCENES.planner_proto_phone = SCENES.planner_proto;   // the same screen at 390px
 
 // Each check: which scenes, and a function (run in the page) returning a list of findings.
@@ -273,7 +287,7 @@ const CHECKS = [
     var n=S.all('.pblk .lb-note')[0], td=S.all('.pblk .lb-table td')[0];
     if(!n||!td) return bad.concat(['the scene has no protocol note or table to measure']);
     if(parseFloat(getComputedStyle(n).borderLeftWidth)<2) bad.push('a protocol note is drawn as bare text');
-    if(!(parseFloat(getComputedStyle(td).borderTopWidth)>0)||px(td)>13) bad.push('a protocol table is drawn bare ('+px(td)+'px)');
+    if(!(parseFloat(getComputedStyle(td).borderTopWidth)>0)||px(td)>want) bad.push('a protocol table is drawn bare ('+px(td)+'px)');
     return bad.slice(0,5); })()`],
   ['T24', ['exp_arc_calc'], `(function(){ var S=__st, bad=[], c=S.all('.bench .blk-calc.archive')[0];
     if(!c) return ['no Archive calculator on this screen'];
@@ -282,6 +296,35 @@ const CHECKS = [
     if(!btn) return bad.concat(['a folded Archive calculator has no "Inputs" button: its boxes cannot be reached']);
     btn.click(); if(!S.all('input[data-k]',c).length) bad.push('"Inputs" does not show the boxes');
     if(!S.all('.cc-box-t',c).length) bad.push('the open calculator lost its box headings'); btn.click(); return bad; })()`],
+  ['T25', ['exp_wb'], `(function(){ var S=__st, bad=[], row=S.all('.bench-inputs')[0], e=LB.data.experiments[window.__SW.wb];
+    if(!row) return ['the western set-up is not drawn as an inputs panel'];
+    if(row.querySelector('.blk-done,.blk-wait')) bad.push('the inputs panel has a tick or a wait');
+    var t=row.querySelector('.lean-tog'); if(!t||getComputedStyle(t).opacity!=='1') bad.push('the panel\\'s "Inputs" button is not on screen at rest');
+    var h=row.getBoundingClientRect().height; if(h>46) bad.push('the hidden panel is '+Math.round(h)+'px tall: one line');
+    var steps=e.blocks.filter(function(b){ return !(b.calc&&b.calc.kind==='wbsetup'); }).length;
+    if(expProgress(e).total!==steps) bad.push('the run counts '+expProgress(e).total+' steps, it has '+steps+' and a panel');
+    var g=row.closest('.bench-group'), n=g.querySelector('.bench-n'), want=g.querySelectorAll('.bench-row:not(.bench-inputs)').length;
+    if(n&&+n.textContent.split('/')[1]!==want) bad.push('the day counts '+n.textContent+' for '+want+' steps');
+    var p=e.blocks.filter(function(b){ return b.calc&&b.calc.kind==='wbsetup'; })[0];
+    if(blocksForDate(p.date).some(function(x){ return x.block.id===p.id; })) bad.push('the panel is due on its day, like a step');
+    if(t){ t.click(); if(!S.all('input[data-k="gel"]',row).length) bad.push('"Inputs" does not show the boxes'); t.click(); }
+    return bad; })()`],
+  ['T26', ['exp_sizes'], `(function(){ var S=__st, bad=[], menu=S.all('.proj-name')[0]; if(!menu) return ['no side menu']; var want=getComputedStyle(menu).fontSize;
+    [['.exp-canvas p','Observations text'],['.exp-canvas h3','a heading in Observations'],['.exp-canvas table:not(.lb-table) td','a table in Observations'],['.exp-canvas .lb-table td','a pasted table'],['.res-tbl td','a results table'],['.bench-row .rt .lb-fn','a step footnote'],['.bench-row .cc-tag','a calculator heading']].forEach(function(x){
+      var l=S.all(x[0]); if(!l.length) bad.push('nothing to measure: '+x[1]); l.slice(0,4).forEach(function(n){ var fs=getComputedStyle(n).fontSize; if(fs!==want) bad.push(x[1]+' is '+fs+' where the side menu is '+want); }); });
+    var inner=S.all('.bench-row .rt ol ol')[0]; if(!inner||getComputedStyle(inner).listStyleType!=='lower-alpha') bad.push('a list inside a step is numbered like the step list');
+    var c=S.all('.res-tbl tbody td')[0]; if(c){ var rg=document.createRange(); rg.selectNodeContents(c); if(rg.getClientRects().length>1) bad.push('a sample name breaks in two lines'); }
+    if(S.all('.res-empty').length) bad.push('a run with a results table says it has no results');
+    return bad.slice(0,8); })()`],
+  ['T27', ['exp_planned'], `(function(){ var bad=[];
+    var old='<ol><li>Wash the {{c.wells}} bait-line wells without dox.</li><li>Echo: picklist <code>&lt;code&gt;_Picklist.csv</code>, DMSO.</li><li>Seed (1 plates at {{c.volPerWell}} per well) 2 technical replicates each Do not remove.</li></ol><ul><li><ul><li>x</li></ul></li></ul>';
+    LB.data.experiments.x_words={id:'x_words',type:'EXP',setup:{},blocks:[{id:'w1',title:'t',html:old,tpl:{html:old}}]};
+    _grammarWords(); var now=LB.data.experiments.x_words.blocks[0]; delete LB.data.experiments.x_words;
+    [now.html,now.tpl.html].forEach(function(h){ if(/bait-line wells|_Picklist|\\(1 plates|each Do not/.test(h)) bad.push('an old step keeps its broken sentence: '+h.slice(0,90)); });
+    if(!/list-style(-type)?: ?none/.test(now.html)) bad.push('a list item holding only a list still draws its own bullet');
+    var all=JSON.stringify([PRESET_SEED,EXTRA_PRESET_SEED,LB.data.presets]);
+    var m=all.match(/\\{\\{c\\.n?[Ww]ells\\}\\} (bait|control)-line wells|_Picklist\\.csv|\\(\\{\\{nPlates\\}\\} plates|each Do not|onto the seeded \\{\\{c\\.plates/); if(m) bad.push('a preset ships "'+m[0]+'"');
+    return bad.slice(0,4); })()`],
 ];
 
 const port = await freePort();
