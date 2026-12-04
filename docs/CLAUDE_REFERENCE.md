@@ -9589,3 +9589,4 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
 - Guards: T25–T27 (`tools/labbook_style_invariants.mjs`), proven against the previous build. R4 skips the inputs panel.
 - Audit method: every preset built plus every run of the 23 Nov backup, a census of computed sizes by role. Left alone: three finished runs
   (Aug–Sep) still carry unnumbered prose followed by a numbered recap of old tick lists.
+  Presets and unfinished runs with that shape in `Seed + compounds` are rewritten as one numbered list (`_recapOnce`).

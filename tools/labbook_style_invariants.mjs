@@ -322,6 +322,12 @@ const CHECKS = [
     _grammarWords(); var now=LB.data.experiments.x_words.blocks[0]; delete LB.data.experiments.x_words;
     [now.html,now.tpl.html].forEach(function(h){ if(/bait-line wells|_Picklist|\\(1 plates|each Do not/.test(h)) bad.push('an old step keeps its broken sentence: '+h.slice(0,90)); });
     if(!/list-style(-type)?: ?none/.test(now.html)) bad.push('a list item holding only a list still draws its own bullet');
+    var recap='<p>Seed HeLa into 96-well plates.</p><p><b>Serial dilution</b>: 1000 nM top, 11 points + DMSO control. Add compounds; incubate.</p><ol><li>Cells counted and seeded</li><li>Serial dilution prepared</li><li>Compounds added</li></ol>';
+    LB.data.presets.x_recap={title:'x',blocks:[{title:'Seed + compounds',html:recap}]};
+    LB.data.experiments.x_rec={id:'x_rec',type:'EXP',status:'done',setup:{},blocks:[{id:'r1',done:true,html:recap}]};
+    _grammarWords(); var ph=LB.data.presets.x_recap.blocks[0].html, rh=LB.data.experiments.x_rec.blocks[0].html; delete LB.data.presets.x_recap; delete LB.data.experiments.x_rec;
+    if(/Cells counted and seeded/.test(ph)||(ph.match(/<li>/g)||[]).length!==3) bad.push('a preset still says its step as prose and again as tick lines: '+ph.slice(0,90));
+    if(rh!==recap) bad.push('a finished run had its recorded step re-shaped');
     var all=JSON.stringify([PRESET_SEED,EXTRA_PRESET_SEED,LB.data.presets]);
     var m=all.match(/\\{\\{c\\.n?[Ww]ells\\}\\} (bait|control)-line wells|_Picklist\\.csv|\\(\\{\\{nPlates\\}\\} plates|each Do not|onto the seeded \\{\\{c\\.plates/); if(m) bad.push('a preset ships "'+m[0]+'"');
     return bad.slice(0,4); })()`],

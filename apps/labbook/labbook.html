@@ -13420,18 +13420,23 @@ function _noEmptyMarker(h){
     var own=Array.prototype.some.call(li.childNodes,function(n){ return n.nodeType===1?!/^(UL|OL|BR)$/.test(n.tagName):(n.nodeType===3&&!!n.nodeValue.trim()); });
     if(!own&&li.querySelector(':scope>ul,:scope>ol')&&li.style.listStyleType!=='none'){ li.style.listStyleType='none'; hit=true; } });
   return hit?t.innerHTML:h; }
+// A step still to be done that says its actions as prose and then lists them again as old tick lines ("Cells counted and
+// seeded…") says them once, numbered. A finished run keeps what it recorded.
+var _RECAP=/^<p>(Seed [^<]*)<\/p>\s*<p>(<b>Serial dilution<\/b>: [^<]*?DMSO control\.) (Add compounds; incubate\.)<\/p>\s*<ol><li>Cells counted and seeded<\/li><li>Serial dilution prepared<\/li><li>Compounds added<\/li><\/ol>/;
+function _recapOnce(o){ if(!o||typeof o.html!=='string'||!_RECAP.test(o.html)) return false; o.html=o.html.replace(_RECAP,'<ol><li>$1</li><li>$2</li><li>$3</li></ol>'); return true; }
 function _grammarText(h){ var s=String(h); _GRAMMAR.forEach(function(g){ s=s.replace(g[0],g[1]); }); return _noEmptyMarker(s); }
 function _grammarWords(){
   var n=0;
   function fix(o){ if(!o||typeof o.html!=='string') return false; var h=_grammarText(o.html); if(h===o.html) return false; o.html=h; return true; }
   var ex=(LB.data&&LB.data.experiments)||{};
   Object.keys(ex).forEach(function(id){ var e=ex[id], ch=false; if(!e) return;
-    (e.blocks||[]).forEach(function(b){ if(b.proto) return; if(fix(b)) ch=true; if(fix(b.tpl)) ch=true; });
+    (e.blocks||[]).forEach(function(b){ if(b.proto) return; if(fix(b)) ch=true; if(fix(b.tpl)) ch=true;
+      if(!b.done&&e.status!=='done'){ if(_recapOnce(b)) ch=true; if(_recapOnce(b.tpl)) ch=true; } });
     if(ch){ e.updated=Date.now(); n++; } });
   var ps=(LB.data&&LB.data.presets)||{};
   Object.keys(ps).forEach(function(k){ var p=ps[k]; if(!p) return;
     var was=p._seedSig&&_sigSame(p._seedSig,_presetSig(p)), ch=false;
-    (p.blocks||[]).forEach(function(b){ if(fix(b)) ch=true; });
+    (p.blocks||[]).forEach(function(b){ if(fix(b)) ch=true; if(_recapOnce(b)) ch=true; });
     if(ch){ if(was) p._seedSig=_presetSig(p); n++; } });
   return n; }
 // The by-hand compound addition used to say "Incubate 3 h at 37 °C" in its prose, whatever the step's wait was: added to
