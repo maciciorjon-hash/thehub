@@ -9574,3 +9574,4 @@ Jon (Spanish): the standard lysis for a western is **RIPA + protease inhibitors 
 - **Archive Western Blot**: new calc box "Sample prep: LDS + DTT". `_presetV29` → `_presetV30`.
 - **Wording**: explanations removed from preset and library steps (L39 holds the phrase list). Untouched steps of existing runs follow through `_rewordFromPresets`. Note: `_spikeWait` turns a literal "Incubate 3 h at 37 °C." into `{{c.wait}}`, so a preset spike step should say `{{c.wait}}` itself.
 - Guards **L38** (set-up, MOPS, inputs reach gel/antibody/Methods at once, LDS/DTT numbers, lysis, Blueprint gel owned) and **L39**. New blocks in `labbook_audit_invariants.mjs` must go before the closing `finally` **and** into the id list at the end.
+- A run's `primTpl`/`secTpl` are never re-planted by `_calcKeysFromPresets` (it would let Edit setup overwrite a sheet made for the run).

@@ -1292,10 +1292,13 @@ try {
       out.img = set.calc.inputs.gelImg; out.owned = !!_collectAttIds()[out.img]; out.mapDrawn = !!document.querySelector('#blk-' + gel.id + ' img.wb-map');
       out.turbo = LB.data.presets.PR_TURBOID.blocks.find(b => b.title === 'Lysis').calc.inputs.parts;
       out.lib = libSpec('lib:lysis').inputs.diluent + ' | ' + libSpec('lib:lysis').inputs.parts;
+      // a sheet made for this run stays its own across a load
+      delete set.calc.inputs.primTpl; delete set.calc.inputs.secTpl; _calcKeysFromPresets(); out.tplBack = !!(set.calc.inputs.primTpl || set.calc.inputs.secTpl);
       return out;
     });
     const want = 'Protease inhibitors 100x 10, Benzonase 1000x 1';
     if (!r.order) bad('L38', 'no Western blot set-up above the sample prep');
+    if (r.tplBack) bad('L38', 'loading put the preset antibody template back on a run whose sheet is its own');
     if (r.buf !== 'MOPS') bad('L38', 'the running buffer does not start on MOPS: ' + r.buf);
     if (r.prim.join() !== 'BRD4,BRD3') bad('L38', 'one primary row a target: ' + r.prim.join());
     if (r.lys !== 'RIPA buffer | ' + want) bad('L38', 'Western lysis: ' + r.lys);
