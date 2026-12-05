@@ -1,6 +1,8 @@
 # Unificar Echo, Lumina, Beacon y Tempo: estado y plan (2026-12-04)
 
-## 1. Hecho (Lumina, Beacon, Tempo; Echo sin cambios)
+Echo: aprobados y aplicados los puntos 1–3 de §4 (E92).
+
+## 1. Hecho (Lumina, Beacon, Tempo; la barra de pestañas también en Echo)
 
 | Área | Ahora |
 |---|---|
@@ -36,22 +38,23 @@
 
 Orden recomendado: B → A → C → E → D.
 
-## 4. Echo: decisiones pendientes (no se ha tocado)
+## 4. Echo: 1–3 hechos; 4–7 pendientes
 
 | # | Echo hoy | Las otras tres | Propuesta | Riesgo |
 |---|---|---|---|---|
-| 1 | Setup y New analysis a la derecha de la barra | justo después de las pestañas | moverlos junto a las pestañas | bajo |
-| 2 | Export dentro de la barra de Results (con Compare y Copy table) | al final de la barra de pestañas | subir Export; Compare y Copy table se quedan en Results | bajo |
-| 3 | Ajustes dentro de Setup › Analysis | botón Analysis settings (Lumina, Tempo) | botón que abre ese paso de Setup | bajo |
+| 1 ✔ | Setup y New analysis a la derecha de la barra | justo después de las pestañas | moverlos junto a las pestañas | bajo |
+| 2 ✔ | Export dentro de la barra de Results (con Compare y Copy table) | al final de la barra de pestañas | subir Export; Compare y Copy table se quedan en Results | bajo |
+| 3 ✔ | Ajustes dentro de Setup › Analysis | botón Analysis settings (Lumina, Tempo) | botón que abre ese paso de Setup | bajo |
 | 4 | Columnas Flag (Yes/No) + Reason con códigos (`R2=0.73; SD=26.7`) | una columna Flags en palabras | una columna Flags en palabras; ficheros iguales | medio: cambia la tabla que lees a diario |
 | 5 | Fuera de rango: número ajustado + `EC50>range` | `> dosis máxima` | la misma cota en pantalla; ficheros iguales | medio |
 | 6 | "Sample ID" | "Compound" | mantener Sample ID en Echo (viene del picklist) | — |
 | 7 | Placa propia (source / destination, 384) | PlateKit | solo adoptar pocillo y colores de control | alto si se hace entero: no lo recomiendo |
 
-Recomendación: 1, 2 y 3 juntos en una ronda; 4 y 5 después de verlos en una copia con tus datos.
+Recomendación: 4 y 5 después de verlos en una copia con tus datos.
 
 ## 5. Cómo no vuelve a separarse
 
 - `tools/platekit/` + `tools/sync_platekit.py` (en `static_checks.sh`).
 - `tools/platekit_invariants.mjs` (PK1–PK14, en CI): placa, gestos, barra, Export, Setup, Clear all, cotas.
 - `tools/menu_invariants.mjs`: barra, menús, tema.
+- `tools/menukit/tabend.css`: el final de la barra, una fuente para las cuatro apps. `echo_invariants.mjs` E92: la barra de Echo.

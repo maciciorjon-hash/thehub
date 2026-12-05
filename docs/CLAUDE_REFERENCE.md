@@ -9608,4 +9608,14 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
   Lumina's Setup legend drew one swatch.
 - Kit rules found by the other suites: a finished step's tick is `--accent` with the number left out of the markup (never `font-size:0`);
   text in a well is never under 10px (dark sweep at 1024×768); segmented controls in the plate card are 32px with their border.
-- Open, and Jon's call: `docs/DATA_APPS_UNIFICATION_PLAN_2026-12-04.md` (Echo untouched; the plate's step order and panel modes still differ).
+- Open, and Jon's call: `docs/DATA_APPS_UNIFICATION_PLAN_2026-12-04.md` (Echo's flags, bounds and plate; the plate's step order and panel modes still differ).
+
+### Echo's tab row (approved the same day, E92)
+
+- Views · `.tab-acts` (Setup, New analysis) ··· `.tab-end` (Analysis settings, Export). Export left the Results bar (Compare, Copy table, Send to stay);
+  from another view it goes to Results first; with nothing run it says so. Analysis settings = Setup at the Analysis step.
+- The button keeps Lumina's ids (`rs-set-btn`, `rs-exp-btn`); the curve-PDF progress writes into `rs-exp-btn`.
+- `.tab-end` CSS lives in `tools/menukit/tabend.css`; `sync_menukit.py` puts it in the Menu kit and in Echo's own `tab-end-kit` block.
+- `_tabFit` tightens the row by measurement (padding, New analysis as a plus, no icons): counts and fonts decide the width, so no fixed breakpoint above 1100px.
+- 761–1100px the row wraps: the views take their own lines (`.tabs-scroll` flex-basis 100%) and the four buttons share the next one. Before that, Analysis settings
+  and Export sat alone on a second line at 1024px; the dark 1024×768 sweep found it, E92 now checks it.

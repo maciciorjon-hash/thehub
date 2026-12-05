@@ -1715,11 +1715,11 @@ if (run('E46')) await guard('E46', async () => {
     const base = _lastResultsData.find(x => !/No effect|range/.test(x.Flag_Reason || ''));
     const hi = scrRecord(Object.assign({}, base, { Flag_Reason: 'EC50>range' })), lo = scrRecord(Object.assign({}, base, { Flag_Reason: 'EC50<range' }));
     const oneCsv = recs.filter(x => x.Fit_Status === 'fitted').length;
-    const btn1 = document.querySelectorAll('#results-panel .res-dl #cv-pdf-gen-btn').length && _resExportItems().some(i => /Screen table/.test(i.label)) ? 1 : 0;
+    const btn1 = document.querySelector('#results-panel .res-dl') && document.querySelector('.tabs .tab-end #rs-exp-btn') && _resExportItems().some(i => /Screen table/.test(i.label)) ? 1 : 0;
     const keepP = window._lastAnalysisParams, keepD = _lastResultsData, keepH = window.saveToHistory; window.saveToHistory = () => {};
     window._lastAnalysisParams = Object.assign({}, keepP, { multiAssay: true });
     renderMultiAssayResults(keepD.map(x => Object.assign({}, x)));
-    const btn2 = document.querySelectorAll('#results-panel .res-dl #cv-pdf-gen-btn').length && _resExportItems().some(i => /Screen table/.test(i.label)) ? 1 : 0;
+    const btn2 = document.querySelector('#results-panel .res-dl') && document.querySelector('.tabs .tab-end #rs-exp-btn') && _resExportItems().some(i => /Screen table/.test(i.label)) ? 1 : 0;
     window._lastAnalysisParams = keepP; window.saveToHistory = keepH; _lastResultsData = keepD; renderResults(scatterData);
     return { header: csv[0], cols: SCR_COLS, nCsv: csv.length - 1, nRecs: recs.length, nFit: _lastResultsData.length, nNf: (window._notFitted || []).length, schemaOK: recs.every(x => x.Schema === 'echo-screen/1'),
       same, names, ndN: nd.length, ndOk: ndRecs.length === nd.length && ndRecs.every(x => x.Potency_Qualifier === 'n.d.' && x.Potency_nM === null && x.Tested_Max_nM > 0),
@@ -2130,7 +2130,7 @@ if (run('E53')) await guard('E53', async () => {
     }
     return { lbls, exp, fnsOk, rawN: raw.length, sheetN: sheet && sheet.length, csvN: csv && csv.length, same, sheets: wb && wb.SheetNames };
   });
-  check('E53', 'one Results bar, reading Compare · Copy table · Export', r.lbls.length >= 1 && r.lbls.every(l => l.join('|') === 'Compare…|Copy table|Export'), r.lbls);
+  check('E53', 'one Results bar, reading Compare · Copy table (Export is in the tab row)', r.lbls.length >= 1 && r.lbls.every(l => l.join('|') === 'Compare…|Copy table'), r.lbls);
   check('E53', 'no Raw Data CSV or curve-PDF button in the bar', !r.lbls.flat().some(t => /Raw Data|curve PDFs|Results XLSX|Screen CSV/.test(t)), r.lbls);
   check('E53', 'Export lists the workbook, the Screen table and the curve PDFs', r.exp.map(x => x.l).join('|') === 'Results workbook (XLSX)|Screen table (CSV)|Curve PDFs', r.exp);
   check('E53', 'every action the bar reaches exists', r.fnsOk);
@@ -3625,6 +3625,55 @@ if (run('E91')) await guard('E91', async () => {
   const s = await E(() => ({ cats: window._bpLast.cats.map(c => c.items.length), legend: window._bpLast.legend.map(l => l.label), hits: _vioHits.length }));
   check('E91', 'series split by group: two violins a series, a legend, and every drawn point can be pointed at', s.cats.length === 8 && s.cats.every(n => n === 2) && s.legend.length === 2 && s.hits === 64, s);
   await E(() => { localStorage.removeItem('echoViolinV1'); _vio = null; scatterData = window.__keep.s; _lastResultsData = window.__keep.l; _registerProteinNames(scatterData); window._bpData = scatterData; renderScatter(scatterData); });
+});
+
+if (run('E92')) await guard('E92', async () => {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const q = await c.newPage();
+  await q.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => r.abort());
+  await q.goto('file://' + FILE); await q.waitForTimeout(1200);
+  await q.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
+  const menus = () => q.evaluate(() => [...document.querySelectorAll('.ctx')].filter(e => e.getBoundingClientRect().height > 0).map(m => { const b = m.getBoundingClientRect(); return { labels: [...m.querySelectorAll('.ctx-i')].map(x => x.textContent.trim()), right: b.right, top: b.top }; }));
+  await q.evaluate(() => closeSetupModal()); await q.waitForTimeout(300);
+  await q.click('#rs-exp-btn'); await q.waitForTimeout(300);
+  const none = { menus: (await menus()).length, said: await q.evaluate(() => document.body.innerText.includes('Nothing to export yet')) };
+  check('E92', 'before a run Export says there is nothing to export, and opens no menu', none.menus === 0 && none.said, none);
+  await q.evaluate(() => { loadTestData(); }); await q.waitForTimeout(800); await q.evaluate(() => runPipeline());
+  await q.waitForFunction(() => typeof _lastResultsData !== 'undefined' && _lastResultsData && _lastResultsData.length > 0, null, { timeout: 120000 }); await q.waitForTimeout(1500);
+  await q.evaluate(() => closeSetupModal()); await q.waitForTimeout(300);
+  const roomy = await q.evaluate(() => ({ fit: document.querySelector('.tabs-scroll').className, label: document.querySelector('#nk-open .nk-lbl').getBoundingClientRect().width }));
+  check('E92', 'on a 1440px screen the row is not tightened: New analysis keeps its words', !/\bfit\d/.test(roomy.fit) && roomy.label > 20, roomy);
+  const row = () => q.evaluate(() => {
+    const R = e => e.getBoundingClientRect();
+    const row = document.querySelector('.tabs'), strip = row.querySelector('.tabs-scroll');
+    const views = [...strip.querySelectorAll(':scope > .tab, :scope > .tabgrp')].filter(e => R(e).width > 0);
+    const last = R(views[views.length - 1]);
+    const acts = [...row.querySelectorAll('.tab-acts button, .tab-end button')].map(e => ({ n: e.id || e.textContent.trim(), x: R(e).x, r: R(e).right, y: R(e).y, h: R(e).height }));
+    return { vw: innerWidth, hidden: strip.scrollWidth - strip.clientWidth, lastR: last.right, lastB: last.bottom, firstX: R(views[0]).x, rowR: R(row).right, acts,
+      off: [...views, ...row.querySelectorAll('.tab-acts button, .tab-end button')].filter(e => R(e).right > innerWidth + 1 || R(e).x < -1).length };
+  });
+  await q.evaluate(() => { for (const id of ['rc', 'sc', 'pc']) document.getElementById(id).textContent = '1536'; });   // a screen's counts, the widest the views get
+  for (const w of [1680, 1481, 1480, 1440, 1384, 1371, 1370, 1280, 1251, 1250, 1180, 1101, 1100, 1024, 900, 800]) {
+    await q.setViewportSize({ width: w, height: 800 }); await q.waitForTimeout(300);
+    const m = await row(); const [setup, nw, set, exp] = m.acts;
+    check('E92', w + 'px: the tab row ends Setup · New analysis ··· Analysis settings · Export', m.acts.length === 4 && nw.n === 'nk-open' && set.n === 'rs-set-btn' && exp.n === 'rs-exp-btn' && m.rowR - exp.r <= 24 && exp.x > set.r, m.acts);
+    check('E92', w + 'px: the four buttons share one line', m.acts.every(a => Math.abs(a.y - setup.y) <= 2), m.acts.map(a => a.y));
+    if (w > 1100) check('E92', w + 'px: Setup follows the last view, New analysis follows Setup', setup.x - m.lastR >= 0 && setup.x - m.lastR <= 40 && nw.x - setup.r >= 0 && nw.x - setup.r <= 12, { lastR: m.lastR, setup, nw });
+    else check('E92', w + 'px: wrapped, Setup starts the line under the views and New analysis follows it', setup.y >= m.lastB - 2 && Math.abs(setup.x - m.firstX) <= 24 && nw.x - setup.r >= 0 && nw.x - setup.r <= 12, { lastB: m.lastB, firstX: m.firstX, setup, nw });
+    check('E92', w + 'px: no view is scrolled out of sight and nothing leaves the window', m.hidden <= 1 && m.off === 0, { hidden: m.hidden, off: m.off });
+    check('E92', w + 'px: the four buttons are one height', m.acts.every(a => Math.round(a.h) === 32), m.acts.map(a => a.h));
+  }
+  await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
+  await q.click('.tabs-scroll [data-tab="graph"]'); await q.waitForTimeout(500);
+  await q.click('#rs-exp-btn'); await q.waitForTimeout(400);
+  const mm = await menus(); const b = await q.evaluate(() => { const r = document.getElementById('rs-exp-btn').getBoundingClientRect(); return { right: r.right, bottom: r.bottom, view: document.querySelector('.tabs-scroll .tab.active').dataset.tab }; });
+  check('E92', 'Export from another view goes to Results', b.view === 'results', b.view);
+  check('E92', 'its menu is the workbook, the Screen table and the curve PDFs', mm.length === 1 && mm[0].labels.join('|') === 'Results workbook (XLSX)|Screen table (CSV)|Curve PDFs', mm);
+  check('E92', 'the menu hangs under the button, right edges level', mm.length === 1 && Math.abs(mm[0].right - b.right) <= 2 && mm[0].top >= b.bottom, { menu: mm[0], button: b });
+  await q.keyboard.press('Escape'); await q.waitForTimeout(200);
+  await q.click('#rs-set-btn'); await q.waitForTimeout(500);
+  const s = await q.evaluate(() => ({ open: EchoSetup.isOpen(), pane: [...document.querySelectorAll('#setup-modal .setup-pane')].filter(p => p.getBoundingClientRect().height > 0).map(p => p.id) }));
+  check('E92', 'Analysis settings opens Setup at Analysis', s.open && s.pane.join() === 'setup-pane-analysis', s);
+  await c.close();
 });
 
 await browser.close();
