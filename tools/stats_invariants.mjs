@@ -145,7 +145,7 @@ for (const id of ['echo', 'lumina', 'beacon', 'tempo', 'hitfinder', 'dora', 'bca
     const rows = [...document.querySelectorAll('#results-panel tbody tr')], out = { bound: [], rangeRows: 0, plainNumberOnRange: [] };
     const hdr = [...document.querySelectorAll('#results-panel thead th')].map(h => h.textContent.trim()), ci = hdr.findIndex(h => /95% CI/.test(h));
     rows.forEach(tr => {
-      const txt = tr.innerText; if (!/range/.test(txt)) return; out.rangeRows++;
+      const txt = tr.innerText; if (!/above the doses|below the doses/.test(txt)) return; out.rangeRows++;   // the flag says it in words
       const b = tr.querySelector('td.bnd'); const c = ci >= 0 ? tr.children[ci] : null;
       if (!b) out.plainNumberOnRange.push(tr.children[1].textContent); else out.bound.push({ cell: b.textContent.trim(), tip: /beyond the doses tested/.test(b.title), ci: c ? c.textContent.trim() : null });
     });

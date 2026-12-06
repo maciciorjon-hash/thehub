@@ -336,7 +336,11 @@ th.tbl-frozen{z-index:3;width:110px;}
 /* Column widths follow the content: a Yes/No flag or a number does not need a share of the row, a sentence does.
    Reason is the one column that claims the leftover width and wraps. */
 .results-tbl-scroll th,.results-tbl-scroll td{padding-left:10px;padding-right:10px;}
-.results-tbl-scroll td.c-reason{white-space:normal;overflow:visible;min-width:240px;width:100%;font-size:var(--fs-1);line-height:1.4;color:var(--text3);}
+.results-tbl-scroll td.c-reason{white-space:normal;overflow:visible;min-width:260px;width:100%;font-size:var(--fs-1);line-height:1.9;color:var(--text3);}
+.results-tbl-scroll td.c-reason .qc-chip{margin:0 4px 0 0;}
+/* a flag said in words, one chip each (Beacon's chip) */
+.qc-chip{display:inline-block;padding:1px 8px;border-radius:var(--r-4);font-size:var(--fs-1);font-weight:600;background:rgba(192,64,64,.14);color:color-mix(in srgb,var(--danger) 55%,var(--text));white-space:nowrap;}
+html[data-theme="dark"] .qc-chip{color:color-mix(in srgb,var(--danger) 45%,#fff);}
 .results-tbl-scroll td.c-ci{font-size:var(--fs-1);color:var(--text2);}
 .results-tbl-scroll td.c-norm,.results-tbl-scroll td.c-nchk{font-size:var(--fs-1);white-space:nowrap;color:var(--text2);}
 .results-tbl-scroll td.nchk-ok{color:var(--text3);}.results-tbl-scroll td.nchk-differs{color:var(--warn-ink);}.results-tbl-scroll td.nchk-dep{color:var(--danger);font-weight:600;}
@@ -5533,6 +5537,24 @@ const _ND_COLS = { DC50_nM: 1, AbsDC50_nM: 1, LogIC50_M: 1, pDC50: 1, HillSlope:
 function _ndOn() { return (window._lastAnalysisParams || {}).ndNoEffect !== false; }
 function _isNDrow(r) { return !!r && /No effect/.test(r.Flag_Reason || ''); }
 function _nd(r) { return _ndOn() && _isNDrow(r); }
+// A flag is said in words on screen and in the PDFs; the files keep the codes (Flag_Reason), which Hit Finder and scrFlags read.
+function flagWords(r) {
+  const t = (r && r._assayType) || window._lastAssayType || 'hibit', nm = (t === 'displacement' || t === 'ctg') ? 'IC50' : t === 'gain' ? 'EC50' : 'DC50';
+  return String((r && r.Flag_Reason) || '').split('; ').filter(Boolean).map(f => f
+    .replace(/^R2=/, 'R² ')
+    .replace(/^SD=/, 'replicates differ, SD ')
+    .replace(/^Hookx(\d+)$/, (m, n) => 'hook at ' + n + (n === '1' ? ' dose' : ' doses'))
+    .replace(/^EC50>range$/, nm + ' above the doses')
+    .replace(/^EC50<range$/, nm + ' below the doses')
+    .replace(/^Bottom at bound$/, 'bottom at its limit')
+    .replace(/^Top at bound$/, 'top at its limit')
+    .replace(/^n=(\d+) \(no df\)$/, 'only $1 points, none spare for the fit')
+    .replace(/^n=(\d+) \(df=(\d+)\)$/, 'only $1 points, $2 spare')
+    .replace(/^No effect \(no dose-response: not better than a flat line, p=([^)]+)\)$/, 'no effect: no better than a flat line, p = $1')
+    .replace(/^No effect \(span (\d+)%\)$/, 'no effect: span $1 %')
+    .replace(/^Not fitted: /, 'not fitted: ').replace(/^Too few points to fit$/, 'too few points to fit'));
+}
+function flagChips(r) { return flagWords(r).map(w => '<span class="qc-chip">' + esc(w) + '</span>').join(''); }
 function _outVal(r, c) { return (_ND_COLS[c] && _nd(r)) ? ND_TEXT : r[c]; }
 function _stdWell(w) {
   if (!w) return w;
@@ -6993,7 +7015,7 @@ function renderResults(data) {
   const _selBot = _selCols.has('Bot_val');
   const _noGain = _t==='displacement';
   const _vl = window._bpVarLabels || {};
-  const _colLbls = {DC50_nM:_vl['DC50_nM']||'DC50 (nM)',AbsDC50_nM:_vl['AbsDC50_nM']||'Abs DC50 (nM)',Dmax_pct:_vl['Dmax_pct']||'Dmax (%)',LogIC50_M:_vl['LogIC50_M']||'LogIC50 (M)',pDC50:_vl['pDC50']||'pDC50 (M)',HillSlope:'Hill',R2:'R²',Flag:'Flag',Flag_Reason:'Reason'};
+  const _colLbls = {DC50_nM:_vl['DC50_nM']||'DC50 (nM)',AbsDC50_nM:_vl['AbsDC50_nM']||'Abs DC50 (nM)',Dmax_pct:_vl['Dmax_pct']||'Dmax (%)',LogIC50_M:_vl['LogIC50_M']||'LogIC50 (M)',pDC50:_vl['pDC50']||'pDC50 (M)',HillSlope:'Hill',R2:'R²',Flag:'Flags',Flag_Reason:'Reason'};
   const _ND_TIP = 'No effect: the curve barely moves or fits no better than a flat line. This value is where the fit stopped, not a potency.';
   const _isND = r => /No effect/.test(r.Flag_Reason || '');
   // A midpoint past the doses tested is a bound (the screen engine's rule, scrPotency): written as one, like Beacon's "> 10 µM" and Tempo's ">" / "≥"; the fitted number stays in the tooltip and in every file.
@@ -7005,12 +7027,11 @@ function renderResults(data) {
     DC50_nM: r=>{ const b = _bnd(r); return b ? '<td class="bnd" title="The fitted midpoint (' + String(r.DC50_nM).replace(/[<>"]/g, '') + ' nM) lies beyond the doses tested, so it is a bound, not a measurement: the potency is ' + (b.q === '>' ? 'above' : 'below') + ' ' + (+b.value.toPrecision(3)) + ' nM.">' + (b.q === '>' ? '&gt;' : '&lt;') + ' ' + (+b.value.toPrecision(3)) + '</td>' : _tdv(r, r.DC50_nM); },
     AbsDC50_nM: r=>_tdv(r, r.AbsDC50_nM!=null?r.AbsDC50_nM:'—'),
     Dmax_pct: r=>'<td>'+r.Dmax_pct+'</td>',
-    LogIC50_M: r=>_tdv(r, r.LogIC50_M),
-    pDC50: r=>_tdv(r, r.pDC50??''),
+    LogIC50_M: r=>{ const b = _bnd(r); if (!b) return _tdv(r, r.LogIC50_M); const L = +(Math.log10(b.value * 1e-9)).toFixed(2); return '<td class="bnd" title="A bound: the midpoint lies beyond the doses tested. Fitted: ' + String(r.LogIC50_M).replace(/[<>"]/g, '') + '">' + (b.q === '>' ? '&gt; ' : '&lt; ') + L + '</td>'; },
+    pDC50: r=>{ const b = _bnd(r); if (!b) return _tdv(r, r.pDC50??''); const L = +(-Math.log10(b.value * 1e-9)).toFixed(2); return '<td class="bnd" title="A bound: the midpoint lies beyond the doses tested. Fitted: ' + String(r.pDC50).replace(/[<>"]/g, '') + '">' + (b.q === '>' ? '&lt; ' : '&gt; ') + L + '</td>'; },
     HillSlope: r=>_tdv(r, r.HillSlope),
     R2: r=>'<td>'+r.R2+'</td>',
-    Flag: r=>'<td class="'+(r.Flag==='Yes'?'fy':'fn')+'">'+r.Flag+'</td>',
-    Flag_Reason: r=>'<td class="c-reason">'+esc(r.Flag_Reason||'')+'</td>',
+    Flag: r=>'<td class="c-reason">'+flagChips(r)+'</td>',
     Norm_Method: r=>'<td class="c-norm" title="'+esc(_normTip(r))+'">'+esc(_normShort(r))+(r.Norm_Shift_pct!=null&&r.Norm_Method!=='Plate mean'?' <span style="color:var(--text3)">('+(r.Norm_Shift_pct>0?'+':'')+r.Norm_Shift_pct+'%)</span>':'')+'</td>',
     Norm_Check: r=>_normCheckCell(r),
     CI_DC50: r=>_nd(r)?`<td class="c-ci nd">${ND_TEXT}</td>`:_bnd(r)?'<td class="c-ci" title="A bound has no interval: nobody measured the midpoint.">—</td>':`<td class="c-ci">${_ciHtml(r.CI_DC50_lower,r.CI_DC50_upper)}</td>`,
@@ -7028,11 +7049,11 @@ function renderResults(data) {
     {k:'Protein',l:'Group'},{k:'Sample_ID',l:'Sample ID'},
     ...(_kiParams?[{k:'_Ki_nM',l:'Ki (nM)',ns:true}]:[]),
     // The interval sits beside the potency it belongs to, as in Lumina and Beacon (potency · 95% CI · effect · Hill · R²), not at the end of the row.
-    ...['DC50_nM','AbsDC50_nM','CI_DC50','Dmax_pct','LogIC50_M','pDC50','HillSlope','R2','Flag','Flag_Reason']
-      .filter(k=>k==='CI_DC50'?_selCI:_selCols.has(k))
+    ...['DC50_nM','AbsDC50_nM','CI_DC50','Dmax_pct','LogIC50_M','pDC50','HillSlope','R2','Flag']
+      .filter(k=>k==='CI_DC50'?_selCI:k==='Flag'?(_selCols.has('Flag')||_selCols.has('Flag_Reason')):_selCols.has(k))
       .filter(k=>!(k==='AbsDC50_nM'&&_t!=='hibit'))
       .filter(k=>!(k==='Dmax_pct'&&_noGain))
-      .map(k=>k==='CI_DC50'?{k,l:(_t==='displacement'||_t==='ctg')?'IC50 95% CI':(_t==='gain')?'EC50 95% CI':'DC50 95% CI',ns:true}:({k,l:_colLbls[k]||k,ns:k==='Flag'||k==='Flag_Reason'})),
+      .map(k=>k==='CI_DC50'?{k,l:(_t==='displacement'||_t==='ctg')?'IC50 95% CI':(_t==='gain')?'EC50 95% CI':'DC50 95% CI',ns:true}:({k,l:_colLbls[k]||k,ns:k==='Flag'})),
     ...(_selTop  ? [{k:'Top_val',  l:'Top',         ns:true}] : []),
     ...(_selBot  ? [{k:'Bot_val',  l:'Bottom',      ns:true}] : []),
     ...(_selCIall? [{k:'CI_all',   l:'Hill 95% CI', ns:true}] : []),
@@ -10609,7 +10630,7 @@ function renderProperties(results, cdata) {
         const v = r[c.key], fl = r.Flag === 'Yes';
         return '<div class="pp-aff-r">'
           + (one ? '' : '<span class="pp-aff-g">' + esc(r.Protein || '') + '</span>')
-          + '<span class="' + (fl ? 'pp-aff-fl' : '') + '"' + (fl ? ' title="Flagged: ' + esc(r.Flag_Reason || '') + '"' : '') + '>' + (_nd(r) ? ND_TEXT : (v != null ? v : '—')) + '</span></div>';
+          + '<span class="' + (fl ? 'pp-aff-fl' : '') + '"' + (fl ? ' title="Flagged: ' + esc(flagWords(r).join(', ')) + '"' : '') + '>' + (_nd(r) ? ND_TEXT : (v != null ? v : '—')) + '</span></div>';
       }).join('') + '</div>') + '</td>';
     });
     h += '<td>'+(viols.length===0
@@ -10789,7 +10810,7 @@ async function generateCurvePDFs(results) {
         const st = potL + ' ' + (_ndr ? ND_TEXT : (r.DC50_nM != null ? r.DC50_nM + ' nM' + ci : '—')) + '    ' + effL + ' ' + (r.Dmax_pct != null ? r.Dmax_pct + (effPct ? '%' : '') : '—')
           + '    Hill ' + (_ndr ? ND_TEXT : (r.HillSlope ?? '—')) + '    R² ' + (r.R2 ?? '—');
         doc.text(fitLine(doc, st, cellW), x, y + 20);
-        if (flagged && r.Flag_Reason) { doc.setTextColor(160, 90, 10); doc.text(fitLine(doc, r.Flag_Reason, cellW), x, y + 30); }
+        if (flagged && r.Flag_Reason) { doc.setTextColor(160, 90, 10); doc.text(fitLine(doc, flagWords(r).join(', '), cellW), x, y + 30); }
         // How this curve was normalised, and what the plain plate mean would have said.
         { const nl = _normPdfLine(r); if (nl) { doc.setFontSize(7); doc.setTextColor(nl.tone === 2 ? 192 : nl.tone === 1 ? 160 : 110, nl.tone === 2 ? 64 : nl.tone === 1 ? 90 : 115, nl.tone === 2 ? 64 : nl.tone === 1 ? 10 : 135); doc.text(fitLine(doc, nl.text, cellW), x, y + 39); doc.setFontSize(7.5); } }
         _cvPdfFigure(doc, x, y + TXT - 4, k, chartW, [r], cfg, null, chartH);
@@ -11307,7 +11328,7 @@ function renderCvStats(compounds) {
       ${r.Norm_Method?`<div class="cv-stat" title="${esc(_normTip(r)+(r.Norm_Check?'\n'+(r.Norm_Check==='Same'?'Same result with the plain plate mean.':'With the plain plate mean: '+(r.Plain_DC50_nM!=null?r.Plain_DC50_nM+' nM':'no fit')+(r.Norm_Why?' ('+r.Norm_Why+')':'')):''))}"><div class="csl">Normalisation</div><div class="csv" style="font-size:var(--fs-2);">${esc(_normShort(r))}${r.Norm_Check&&r.Norm_Check!=='Same'?' · <span style="color:'+(r.Norm_Check==='Differs'?'var(--warn)':'var(--danger)')+'">'+(r.Norm_Ratio?'×'+r.Norm_Ratio+' vs plain':'differs vs plain')+'</span>':r.Norm_Check?' · = plain':''}</div></div>`:''}
       <div class="cv-stat"${r.Flag==='Yes'?' style="cursor:context-menu;" oncontextmenu="cvStatFlagMenu(event)" title="Right-click to resolve flag"':''}>
         <div class="csl">Flag${r.Flag==='Yes'?' <span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:currentColor;vertical-align:.15em"></span>':''}</div>
-        <div class="csv" style="color:${fc};">${r.Flag==='Yes'?'Yes'+(r.Flag_Reason?' ('+esc(r.Flag_Reason)+')':''):'No'}</div>
+        <div class="csv" style="color:${fc};">${r.Flag==='Yes'?'Yes'+(r.Flag_Reason?' ('+esc(flagWords(r).join(', '))+')':''):'No'}</div>
       </div>`;
   } else {
     // Compare mode: the legend is this table — same colour, same line style as each curve.
@@ -11330,7 +11351,7 @@ function renderCvStats(compounds) {
           ${ndTd(r.pDC50)}
           ${ndTd(r.HillSlope)}
           <td>${r.R2??'—'}</td>
-          <td class="${fl?'fl':'ok'}"${fl&&r.Flag_Reason?` title="${esc(r.Flag_Reason)}"`:''}>${fl?'Yes':'No'}</td>
+          <td class="${fl?'fl':'ok'}"${fl&&r.Flag_Reason?` title="${esc(flagWords(r).join(', '))}"`:''}>${fl?'Yes':'No'}</td>
           <td><button class="cv-tbl-x" title="Remove from chart" aria-label="Remove ${esc(r.Sample_ID)}" data-key="${esc(_cvKey(r))}" onclick="toggleCvCompare(this.dataset.key,false)">×</button></td>
         </tr>`;
       }).join('')}</tbody>
@@ -18266,7 +18287,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       { id: 'setup-output', label: 'Setup › Output', tag: 'Setup', sel: '.setup-stab[data-tab="output"]', go: setupGo('output'), head: false, full: false,
         lead: 'What the exports contain and how a flat curve is reported.',
         do: ['Leave **Flat curves** on to report a curve that barely moves as **n.d.** — it has no midpoint.',
-          'Tick the columns you want in the CSV and the results table: DC50, Dmax, pDC50, absolute DC50, LogDC50, Hill, R², flag and reason, top, bottom, confidence intervals, the normalisation audit.'],
+          'Tick the columns you want in the CSV and the results table: DC50, Dmax, pDC50, absolute DC50, LogDC50, Hill, R², flags (words in the table, flag and reason codes in the files), top, bottom, confidence intervals, the normalisation audit.'],
         ref: [['n.d.', 'With Flat curves on (the default), a flat curve’s potency, logs, Hill and limits read n.d. in the table, exports, Properties and Labbook, and it is left off potency plots; Dmax and R² stay. The fitted number is still in the data — hover the cell.'],
           ['Normalisation audit', 'Whether a curve’s potency changes with how it was normalised — see Results.']],
         steps: [

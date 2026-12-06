@@ -83,7 +83,7 @@
       { id: 'setup-output', label: 'Setup › Output', tag: 'Setup', sel: '.setup-stab[data-tab="output"]', go: setupGo('output'), head: false, full: false,
         lead: 'What the exports contain and how a flat curve is reported.',
         do: ['Leave **Flat curves** on to report a curve that barely moves as **n.d.** — it has no midpoint.',
-          'Tick the columns you want in the CSV and the results table: DC50, Dmax, pDC50, absolute DC50, LogDC50, Hill, R², flag and reason, top, bottom, confidence intervals, the normalisation audit.'],
+          'Tick the columns you want in the CSV and the results table: DC50, Dmax, pDC50, absolute DC50, LogDC50, Hill, R², flags (words in the table, flag and reason codes in the files), top, bottom, confidence intervals, the normalisation audit.'],
         ref: [['n.d.', 'With Flat curves on (the default), a flat curve’s potency, logs, Hill and limits read n.d. in the table, exports, Properties and Labbook, and it is left off potency plots; Dmax and R² stay. The fitted number is still in the data — hover the cell.'],
           ['Normalisation audit', 'Whether a curve’s potency changes with how it was normalised — see Results.']],
         steps: [

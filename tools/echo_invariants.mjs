@@ -307,7 +307,7 @@ if (run('E2') && hasPdf) await guard('E2', async () => {
   const batch = await download(() => _pdfExportFiltered(_lastResultsData.filter(r => r.Protein === 'BRD2')));
   const txt = batch.toString('latin1');
   check('E2', 'batch PDF has no raster', imgs(batch) === 0, imgs(batch));
-  check('E2', 'batch PDF prints a flag reason as text', /\(Hookx1\)/.test(txt), 'Hookx1 not found as a text run');
+  check('E2', 'batch PDF prints a flag reason as text, in words', /\(hook at 1 dose\)/.test(txt), 'hook at 1 dose not found as a text run');
 });
 
 if (run('E38') && hasPdf) await guard('E38', async () => {
@@ -969,8 +969,8 @@ if (run('E23')) await guard('E23', async () => {
   check('E23', 'limits read as three significant figures, a power of ten outside 0.01–99,999, ∞ when unbounded',
     JSON.stringify(res.cases) === JSON.stringify(['3.1×10^−5–1.1×10^7', '4.29×10^−3–1.68×10^6', '0–∞', '0–∞', '1.04–34100', '0.01–1×10^5', '0.272–3.99×10^6', '5–5.7']), res.cases);
   check('E23', 'no confidence limit in the table runs to seven digits or prints as 1e-5', res.cells > 0 && !res.longCells.length, res.longCells.slice(0, 5));
-  check('E23', 'Reason is the widest column and Flag is narrow (widths follow the content)', res.ths.Reason > 200 && res.ths.Flag < 70 && res.ths.Reason > 3 * res.ths.Flag, res.ths);
-  check('E23', 'the Reason text wraps rather than being cut', res.reasonOverflow === 0, res.reasonOverflow);
+  check('E23', 'Flags is the widest column (widths follow the content)', res.ths.Flags > 200 && Object.entries(res.ths).every(([k, w]) => k === 'Flags' || w < res.ths.Flags), res.ths);
+  check('E23', 'the Flags chips wrap rather than being cut', res.reasonOverflow === 0, res.reasonOverflow);
   check('E23', 'the app is called Echo Dose Response', res.title === 'Echo Dose Response' && res.tab === 'Echo Dose Response', { t: res.title, tab: res.tab });
 });
 
@@ -3685,6 +3685,48 @@ if (run('E92')) await guard('E92', async () => {
   await q.click('#rs-set-btn'); await q.waitForTimeout(500);
   const s = await q.evaluate(() => ({ open: EchoSetup.isOpen(), pane: [...document.querySelectorAll('#setup-modal .setup-pane')].filter(p => p.getBoundingClientRect().height > 0).map(p => p.id) }));
   check('E92', 'Analysis settings opens Setup at Analysis', s.open && s.pane.join() === 'setup-pane-analysis', s);
+  await c.close();
+});
+
+if (run('E93')) await guard('E93', async () => {
+  // Flags are said in words on screen; the files keep the codes. A midpoint past the doses is a bound in every potency column.
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const q = await c.newPage();
+  await q.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => r.abort());
+  await q.goto('file://' + FILE); await q.waitForTimeout(1200);
+  await q.evaluate(() => { loadTestData(); }); await q.waitForTimeout(800); await q.evaluate(() => runPipeline());
+  await q.waitForFunction(() => typeof _lastResultsData !== 'undefined' && _lastResultsData && _lastResultsData.length > 0, null, { timeout: 120000 }); await q.waitForTimeout(1500);
+  await q.evaluate(() => { closeSetupModal(); document.querySelector('.tab[data-tab="results"]').click(); });
+  await q.waitForTimeout(500);
+  const r = await q.evaluate(async () => {
+    const CODES = /R2=|SD=|Hookx|EC50[<>]range|at bound|No effect \(|\(no df\)|df=\d|Too few points to fit/;
+    const words = {}; ['R2=0.73', 'SD=26.7', 'Hookx1', 'Hookx3', 'EC50>range', 'EC50<range', 'Bottom at bound', 'Top at bound', 'n=3 (no df)', 'n=4 (df=1)', 'No effect (span 18%)', 'No effect (no dose-response: not better than a flat line, p=0.31)']
+      .forEach(code => { words[code] = flagWords({ Flag_Reason: code, _assayType: 'hibit' }).join('|'); });
+    const ic = flagWords({ Flag_Reason: 'EC50>range', _assayType: 'displacement' }).join('|');
+    // a flagged row, a bound row and a clean row in the table
+    const d = _lastResultsData, ok = d.find(x => x.Flag !== 'Yes' && !/No effect/.test(x.Flag_Reason || '')), two = d.find(x => x !== ok && !/No effect/.test(x.Flag_Reason || ''));
+    const keep = [ok, two].map(x => [x.Flag, x.Flag_Reason, x.DC50_nM, x.LogIC50_M, x.pDC50]);
+    ok.Flag = 'No'; ok.Flag_Reason = '';
+    two.Flag = 'Yes'; two.Flag_Reason = 'R2=0.73; EC50>range; Hookx2'; two._xmin = -9; two._xmax = -6; two.LogIC50_M = -5.4; two.pDC50 = 5.4; two.DC50_nM = 3980;
+    renderResults(d);
+    const ths = [...document.querySelectorAll('.results-tbl-scroll th')].map(t => t.textContent.replace(/ [▲▼]$/, '').trim());
+    const rowOf = x => [...document.querySelectorAll('.results-tbl-scroll tbody tr')].find(tr => tr.querySelector('td.tbl-frozen') && tr.querySelector('td.tbl-frozen').textContent.trim() === x.Sample_ID && tr.textContent.includes(x.Protein || ''));
+    const cells = tr => { const h = ths; const tds = [...tr.children]; const at = n => tds[h.indexOf(n)]; return { flags: [...at('Flags').querySelectorAll('.qc-chip')].map(e => e.textContent), flagsText: at('Flags').textContent, dc: at(h.find(x => /^DC50|IC50|EC50/.test(x))), log: at(h.find(x => /^LogIC50|LogDC50|LogEC50/.test(x))), p: at(h.find(x => /^pDC50|pIC50|pEC50/.test(x))) }; };
+    const A = cells(rowOf(ok)), B = cells(rowOf(two));
+    // the copy-table text keeps the codes and the Flag / Reason headings
+    let copied = ''; const old = window._echoCopy; window._echoCopy = t => { copied = t; return Promise.resolve(); }; copyResultsTSV(); await new Promise(r => setTimeout(r, 100)); window._echoCopy = old;
+    const out = { CODES: CODES.source, words, ic, ths, okChips: A.flags.length, okText: A.flagsText, chips: B.flags, anyCode: CODES.test(B.flagsText),
+      dc: B.dc.textContent.trim(), log: B.log.textContent.trim(), p: B.p.textContent.trim(), logCls: B.log.className, pCls: B.p.className, logTip: B.log.title, pTip: B.p.title,
+      okLog: A.log.className, data: [two.Flag, two.Flag_Reason, two.LogIC50_M, two.pDC50, two.DC50_nM], copiedHead: copied.split('\n')[0], copiedRow: copied.split('\n').find(l => l.includes('R2=0.73')) || '' };
+    [ok, two].forEach((x, i) => { x.Flag = keep[i][0]; x.Flag_Reason = keep[i][1]; x.DC50_nM = keep[i][2]; x.LogIC50_M = keep[i][3]; x.pDC50 = keep[i][4]; });
+    return out;
+  });
+  check('E93', 'each code reads as words', JSON.stringify(r.words) === JSON.stringify({ 'R2=0.73': 'R² 0.73', 'SD=26.7': 'replicates differ, SD 26.7', Hookx1: 'hook at 1 dose', Hookx3: 'hook at 3 doses', 'EC50>range': 'DC50 above the doses', 'EC50<range': 'DC50 below the doses', 'Bottom at bound': 'bottom at its limit', 'Top at bound': 'top at its limit', 'n=3 (no df)': 'only 3 points, none spare for the fit', 'n=4 (df=1)': 'only 4 points, 1 spare', 'No effect (span 18%)': 'no effect: span 18 %', 'No effect (no dose-response: not better than a flat line, p=0.31)': 'no effect: no better than a flat line, p = 0.31' }), r.words);
+  check('E93', 'the potency is called by the assay: IC50 on a displacement run', r.ic === 'IC50 above the doses', r.ic);
+  check('E93', 'one Flags column replaces Flag and Reason on screen', r.ths.includes('Flags') && !r.ths.includes('Flag') && !r.ths.includes('Reason'), r.ths);
+  check('E93', 'a clean curve has no chip, a flagged one has a chip per reason in words', r.okChips === 0 && r.chips.join('|') === 'R² 0.73|DC50 above the doses|hook at 2 doses' && !r.anyCode, { ok: r.okChips, chips: r.chips });
+  check('E93', 'a midpoint past the doses is a bound in DC50, LogDC50 and pDC50, the fitted number in the tooltip',
+    r.dc.startsWith('>') && r.log === '> -6' && r.p === '< 6' && /bnd/.test(r.logCls) && /bnd/.test(r.pCls) && /Fitted: -5.4/.test(r.logTip) && /Fitted: 5.4/.test(r.pTip) && !/bnd/.test(r.okLog), { dc: r.dc, log: r.log, p: r.p, logTip: r.logTip, pTip: r.pTip });
+  check('E93', 'the data and Copy table keep the codes and the fitted numbers', r.data.join('|') === 'Yes|R2=0.73; EC50>range; Hookx2|-5.4|5.4|3980' && /\bFlag\b/.test(r.copiedHead) && /\bReason\b/.test(r.copiedHead) && /R2=0.73; EC50>range; Hookx2/.test(r.copiedRow) && /-5\.4/.test(r.copiedRow), { head: r.copiedHead, row: r.copiedRow, data: r.data });
   await c.close();
 });
 
