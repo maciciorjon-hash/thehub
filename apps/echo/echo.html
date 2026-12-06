@@ -156,8 +156,9 @@ button.tab{background:none;border:0;border-bottom:2px solid transparent;font-fam
 /* Setup and New analysis stay together after the tabs, the height of the buttons that close the row */
 .tab-acts{display:flex;align-items:center;gap:8px;margin-left:12px;flex-shrink:0;padding:4px 0;}
 .tab-acts .setup-reopen-btn{display:inline-flex;align-items:center;gap:5px;height:32px;box-sizing:border-box;margin:0;font-size:var(--fs-3);}
-/* Where the views and the four buttons do not fit one line, _tabFit tightens the row a step at a time: less padding, New analysis as its plus, no view icons. */
-.tabs .tabs-scroll.fit1 > .tab,.tabs .tabs-scroll.fit1 > .tabgrp{padding-left:9px;padding-right:9px;}
+/* Where the views and the four buttons do not fit one line, _tabFit tightens the row a step at a time: less padding, New analysis as its plus, no view icons; when that is not enough it wraps (fitw). */
+.tabs .tabs-scroll.fit1 > button{padding-right:9px;}
+.tabs .tabs-scroll.fit1 > button:not(:first-of-type){padding-left:9px;}   /* the first label stays on the page gutter */
 .tabs-scroll.fit1 ~ .tab-acts{margin-left:8px;}
 .tabs-scroll.fit2 ~ .tab-acts .nk-lbl{display:none;}
 .tabs .tabs-scroll.fit3 > .tab > svg,.tabs .tabs-scroll.fit3 > .tabgrp > svg:not(.chev){display:none;}
@@ -1179,12 +1180,12 @@ th[tabindex]:focus-visible{outline-offset:-2px;}
   .tabs-scroll{flex-wrap:wrap;overflow-x:visible;}
   .tab-sep{display:none;}
 }
-/* Wrapped, the views take their own lines and the four buttons share the one below: Setup · New analysis under the first view, the rest at the end. */
-@media (max-width:1100px) and (min-width:761px){
-  .tabs .tabs-scroll{flex:1 0 100%;}
-  .tabs .tab-acts{margin-left:0;padding:6px 0;}
-  .tabs .tab-end{padding:6px 0;}
-}
+/* Wrapped (fitw: narrow window, or fonts too wide for one line), the views take their own lines and the four buttons share the one below: Setup · New analysis under the first view, the rest at the end. */
+.tabs.fitw{flex-wrap:wrap;align-items:flex-start;}
+.tabs.fitw .tabs-scroll{flex:1 0 100%;flex-wrap:wrap;overflow-x:visible;}
+.tabs.fitw .tab-sep{display:none;}
+.tabs.fitw .tab-acts{margin-left:0;padding:6px 0;}
+.tabs.fitw .tab-end{padding:6px 0;}
 /* phone type scale (docs/UI.md): a 10px label is a desktop read. Portrait phones by width, landscape phones by height. */
 @media (max-width:760px), (hover:none) and (pointer:coarse) and (max-height:520px){
   :root{--fs-1:11px;--fs-2:12px;--fs-3:13px;--fs-4:14px;--fs-5:16px;}
@@ -7412,16 +7413,17 @@ function openAnalysisSettings() { openSetupModal(); switchSetupTab('analysis'); 
 // Measured, not set by window width: the counts on the views and the machine's fonts decide how wide the row is.
 function _tabFit() {
   var s = document.querySelector('.tabs > .tabs-scroll'); if (!s || !s.clientWidth) return;
-  var steps = ['fit1', 'fit2', 'fit3'], w = window.innerWidth;
-  s.classList.remove.apply(s.classList, steps);
-  if (w <= 760) return;
-  if (w <= 1100) { s.classList.add('fit1'); return; }   // the row wraps here, and the buttons have their own line
+  var steps = ['fit1', 'fit2', 'fit3'], w = window.innerWidth, row = s.parentNode;
+  s.classList.remove.apply(s.classList, steps); row.classList.remove('fitw');
+  if (w <= 760) return;   // a phone has its own layout
+  if (w <= 1100) { row.classList.add('fitw'); return; }   // the buttons have their own line
   var over = function () {
     var v = [].filter.call(s.querySelectorAll(':scope > .tab, :scope > .tabgrp'), function (x) { return x.offsetWidth; }), l = v[v.length - 1];
     return !!l && l.getBoundingClientRect().right - s.getBoundingClientRect().left + s.scrollLeft - s.clientWidth > 0.5;
   };
   for (var i = 0; i < steps.length && over(); i++) s.classList.add(steps[i]);
-  if (!over()) s.scrollLeft = 0;
+  if (over()) { s.classList.remove.apply(s.classList, steps); row.classList.add('fitw'); }   // wider fonts than the row has room for: wrap
+  else s.scrollLeft = 0;
 }
 document.addEventListener('DOMContentLoaded', function () {
   var s = document.querySelector('.tabs > .tabs-scroll'); if (!s) return;

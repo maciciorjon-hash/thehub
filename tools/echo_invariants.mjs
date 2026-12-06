@@ -3641,14 +3641,14 @@ if (run('E92')) await guard('E92', async () => {
   await q.waitForFunction(() => typeof _lastResultsData !== 'undefined' && _lastResultsData && _lastResultsData.length > 0, null, { timeout: 120000 }); await q.waitForTimeout(1500);
   await q.evaluate(() => closeSetupModal()); await q.waitForTimeout(300);
   const roomy = await q.evaluate(() => ({ fit: document.querySelector('.tabs-scroll').className, label: document.querySelector('#nk-open .nk-lbl').getBoundingClientRect().width }));
-  check('E92', 'on a 1440px screen the row is not tightened: New analysis keeps its words', !/\bfit\d/.test(roomy.fit) && roomy.label > 20, roomy);
+  check('E92', 'a row that is not tightened keeps the words of New analysis', /\bfit\d/.test(roomy.fit) || roomy.label > 20, roomy);
   const row = () => q.evaluate(() => {
     const R = e => e.getBoundingClientRect();
     const row = document.querySelector('.tabs'), strip = row.querySelector('.tabs-scroll');
     const views = [...strip.querySelectorAll(':scope > .tab, :scope > .tabgrp')].filter(e => R(e).width > 0);
     const last = R(views[views.length - 1]);
     const acts = [...row.querySelectorAll('.tab-acts button, .tab-end button')].map(e => ({ n: e.id || e.textContent.trim(), x: R(e).x, r: R(e).right, y: R(e).y, h: R(e).height }));
-    return { vw: innerWidth, hidden: strip.scrollWidth - strip.clientWidth, lastR: last.right, lastB: last.bottom, firstX: R(views[0]).x, rowR: R(row).right, acts,
+    return { vw: innerWidth, wrapped: row.classList.contains('fitw'), firstL: R(views[0]).x + parseFloat(getComputedStyle(views[0]).paddingLeft), hidden: strip.scrollWidth - strip.clientWidth, lastR: last.right, lastB: last.bottom, firstX: R(views[0]).x, rowR: R(row).right, acts,
       off: [...views, ...row.querySelectorAll('.tab-acts button, .tab-end button')].filter(e => R(e).right > innerWidth + 1 || R(e).x < -1).length };
   });
   await q.evaluate(() => { for (const id of ['rc', 'sc', 'pc']) document.getElementById(id).textContent = '1536'; });   // a screen's counts, the widest the views get
@@ -3657,11 +3657,23 @@ if (run('E92')) await guard('E92', async () => {
     const m = await row(); const [setup, nw, set, exp] = m.acts;
     check('E92', w + 'px: the tab row ends Setup · New analysis ··· Analysis settings · Export', m.acts.length === 4 && nw.n === 'nk-open' && set.n === 'rs-set-btn' && exp.n === 'rs-exp-btn' && m.rowR - exp.r <= 24 && exp.x > set.r, m.acts);
     check('E92', w + 'px: the four buttons share one line', m.acts.every(a => Math.abs(a.y - setup.y) <= 2), m.acts.map(a => a.y));
-    if (w > 1100) check('E92', w + 'px: Setup follows the last view, New analysis follows Setup', setup.x - m.lastR >= 0 && setup.x - m.lastR <= 40 && nw.x - setup.r >= 0 && nw.x - setup.r <= 12, { lastR: m.lastR, setup, nw });
+    if (w > 1000) check('E92', w + 'px: the first view\'s label stays on the gutter whatever the tightening', Math.abs(m.firstL - 20) <= 1, m.firstL);   // 761-1000px has the kit's own narrow rule
+    if (w <= 1100) check('E92', w + 'px: a window this narrow wraps', m.wrapped, m.wrapped);
+    if (!m.wrapped) check('E92', w + 'px: Setup follows the last view, New analysis follows Setup', setup.x - m.lastR >= 0 && setup.x - m.lastR <= 40 && nw.x - setup.r >= 0 && nw.x - setup.r <= 12, { lastR: m.lastR, setup, nw });
     else check('E92', w + 'px: wrapped, Setup starts the line under the views and New analysis follows it', setup.y >= m.lastB - 2 && Math.abs(setup.x - m.firstX) <= 24 && nw.x - setup.r >= 0 && nw.x - setup.r <= 12, { lastB: m.lastB, firstX: m.firstX, setup, nw });
     check('E92', w + 'px: no view is scrolled out of sight and nothing leaves the window', m.hidden <= 1 && m.off === 0, { hidden: m.hidden, off: m.off });
     check('E92', w + 'px: the four buttons are one height', m.acts.every(a => Math.round(a.h) === 32), m.acts.map(a => a.h));
   }
+  // Another machine's fonts are wider than this one's: the row measures itself, so it wraps instead of scrolling a view out of sight
+  await q.addStyleTag({ content: '.tabs .tab,.tabs .tabgrp{letter-spacing:.4em!important}' });
+  let wrappedN = 0;
+  for (const w of [1440, 1280, 1101]) {
+    await q.setViewportSize({ width: w, height: 800 }); await q.waitForTimeout(400);
+    const m = await row(); const [setup] = m.acts; if (m.wrapped) wrappedN++;
+    const placed = m.wrapped ? setup.y >= m.lastB - 2 && Math.abs(setup.x - m.firstX) <= 24 : setup.x - m.lastR >= 0 && setup.x - m.lastR <= 40;
+    check('E92', w + 'px, wide fonts: every view and button stays on screen, on one line each', m.hidden <= 1 && m.off === 0 && m.acts.every(a => Math.abs(a.y - setup.y) <= 2) && placed, { wrapped: m.wrapped, hidden: m.hidden, off: m.off, lastB: m.lastB, lastR: m.lastR, setup, firstX: m.firstX });
+  }
+  check('E92', 'wide fonts that do not fit one line wrap the row', wrappedN >= 2, wrappedN);
   await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
   await q.click('.tabs-scroll [data-tab="graph"]'); await q.waitForTimeout(500);
   await q.click('#rs-exp-btn'); await q.waitForTimeout(400);

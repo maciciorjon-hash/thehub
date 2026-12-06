@@ -46,11 +46,13 @@ Orden recomendado: B → A → C → E → D.
 | 2 ✔ | Export dentro de la barra de Results (con Compare y Copy table) | al final de la barra de pestañas | subir Export; Compare y Copy table se quedan en Results | bajo |
 | 3 ✔ | Ajustes dentro de Setup › Analysis | botón Analysis settings (Lumina, Tempo) | botón que abre ese paso de Setup | bajo |
 | 4 | Columnas Flag (Yes/No) + Reason con códigos (`R2=0.73; SD=26.7`) | una columna Flags en palabras | una columna Flags en palabras; ficheros iguales | medio: cambia la tabla que lees a diario |
-| 5 | Fuera de rango: número ajustado + `EC50>range` | `> dosis máxima` | la misma cota en pantalla; ficheros iguales | medio |
+| 5 | DC50 ya sale como `> 1080` (cota); LogDC50 y pDC50 siguen con el número ajustado y el motivo dice `EC50>range` | `> dosis máxima` en todo | la cota también en LogDC50 y pDC50 y el motivo en palabras; ficheros iguales | medio |
 | 6 | "Sample ID" | "Compound" | mantener Sample ID en Echo (viene del picklist) | — |
 | 7 | Placa propia (source / destination, 384) | PlateKit | solo adoptar pocillo y colores de control | alto si se hace entero: no lo recomiendo |
 
 Recomendación: 4 y 5 después de verlos en una copia con tus datos.
+
+Vista previa de 4 y 5 (2026-12-06): copia fuera del repositorio, `~/Desktop/Echo_preview_flags/echo_preview.html`. Una columna Flags con un chip por motivo, en palabras; la cota en DC50, LogDC50 y pDC50. Copy table y los datos son idénticos a los de Echo (comprobado). Sin cubrir en la copia: la tabla de varios ensayos, el tooltip de la pestaña Plate y el informe.
 
 ## 5. Cómo no vuelve a separarse
 
