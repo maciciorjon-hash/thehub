@@ -31,7 +31,7 @@
 //                                (title, heading, subhead, body, caption, label, data, control, badge) and nothing else; no inline font-size/font-family in the source
 //   AR21 stored notes            a stored sticky-notes record missing half of its shape (only `steps`, only `floating`, an array, a string) does not stop Archive starting: it still publishes
 //                                its 36-protocol index and ARCHIVE_PROTOCOL('alphalisa') to the page that hosts it (Labbook), with no page error
-//   AR22 turboid                 the TurboID / BioID pulldown protocol: its five calculators against hand arithmetic (lysate = ug / conc, every buffer = volume x wells x overage, 10% TFA = V / 9, trypsin ratio from the vial), the sheet's own 4 uL read as 1:300, a lysate too dilute for the well warned about, five stages on the KingFisher day, five boxes
+//   AR22 turboid                 the TurboID / BioID pulldown protocol: its five calculators against hand arithmetic (lysate = ug / conc, every buffer = volume x wells x overage, 10% TFA = V / 9, trypsin ratio from the vial), the sheet's own 4 uL read as 1:300, a lysate too dilute for the well warned about, five stages with the desalting the day after, plate numbers the same in both tables and in the steps, DTT and IAA opening at 10 mM, five boxes
 //   AR11 offline                 the installable build, after one visit, reloads with the network gone and still lists 36 protocols
 //
 //   node tools/archive_audit_invariants.mjs [--only=AR3] [--url=http://127.0.0.1:8807]      exit 1 on any finding
@@ -843,7 +843,9 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
     const body = PROTOCOL_DATA.turboid.stages.find(s => s.id === 's3').body, t = body.filter(b => b.t === 'table');
     const v = id => parseFloat(document.getElementById(id).value);
     return { plates: t[0].rows, bindit: t[1].rows, nrip: v('tk-nrip'), ndf: v('tk-ndf'), teab: v('tk-teab'), dig: v('tk-dig'), load: v('tk-load'),
-      adds: v('tk-dtt') + v('tk-iaa') + v('tk-tryp'), rev: ARCHIVE_REV22() };
+      adds: v('tk-dtt') + v('tk-iaa') + v('tk-tryp'), bead: v('tk-beadvol'), ug: v('tk-ug'), maxvol: v('tk-maxvol'),
+      mm: [100 * v('tk-dtt') / (v('tk-beadvol') + v('tk-dtt')), 100 * v('tk-iaa') / (v('tk-beadvol') + v('tk-dtt') + v('tk-iaa'))],
+      steps: PROTOCOL_DATA.turboid.stages.flatMap(s => s.body).filter(b => b.t === 'steps').flatMap(b => b.items).map(i => i.html).join(' '), rev: ARCHIVE_REV22() };
     function ARCHIVE_REV22() { return PROTOCOL_REV.turboid || PROTOCOL_VERSION; }
   });
   const span = c => { const m = c.match(/Plates (\d+)\u2013(\d+)/); return m ? +m[2] - +m[1] + 1 : 1; };
@@ -855,7 +857,18 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (!coll || coll[2] !== run22.teab + ' \u00b5L' || run22.teab !== 200) bad('AR22', 'the collection plate says ' + (coll && coll[2]) + ', the box ' + run22.teab); else ok();
   if (run22.dig !== run22.teab + run22.adds) bad('AR22', 'the digest box opens on ' + run22.dig + ' \u00b5L, TEAB + DTT + IAA + trypsin is ' + (run22.teab + run22.adds)); else ok();
   if (run22.load < run22.dig * 10 / 9) bad('AR22', 'the load volume ' + run22.load + ' is under the acidified digest'); else ok();
-  if (!(run22.rev >= 2)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
+  if (!(run22.rev >= 3)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
+  // a plate renumbered in the plate table is renumbered in the BindIt table and in the steps (the sheet moved the binding to Plate 2 in one table only)
+  const plateOf = (rows, re) => { const r = rows.find(x => re.test(x[0])); return r ? (r[0].match(/Plates? (\d+(?:\u2013\d+)?)/) || [])[1] : null; };
+  for (const [what, inTable, inBindIt] of [['binding', /binding/i, /binding/i], ['first washes', /washes 1\u2013/i, /washes 1\u2013/i], ['last washes', /washes 4\u2013/i, /washes 4\u2013/i], ['release', /bead collection/i, /release/i]]) {
+    const a = plateOf(run22.plates, inTable), b = plateOf(run22.bindit, inBindIt);
+    if (!a || a !== b) bad('AR22', what + ': Plate ' + a + ' in the plate table, Plate ' + b + ' in BindIt'); else ok();
+  }
+  const bindP = plateOf(run22.plates, /binding/i), collP = plateOf(run22.plates, /bead collection/i);
+  for (const re of [new RegExp('into Plate ' + bindP + ', together with the lysate'), new RegExp('binding in Plate ' + bindP), new RegExp('release into Plate ' + collP), new RegExp('from Plate ' + collP + ' to a deep-well')])
+    if (!re.test(run22.steps)) bad('AR22', 'no step says "' + re.source + '"'); else ok();
+  if (!run22.mm.every(m => Math.abs(m - 10) < 0.2)) bad('AR22', 'DTT and IAA do not open at 10 mM: ' + run22.mm.map(m => m.toFixed(2)).join(' / ')); else ok();
+  if (run22.maxvol + 30 > 400) bad('AR22', 'lysate ' + run22.maxvol + ' uL + 30 uL of beads is over the 400 uL well'); else ok();
   const num = (label, r, key, want, tol) => {
     const k = Object.keys(r).find(x => x.startsWith(key)); if (!k) { bad('AR22', label + ': no row "' + key + '"'); return; }
     const got = parseFloat(String(r[k]).replace(/,/g, '').match(/[\d.]+/)[0]);
@@ -865,7 +878,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   let r = await rows({ 'tk-n': 24, 'tk-ug': 300, 'tk-maxvol': 400, 'tk-conc': 1.5, 'tk-resin': 30, 'tk-inputpct': 2.5, 'tk-ex1': 1.2,
     'tk-n2': 24, 'tk-bead': 30, 'tk-nwash': 2, 'tk-washvol': 200, 'tk-ex2': 1.2,
     'tk-n3': 24, 'tk-wellvol': 400, 'tk-nrip': 4, 'tk-ndf': 1, 'tk-teab': 100, 'tk-ex3': 1.2,
-    'tk-n4': 24, 'tk-dtt': 10, 'tk-iaa': 12, 'tk-tryp': 5, 'tk-vialug': 100, 'tk-vialul': 400, 'tk-ugin': 300, 'tk-ex4': 1.25,
+    'tk-n4': 24, 'tk-beadvol': 100, 'tk-dtt': 10, 'tk-iaa': 12, 'tk-tryp': 5, 'tk-dttvialul': 250, 'tk-iaavialul': 500, 'tk-vialug': 100, 'tk-vialul': 400, 'tk-ugin': 300, 'tk-ex4': 1.25,
     'tk-n5': 24, 'tk-dig': 135, 'tk-load': 300, 'tk-acn': 200, 'tk-eq': 800, 'tk-w1': 800, 'tk-w2': 200, 'tk-elu': 400, 'tk-fa': 40, 'tk-ex5': 1.2 });
   num('lysate uL (300 / 1.5)', r, 'Lysate per sample', 200, 0.01);
   num('input uL (2.5% of 200)', r, 'Input kept', 5, 0.01);
@@ -874,7 +887,12 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   num('bead wash buffer mL (2 x 200 x 24 x 1.2)', r, 'Binding/Wash Buffer for', 11.52, 0.006);
   num('each plate of washes mL (400 x 24 x 1.2)', r, 'Each plate of washes', 11.52, 0.006);
   num('Tris-NP-40 mL (4 plates)', r, '50 mM Tris-HCl + 0.5% NP-40', 46.08, 0.06);
-  num('TEAB mL (100 x 24 x 1.2)', r, '50 mM TEAB, Plate 7', 2.88, 0.006);
+  num('TEAB mL (100 x 24 x 1.2)', r, '50 mM TEAB, Plate 8', 2.88, 0.006);
+  num('RIPA to bring to 400 uL (400 - 200)', r, 'RIPA to bring it to', 200, 0.01);
+  num('DTT final mM (10 x 100 / 110)', r, 'DTT, final', 9.1, 0.05);
+  num('IAA final mM (12 x 100 / 122)', r, 'IAA, final', 9.8, 0.05);
+  num('DTT vials (300 uL of 250 uL vials)', r, 'DTT vials', 2, 0);
+  num('IAA vials (360 uL of a 500 uL vial)', r, 'IAA vials', 1, 0);
   num('DTT uL (10 x 24 x 1.25)', r, '100 mM DTT, in total', 300, 0.5);
   num('IAA uL (12 x 24 x 1.25)', r, '100 mM IAA, in total', 360, 0.5);
   num('trypsin uL (5 x 24 x 1.25)', r, 'Trypsin solution, in total', 150, 0.5);
@@ -896,7 +914,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (!/most one well can hold is 200 µg/.test(r.__notes)) bad('AR22', 'a lysate at 0.5 ug/uL (600 uL for 300 ug) is not warned about: ' + r.__notes.slice(0, 200)); else ok();
   const d = await p.evaluate(() => { const D = PROTOCOL_DATA.turboid, c = PROTOCOLS.find(x => x.id === 'turboid');
     return { days: (D.stages || []).map(s => s.day), cat: c && c.category, boxes: document.querySelectorAll('#detail-turboid .calc-box').length, calc: !!(c && c.hasCalc) }; });
-  if (d.days.join() !== '0,0,0,0,0') bad('AR22', 'the stages fall on days ' + d.days.join() + ', not all on the KingFisher day'); else ok();
+  if (d.days.join() !== '0,0,0,0,1') bad('AR22', 'the stages fall on days ' + d.days.join() + ': the desalting is the morning after the overnight digest'); else ok();
   if (d.cat !== 'proteomics') bad('AR22', 'the card is under ' + d.cat); else ok();
   if (d.boxes !== 5) bad('AR22', d.boxes + ' calculator boxes, not 5'); else ok();
   await p.context().close();

@@ -9619,3 +9619,14 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
 - `_tabFit` tightens the row by measurement (padding, New analysis as a plus, no icons): counts and fonts decide the width, so no fixed breakpoint above 1100px.
 - 761–1100px the row wraps: the views take their own lines (`.tabs-scroll` flex-basis 100%) and the four buttons share the next one. Before that, Analysis settings
   and Export sat alone on a second line at 1024px; the dark 1024×768 sweep found it, E92 now checks it.
+
+## Archive: TurboID KingFisher with Aitana's changes (2026-12-06, AR22)
+
+Aitana's version of the KingFisher sheet (yellow = hers) is now the standard of `turboid` (`PROTOCOL_REV={turboid:3}`): **175 µg in 350 µL** per sample (RIPA tops it up; 350 + 30 µL beads fits the 400 µL well; calculator row "RIPA to bring it to"), plates **1 empty (tip comb) · 2 binding · 3–5 NP-40 · 6–7 NaCl · 8 TEAB 200 µL · 9 digest**, so 3 NP-40 + 2 NaCl washes; beads moved to a deep-well LoBind plate; **DTT 10 mM final, 60 °C 30 min; IAA 10 mM, 1 h dark; trypsin 25 µL of 0.1 µg/µL (2.5 µg), overnight 37 °C**; desalting at **200 × g, 3 min every spin**. Optional western aliquot: 5 % of the beads, 3× LDS + 10 mM DTT + 2 mM biotin.
+
+- **The sheet's own slips, put right and told to Jon:** BindIt table still on the old numbering (binding Plate 1, washes 2–6, release 8 — six washes); "dispense beads into Plate 1" (now 2); "100 µL sample" for DTT/IAA while the plate says 200 µL (11/12 µL give 10 mM only in 100 µL, so **22 / 25 µL** in 200 µL, after Jon's 2026-12-01 "stay at 10 µL" that was about an unstated target; her 10 mM is the target now); "12 µL of DTT" in the IAA step; trypsin "1–2 µg" vs "25 µL (2.5 µg)" (kept 25 µL); "RIPA" for what is 50 mM Tris + 0.5 % NP-40; 40 samples × 25 µL = exactly one trypsin vial with no dead volume (calculator says 2 vials with overage), 40 × 22 µL DTT → 2 vials, 40 × 25 µL IAA → 3 vials.
+- **Day:** the digest is overnight, so the desalting stage is day 1 and the pelleting step (`turboid.s5.0`) opens it (it was `s4.7`). AR22: `days` 0,0,0,0,1.
+- **Calculators:** `tk-beadvol`, `tk-dttvialul`, `tk-iaavialul` added; DTT/IAA final mM and vial counts are rows. Defaults 175/350, 3+2 plates, 22/25/25 µL, 1000 µL TEAB per trypsin vial, digest 272 µL, load 350 µL.
+- **Guard (AR22):** plate numbers agree between the plate table, the BindIt table and the steps (the binding put back at "Plate 1" in BindIt → one finding); DTT and IAA open at 10 mM; lysate + beads ≤ 400 µL; desalting on day 1.
+- **Labbook:** `PR_TURBOID` setup defaults 175 µg / 350 µL, BCA step "bring each sample to 175 µg in 350 µL with RIPA". The running L58 run takes the update through "Protocol updated".
+- **Unconfirmed:** "ClipTip" for her "clicktip pipette"; DTT 7.7 mg and IAA 9.3 mg vials (IAA is Pierce A39271, 9.3 mg; the DTT vial size is her recipe, 7.7 mg in 500 µL = 100 mM).
