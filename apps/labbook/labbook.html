@@ -7684,7 +7684,7 @@ function calcDefaults(kind){ var c=CALC_KINDS[kind]; return c?JSON.parse(JSON.st
 var _arcSchemaCache={};
 function archiveSchema(pid){ if(_arcSchemaCache[pid]) return _arcSchemaCache[pid]; try{ var _w=_arcWin(); if(_w&&_w.ARCHIVE_CALC_SCHEMA){ var s=_w.ARCHIVE_CALC_SCHEMA(pid); if(s){ _arcSchemaCache[pid]=s; return s; } } }catch(e){} return null; }
 function archiveName(pid){ var m=archiveIndex().filter(function(p){return p.id===pid;})[0]; return m?m.name:pid; }
-function archiveComputeRecipe(b){ try{ var _w=_arcWin(); if(_w&&_w.ARCHIVE_COMPUTE){ var r=_w.ARCHIVE_COMPUTE(b.calc.pid,b.calc.inputs||{}); if(r&&r.steps&&r.steps.length){ var html=calcRecipeHtml({steps:r.steps}); b.calc.recipe=html; return html; } } }catch(e){} return b.calc.recipe||''; }
+function archiveComputeRecipe(b){ try{ var _w=_arcWin(); if(_w&&_w.ARCHIVE_COMPUTE){ var r=_w.ARCHIVE_COMPUTE(b.calc.pid,b.calc.inputs||{}); if(r&&r.steps&&r.steps.length){ var st=b.calc.step?r.steps.filter(function(x){ return String(x.label).indexOf(b.calc.step)===0; }):[]; var html=calcRecipeHtml({steps:st.length?st:r.steps}); b.calc.recipe=html; return html; } } }catch(e){} return b.calc.recipe||''; }
 // compute() is a pure function of the inputs, so the surface rendering it parks the fix button's
 // call here for the length of that one render rather than every calculator learning about it.
 var _SEED_FIX_CALL='';
@@ -8017,6 +8017,8 @@ function archiveCalcHtml(b){ var name=archiveName(b.calc.pid); var sch=archiveSc
     +(sch?'<button class="lean-tog" title="The numbers this recipe is calculated from" onclick="leanToggle(this,\'.blk-calc\')">Inputs</button>':'')
     +'<button class="cc-x" title="Remove calculator" onclick="calcRemove(\''+b.id+'\')">&times;</button></div>';
   if(!sch){ return '<div class="blk-calc archive" data-calc="'+b.id+'">'+head+'<div class="cc-recipe" id="ccr-'+b.id+'">'+(b.calc.recipe||'<span class="cc-load">'+(archiveEmbedded()?'Loading the calculator…':'The Archive protocol library isn\'t available in this build, so this calculator can\'t be loaded.')+'</span>')+'</div></div>'; }
+  // a step that needs one box of a long calculator shows that box (calc.only) and its part of the recipe (calc.step)
+  if(b.calc.only){ var one=sch.filter(function(x){ return x.title===b.calc.only; }); if(one.length) sch=one; }
   var inp=b.calc.inputs||(b.calc.inputs={});
   var fieldHtml=function(f){ if(inp[f.id]==null) inp[f.id]=f.value; var v=inp[f.id];
     if(f.type==='select'){ var opts=(f.options||[]).map(function(o){ return '<option value="'+esc(o.value)+'"'+(String(v)===String(o.value)?' selected':'')+'>'+esc(o.label)+'</option>'; }).join(''); return '<label class="'+ciWide((f.options||[]).map(function(o){return o.label;}))+'"><span>'+esc(f.label)+'</span><select data-k="'+esc(f.id)+'" onchange="calcUpd(\''+b.id+'\',\''+esc(f.id)+'\')">'+opts+'</select></label>'; }

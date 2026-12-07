@@ -70,6 +70,7 @@
 //                            key by key without drift; a readout typed by hand or ticked keeps its number; Edit setup afterwards keeps them
 //   L36 readout hours        A CellTiter-Glo readout's words (step, Methods, template) say the hour in its title, the setup's: after Rename step, Edit setup,
 //                            loading and Duplicate; a sentence typed in the step, a ticked readout and a finished run are left as they are
+//   L41 one calculator box   A step can show one box of an Archive calculator and its part of the recipe.
 //   L40 protocol step keys  Step ids with dots (ticks and notes of an Archive step) reach the cloud and come back unchanged; the cloud refuses such a key as written.
 //   L33 each record syncs for itself  A device that is behind (even with a later notebook stamp) takes the newer experiment instead of writing its old one over it;
 //                           an experiment made or edited offline or signed out reaches the cloud and stays on the device; a deletion goes either way and an edit made
@@ -449,6 +450,21 @@ try {
     if (r.read !== want) bad('L40', `read on another computer, the step keys are "${r.read}", wanted "${want}"`);
     if (r.heard !== want || r.title !== 'changed there') bad('L40', `heard from another computer, the step keys are "${r.heard}" (title "${r.title}")`);
     errs.forEach(m => bad('L40', 'page error: ' + m)); await ctx.close();
+  }
+
+  // ── L41 ──
+  if (run('L41')) {
+    counts.L41 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx, { settle: 2500 });
+    const r = await page.evaluate(() => {
+      const box = t => ({ title: t, groups: [{ label: '', fields: [{ id: 'x-' + t, label: t + ' field', type: 'number', value: '1' }] }] });
+      window._arcWin = () => ({ ARCHIVE_CALC_SCHEMA: () => [box('First box'), box('Second box')], ARCHIVE_COMPUTE: () => ({ steps: [{ label: 'First part', bullets: ['alpha'] }, { label: 'Second part (2)', bullets: ['beta'] }] }) });
+      const b = { id: 'bx', calc: { kind: 'archive', pid: 'turboid', only: 'Second box', step: 'Second part', inputs: {}, recipe: '' } };
+      return { html: archiveCalcHtml(b), recipe: archiveComputeRecipe(b) };
+    });
+    if (/First box field/.test(r.html) || !/Second box field/.test(r.html)) bad('L41', 'a step asking for one calculator box shows the others');
+    if (/alpha/.test(r.recipe) || !/beta/.test(r.recipe)) bad('L41', 'the recipe of one box carries the other parts');
+    errs.forEach(m => bad('L41', 'page error: ' + m)); await ctx.close();
   }
 
   // ── L33 ──

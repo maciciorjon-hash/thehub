@@ -9626,6 +9626,13 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
 - The data and every file keep `Flag` (Yes/No) and `Flag_Reason` (codes): `scrFlags`, Hit Finder, Labbook, Copy table, XLSX and CSV read them. The Setup › Output boxes Flag and Reason still decide the file columns; either one shows the Flags column on screen.
 - LogDC50 and pDC50 take the DC50 bound (`> -6`, `< 6`; pDC50 flips the sign), class `bnd`, fitted value in the tooltip, same `_bnd` rule as DC50. E93 (6 cases) was proven by five mutations.
 
+## Archive: TurboID beads catalogue and DTT / IAA by final concentration (2026-12-07, turboid rev 5)
+
+- Beads: Thermo 88817, 10 mg/mL, now named in the s2 step, the box and the Methods sentence; the box gives mg per sample.
+- Reduction box: inputs are the final mM and the mg per vial (7.7 DTT, 9.3 IAA); stock mM, uL per well, volume to prepare, vials and **IAA per DTT thiol** are worked out, with a warning below 1.
+- **Open, Jon decides:** 10 mM DTT + 10 mM IAA puts IAA at ~0.56 of the thiol. Literature: Cho 2020 on-bead 4 mM / 10 mM; Suttapitugsakul 2017 (doi 10.1039/c7mb00393e) 5 mM / 14 mM. Suggested 5 / 15.
+- Labbook: an Archive calculator box can be shown alone (`calc.only` = box title, `calc.step` = recipe label prefix), L41.
+
 ## Sync: a protocol step key with a dot stopped every write (2026-12-07, L40)
 
 Protocol step ids are `turboid.s1.3`, and `stepDone` / `stepNotes` key by them. Firebase refuses `. # $ [ ] /` in a key at any depth and rejects the **whole** `update()`, so ticking one Archive step (or noting it) left every later change on that device only ("Saved on this device"). Found live while adding a step note to L58. Keys now travel encoded (`~k~` + percent-encoding): `_cloudEnc` on every write, `_cloudDec` on every read (first read, child listeners, root transactions). Local data keeps the real ids. The sync tests' mock accepted any key; L40's refuses what Firebase refuses.
