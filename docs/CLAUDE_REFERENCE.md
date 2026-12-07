@@ -9687,3 +9687,19 @@ Jon: adding water and protein sample by sample it is easy to get lost. **Results
 - → ↓ Space Enter = done and on; ← ↑ Backspace = back, which removes the tick of the tube returned to; a held key moves one tube; Esc closes. The overlay keeps keys from the tabs underneath.
 - The place is kept in `localStorage.bca_prep`, used only while target and every volume are the same.
 - The list is scrolled by `scrollTop` (`scrollIntoView` moves dHUB's page from inside the frame).
+
+## Echo: one Plots toolbar, violins grouped by the well in the name (2026-12-07, E90, E91, E94)
+
+Jon: the menu over the plot wasted two rows with the right half empty, and the violin grouping was confusing; most useful is the well
+row / column a plate-chemistry compound is named by, plus the split (several compound sets, or two proteins for the same compounds).
+
+- **Toolbar** (`.scatter-toolbar.plt-bar`): plot type, the view's controls and its PNG/CSV in one wrapping row, on all three views. One
+  `#plt-seg` control, moved into the open view's `.plt-slot` (`_pltPlace`; `renderViolin` holds it across its own redraw). The prefix is
+  `plt-` because PatternKit owns `pt-`. Scatter's title moved into "Title, axes, filters". Violin plot height at 1440×900: 416 → 557 px.
+- **Grouping**: `vioWell` reads a well wherever the name carries it (`LIB1_G07`, `G07_XY`, `XY-G7-rep`, `EDA013G07`), not only at the end.
+  Menus are blocks (Well in the name · This run · Other parts of the name · Hand-picked) and each entry says what it holds
+  (`vioLabel`). Unchosen view (`vioView`, state `null`): well row, split by group when there are 2–6. Row and column are never dropped as
+  duplicates of another variable. The shortcut buttons are gone; "+ New group" shows only under My groups. The axis is titled and curves
+  without a well are counted on the chart. Storage key `echoViolinV2` (groups carried over from V1).
+- **Guards**: E90 (wells read / gene names not), E91 (default view, menu order), E94 (a line breaks only when the next control does not
+  fit; nothing under the plot). Not yet tried on a real screen.

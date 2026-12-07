@@ -226,6 +226,8 @@
 //   E83 the wrong box says so  An Echo transfer CSV dropped in the reader box (or a reader workbook in the Echo box) is left out and a small notice says which file is
 //                             in the wrong place and where it goes; both swapped is one notice; a right drop shows nothing; a reader's own CSV is not mistaken for the Echo report; Esc/Got it closes it.
 //
+//   E94 one Plots toolbar     The plot type, the view's controls and its downloads share one wrapping row: a line breaks only when the
+//                             next control does not fit, and no button is left under the plot.
 // Usage (repo root):  node tools/echo_invariants.mjs [--only=E1,E7] [--file=path/to/echo.html] [--verbose]
 import { chromium } from 'playwright';
 import path from 'node:path';
@@ -3572,15 +3574,17 @@ if (run('E90')) await guard('E90', async () => {
       typed: hit([{ v: 'name', op: 'contains', text: 'POST_g' }]).length, empty: hit([{ v: 'name', op: 'contains', text: ' ' }]).length,
       gone: hit([{ v: 'part9', op: 'is', vals: ['x'] }]).length,
       auto: vioAutoName([{ v: 'series', op: 'is', vals: ['G'] }, { v: 'group', op: 'is', vals: ['pre'] }], V),
+      wells: ['XY_G07', 'XY-G7-rep', 'G07_XY', 'EDA013G07', 'lib 2 G7', 'A549_B03', 'CDK12', 'BRD4', 'MZ1', 'dBET6', 'EDA-099', 'H1299'].map(n => { const w = vioWell(n); return w ? w.row + w.col : '-'; }),
       nums: vioVars(nums).filter(v => v.key !== 'compound' && v.vals.length > 1).map(v => v.vals.join()),
       kd: [kd.ys[0], kd.ys[kd.ys.length - 1] > 50, Math.max(...kd.ds)], flat, r2: [Math.max(...r2.ys), Math.min(...r2.ys) >= 0] };
   }, _vioScreen.toString());
   check('E90', 'a screen named by source well offers Series A–H, and the group', T.keys.includes('series') && T.series.join('') === 'ABCDEFGH' && T.keys[0] === 'group', T);
   check('E90', 'a name part that splits the run as the group does is not offered twice', !T.keys.includes('part2'), T.keys);
+  check('E90', 'a well is read wherever the name carries it, and gene, cell-line and catalogue names carry none', T.wells.join() === 'G7,G7,G7,G7,G7,B3,-,-,-,-,-,-', T.wells);
   check('E90', 'gene and catalogue names are not wells', !T.geneKeys.includes('series') && !T.geneKeys.includes('column'), T.geneKeys);
   check('E90', 'series G and group pre is exactly those four', T.and.length === 4 && T.and.every(s => /^BRD4_pre_G/.test(s)), T.and);
   check('E90', '"is not", typed text (any case), a blank text and a variable this run lacks', T.not === 8 && T.typed === 4 && T.empty === 0 && T.gone === 0, T);
-  check('E90', 'a group names itself from its conditions', T.auto === 'Series G · pre', T.auto);
+  check('E90', 'a group names itself from its conditions', T.auto === 'Row G · pre', T.auto);
   check('E90', 'letter series with long numbers are told apart', T.nums.includes('G,K,M'), T.nums);
   check('E90', 'a violin of values that cannot be negative never goes below zero, R² never above one, equal values draw none', T.kd[0] === 0 && T.kd[1] && Math.abs(T.kd[2] - 1) < 1e-9 && T.flat === null && T.r2[0] <= 1 && T.r2[1], T);
 });
@@ -3590,12 +3594,15 @@ if (run('E91')) await guard('E91', async () => {
     const rows = eval('(' + src + ')')();
     rows[0].Flag_Reason = 'No effect';                                   // BRD4_pre_A01: n.d.
     rows.push(Object.assign({}, rows[1], { Sample_ID: '<img src=x onerror="window.__vx=1">_B09', DC50_nM: 5000 }));
-    window.__keep = { s: scatterData, l: _lastResultsData }; localStorage.removeItem('echoViolinV1'); _vio = null;
+    window.__keep = { s: scatterData, l: _lastResultsData }; localStorage.removeItem('echoViolinV1'); localStorage.removeItem('echoViolinV2'); _vio = null;
     _registerProteinNames(rows); scatterData = rows; _lastResultsData = rows; window._bpData = rows; renderScatter(rows);
     document.querySelector('[data-tab="scatter"]').click(); switchPlotType('box');
   }, _vioScreen.toString());
   await pg.waitForTimeout(300);
-  await pg.click('#vio-new-btn');
+  const first = await E(() => ({ x: document.getElementById('vio-x').value, split: document.getElementById('vio-split').value, wells: [...document.querySelector('#vio-x optgroup').children].map(o => o.textContent), button: !!document.getElementById('vio-new-btn') }));
+  check('E91', 'names with wells open one violin per well row, the two groups side by side; row and column lead the menu', first.x === 'series' && first.split === 'group' && first.wells.join('|') === 'Well row (A–H)|Well column (1–9)' && !first.button, first);
+  await pg.selectOption('#vio-x', 'groups');
+  check('E91', 'My groups with none made asks for one', await E(() => !!document.querySelector('.vio-dlg') && !!document.getElementById('vio-new-btn')));
   await pg.locator('.vio-dlg .vio-conds .vio-cond select').first().selectOption('group');
   await pg.locator('.vio-dlg .vio-chip:text-is("pre")').click();
   await pg.locator('.vio-dlg .vio-eachline select').selectOption('series');
@@ -3603,7 +3610,7 @@ if (run('E91')) await guard('E91', async () => {
   await pg.click('.vio-dlg .vio-ok'); await pg.waitForTimeout(200);
   const read = () => E(() => ({ names: vioState().groups.map(g => g.name), split: vioState().split, rows: [...document.querySelectorAll('#vio-table tbody tr')].map(t => [...t.cells].map(c => c.textContent.trim())), injected: !!window.__vx || !!document.querySelector('#bp-section img,.vio-dlg img') }));
   const a = await read();
-  check('E91', 'one group for each series within pre: eight, in order, made in one press', label === 'Create 8 groups' && a.names.join('|') === 'ABCDEFGH'.split('').map(L => 'Series ' + L + ' · pre').join('|') && a.rows.length === 8 && a.split === '', { label, a: a.names, split: a.split });
+  check('E91', 'one group for each series within pre: eight, in order, made in one press', label === 'Create 8 groups' && a.names.join('|') === 'ABCDEFGH'.split('').map(L => 'Row ' + L + ' · pre').join('|') && a.rows.length === 8 && a.split === '', { label, a: a.names, split: a.split });
   // series A: A01 is n.d., so 102 103 104; series B: 201..204 and the hostile one at 5000
   check('E91', 'n, median, the best compound and what has no value, per violin', a.rows[0][1] === '3' && a.rows[0][2] === '103' && a.rows[0][4].startsWith('BRD4_pre_A02') && a.rows[0][5] === '1' && a.rows[1][1] === '5' && a.rows[1][2] === '203', a.rows.slice(0, 2));
   // the same set made again is not doubled
@@ -3615,7 +3622,7 @@ if (run('E91')) await guard('E91', async () => {
   check('E91', 'the same set made again is not doubled', (await read()).names.length === 8);
   await E(() => { vioState().filter = { series: ['B'] }; renderViolin(window._bpData); });
   const f = await read();
-  check('E91', 'a filter leaves only the groups that still hold curves', f.rows.length === 1 && /Series B/.test(f.rows[0][0]), f.rows);
+  check('E91', 'a filter leaves only the groups that still hold curves', f.rows.length === 1 && /Row B/.test(f.rows[0][0]), f.rows);
   await E(() => { vioState().filter = {}; vioFilterDialog(); });
   check('E91', 'a name is text in the chips, the table and the tooltip', !(await read()).injected);
   await pg.keyboard.press('Escape');
@@ -3624,7 +3631,7 @@ if (run('E91')) await guard('E91', async () => {
   await E(() => { vioSet('series', 'group'); });
   const s = await E(() => ({ cats: window._bpLast.cats.map(c => c.items.length), legend: window._bpLast.legend.map(l => l.label), hits: _vioHits.length }));
   check('E91', 'series split by group: two violins a series, a legend, and every drawn point can be pointed at', s.cats.length === 8 && s.cats.every(n => n === 2) && s.legend.length === 2 && s.hits === 64, s);
-  await E(() => { localStorage.removeItem('echoViolinV1'); _vio = null; scatterData = window.__keep.s; _lastResultsData = window.__keep.l; _registerProteinNames(scatterData); window._bpData = scatterData; renderScatter(scatterData); });
+  await E(() => { localStorage.removeItem('echoViolinV2'); _vio = null; scatterData = window.__keep.s; _lastResultsData = window.__keep.l; _registerProteinNames(scatterData); window._bpData = scatterData; renderScatter(scatterData); });
 });
 
 if (run('E92')) await guard('E92', async () => {
@@ -3728,6 +3735,40 @@ if (run('E93')) await guard('E93', async () => {
     r.dc.startsWith('>') && r.log === '> -6' && r.p === '< 6' && /bnd/.test(r.logCls) && /bnd/.test(r.pCls) && /Fitted: -5.4/.test(r.logTip) && /Fitted: 5.4/.test(r.pTip) && !/bnd/.test(r.okLog), { dc: r.dc, log: r.log, p: r.p, logTip: r.logTip, pTip: r.pTip });
   check('E93', 'the data and Copy table keep the codes and the fitted numbers', r.data.join('|') === 'Yes|R2=0.73; EC50>range; Hookx2|-5.4|5.4|3980' && /\bFlag\b/.test(r.copiedHead) && /\bReason\b/.test(r.copiedHead) && /R2=0.73; EC50>range; Hookx2/.test(r.copiedRow) && /-5\.4/.test(r.copiedRow), { head: r.copiedHead, row: r.copiedRow, data: r.data });
   await c.close();
+});
+
+// E94 — the Plots toolbar breaks a line only when the next control does not fit on it, the one plot-type control sits in it,
+// and no control is left under the plot. Measured on all three views, at three widths.
+if (run('E94')) await guard('E94', async () => {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const q = await c.newPage();
+  await q.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => r.abort());
+  await q.goto('file://' + FILE); await q.waitForTimeout(1200);
+  await q.evaluate(() => { loadTestData(); }); await q.waitForTimeout(800); await q.evaluate(() => runPipeline());
+  await q.waitForFunction(() => typeof _lastResultsData !== 'undefined' && _lastResultsData && _lastResultsData.length > 0, null, { timeout: 120000 }); await q.waitForTimeout(1500);
+  await q.evaluate(() => { closeSetupModal(); document.querySelector('.tab[data-tab="scatter"]').click(); });
+  const read = () => q.evaluate(() => {
+    const sec = ['sc-section', 'bp-section', 'sc-sel-section'].map(id => document.getElementById(id)).find(e => e.offsetParent);
+    const bar = sec.querySelector('.scatter-toolbar'), segs = document.querySelectorAll('#plt-seg');
+    if (!bar) return { noBar: true };
+    const units = [...bar.children].flatMap(e => getComputedStyle(e).display === 'contents' ? [...e.children] : [e])
+      .filter(e => !e.classList.contains('plt-more') && e.getBoundingClientRect().width > 0);
+    const cs = getComputedStyle(bar), right = bar.getBoundingClientRect().right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth), gap = parseFloat(cs.columnGap) || 0;
+    const early = [];
+    units.slice(1).forEach((e, i) => { const a = units[i].getBoundingClientRect(), b = e.getBoundingClientRect(); if (b.top >= a.bottom - 2 && right - a.right >= b.width + gap + 1) early.push(e.textContent.trim().slice(0, 30)); });
+    const plot = sec.querySelector('canvas').getBoundingClientRect();
+    return { early, seg: segs.length === 1 && bar.contains(segs[0]) && segs[0].offsetWidth > 0,
+      below: [...sec.querySelectorAll('button')].filter(b => b.offsetParent && b.getBoundingClientRect().top > plot.bottom && !b.closest('.vio-table, .sel-list')).map(b => b.textContent.trim()),
+      lines: new Set(units.map(e => Math.round((e.getBoundingClientRect().top + e.getBoundingClientRect().bottom) / 40))).size, h: Math.round(bar.getBoundingClientRect().height) };
+  });
+  for (const w of [1280, 1440, 1920]) {
+    await q.setViewportSize({ width: w, height: 900 });
+    for (const t of ['scatter', 'box', 'selectivity']) {
+      await q.evaluate(t => switchPlotType(t), t); await q.waitForTimeout(250);
+      const m = await read();
+      check('E94', w + 'px ' + t + ': one toolbar holds the plot type, no early line break, nothing under the plot', !m.noBar && m.seg && !m.early.length && !m.below.length, m);
+      if (w === 1920 && t !== 'scatter') check('E94', t + ' is a single line on a wide screen', m.h <= 52, m);
+    }
+  }
 });
 
 await browser.close();
