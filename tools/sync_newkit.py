@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Carry the New-analysis kit (tools/newkit/) into the four analysis apps that have a Setup: Echo, Lumina, Beacon and Tempo.
+"""Carry the New-analysis kit (tools/newkit/) into the analysis apps that have a Setup (Echo, Lumina, Beacon, Tempo) and into Blot.
 
 "New analysis": keep the one on screen, start the next from the beginning with Setup open, or from a copy of this one's inputs. The button and the question
 it asks are the kit's; each app says how it empties itself (`blank`) and how it keeps its inputs (`copy`).
@@ -11,7 +11,7 @@ Edit the kit in tools/newkit/ only — the copies say so in their first comment.
 """
 import sys, re, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TARGETS = ['apps/echo/echo.html', 'apps/lumina/lumina.html', 'apps/tempo/tempo.html', 'apps/beacon/beacon.html']
+TARGETS = ['apps/echo/echo.html', 'apps/lumina/lumina.html', 'apps/tempo/tempo.html', 'apps/beacon/beacon.html', 'apps/western-blot/western-blot.html']
 KIT = ROOT / 'tools/newkit'
 CSS = (KIT / 'new.css').read_text(encoding='utf-8').rstrip('\n')
 JS = (KIT / 'new.js').read_text(encoding='utf-8').rstrip('\n')

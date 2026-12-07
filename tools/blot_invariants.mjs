@@ -76,6 +76,10 @@
 //   BL41 Markers tab, gel systems      Markers is a tab of its own (always in the ribbon: opening it starts the tool, another tab or Done leaves it and goes back),
 //                                      PageRuler Plus has Thermo's sizes for Tris-Glycine, Tris-Acetate and Bis-Tris MOPS / MES (a panel that has markers is asked
 //                                      before they are taken off), and placing a size redraws the size column, not the pictures
+//   BL43 New blot and History          both are buttons in the ribbon's own row (they were inside ⋯, and there was no new blot, only a reset); a figure with a
+//                                      picture is one History entry kept up to date; New blot keeps it and starts empty or with the same labels; opening an
+//                                      earlier one keeps what was on screen, and undo cannot write one figure over the other; nothing goes to the cloud
+//                                      before it is read, and what was kept meanwhile is added to it
 //   BL12 layout                        escape, runtime and alignment audits on the figure and every dialog, 1440/1024/390,
 //                                      both themes
 //
@@ -1655,6 +1659,43 @@ if (run('BL42')) await guard('BL42', async () => {
   await p.keyboard.press('End'); await p.keyboard.press('ArrowRight'); await sleep(100);
   (await p.evaluate(() => document.activeElement.id)) === 'rb-tab-home' ? ok() : bad('BL42', 'the arrow keys do not wrap around the visible tabs');
   p.errs.length ? bad('BL42', 'errors: ' + p.errs.join(' | ')) : ok();
+  await p.context().close();
+});
+
+if (run('BL43')) await guard('BL43', async () => {
+  for (const w of [1440, 1024, 390]) {
+    const p = await open({ w });
+    const v = await p.evaluate(() => ['new-btn', 'hist-btn'].map(id => { var b = document.getElementById(id); if (!b) return id + ' missing'; var r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return r.width > 20 && r.right <= innerWidth && !b.closest('.menu') && b.contains(hit) ? '' : id + ' not reachable'; }).filter(Boolean));
+    v.length ? bad('BL43', w + 'px: ' + v.join(', ')) : ok();
+    await p.context().close();
+  }
+  const p = await open();
+  await p.evaluate(GEL + `;FIG.panels[0].src = FIG.panels[0].cropped = __gel([.5,.4,.3]); FIG.panels[0].prot = 'BRD4'; save(); render();`);
+  await sleep(2200);
+  await p.evaluate(() => { FIG.panels[1].prot = 'Tubulin'; save(); render(); }); await sleep(2200);
+  const kept = await p.evaluate(() => BSTORE.history.map(h => h.fig.panels.map(x => x.prot).join('/')));
+  kept.length === 1 && kept[0] === 'BRD4/Tubulin' ? ok() : bad('BL43', 'the figure on screen is not one entry kept up to date: ' + JSON.stringify(kept));
+  await p.click('#new-btn'); await p.click('.nk-opt[data-k="copy"]'); await sleep(700);
+  const c = await p.evaluate(() => ({ prot: FIG.panels[0].prot, pic: !!(FIG.panels[0].src || FIG.panels[0].cropped), n: BSTORE.history.length, first: BSTORE.history.some(h => h.fig.panels[0].cropped && h.fig.panels[0].prot === 'BRD4') }));
+  c.prot === 'BRD4' && !c.pic && c.n === 2 && c.first ? ok() : bad('BL43', 'New blot with the same labels: ' + JSON.stringify(c));
+  await p.click('#new-btn'); await p.click('.nk-opt[data-k="blank"]'); await sleep(700);
+  const e = await p.evaluate(() => ({ prot: FIG.panels[0].prot, n: BSTORE.history.length, undo: UNDO.length }));
+  e.prot === '' && e.n === 2 && e.undo === 0 ? ok() : bad('BL43', 'New empty blot: ' + JSON.stringify(e));
+  await p.evaluate(GEL + `;FIG.panels[0].src = FIG.panels[0].cropped = __gel([.2,.2]); FIG.panels[0].prot = 'VHL'; save(); render();`);
+  await p.click('#hist-btn'); await sleep(200);
+  const i = await p.evaluate(() => BSTORE.history.findIndex(h => h.fig.panels[0].cropped && h.fig.panels[0].prot === 'BRD4'));
+  await p.click(`#hist-list .hist-row:nth-child(${i + 1}) .hist-info`); await sleep(900);
+  await p.keyboard.press('Meta+z'); await sleep(2200);
+  const o = await p.evaluate(() => ({ now: FIG.panels[0].prot, all: BSTORE.history.map(h => h.fig.panels[0].prot).sort().join(',') }));
+  o.now === 'BRD4' && o.all === 'BRD4,BRD4,VHL' ? ok() : bad('BL43', 'opening an earlier figure lost one: ' + JSON.stringify(o));
+  // the cloud: not written before it is read; what was kept meanwhile is added to what it has
+  const s = await p.evaluate(async () => { var sent = [], answer = null, ref = { on: (ev, cb) => { answer = cb; }, set: v => { sent.push(JSON.parse(JSON.stringify(v))); return Promise.resolve(); }, off: () => {} };
+    _bFbRef = ref; _bRead = false; _bAtLoad = 0; bInitSync(); FIG.panels[1].prot = 'GAPDH'; save(); await new Promise(r => setTimeout(r, 3200));
+    var early = sent.length; answer({ val: () => ({ updated: Date.now() - 60000, history: [{ id: 'cloud1', ts: 1, fig: defaultFig(), pv: {} }], presets: [] }) });
+    var up = sent[sent.length - 1]; return { early, cloud: !!up && up.history.some(h => h.id === 'cloud1'), mine: !!up && up.history.some(h => h.fig.panels[1] && h.fig.panels[1].prot === 'GAPDH') }; });
+  s.early === 0 && s.cloud && s.mine ? ok() : bad('BL43', 'the first read of the cloud: ' + JSON.stringify(s));
+  p.errs.length ? bad('BL43', 'errors: ' + p.errs.join(' | ')) : ok();
   await p.context().close();
 });
 

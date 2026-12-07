@@ -125,8 +125,8 @@ ctxApp(function(e, t){
   { l: 'Export PNG (high-res)', f: 'doExport', args: ['png'] },
   { l: 'Export PDF', f: 'doExport', args: ['pdf'] },
   { l: 'Export SVG (for Illustrator)', f: 'doExport', args: ['svg'] },
-  { l: 'Save this figure', f: 'saveHistory' },
+  { l: 'New blot…', f: 'newBlot' },
+  { l: 'Save a copy to History', f: 'saveHistory' },
   { l: 'History…', f: 'openHistoryModal' },
-  { l: 'Presets…', f: 'openPresetsModal' },
-  { l: 'Reset the figure…', f: 'resetFigure', danger: true }
+  { l: 'Presets…', f: 'openPresetsModal' }
 ], editable: '#figure .lbl-in, #figure .grp-lbl' });

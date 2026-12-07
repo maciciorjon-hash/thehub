@@ -9636,3 +9636,11 @@ Aitana's version of the KingFisher sheet (yellow = hers) is now the standard of 
 - **Guard (AR22):** plate numbers agree between the plate table, the BindIt table and the steps (the binding put back at "Plate 1" in BindIt → one finding); DTT and IAA open at 10 mM; lysate + beads ≤ 400 µL; desalting on day 1.
 - **Labbook:** `PR_TURBOID` setup defaults 175 µg / 350 µL, BCA step "bring each sample to 175 µg in 350 µL with RIPA". The running L58 run takes the update through "Protocol updated".
 - **Unconfirmed:** "ClipTip" for her "clicktip pipette"; DTT 7.7 mg and IAA 9.3 mg vials (IAA is Pierce A39271, 9.3 mg; the DTT vial size is her recipe, 7.7 mg in 500 µL = 100 mM).
+
+## Blot: New blot and History where they can be seen (2026-12-07, BL43)
+
+Jon: "no way to start a new blot, nor to see history". Save and History were inside `⋯`, and the only "new" was Reset figure, which cleared.
+- Ribbon row: **New blot** (NewKit, as in the data apps: Start empty / Keep the labels; Blot is a fifth target of `sync_newkit.py`, with `copyText` / `blankNote`) and **History**. `⋯` holds Save a copy to History and Presets. Reset figure is gone.
+- History keeps itself (still `BSTORE.history`, synced at `journal/blot`): the figure on screen is **one** entry (`_bHid`, `blot_hid`), updated 1.5 s after a change once it has a picture; leaving it (New, another entry, preset, Labbook) keeps anything typed. Cap 30 entries / 2.5 M characters (localStorage is shared).
+- Anything that replaces FIG goes through `_bLeave()` + `_bSwap()`: lets go of the entry and of the Labbook link, and resets undo (undo used to be able to bring the previous figure into the next one's entry).
+- Nothing is written to the cloud before its first read; entries kept meanwhile (`_bMine`) are merged on top.
