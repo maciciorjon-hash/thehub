@@ -857,7 +857,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (!coll || coll[2] !== run22.teab + ' \u00b5L' || run22.teab !== 200) bad('AR22', 'the collection plate says ' + (coll && coll[2]) + ', the box ' + run22.teab); else ok();
   if (run22.dig !== run22.teab + run22.adds) bad('AR22', 'the digest box opens on ' + run22.dig + ' \u00b5L, TEAB + DTT + IAA + trypsin is ' + (run22.teab + run22.adds)); else ok();
   if (run22.load < run22.dig * 10 / 9) bad('AR22', 'the load volume ' + run22.load + ' is under the acidified digest'); else ok();
-  if (!(run22.rev >= 7)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
+  if (!(run22.rev >= 8)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
   // a plate renumbered in the plate table is renumbered in the BindIt table and in the steps (the sheet moved the binding to Plate 2 in one table only)
   const plateOf = (rows, re) => { const r = rows.find(x => re.test(x[0])); return r ? (r[0].match(/Plates? (\d+(?:\u2013\d+)?)/) || [])[1] : null; };
   for (const [what, inTable, inBindIt] of [['binding', /binding/i, /binding/i], ['first washes', /washes 1\u2013/i, /washes 1\u2013/i], ['last washes', /washes 4\u2013/i, /washes 4\u2013/i], ['release', /bead collection/i, /release/i]]) {
@@ -867,7 +867,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   const bindP = plateOf(run22.plates, /binding/i), collP = plateOf(run22.plates, /bead collection/i);
   for (const re of [new RegExp('into Plate ' + bindP + ', together with the lysate'), new RegExp('binding in Plate ' + bindP), new RegExp('release into Plate ' + collP), new RegExp('from Plate ' + collP + ' to a deep-well')])
     if (!re.test(run22.steps)) bad('AR22', 'no step says "' + re.source + '"'); else ok();
-  if (!run22.mm.every(m => Math.abs(m - 10) < 0.2)) bad('AR22', 'DTT and IAA do not open at 10 mM: ' + run22.mm.map(m => m.toFixed(2)).join(' / ')); else ok();
+  if (!(Math.abs(run22.mm[0] - 5) < 0.2 && Math.abs(run22.mm[1] - 10) < 0.2)) bad('AR22', 'DTT and IAA do not open at 5 and 10 mM: ' + run22.mm.map(m => m.toFixed(2)).join(' / ')); else ok();
   if (run22.maxvol + 30 > 400) bad('AR22', 'lysate ' + run22.maxvol + ' uL + 30 uL of beads is over the 400 uL well'); else ok();
   const num = (label, r, key, want, tol) => {
     const k = Object.keys(r).find(x => x.startsWith(key)); if (!k) { bad('AR22', label + ': no row "' + key + '"'); return; }
