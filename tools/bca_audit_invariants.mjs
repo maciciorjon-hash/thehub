@@ -11,7 +11,11 @@
 //                                   can be typed (A1:A2, B2:C3); row/column headers are buttons; every field has a name; no
 //                                   typed ✕; the tabs are a tablist; toasts are role=status
 //   BC6  colours that carry text    tabs, headings, table, flags and chips reach 4.5:1 in light and dark
-//   BC7  rows line up                the runtime and alignment audits on the loaded workflow, both Setup and Results, 1440/1024, both themes
+//   BC7  rows line up                the runtime and alignment audits on the three steps and Results, 1440/1024, both themes
+//   BC8  one plate                   one drawing of the 96 wells for the three steps: it carries the reading in every well, the
+//                                   group's name in a painted one, and a drag makes a standard on one step and a sample on the next
+//   BC9  beside, not below           at 1440, 1280 and 1024 the panel sits beside the plate, no well's text is cut, nothing scrolls
+//                                   sideways, and the way on is on the first screen (also with wider fonts, as on CI)
 //
 //   node tools/bca_audit_invariants.mjs [--only=BC1,BC2] [--file=apps/bca/bca.html]
 import { chromium } from 'playwright';
@@ -69,7 +73,7 @@ const SETUP = `window.__plate = function(curve, sampleAbs){
   state.plate = g; resetPlateState();
   std.forEach(function(c, i){ state.plateMap.standardGroups.push({ id: ++PM_GROUP_SEQ, wells: [ROWS[i] + '01', ROWS[i] + '02'], conc: c, excluded: [], color: '#999' }); });
   sampleAbs.forEach(function(a, i){ state.plateMap.sampleGroups.push({ id: ++PM_GROUP_SEQ, wells: [ROWS[i] + '03', ROWS[i] + '04'], name: 'S' + (i + 1), dilutionFactor: 1, excluded: [], color: '#999' }); });
-  document.getElementById('sc-fit').value = 'quadratic'; showImportResults(); switchTab('standards'); renderStandardsTab(); return computeSampleResults().map(function(r){ return { c: r.assayConc, f: r.finalConc, ex: r.extrapolated, below: r.belowBlank, above: r.aboveCurve, inv: r.invalid }; }); };`;
+  document.getElementById('sc-fit').value = 'quadratic'; showImportResults(); switchTab('standards'); renderAll(); return computeSampleResults().map(function(r){ return { c: r.assayConc, f: r.finalConc, ex: r.extrapolated, below: r.belowBlank, above: r.aboveCurve, inv: r.invalid }; }); };`;
 
 if (run('BC2')) await guard('BC2', async () => {
   const p = await open();
@@ -82,7 +86,7 @@ if (run('BC2')) await guard('BC2', async () => {
   const q = await p.evaluate(SETUP + ';__plate(function(c){ return -0.2*c*c + 1.1*c + 0.1; }, [-0.2*1.5*1.5+1.1*1.5+0.1, 1.9])');
   if (!near(q[0].c, 1.5, 1e-6)) bad('BC2', 'concave curve: 1.5 came back as ' + q[0].c); else ok();
   if (!q[1].above || !q[1].inv) bad('BC2', 'a read above a flattened curve is not flagged: ' + JSON.stringify(q[1])); else ok();
-  const txt = await p.evaluate(() => { switchPrepTab('results'); renderSamplesTable(); return document.getElementById('samples-table').textContent; });
+  const txt = await p.evaluate(() => { switchTab('results'); renderSamplesTable(); return document.getElementById('samples-table').textContent; });
   if (!/above the top standard/.test(txt)) bad('BC2', 'the results table does not say "above the top standard"'); else ok();
   await p.close();
 });
@@ -106,7 +110,7 @@ if (run('BC4')) await guard('BC4', async () => {
 
 if (run('BC5')) await guard('BC5', async () => {
   const p = await open();
-  await p.evaluate(() => { loadTestData(); state.plateMap.standardGroups.length = 0; state.plateMap.sampleGroups.length = 0; renderStandardsTab(); renderSamplesTab(); });
+  await p.evaluate(() => { loadTestData(); state.plateMap.standardGroups.length = 0; state.plateMap.sampleGroups.length = 0; renderAll(); });
   // typed wells
   await p.evaluate(() => { document.getElementById('standards-type').value = 'A1:A2'; pmAddTyped('standard'); document.getElementById('standards-type').value = 'B2:C3, E5'; pmAddTyped('standard'); document.getElementById('samples-type').value = 'A1'; pmAddTyped('sample'); });
   const t = await p.evaluate(() => ({ std: state.plateMap.standardGroups.map(g => g.wells.join(' ')), smp: state.plateMap.sampleGroups.length }));
@@ -116,9 +120,9 @@ if (run('BC5')) await guard('BC5', async () => {
   if (!/Not a well/.test(await p.evaluate(() => document.getElementById('bca-toast') ? document.getElementById('bca-toast').textContent : ''))) bad('BC5', 'a bad well name gives no answer'); else ok();
   // keyboard on the grid
   const k = await p.evaluate(() => {
-    const cell = w => document.querySelector('#standards-grid-wrap td[data-well="' + w + '"]');
+    setStep('standards'); const cell = w => document.querySelector('#bc-plate .well[data-well="' + w + '"]');
     const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
-    const out = { stops: document.querySelectorAll('#standards-grid-wrap td[tabindex="0"]').length };
+    const out = { stops: document.querySelectorAll('#bc-plate .well[tabindex="0"]').length };
     key(cell('H12'), 'Enter'); out.painted = state.plateMap.standardGroups.some(g => g.wells.join() === 'H12');
     key(cell('H12'), 'Enter'); out.excluded = state.plateMap.standardGroups.find(g => g.wells.join() === 'H12').excluded.join();
     out.refocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.well;
@@ -131,20 +135,21 @@ if (run('BC5')) await guard('BC5', async () => {
   if (k.moved !== 'D05') bad('BC5', 'the right arrow moved to ' + k.moved); else ok();
   const r = await p.evaluate(() => {
     const unl = [...document.querySelectorAll('input:not([type=hidden]),textarea,select')].filter(i => i.getBoundingClientRect().width > 0 && !(i.getAttribute('aria-label') || (i.id && document.querySelector('label[for="' + i.id + '"]')) || i.closest('label'))).map(i => i.id || i.className);
-    const hdr = [...document.querySelectorAll('#standards-grid-wrap th.pm-col-hdr,#standards-grid-wrap th.pm-row-hdr,#samples-grid-wrap th.pm-col-hdr,#samples-grid-wrap th.pm-row-hdr')].filter(th => !th.querySelector('button')).length;
+    const hdr = ['standards', 'samples'].reduce((n, st) => { setStep(st); return n + [...document.querySelectorAll('#bc-plate .well-collbl,#bc-plate .well-rowlbl')].filter(h => h.tagName !== 'BUTTON').length + (document.querySelectorAll('#bc-plate button.well-collbl,#bc-plate button.well-rowlbl').length === 20 ? 0 : 1); }, 0);
     const glyph = /\\u2715|\\u2716|✕/.test(document.getElementById('panel-standards').innerHTML);
-    const tl = document.querySelector('.tabs');
+    const tl = document.querySelector('.tablist');
     return { unl, hdr, glyph, list: tl.getAttribute('role'), tabs: [...tl.querySelectorAll('[role=tab]')].length, sel: [...tl.querySelectorAll('[aria-selected=true]')].length };
   });
   if (r.unl.length) bad('BC5', 'fields with no name: ' + r.unl.join(', ')); else ok();
   if (r.hdr) bad('BC5', `${r.hdr} row/column headers are not buttons`); else ok();
   if (r.glyph) bad('BC5', 'a typed ✕ is used as an icon'); else ok();
-  if (r.list !== 'tablist' || r.tabs !== 4 || r.sel !== 1) bad('BC5', 'tabs: ' + JSON.stringify(r)); else ok();
+  if (r.list !== 'tablist' || r.tabs !== 5 || r.sel !== 1) bad('BC5', 'tabs: ' + JSON.stringify(r)); else ok();
   const ts = await p.evaluate(() => { bcaToast('x'); const t = document.querySelector('[id*=toast]'); return t && t.getAttribute('role'); });
   if (ts !== 'status') bad('BC5', 'the toast is not role=status'); else ok();
   await p.close();
 });
 
+const BC_VIEWS = [`setStep('readings')`, `setStep('standards')`, `setStep('samples')`, `switchTab('results')`];
 const CONTRAST = () => {
   const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d', { willReadFrequently: true });
   const rgba = c => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
@@ -152,7 +157,7 @@ const CONTRAST = () => {
   const over = (t, b) => [t[0] * t[3] + b[0] * (1 - t[3]), t[1] * t[3] + b[1] * (1 - t[3]), t[2] * t[3] + b[2] * (1 - t[3]), 1];
   const bgOf = el => { const st = []; for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const b = rgba(getComputedStyle(e).backgroundColor); if (b[3] > 0) { st.push(b); if (b[3] >= 0.999) break; } } let cur = (st.length && st[st.length - 1][3] >= 0.999) ? st.pop() : [255, 255, 255, 1]; while (st.length) cur = over(st.pop(), cur); return cur; };
   const out = [];
-  document.querySelectorAll('.tab,.subtab,.card-hdr,.std-table th,.std-table td,.std-table td span,.pm-role-count,.dose-chip-label,.dose-chip-wells,.btn-sec,label,.pm-grid th,.pm-hb,.pm-doselist-empty,.r2-badge,#sc-equation,.heatmap-legend span,.pm-type label').forEach(el => {
+  document.querySelectorAll('.tab,.card-hdr,.bc-hd h3,.bc-hd h3 span,table.rk th,table.rk td,table.rk td span,.lm-step b,.st-t span,.bc-li span,.bc-li small,.btn,label,.pm-hb,.well-collbl,.well-rowlbl,.well .w-val,.well:not(.locked) .w-ctl,.pm-doselist-empty,.r2-badge,#sc-equation,.heatmap-legend span,.bc-flag,.bn-meta,.bc-note,.lm-link,.bc-foot,#rs-picked,#bc-hint').forEach(el => {
     if (!(el.textContent || '').trim() || el.children.length > 3) return; const r = el.getBoundingClientRect(); if (r.width < 1) return;
     const bg = bgOf(el), fg = over(rgba(getComputedStyle(el).color), bg), a = lum(fg), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     if (ratio < 4.5) out.push(`${(el.className || el.tagName)} "${el.textContent.trim().slice(0, 14)}" ${ratio.toFixed(2)}`);
@@ -162,10 +167,9 @@ const CONTRAST = () => {
 if (run('BC6')) await guard('BC6', async () => {
   for (const theme of ['light', 'dark']) {
     const p = await open(theme);
-    await p.evaluate(() => { loadTestData(); document.getElementById('sc-fit').value = 'quadratic'; renderStandardsCurve(); switchPrepTab('setup'); });
-    let all = await p.evaluate(`(${CONTRAST.toString()})()`);
-    await p.evaluate(() => { switchPrepTab('results'); });
-    all = all.concat(await p.evaluate(`(${CONTRAST.toString()})()`));
+    await p.evaluate(() => { loadTestData(); setFit('quadratic'); });
+    let all = [];
+    for (const go of BC_VIEWS) { await p.evaluate(go); await p.waitForTimeout(250); all = all.concat(await p.evaluate(`(${CONTRAST.toString()})()`)); }
     if (all.length) bad('BC6', `${theme}: ${[...new Set(all)].join('; ')}`); else ok();
     await p.close();
   }
@@ -175,13 +179,57 @@ if (run('BC7')) await guard('BC7', async () => {
   const RT = fs.readFileSync(path.join(ROOT, 'tools/audit_runtime.js'), 'utf8'), AL = fs.readFileSync(path.join(ROOT, 'tools/audit_align.js'), 'utf8');
   for (const theme of ['light', 'dark']) for (const w of [1440, 1024]) {
     const p = await open(theme); await p.setViewportSize({ width: w, height: 900 });
-    await p.evaluate(() => { loadTestData(); document.getElementById('sc-fit').value = 'quadratic'; renderStandardsCurve(); });
-    for (const tab of ['setup', 'results']) {
-      await p.evaluate(t => switchPrepTab(t), tab); await p.waitForTimeout(250);
+    await p.evaluate(() => { loadTestData(); setFit('quadratic'); });
+    for (const tab of BC_VIEWS) {
+      await p.evaluate(tab); await p.waitForTimeout(250);
       const f = [].concat(
         await p.evaluate(RT + ';(window.__runtimeAudit||(()=>({errors:[]})))().errors').catch(() => []).then(r => (r || []).map(x => 'RUNTIME ' + x)),
         await p.evaluate(AL + ';(window.__alignAudit||(()=>[]))()').catch(() => []).then(r => (r || []).map(x => 'ALIGN ' + x)));
       f.length ? f.slice(0, 3).forEach(x => bad('BC7', `${theme} ${w} ${tab}: ${x}`)) : ok();
+    }
+    await p.close();
+  }
+});
+
+if (run('BC8')) await guard('BC8', async () => {
+  const p = await open();
+  await p.evaluate(() => { loadTestData(); state.plateMap.standardGroups.length = 0; state.plateMap.sampleGroups.length = 0; renderAll(); });
+  const drag = async (a, b) => {
+    const box = w => p.locator(`#bc-plate .well[data-well="${w}"]`).boundingBox();
+    const A = await box(a), B = await box(b);
+    await p.mouse.move(A.x + A.width / 2, A.y + A.height / 2); await p.mouse.down();
+    await p.mouse.move(B.x + B.width / 2, B.y + B.height / 2, { steps: 6 }); await p.mouse.up();
+  };
+  await drag('A01', 'A02');
+  await p.evaluate(() => setStep('samples'));
+  await drag('B03', 'B04');
+  const r = await p.evaluate(() => ({
+    std: state.plateMap.standardGroups.map(g => g.wells.join()), smp: state.plateMap.sampleGroups.map(g => g.wells.join()),
+    plates: [...document.querySelectorAll('#panel-standards .well-grid')].filter(e => e.getClientRects().length).length,
+    vals: [...document.querySelectorAll('#bc-plate .well .w-val')].length,
+    label: document.querySelector('#bc-plate .well[data-well="B03"] .w-ctl')?.textContent,
+    locked: document.querySelector('#bc-plate .well[data-well="A01"]').classList.contains('locked') }));
+  if (r.std.join('|') !== 'A01,A02' || r.smp.join('|') !== 'B03,B04') bad('BC8', 'a drag did not make one standard then one sample: ' + JSON.stringify(r)); else ok();
+  if (r.plates !== 1 || r.vals !== 96) bad('BC8', `${r.plates} plate drawings, ${r.vals} wells with a reading`); else ok();
+  if (r.label !== 'Sample 1' || !r.locked) bad('BC8', 'the painted wells do not say what they are: ' + JSON.stringify(r)); else ok();
+  await p.close();
+});
+
+if (run('BC9')) await guard('BC9', async () => {
+  for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768]]) {
+    const p = await open(); await p.setViewportSize({ width: w, height: h });
+    await p.addStyleTag({ content: ':root{--sans:Verdana,sans-serif}' });
+    await p.evaluate(() => loadTestData()); await p.waitForTimeout(250);
+    for (const st of ['readings', 'standards', 'samples']) {
+      await p.evaluate(s => setStep(s), st); await p.waitForTimeout(200);
+      const r = await p.evaluate(() => {
+        const box = s => document.querySelector(s).getBoundingClientRect(), pl = box('.bc-body .lm-platecol'), sd = box('#bc-side'), nx = box('#bc-next');
+        /* a long name may end in an ellipsis; a reading never */
+        const cut = [...document.querySelectorAll('#bc-plate .well .w-val')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent).slice(0, 4);
+        const pn = document.querySelector('#panel-standards');
+        return { beside: sd.left >= pl.right - 1 && sd.top < pl.bottom, cut, side: pn.scrollWidth - pn.clientWidth, next: nx.bottom <= innerHeight };
+      });
+      if (!r.beside || r.cut.length || r.side > 1 || !r.next) bad('BC9', `${w}×${h} ${st}: ${JSON.stringify(r)}`); else ok();
     }
     await p.close();
   }

@@ -29,7 +29,7 @@ const APPS = {
   tempoTC: { file: 'apps/tempo/tempo.html', boot: `await tpLoadExample('timecourse');`, tabs: ['plate', 'curves', 'results', 'compare'], go: t => `tpTab('${t}')` },
   hitfinder: { file: 'apps/hitfinder/hitfinder.html', boot: `loadHitFinderTestData();`, tabs: ['screens', 'criteria', 'hits', 'sens', 'plots', 'health', 'chem', 'export', 'guide'], go: t => `hfTab('${t}')` },
   dora: { file: 'apps/dora/dora.html', boot: `loadTestData();`, tabs: ['load', 'table', 'scatter', 'sar', 'graph', 'guide'], go: t => `switchTab('${t}')` },
-  bca: { file: 'apps/bca/bca.html', boot: `loadTestData();`, tabs: ['standards', 'history', 'guide'], go: t => `switchTab('${t}')` },
+  bca: { file: 'apps/bca/bca.html', boot: `loadTestData();`, tabs: ['standards', 'samples', 'results', 'history', 'guide'], go: t => `switchTab('${t}')` },
 };
 
 // What is on the screen, as sets of labels. Digits become # (a counter, a well number, "Remove standard 3"), so a count changing is not a loss.

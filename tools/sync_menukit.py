@@ -12,7 +12,7 @@ Edit the kit in tools/menukit/ only — the copies say so in their first comment
 """
 import sys, re, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TARGETS = ['apps/lumina/lumina.html', 'apps/tempo/tempo.html', 'apps/beacon/beacon.html']
+TARGETS = ['apps/lumina/lumina.html', 'apps/tempo/tempo.html', 'apps/beacon/beacon.html', 'apps/bca/bca.html']
 KIT = ROOT / 'tools/menukit'
 TABEND = (KIT / 'tabend.css').read_text(encoding='utf-8').rstrip('\n')
 CSS = (KIT / 'menu.css').read_text(encoding='utf-8').rstrip('\n') + '\n' + TABEND

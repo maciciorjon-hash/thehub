@@ -9660,3 +9660,15 @@ Jon: "no way to start a new blot, nor to see history". Save and History were ins
 - History keeps itself (still `BSTORE.history`, synced at `journal/blot`): the figure on screen is **one** entry (`_bHid`, `blot_hid`), updated 1.5 s after a change once it has a picture; leaving it (New, another entry, preset, Labbook) keeps anything typed. Cap 30 entries / 2.5 M characters (localStorage is shared).
 - Anything that replaces FIG goes through `_bLeave()` + `_bSwap()`: lets go of the entry and of the Labbook link, and resets undo (undo used to be able to bring the previous figure into the next one's entry).
 - Nothing is written to the cloud before its first read; entries kept meanwhile (`_bMine`) are merged on top.
+
+## BCA rebuilt: one plate, three steps, Results apart (2026-12-07, BC8–BC9)
+
+Jon (Spanish): BCA needed a complete rework; the functions stay, the way they are shown (inputs, tables, pictures, where the boxes sit) had to be much better. Before: the same plate drawn three times (a heatmap with no values, a standards grid, a samples grid), 24 samples as 24 wide cards, the target and the table two sub-tabs away from the boxes that fed them.
+
+- **Tabs** Plate · Results · Graph · History · Guide, Export at the end of the row (workbook, samples CSV, plate CSV, Send to Labbook). BCA now carries **MenuKit, PlateKit and ResultsKit** (added to the three sync scripts). The Plate tab keeps the id `standards` (History's `afterOpen`, old messages); `switchTab('import' | 'samples')` open it on that step.
+- **Plate**: one drawing (`renderPlate`) for the three steps (`bcStep`, `setStep`). Readings = coloured by value, and with no plate the same 96 boxes are the paste grid (⌘V with nothing focused starts at A1). Standards/Samples = painted wells say their group (`BSA 0.5`, the sample's name), the other role's wells fade. The panel beside it holds the step's list (one line per group) and, for standards, the curve. `sizePlate` fits the wells to the card (panel beside the plate down to 900 px).
+- **Curve** (`drawCurve`): every well open, means filled, left-out wells crossed, solid across the standards and dashed beyond; on Results the samples sit on it and a picked row is followed to both axes. `computeFit` is separate from drawing (the fit no longer depends on a visible canvas).
+- **Results**: target in the card's head, one `table.rk` (same ten columns as before), flags as chips, a grey dilution is the shared one.
+- Unchanged: the fit and inversion, `computeSampleResults`, the CSV/workbook/Labbook output, the History session format (old entries open).
+- Guards: BC8 (one plate, readings in every well, a drag makes a standard then a sample), BC9 (panel beside the plate, no reading cut, no sideways scroll, "Next" on the first screen at 1440/1280/1024, with a wide font). Capability ledger: 34 old BCA labels pruned (renames and moves).
+- The whole-hub phone and laptop sweep was not run locally for this change (the session's privacy filter refuses commands that touch it); CI runs it.

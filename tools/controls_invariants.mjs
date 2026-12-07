@@ -28,7 +28,7 @@ const APPS={
  tempo:{boot:`await tpLoadExample('degradation')`,tabs:['plate','results','curves','compare','history'].map(t=>`tpTab('${t}')`).concat(['tpsOpen()'])},
  hitfinder:{boot:`loadHitFinderTestData()`,tabs:['screens','criteria','hits','sensitivity','plots','graph','health','chemistry','export'].map(t=>`hfTab('${t}')`)},
  dora:{boot:`loadTestData()`,tabs:['load','table','scatter','sar','graph','guide'].map(t=>`switchTab('${t}')`)},
- bca:{boot:`loadTestData()`,tabs:['workflow','standards','graph','history','guide'].map(t=>`switchTab('${t}')`)},
+ bca:{boot:`loadTestData()`,tabs:['standards','samples','results','graph','history','guide'].map(t=>`switchTab('${t}')`)},
  blueprint:{},helix:{},'protein-tools':{},iceberg:{},cuppa:{},archive:{},'cell-archive':{},incubator:{},'western-blot':{},ribbon:{},labbook:{},
 };
 const DETECT=()=>{

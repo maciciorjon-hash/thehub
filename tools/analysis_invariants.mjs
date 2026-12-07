@@ -83,7 +83,7 @@ if (run('C1')) await guard('C1', async () => {
     state.plateMap.standardGroups.push({ id: 90, wells: ['A01', 'A03'], conc: 1, excluded: [], color: '#ccc' });
     out.avg = groupAvgAbs(state.plateMap.standardGroups[0]); out.avgNone = groupAvgAbs({ wells: ['A03', 'A04'], excluded: [] });
     // the heatmap and the exports cope with holes
-    let err = null; try { drawHeatmap(); } catch (e) { err = String(e); } out.heatErr = err;
+    let err = null; try { setStep('readings'); renderPlate(); } catch (e) { err = String(e); } out.heatErr = err;
     out.legend = [document.getElementById('legend-min').textContent, document.getElementById('legend-max').textContent];
     const csvs = []; const old = downloadCSV; window.downloadCSV = (c) => csvs.push(c); try { exportPlateCSV(); } catch (e) { out.csvErr = String(e); } window.downloadCSV = old;
     out.csv = (csvs[0] || '').split('\n').slice(0, 2);
