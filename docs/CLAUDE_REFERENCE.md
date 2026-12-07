@@ -9677,4 +9677,4 @@ Jon (Spanish): BCA needed a complete rework; the functions stay, the way they ar
 
 `L58_PR20261130` is Jon's first time through the whole experiment. Whatever changes on that run goes into Archive `turboid` (and `PR_TURBOID` for the cell side and the BCA) and becomes the standing version.
 
-Rev 6: 350 µg onto the beads in 350 µL; each lysate made up to 450 µL at 1 µg/µL, 100 µL kept for westerns (`tk-inputul`, in µL, replaces `tk-inputpct`); 5 mM DTT / 15 mM IAA (10.5 and 37 µL; IAA stays above the DTT thiol); preamble names lysis at 100 µL per well with benzonase. `PR_TURBOID`: lysis 100 µL per well, `lysUL` 450, `proteinUg` 350. AR22 checks the new arithmetic.
+Rev 6: 350 µg onto the beads in 350 µL; each lysate made up to 450 µL at 1 µg/µL, 100 µL kept for westerns (`tk-inputul`, in µL, replaces `tk-inputpct`); DTT / IAA went to 5 / 15 mM here and back to 10 / 10 in rev 7 (the lab's practice, no free IAA left for the trypsin; the calculator's below-the-thiol note stays); preamble names lysis at 100 µL per well with benzonase. `PR_TURBOID`: lysis 100 µL per well, `lysUL` 450, `proteinUg` 350. AR22 checks the new arithmetic.
