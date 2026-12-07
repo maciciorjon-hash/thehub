@@ -9626,6 +9626,10 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
 - The data and every file keep `Flag` (Yes/No) and `Flag_Reason` (codes): `scrFlags`, Hit Finder, Labbook, Copy table, XLSX and CSV read them. The Setup › Output boxes Flag and Reason still decide the file columns; either one shows the Flags column on screen.
 - LogDC50 and pDC50 take the DC50 bound (`> -6`, `< 6`; pDC50 flips the sign), class `bnd`, fitted value in the tooltip, same `_bnd` rule as DC50. E93 (6 cases) was proven by five mutations.
 
+## Sync: a protocol step key with a dot stopped every write (2026-12-07, L40)
+
+Protocol step ids are `turboid.s1.3`, and `stepDone` / `stepNotes` key by them. Firebase refuses `. # $ [ ] /` in a key at any depth and rejects the **whole** `update()`, so ticking one Archive step (or noting it) left every later change on that device only ("Saved on this device"). Found live while adding a step note to L58. Keys now travel encoded (`~k~` + percent-encoding): `_cloudEnc` on every write, `_cloudDec` on every read (first read, child listeners, root transactions). Local data keeps the real ids. The sync tests' mock accepted any key; L40's refuses what Firebase refuses.
+
 ## Archive: TurboID has no preclear (2026-12-07, turboid rev 4)
 
 Jon: the agarose control resin preclear does not fit a magnetic streptavidin bead pulldown, and it should have been flagged when the protocol was transcribed. Checked: Cho et al., Nat Protoc 2020 (doi 10.1038/s41596-020-0399-0) has no preclear; its negative controls omit the ligase or the biotin. Removed: stage step `turboid.s1.2`, the reagent row, the calculator's `tk-resin` and `tk-ex1`, the Methods sentence; stage s1 is now "Lysate", its box "Lysate and input". AR22 refuses "agarose" / "preclear" anywhere in the protocol.

@@ -70,6 +70,7 @@
 //                            key by key without drift; a readout typed by hand or ticked keeps its number; Edit setup afterwards keeps them
 //   L36 readout hours        A CellTiter-Glo readout's words (step, Methods, template) say the hour in its title, the setup's: after Rename step, Edit setup,
 //                            loading and Duplicate; a sentence typed in the step, a ticked readout and a finished run are left as they are
+//   L40 protocol step keys  Step ids with dots (ticks and notes of an Archive step) reach the cloud and come back unchanged; the cloud refuses such a key as written.
 //   L33 each record syncs for itself  A device that is behind (even with a later notebook stamp) takes the newer experiment instead of writing its old one over it;
 //                           an experiment made or edited offline or signed out reaches the cloud and stays on the device; a deletion goes either way and an edit made
 //                           after it survives; changed on both, the later one stays and the other is kept in Versions; a migration at boot is not an edit; a restored
@@ -407,6 +408,47 @@ try {
     if (!r.retries) bad('L34', 'after many failed reads it stops trying');
     if (r.signedOut.txt !== 'Not signed in') bad('L34', `signed out: "${r.signedOut.txt}"`);
     errs.forEach(m => bad('L34', 'page error: ' + m)); await ctx.close();
+  }
+
+  // ── L40 ──
+  if (run('L40')) {
+    counts.L40 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx, { settle: 2500 });
+    const r = await page.evaluate(async () => {
+      const clone = v => JSON.parse(JSON.stringify(v));
+      // refuses what Firebase refuses: . # $ [ ] / in a key at any depth (the paths of an update are not keys)
+      const check = v => { if (v && typeof v === 'object') for (const k of Object.keys(v)) { if (k === '' || /[.#$\[\]\/]/.test(k)) throw new Error('invalid key ' + k); check(v[k]); } };
+      const heard = {};
+      function mock(cloud) {
+        const set = (k, v) => { if (k.indexOf('/') > 0) { const a = k.split('/'); cloud[a[0]] = cloud[a[0]] || {}; if (v === null) delete cloud[a[0]][a[1]]; else cloud[a[0]][a[1]] = clone(v); } else cloud[k] = clone(v); };
+        return { once: () => Promise.resolve({ val: () => clone(cloud) }), update: d => { Object.values(d).forEach(check); Object.keys(d).forEach(k => set(k, d[k])); return Promise.resolve(); },
+          child: n => ({ on(ev, fn) { heard[n + ' ' + ev] = fn; }, off() {}, transaction: fn => { const out = fn(clone(cloud[n] === undefined ? null : cloud[n])); check(out); cloud[n] = clone(out); return Promise.resolve({ committed: true, snapshot: { val: () => clone(cloud[n]) } }); } }) };
+      }
+      const P = [{ id: 'P1', name: 'SPARK', prefix: 'SP', color: '#5e87c5', sections: [{ id: 'S1', name: 'A' }] }];
+      const block = () => ({ id: 'b1', title: 'Lysate', date: '2026-12-08', html: '', done: false, params: {}, stepNotes: { 'turboid.s1.3': '<p>note</p>' }, stepDone: {},
+        proto: { pid: 'turboid', stageId: 's1', v: 4, body: [{ t: 'steps', ordered: true, items: [{ id: 'turboid.s1.1', html: 'a', params: {} }, { id: 'turboid.s1.3', html: 'b', params: {} }] }] } });
+      const tree = (updated, exps) => ({ updated, projects: clone(P), experiments: exps, _seeded: true });
+      function device(t) { LB.data = Object.assign(lbBlank(), clone(t)); _lbBootFix(); _diskJson = JSON.stringify(LB.data); _userTouched = false; }
+      async function sync(cloud, cloudOn) { window._lbFbRef = mock(cloud); _cloudSeen = null; _cloudOn = cloudOn; _pushWanted = false; _rootBusy = {}; _rootAgain = {}; lbInitSync(); await new Promise(r => setTimeout(r, 600)); }
+      const cloud = tree(1000, {});
+      const b = block(); b.done = true; _fillSubSteps(b, true);
+      device(tree(2000, { X1: { id: 'X1', projectId: 'P1', sectionId: 'S1', code: 'X1', title: 'run', blocks: [b], updated: 2000 }, X2: { id: 'X2', projectId: 'P1', sectionId: 'S1', code: 'X2', title: 'other', blocks: [], updated: 2000 } }));
+      await sync(cloud, false);
+      const keys = e => { const x = e && e.experiments && e.experiments.X1, bl = x && x.blocks && x.blocks[0]; return bl ? Object.keys(bl.stepDone || {}).sort().join() + ' | ' + Object.keys(bl.stepNotes || {}).join() : 'none'; };
+      const out = { sent: Object.keys(cloud.experiments).sort().join(), failed: _cloudFailed };
+      // another computer reads it, and hears a later change
+      device(tree(500, {})); await sync(cloud, false); out.read = keys(LB.data);
+      if (!cloud.experiments.X1 || !heard['experiments child_changed']) return out;
+      const wire = clone(cloud.experiments.X1); wire.title = 'changed there'; wire.updated = Date.now() + 1000;
+      heard['experiments child_changed']({ key: 'X1', val: () => wire }); await new Promise(r => setTimeout(r, 300));
+      out.heard = keys(LB.data); out.title = LB.data.experiments.X1.title;
+      return out;
+    });
+    const want = 'turboid.s1.1,turboid.s1.3 | turboid.s1.3';
+    if (r.sent !== 'X1,X2' || r.failed) bad('L40', `a ticked protocol step stops the sync: the cloud took "${r.sent}", write failed ${r.failed}`);
+    if (r.read !== want) bad('L40', `read on another computer, the step keys are "${r.read}", wanted "${want}"`);
+    if (r.heard !== want || r.title !== 'changed there') bad('L40', `heard from another computer, the step keys are "${r.heard}" (title "${r.title}")`);
+    errs.forEach(m => bad('L40', 'page error: ' + m)); await ctx.close();
   }
 
   // ── L33 ──

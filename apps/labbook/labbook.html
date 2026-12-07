@@ -14732,6 +14732,16 @@ var _cloudOn=false;
 // Firebase path segments cannot contain . # $ [ ] or /. Ids from uid() and ISO dates are safe,
 // but a key from an older import might not be, and a bad path fails the WHOLE update.
 function _pathOk(k){ return !!k && !/[.#$\[\]\/]/.test(k); }
+// The cloud refuses a key holding . # $ [ ] / at any depth, and one such key rejects the whole write. Protocol
+// step ids hold dots (stepDone, stepNotes), so keys travel encoded: every write encodes, every read decodes.
+var _KMARK='~k~';
+function _keysMap(v,fn){
+  if(Array.isArray(v)) return v.map(function(x){ return _keysMap(x,fn); });
+  if(v&&typeof v==='object'){ var o={}; Object.keys(v).forEach(function(k){ o[fn(k)]=_keysMap(v[k],fn); }); return o; }
+  return v;
+}
+function _cloudEnc(v){ return _keysMap(v,function(k){ return _pathOk(k)?k:_KMARK+encodeURIComponent(k).replace(/\./g,'%2E'); }); }
+function _cloudDec(v){ return _keysMap(v,function(k){ if(k.indexOf(_KMARK)!==0) return k; try{ return decodeURIComponent(k.slice(_KMARK.length)); }catch(e){ return k; } }); }
 
 var _CLOUD_ROOTS=['projects','generalSections','notebooks','tags','presets','myModules','antibodies','planner','protoDays','_extraPresets','_seeded'];
 // `trash` is here on purpose: a delete on one machine has to be recoverable on the other, and a
@@ -14873,11 +14883,11 @@ function _rootPush(root,force){
   var done=function(ok){ _rootBusy[root]=false; setSync(true,ok); };
   try{
     r.child(root).transaction(function(cur){
-      before=_lbList(cur,true);
+      before=_lbList(_cloudDec(cur),true);
       sent=JSON.parse(JSON.stringify(_lbList(LB.data[root],true)));
-      return JSON.parse(JSON.stringify(_lstMerge(base,sent,before,_rootNest(root))));
+      return _cloudEnc(JSON.parse(JSON.stringify(_lstMerge(base,sent,before,_rootNest(root)))));
     },undefined,false).then(function(res){
-      var cloud=_lbList(res&&res.snapshot&&res.snapshot.val(),true), now=_lbList(LB.data[root],true);
+      var cloud=_lbList(_cloudDec(res&&res.snapshot&&res.snapshot.val()),true), now=_lbList(LB.data[root],true);
       // What was typed while the write was in flight is merged onto what the cloud now holds.
       var fin=_rootJ(now)===_rootJ(sent)?cloud:JSON.parse(JSON.stringify(_lstMerge(sent,now,cloud,_rootNest(root))));
       if(_rootJ(fin)!==_rootJ(now)){ LB.data[root]=fin; _rootFix(root); _lsDirty=true; clearTimeout(_lsT); _lsT=setTimeout(_flushLocal,150); try{ renderAll(); }catch(e){} }
@@ -14905,7 +14915,8 @@ function _cloudPush(){
   if(!delta){ _pushWanted=false; setSync(true,true); return; }
   delta.updated=LB.data.updated||Date.now();
   try{
-    r.update(delta).then(function(){
+    var wire={}; Object.keys(delta).forEach(function(p){ wire[p]=_cloudEnc(delta[p]); });   // the paths stay as they are
+    r.update(wire).then(function(){
       // Only now is this what the cloud holds. Recording it before the write lands would make
       // a failed write invisible to the next diff, and the record would never be retried.
       _pushWanted=false;
@@ -15019,8 +15030,8 @@ function _cloudListen(r){
   _CLOUD_MAPS.forEach(function(coll){
     var c=r.child(coll);
     try{
-      c.on('child_changed',function(s){ _applyRemote(coll,s.key,s.val()); }, onCancel);
-      c.on('child_added',  function(s){ _applyRemote(coll,s.key,s.val()); }, onCancel);
+      c.on('child_changed',function(s){ _applyRemote(coll,s.key,_cloudDec(s.val())); }, onCancel);
+      c.on('child_added',  function(s){ _applyRemote(coll,s.key,_cloudDec(s.val())); }, onCancel);
       c.on('child_removed',function(s){ _applyRemote(coll,s.key,null); }, onCancel);
     }catch(e){}
   });
@@ -15200,7 +15211,7 @@ function lbInitSync(){
   if(_cloudSeen===null && !_cloudSlowT) _cloudSlowT=setTimeout(function(){ if(!_cloudUnread()||_cloudFailed) return; _cloudSlow=true; _cloudNotRead('slow'); updateStatus(); }, _CLOUD_SLOW_MS);
   updateStatus();
   try{ r.once('value').then(function(s){
-    var v=s.val();
+    var v=_cloudDec(s.val());
     var remoteHas = v && ((v.projects||[]).length || Object.keys(v.experiments||{}).length || (v.generalSections||[]).length || Object.keys(v.pages||{}).length || Object.keys(v.notebook||{}).length);
     var _gone=(v && typeof v==='object' && remoteHas) ? _syncMerge(v) : {};
     // What the cloud holds — read from the cloud, not assumed from this device. The first push
