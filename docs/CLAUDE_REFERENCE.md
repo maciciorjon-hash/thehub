@@ -9626,6 +9626,11 @@ Jon: the western set-up "no es un checklist", too much space under it with the i
 - The data and every file keep `Flag` (Yes/No) and `Flag_Reason` (codes): `scrFlags`, Hit Finder, Labbook, Copy table, XLSX and CSV read them. The Setup › Output boxes Flag and Reason still decide the file columns; either one shows the Flags column on screen.
 - LogDC50 and pDC50 take the DC50 bound (`> -6`, `< 6`; pDC50 flips the sign), class `bnd`, fitted value in the tooltip, same `_bnd` rule as DC50. E93 (6 cases) was proven by five mutations.
 
+## Archive: TurboID has no preclear (2026-12-07, turboid rev 4)
+
+Jon: the agarose control resin preclear does not fit a magnetic streptavidin bead pulldown, and it should have been flagged when the protocol was transcribed. Checked: Cho et al., Nat Protoc 2020 (doi 10.1038/s41596-020-0399-0) has no preclear; its negative controls omit the ligase or the biotin. Removed: stage step `turboid.s1.2`, the reagent row, the calculator's `tk-resin` and `tk-ex1`, the Methods sentence; stage s1 is now "Lysate", its box "Lysate and input". AR22 refuses "agarose" / "preclear" anywhere in the protocol.
+- Open, told to Jon and unchanged: Cho's washes (RIPA, 1 M KCl, Na2CO3, 2 M urea) are far more stringent than the 3 NP-40 + 2 NaCl here.
+
 ## Archive: TurboID KingFisher with Aitana's changes (2026-12-06, AR22)
 
 Aitana's version of the KingFisher sheet (yellow = hers) is now the standard of `turboid` (`PROTOCOL_REV={turboid:3}`): **175 µg in 350 µL** per sample (RIPA tops it up; 350 + 30 µL beads fits the 400 µL well; calculator row "RIPA to bring it to"), plates **1 empty (tip comb) · 2 binding · 3–5 NP-40 · 6–7 NaCl · 8 TEAB 200 µL · 9 digest**, so 3 NP-40 + 2 NaCl washes; beads moved to a deep-well LoBind plate; **DTT 10 mM final, 60 °C 30 min; IAA 10 mM, 1 h dark; trypsin 25 µL of 0.1 µg/µL (2.5 µg), overnight 37 °C**; desalting at **200 × g, 3 min every spin**. Optional western aliquot: 5 % of the beads, 3× LDS + 10 mM DTT + 2 mM biotin.

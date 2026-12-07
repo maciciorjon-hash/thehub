@@ -31,7 +31,7 @@
 //                                (title, heading, subhead, body, caption, label, data, control, badge) and nothing else; no inline font-size/font-family in the source
 //   AR21 stored notes            a stored sticky-notes record missing half of its shape (only `steps`, only `floating`, an array, a string) does not stop Archive starting: it still publishes
 //                                its 36-protocol index and ARCHIVE_PROTOCOL('alphalisa') to the page that hosts it (Labbook), with no page error
-//   AR22 turboid                 the TurboID / BioID pulldown protocol: its five calculators against hand arithmetic (lysate = ug / conc, every buffer = volume x wells x overage, 10% TFA = V / 9, trypsin ratio from the vial), the sheet's own 4 uL read as 1:300, a lysate too dilute for the well warned about, five stages with the desalting the day after, plate numbers the same in both tables and in the steps, DTT and IAA opening at 10 mM, five boxes
+//   AR22 turboid                 the TurboID / BioID pulldown protocol: its five calculators against hand arithmetic (lysate = ug / conc, every buffer = volume x wells x overage, 10% TFA = V / 9, trypsin ratio from the vial), the sheet's own 4 uL read as 1:300, a lysate too dilute for the well warned about, five stages with the desalting the day after, plate numbers the same in both tables and in the steps, DTT and IAA opening at 10 mM, five boxes, no agarose preclear before the magnetic beads
 //   AR11 offline                 the installable build, after one visit, reloads with the network gone and still lists 36 protocols
 //
 //   node tools/archive_audit_invariants.mjs [--only=AR3] [--url=http://127.0.0.1:8807]      exit 1 on any finding
@@ -857,7 +857,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (!coll || coll[2] !== run22.teab + ' \u00b5L' || run22.teab !== 200) bad('AR22', 'the collection plate says ' + (coll && coll[2]) + ', the box ' + run22.teab); else ok();
   if (run22.dig !== run22.teab + run22.adds) bad('AR22', 'the digest box opens on ' + run22.dig + ' \u00b5L, TEAB + DTT + IAA + trypsin is ' + (run22.teab + run22.adds)); else ok();
   if (run22.load < run22.dig * 10 / 9) bad('AR22', 'the load volume ' + run22.load + ' is under the acidified digest'); else ok();
-  if (!(run22.rev >= 3)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
+  if (!(run22.rev >= 4)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
   // a plate renumbered in the plate table is renumbered in the BindIt table and in the steps (the sheet moved the binding to Plate 2 in one table only)
   const plateOf = (rows, re) => { const r = rows.find(x => re.test(x[0])); return r ? (r[0].match(/Plates? (\d+(?:\u2013\d+)?)/) || [])[1] : null; };
   for (const [what, inTable, inBindIt] of [['binding', /binding/i, /binding/i], ['first washes', /washes 1\u2013/i, /washes 1\u2013/i], ['last washes', /washes 4\u2013/i, /washes 4\u2013/i], ['release', /bead collection/i, /release/i]]) {
@@ -875,14 +875,13 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
     if (!(Math.abs(got - want) <= tol)) bad('AR22', label + ': the box says ' + got + ', the arithmetic gives ' + want); else ok();
   };
   // 24 samples, overage 1.2 (1.25 for the digestion), the lysate at 1.5 ug/uL
-  let r = await rows({ 'tk-n': 24, 'tk-ug': 300, 'tk-maxvol': 400, 'tk-conc': 1.5, 'tk-resin': 30, 'tk-inputpct': 2.5, 'tk-ex1': 1.2,
+  let r = await rows({ 'tk-n': 24, 'tk-ug': 300, 'tk-maxvol': 400, 'tk-conc': 1.5, 'tk-inputpct': 2.5,
     'tk-n2': 24, 'tk-bead': 30, 'tk-nwash': 2, 'tk-washvol': 200, 'tk-ex2': 1.2,
     'tk-n3': 24, 'tk-wellvol': 400, 'tk-nrip': 4, 'tk-ndf': 1, 'tk-teab': 100, 'tk-ex3': 1.2,
     'tk-n4': 24, 'tk-beadvol': 100, 'tk-dtt': 10, 'tk-iaa': 12, 'tk-tryp': 5, 'tk-dttvialul': 250, 'tk-iaavialul': 500, 'tk-vialug': 100, 'tk-vialul': 400, 'tk-ugin': 300, 'tk-ex4': 1.25,
     'tk-n5': 24, 'tk-dig': 135, 'tk-load': 300, 'tk-acn': 200, 'tk-eq': 800, 'tk-w1': 800, 'tk-w2': 200, 'tk-elu': 400, 'tk-fa': 40, 'tk-ex5': 1.2 });
   num('lysate uL (300 / 1.5)', r, 'Lysate per sample', 200, 0.01);
   num('input uL (2.5% of 200)', r, 'Input kept', 5, 0.01);
-  num('resin uL (30 x 24 x 1.2)', r, 'Agarose Control Resin, in total', 864, 0.5);
   num('bead slurry uL (30 x 24 x 1.2)', r, 'Bead slurry, in total', 864, 0.5);
   num('bead wash buffer mL (2 x 200 x 24 x 1.2)', r, 'Binding/Wash Buffer for', 11.52, 0.006);
   num('each plate of washes mL (400 x 24 x 1.2)', r, 'Each plate of washes', 11.52, 0.006);
@@ -917,6 +916,9 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (d.days.join() !== '0,0,0,0,1') bad('AR22', 'the stages fall on days ' + d.days.join() + ': the desalting is the morning after the overnight digest'); else ok();
   if (d.cat !== 'proteomics') bad('AR22', 'the card is under ' + d.cat); else ok();
   if (d.boxes !== 5) bad('AR22', d.boxes + ' calculator boxes, not 5'); else ok();
+  // the capture is on magnetic beads: no agarose preclear in the protocol, its Methods, the boxes or the recipe
+  const matrix = await p.evaluate(() => [JSON.stringify(PROTOCOL_DATA.turboid), document.getElementById('detail-turboid').textContent, JSON.stringify(generateTurboidSteps())].join(' ').match(/agarose|pre-?clear/gi));
+  if (matrix) bad('AR22', 'a magnetic bead pulldown still names ' + [...new Set(matrix)].join(', ')); else ok();
   await p.context().close();
 });
 
