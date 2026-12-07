@@ -9678,3 +9678,12 @@ Jon (Spanish): BCA needed a complete rework; the functions stay, the way they ar
 `L58_PR20261130` is Jon's first time through the whole experiment. Whatever changes on that run goes into Archive `turboid` (and `PR_TURBOID` for the cell side and the BCA) and becomes the standing version.
 
 Rev 6: 350 µg onto the beads in 350 µL; each lysate made up to 450 µL at 1 µg/µL, 100 µL kept for westerns (`tk-inputul`, in µL, replaces `tk-inputpct`); DTT / IAA went to 5 / 15 mM here and back to 10 / 10 in rev 7 (the lab's practice, no free IAA left for the trypsin; the calculator's below-the-thiol note stays); preamble names lysis at 100 µL per well with benzonase. `PR_TURBOID`: lysis 100 µL per well, `lysUL` 450, `proteinUg` 350. AR22 checks the new arithmetic.
+
+## BCA: Prepare samples, one tube at a time (2026-12-07, BC10)
+
+Jon: adding water and protein sample by sample it is easy to get lost. **Results › Prepare samples** is a full-window walk: a round of water, then a round of sample (either can be done first), the tube's name and volume large, the list beside it with ticks.
+
+- Volumes are the table's (`calcNormalizeRow`, 2 decimals). Tubes that cannot reach the target are greyed with the reason and named at the end; a tube needing 0.00 µL of water is skipped in that round.
+- → ↓ Space Enter = done and on; ← ↑ Backspace = back, which removes the tick of the tube returned to; a held key moves one tube; Esc closes. The overlay keeps keys from the tabs underneath.
+- The place is kept in `localStorage.bca_prep`, used only while target and every volume are the same.
+- The list is scrolled by `scrollTop` (`scrollIntoView` moves dHUB's page from inside the frame).

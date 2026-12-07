@@ -16,6 +16,9 @@
 //                                   group's name in a painted one, and a drag makes a standard on one step and a sample on the next
 //   BC9  beside, not below           at 1440, 1280 and 1024 the panel sits beside the plate, no well's text is cut, nothing scrolls
 //                                   sideways, and the way on is on the first screen (also with wider fonts, as on CI)
+//   BC10 one tube at a time          Prepare samples says the table's volumes, all the water then all the sample; a held key is
+//                                   one tube; back takes the tick off; the place is kept for the same volumes only; a tube that
+//                                   cannot reach the target is left out and named; the tabs underneath get no keys
 //
 //   node tools/bca_audit_invariants.mjs [--only=BC1,BC2] [--file=apps/bca/bca.html]
 import { chromium } from 'playwright';
@@ -233,6 +236,40 @@ if (run('BC9')) await guard('BC9', async () => {
     }
     await p.close();
   }
+});
+
+if (run('BC10')) await guard('BC10', async () => {
+  const p = await open();
+  await p.evaluate(() => { loadTestData(); switchTab('results'); }); await p.waitForTimeout(300);
+  const table = await p.evaluate(() => [...document.querySelectorAll('#samples-table tbody tr')].map(tr => ({ sample: tr.cells[7].textContent, water: tr.cells[8].textContent })));
+  const now = () => p.evaluate(() => ({ hidden: document.getElementById('bc-prep').hidden, tab: activeTab, round: document.getElementById('bc-prep').dataset.round,
+    name: document.querySelector('#bp-card .bp-name b')?.textContent || '', vol: (document.querySelector('#bp-card .bp-vol')?.firstChild || {}).textContent || '',
+    done: [...document.querySelectorAll('.bp-rounds i')].map(e => e.textContent), card: document.getElementById('bp-card').textContent }));
+  await p.click('#bc-prep-btn');
+  const walked = [];
+  for (let n = 0; n < table.length * 2 + 3; n++) {
+    const s = await now(); if (s.hidden) break;
+    if (s.vol) walked.push([s.round, s.name, s.vol]);
+    await p.keyboard.press('ArrowRight');
+  }
+  const want = ['water', 'sample'].flatMap(r => table.map((row, i) => [r, 'Sample ' + (i + 1), row[r]]));
+  if (JSON.stringify(walked) !== JSON.stringify(want)) bad('BC10', `the walk is not the table: ${walked.length} steps, first difference ${JSON.stringify(walked.find((w, i) => JSON.stringify(w) !== JSON.stringify(want[i])))}`); else ok();
+  await p.evaluate(() => { openPrep(); prepRestart(); });
+  await p.keyboard.down('ArrowRight'); await p.keyboard.down('ArrowRight'); await p.keyboard.down('ArrowRight'); await p.keyboard.up('ArrowRight');
+  let s = await now(); if (s.done[0] !== '1 / 24') bad('BC10', 'a held key ran on: ' + s.done[0]); else ok();
+  await p.keyboard.press('Space'); await p.keyboard.press('ArrowLeft'); s = await now();
+  if (s.name !== 'Sample 2' || s.done[0] !== '1 / 24') bad('BC10', 'back did not return to the tube and untick it: ' + JSON.stringify(s)); else ok();
+  await p.keyboard.press(']'); s = await now();
+  if (s.hidden || s.tab !== 'results') bad('BC10', 'a tab key reached the page underneath: ' + s.tab); else ok();
+  await p.keyboard.press('Escape'); await p.click('#bc-prep-btn'); s = await now();
+  if (s.name !== 'Sample 2' || s.done[0] !== '1 / 24') bad('BC10', 'the place was not kept: ' + JSON.stringify(s)); else ok();
+  await p.keyboard.press('Escape'); await p.fill('#norm-target-conc', '9'); await p.click('#bc-prep-btn'); s = await now();
+  if (s.done[0].split(' / ')[0] !== '0') bad('BC10', 'new volumes kept the old ticks: ' + s.done[0]); else ok();
+  const out = await p.evaluate(() => [...document.querySelectorAll('#samples-table tbody tr')].filter(tr => tr.cells[8].textContent === '—').map(tr => tr.cells[1].textContent));
+  for (let n = 0; n < 60; n++) { s = await now(); if (s.hidden || /All tubes are ready/.test(s.card)) break; await p.keyboard.press('ArrowRight'); }
+  if (!out.length || !out.every(n => s.card.includes(n + ' (too dilute)'))) bad('BC10', `left-out tubes ${out.join()} are not named: ${s.card}`); else ok();
+  if (p.errs.length) bad('BC10', p.errs[0]); else ok();
+  await p.close();
 });
 
 await browser.close();

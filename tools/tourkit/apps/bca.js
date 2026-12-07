@@ -20,6 +20,7 @@
       '**2 Standards:** drag across each duplicate pair of BSA wells and type its known concentration; pick Linear or Quadratic.',
       '**3 Samples:** drag across each sample’s duplicate wells and name it; set the dilution.',
       '**Results:** set a target concentration and volume. The table says how much sample and water each one needs.',
+      '**Prepare samples** takes you through the tubes one at a time at the bench: water first, then sample.',
       '**Export** for the Excel workbook or CSV, and **Send to Labbook** from inside dHUB.'],
     tabs: [
       { id: 'plate', label: 'Plate', sel: '.tab[data-tab="standards"]', go: function(){ switchTab('standards'); },
@@ -79,6 +80,7 @@
         do: ['Type the **target concentration** (µg/µL) and **volume** (µL) — for a Western, the loading you want in every lane.',
           'Read **Sample µL** and **Water µL** for each.',
           'Pick a row to find that sample on the curve.',
+          '**Prepare samples** shows one tube at a time, large: a round of water, then a round of sample. **→** or **Space** goes on, **←** goes back.',
           '**Export** has the Excel workbook, the CSV files and **Send to Labbook**.'],
         ref: [['Sample µL', 'target concentration × target volume ÷ stock concentration.'],
           ['Water µL', 'target volume − sample volume.'],
@@ -88,6 +90,8 @@
             b: 'The concentration and volume you want in every lane.' },
           { sel: '#samples-table', t: 'How to prepare each sample', place: 'top', miss: MISS_SAMPLES,
             b: 'Concentration, then the **sample** and **water** volumes.' },
+          { sel: '#bc-prep-btn', t: 'At the bench', place: 'bottom', miss: MISS_SAMPLES,
+            b: 'One tube at a time, large: all the **water** first, then all the **sample**.' },
           { deep: true, sel: '#rs-canvas', t: 'Samples on the curve', place: 'left', miss: MISS_SAMPLES,
             b: 'Each diamond is a sample; orange ones are extrapolated. Pick a row to follow it to both axes.' },
           { deep: true, sel: '#rs-exp-btn', t: 'Take it with you', place: 'bottom',
@@ -112,9 +116,10 @@
       ['Results are empty', 'Results need a plate, two standards with a concentration, and at least one sample.'],
       ['My R² is low', 'Look for a replicate that is far from its pair — click it once to leave it out — or a mistyped concentration. If the standards span a wide range, try Quadratic.'],
       ['A sample is “Extrapolated”', 'Its absorbance is outside the standards. Dilute it and re-run, or extend the standards.'],
+      ['I closed Prepare samples half way', 'Open it again: it starts at the tube you were on while the volumes are the same. **Start again** clears the ticks.'],
       ['A sample is “too dilute”', 'It is already below the target concentration; water cannot concentrate it. Lower the target or load more volume.'],
       ['I started another plate and lost my samples', 'Open the earlier plate from **History**.'],
       ['Does it need a particular plate reader?', 'No. Any export that gives an 8 × 12 block of absorbances can be pasted.']],
-    keys: [['⌘V / Ctrl+V', 'Paste the plate (from A1, or from the well you clicked)'], ['[  ]', 'Previous and next tab'], ['Click a painted well', 'Leave it out of its average — again to bring it back'], ['Drag', 'Paint a duplicate pair as a standard or a sample']]
+    keys: [['⌘V / Ctrl+V', 'Paste the plate (from A1, or from the well you clicked)'], ['→ or Space · ←', 'Prepare samples: next tube · back'], ['[  ]', 'Previous and next tab'], ['Click a painted well', 'Leave it out of its average — again to bring it back'], ['Drag', 'Paint a duplicate pair as a standard or a sample']]
   });
 })();
