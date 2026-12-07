@@ -9672,3 +9672,9 @@ Jon (Spanish): BCA needed a complete rework; the functions stay, the way they ar
 - Unchanged: the fit and inversion, `computeSampleResults`, the CSV/workbook/Labbook output, the History session format (old entries open).
 - Guards: BC8 (one plate, readings in every well, a drag makes a standard then a sample), BC9 (panel beside the plate, no reading cut, no sideways scroll, "Next" on the first screen at 1440/1280/1024, with a wide font). Capability ledger: 34 old BCA labels pruned (renames and moves).
 - The whole-hub phone and laptop sweep was not run locally for this change (the session's privacy filter refuses commands that touch it); CI runs it.
+
+## TurboID: the pilot run is where the protocol comes from (turboid rev 6)
+
+`L58_PR20261130` is Jon's first time through the whole experiment. Whatever changes on that run goes into Archive `turboid` (and `PR_TURBOID` for the cell side and the BCA) and becomes the standing version.
+
+Rev 6: 350 µg onto the beads in 350 µL; each lysate made up to 450 µL at 1 µg/µL, 100 µL kept for westerns (`tk-inputul`, in µL, replaces `tk-inputpct`); 5 mM DTT / 15 mM IAA (10.5 and 37 µL; IAA stays above the DTT thiol); preamble names lysis at 100 µL per well with benzonase. `PR_TURBOID`: lysis 100 µL per well, `lysUL` 450, `proteinUg` 350. AR22 checks the new arithmetic.

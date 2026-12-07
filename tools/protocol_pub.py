@@ -86,7 +86,7 @@ PUB = {
    'The plate was read on an Alpha Technology-compatible plate reader with the standard AlphaLISA settings.',
  ],
  'turboid': [
-   'Lysates ({{lysateUg}} of protein in {{lysateMaxVol}} per sample) were used for the pulldown, with {{inputPct}} of the lysate kept as the input.',
+   'Lysates were brought to {{lysateVol}} at {{lysateConc}} with RIPA; {{inputVol}} of each was kept for western blots and {{lysateMaxVol}} ({{lysateUg}} of protein) was used for the pulldown.',
    'Pierce Streptavidin Magnetic Beads (Thermo Fisher 88817; {{beadVol}} of slurry per sample) were washed {{nWash}} with {{washVol}} of Binding/Wash Buffer (50 mM Tris-HCl pH 7.5, 1% NP-40) and resuspended in their original buffer volume.',
    'Biotinylated proteins were captured on a KingFisher Flex with a 96 deep-well head and 96-tip comb: binding for {{bindTime}} at room temperature, five washes of {{washTime}} each (three in 50 mM Tris-HCl with 0.5% NP-40 and two in 50 mM Tris-HCl with 150 mM NaCl), and release into {{teabVol}} of 50 mM TEAB.',
    'The beads were reduced with {{dttFinal}} DTT for {{dttTime}} at {{dttTemp}}, alkylated with {{iaaFinal}} iodoacetamide for {{iaaTime}} in the dark and digested on the beads overnight at {{digestTemp}} with {{trypUg}} of Trypsin Protease Mix per sample.',
