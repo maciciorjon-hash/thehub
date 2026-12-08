@@ -218,7 +218,7 @@ var SpellKit = (function () {
   function fix(w, start) {
     if (!loaded || !CFG.on || !CFG.auto) return null;
     var tok = norm(w), lw = tok.toLowerCase();
-    if (tok.length < 3 || /[A-Z]/.test(tok.slice(1)) || KEEP[lw] === 1 || SESSION[lw] === 1 || known(tok)) return null;
+    if (tok.length < 3 || tok.length > LONG || /[A-Z]/.test(tok.slice(1)) || KEEP[lw] === 1 || SESSION[lw] === 1 || known(tok)) return null;
     if (isCap(tok) && !start) return null;
     var fx = TYPOS[lw] || null;
     if (!fx && /^[a-z]+$/.test(lw) && lw.length >= 4) {
@@ -267,7 +267,7 @@ var SpellKit = (function () {
   function suggest(w, n) {
     n = n || 5;
     var tok = norm(w), lw = tok.toLowerCase(), cap = tok.charAt(0) !== tok.charAt(0).toLowerCase(), sc = Object.create(null);
-    if (!loaded || !lw) return [];
+    if (!loaded || !lw || lw.length > LONG) return [];
     function put(x, s) {
       if (x === lw || NS.has(x)) return;
       if (x.charAt(0) === lw.charAt(0)) s -= 15;
@@ -570,6 +570,7 @@ var SpellKit = (function () {
     var cnt = Object.create(null), m, rx = /[a-z]{4,}/g;
     while ((m = rx.exec(text))) {
       var w = m[0], p = text.charAt(m.index - 1), n = text.charAt(m.index + w.length);
+      if (w.length > LONG) continue;                                                       // a sequence, not a word to learn
       if ((p && /[A-Za-z0-9_\-#@\/.]/.test(p)) || (n && /[A-Za-z0-9_\-\/@]/.test(n))) continue;      // a code, a path, a part of a longer token
       if (!isK(w) && !SESSION[w]) cnt[w] = (cnt[w] || 0) + 1;
     }

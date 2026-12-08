@@ -4571,11 +4571,11 @@ const base = `http://127.0.0.1:${port}/`;
 let failed = 0;
 // A case that never ends fails the run by name after STALL ms without a new one (--stall=<ms>; --trace prints each case).
 const STALL = +args.stall || 240000;
-let at = 'start', atSince = Date.now(), stallTimer = null;
+let at = 'start', atSince = Date.now(), stallTimer = null, found = [];
 function here(s) {
   if (args.trace) console.log(`    [${((Date.now() - atSince) / 1000).toFixed(1)} s] ${at}`);
   at = s; atSince = Date.now(); clearTimeout(stallTimer);
-  stallTimer = setTimeout(() => { console.log(`\n✗ stalled: ${at} has not finished after ${STALL / 1000} s`); srv.kill(); process.exit(1); }, STALL);
+  stallTimer = setTimeout(() => { console.log(`\n✗ stalled: ${at} has not finished after ${STALL / 1000} s`); found.forEach(x => console.log(`      ${x.inv} ${x.case}: ${x.msg}`)); srv.kill(); process.exit(1); }, STALL);
 }
 try {
   await waitHttp(base);
@@ -4598,6 +4598,7 @@ try {
     let r;
     try { r = await pg.evaluate(suite, { only: ONLY }); }
     catch (e) { r = { out: [{ inv: 'harness', case: '-', msg: 'the suite itself threw: ' + String(e && e.message || e).split('\n')[0] }], counts: {}, archive: false, presets: 0 }; }
+    found = r.out;
     // B32 — the Week at a small window: words are not broken, the columns are not crushed.
     if (!ONLY || ONLY.includes('B32')) {
       here(u + ' B32');
@@ -4709,6 +4710,10 @@ try {
       here(u + ' S1');
       const s1 = (c, m) => { r.out.push({ inv: 'S1', case: c, msg: m }); };
       const ready = () => pg.waitForFunction(() => window.LB && !(typeof _localLoading !== 'undefined' && _localLoading) && (LB.data.projects || []).length, null, { timeout: 20000 });
+      // A write that lands after a localStorage copy is planted removes it (a slow runner did that with the 8 MB notebook, S1 failed, and
+      // the records it left behind hung the spell check in B29). So the page stops writing first: a save already scheduled holds the real
+      // _flushLocal, so it is cancelled, and one in flight is waited for.
+      const quiet = () => pg.evaluate(async () => { window._flushLocal = function () {}; window._lsEmergency = function () {}; clearTimeout(_lsT); _lsDirty = false; await _treeLast; });
       try {
         r.counts.S1 = 0;
         await pg.goto(url + (url.includes('?') ? '&' : '?') + '_s1=1', { waitUntil: 'load' }); await ready();
@@ -4728,9 +4733,10 @@ try {
           if (n !== 40) s1('big', `after a reload ${n} of the 40 experiments of a ${big.mb.toFixed(1)} MB notebook came back`);
           // An older build's localStorage tree, newer than IndexedDB, is taken and moved over.
           r.counts.S1++;
+          await quiet();
           await pg.evaluate(() => { const d = JSON.parse(JSON.stringify(LB.data)); Object.keys(d.experiments).filter(k => /^s1_/.test(k)).forEach(k => delete d.experiments[k]);
             d.experiments.S1_OLD = { id: 'S1_OLD', code: 'S1_OLD', title: 'old build', projectId: d.projects[0].id, blocks: [] }; d.updated = Date.now() + 5;
-            window._lsEmergency = function () {}; localStorage.setItem('hub_labbook', JSON.stringify(d)); localStorage.removeItem('hub_labbook_at'); });
+            localStorage.setItem('hub_labbook', JSON.stringify(d)); localStorage.removeItem('hub_labbook_at'); });
           await pg.reload({ waitUntil: 'load' }); await ready(); await pg.waitForTimeout(500);
           const m = await pg.evaluate(async () => ({ has: !!LB.data.experiments.S1_OLD, big: Object.keys(LB.data.experiments).some(k => /^s1_/.test(k)),
             idb: await _treeGet().then(x => !!JSON.parse(x.json).experiments.S1_OLD), ls: localStorage.getItem('hub_labbook') != null }));
@@ -4739,7 +4745,8 @@ try {
           if (m.ls) s1('migrate', 'the localStorage copy was left behind after IndexedDB took it');
           // And an older localStorage copy loses to IndexedDB.
           r.counts.S1++;
-          await pg.evaluate(() => { const d = JSON.parse(JSON.stringify(LB.data)); d.experiments = {}; d.updated = 1; window._lsEmergency = function () {};
+          await quiet();
+          await pg.evaluate(() => { const d = JSON.parse(JSON.stringify(LB.data)); d.experiments = {}; d.updated = 1;
             localStorage.setItem('hub_labbook', JSON.stringify(d)); localStorage.setItem('hub_labbook_at', '1'); });
           await pg.reload({ waitUntil: 'load' }); await ready();
           if (!(await pg.evaluate(() => !!LB.data.experiments.S1_OLD))) s1('older', 'an older localStorage copy replaced the IndexedDB notebook');

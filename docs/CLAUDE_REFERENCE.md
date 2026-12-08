@@ -9731,4 +9731,9 @@ Open: `turboid.s5.3` says to adjust to 200 µL, but the digest at 1% TFA is alre
 - **`tools/invariants.mjs`**: `page.evaluate` has no timeout, so one case that never ended ran the job to its 60-minute cancel with no
   output. Each case is now announced to the driver; 240 s without a new one fails the run naming it (`--stall=`, `--trace`), and
   `ci_retry.sh` gets its second attempt.
+- **The hang itself**: `SpellKit.learnFrom`, run a few seconds after the notebook opens, looked up near words for any unknown word used
+  three times, with no length limit: a lowercase sequence of some thousands of letters froze Labbook. Learning, autocorrect and
+  suggestions now pass over runs longer than `LONG` (SK13). CI got there through S1: on a slow runner the page was still writing S1's
+  8 MB notebook when the test planted its localStorage copy, the finished write removed it, S1 failed and left 40 × 200,000 letters
+  behind, and the page froze in B29. S1 now stops the page writing before it plants, and a stall prints the findings collected so far.
 

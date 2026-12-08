@@ -30,7 +30,8 @@
 //   SK12 it is fast          scanning a 6 000-word page takes well under a frame budget and typing in a long note stays smooth
 //   SK13 a long run is no trap   200,000 characters without a space (a sequence, a pasted key), alone, hyphenated or dotted, are scanned at
 //                            once, and links and addresses beside them are still left alone. (The address pattern's time grew with the square
-//                            of the run: the page hung, and CI cut the Labbook suite at 60 minutes.)
+//                            of the run: the page hung, and CI cut the Labbook suite at 60 minutes.) Learning, autocorrect and
+//                            suggestions pass over such a run too (the same hang, by another door: 2026-12-08).
 //
 //   node tools/spellkit_invariants.mjs [--url=URL] [--page=apps/labbook/x.html] [--kit=path] [--only=SK1,SK7]      exit 1 on any finding
 import fs from 'node:fs';
@@ -63,6 +64,17 @@ if (want('SK13')) {
     let ms = Infinity;
     try { const t0 = Date.now(); vm.runInContext('S.scan(T)', ctx, { timeout: 4000 }); ms = Date.now() - t0; } catch (e) { if (!/timed out/i.test(e.message)) throw e; }
     check('SK13', '100,000 characters without a space (' + name + ') are scanned in under 800 ms', ms < 800, { ms: ms === Infinity ? 'over 4000' : ms });
+  }
+  // Learning the notebook's words, correcting the word just typed and offering suggestions each look up near words, which costs the
+  // square of the length or worse: a lowercase sequence used three times froze the notebook a few seconds after it opened.
+  const seq = { 'one letter': 'y'.repeat(20000), 'DNA': 'acgtgacctg'.repeat(2000) };
+  for (const [name, t] of Object.entries(seq)) {
+    ctx.W = t;
+    for (const [what, code, none] of [['learning', 'S.learnFrom((W + " ").repeat(3))', 0], ['autocorrect', 'S.fix(W, false)', null], ['suggestions', 'S.suggest(W, 5).length', 0]]) {
+      let ms = Infinity, got;
+      try { const t0 = Date.now(); got = vm.runInContext(code, ctx, { timeout: 4000 }); ms = Date.now() - t0; } catch (e) { if (!/timed out/i.test(e.message)) throw e; }
+      check('SK13', `${what} passes over a 20,000-letter run (${name}) in under 800 ms`, ms < 800 && got === none, { ms: ms === Infinity ? 'over 4000' : ms, got });
+    }
   }
   check('SK13', 'a link, www and an address are still left alone, and the typo after them is still found',
     JSON.stringify(miss('see https://exmaple.org/recieve and www.supernatent.com or recieve@dundee.ac.uk then seperate')) === '["seperate"]', miss('see https://exmaple.org/recieve and www.supernatent.com or recieve@dundee.ac.uk then seperate'));
