@@ -9737,3 +9737,10 @@ Open: `turboid.s5.3` says to adjust to 200 µL, but the digest at 1% TFA is alre
   8 MB notebook when the test planted its localStorage copy, the finished write removed it, S1 failed and left 40 × 200,000 letters
   behind, and the page froze in B29. S1 now stops the page writing before it plants, and a stall prints the findings collected so far.
 
+
+## Plate map: compound order and a column with two series (2026-12-08)
+
+HB20261208 (D2B_SEED1, 384, two halves of two-row blocks, series across). Two faults:
+- Compound blocks were numbered row by row (left, right, left, right). `_plBlockOrder`: series across → down the left column of blocks, then the next; series down → left to right; no concentrations → block shape. Used by `_plCpdList` and, for hand-made blocks only, `plateCompoundSlots` (ready-made layouts keep their own numbering). Lumina's `PlateEngine.sortZones` is untouched.
+- The reference block ran its own series, so columns 13–22 held two doses and had no header. `plateColLabelsOf` now writes "1.081 µM / 1 µM" when every block holds one dose in the column (`strict` for the column summary); `_hdrSays` matches either; the editor stands headers upright (`.pl-cl.up`) when one is shared.
+Guards: B22 "block order", PP9 in `tools/plate_png_invariants.mjs` (PS4/PL5 alone accept the key under the plate).

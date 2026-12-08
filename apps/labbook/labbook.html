@@ -1524,6 +1524,7 @@ html.lb-loading body > *{visibility:hidden;}
   background:var(--accent-dim);border-radius:var(--r-1);}
 .pl-corner{width:26px;}
 .pl-cl{display:flex;align-items:flex-end;justify-content:center;font-size:var(--fs-1);font-weight:600;color:var(--text2);padding-bottom:2px;overflow:hidden;white-space:nowrap;line-height:1.25;min-height:16px;box-sizing:border-box;}   /* a header written from the concentrations (µ has a descender) is two staggered rows on a dense plate: each row is as tall as its text */
+.pl-cl.up span{writing-mode:vertical-rl;transform:rotate(180deg);line-height:1;}
 .pl-cltitle{display:flex;align-items:flex-end;justify-content:center;font-size:var(--fs-1);font-weight:700;color:var(--text3);padding-bottom:2px;}
 .pl-gl{display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.3);border-radius:var(--r-1);}
 .pl-gl span{font-size:var(--fs-2);font-weight:700;color:#1a1d2e;background:rgba(255,255,255,.8);border-radius:var(--r-1);padding:1px 7px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -9478,15 +9479,28 @@ function plateShadeMap(p){ var m=new Map(), groups={};
   return m; }
 // Column headers: what was typed over what the wells say. A column whose dosed wells all hold one
 // concentration is headed by it (the same rule Lumina draws its headers by), so a series along the
-// columns needs no "write the headers" step. A plate of one concentration has nothing to read.
-function plateColLabelsOf(p){ var out={}; if(!p) return out; var per={};
+// columns needs no "write the headers" step. A plate of one concentration has nothing to read. Where one
+// block runs its own series (a reference compound dosed from another top), each block still holds one
+// dose per column, and the header names them all, the commonest first: "1.081 µM / 1 µM". `strict`
+// leaves those columns out (the column summary describes one series).
+function plateColLabelsOf(p,strict){ var out={}; if(!p) return out; var per={};
   Object.keys(p.wells||{}).forEach(function(id){ var w=p.wells[id]; if(!w||!w.conc||w.typeId==='blank') return;
     var x=wellRC(id); if(!x) return; var v=_parseConcAny(w.conc); if(!(isFinite(v)&&v>0)) return;
-    var o=per[x.c]||(per[x.c]={n:0,v:{},s:w.conc}); o.n++; o.v[v]=1; });
-  var auto={}, seen={}; Object.keys(per).forEach(function(c){ var o=per[c]; if(o.n>=2&&Object.keys(o.v).length===1){ auto[c]=o.s; seen[Object.keys(o.v)[0]]=1; } });
+    var o=per[x.c]||(per[x.c]={n:0,v:{},b:{}}); o.n++;
+    var h=o.v[v]||(o.v[v]={n:0,s:w.conc,r:x.r,x:v}); h.n++; h.r=Math.min(h.r,x.r);
+    var k=w.groupId?('g:'+w.groupId):('c:'+(w.compound||'')); (o.b[k]=o.b[k]||{})[v]=1; });
+  var auto={}, seen={}; Object.keys(per).forEach(function(c){ var o=per[c], vs=Object.keys(o.v).map(function(k){ return o.v[k]; });
+    if(o.n<2) return;
+    if(vs.length>1){ var bk=Object.keys(o.b); if(strict||vs.length>3||bk.length<2||bk.some(function(k){ return Object.keys(o.b[k]).length>1; })) return; }
+    vs.sort(function(a,b){ return (b.n-a.n)||(a.r-b.r); });
+    auto[c]=vs.map(function(h){ return h.s; }).join(' / '); seen[vs.map(function(h){ return h.x; }).join('/')]=1; });
   if(Object.keys(seen).length>1) Object.keys(auto).forEach(function(c){ out[c]=auto[c]; });
   var ex=p.colLabels||{}; Object.keys(ex).forEach(function(c){ if(ex[c]!=null&&ex[c]!=='') out[c]=ex[c]; });
   return out; }
+// Whether a header already says this: it is the header, or one of the doses a shared header names.
+function _hdrSays(h,v){ if(h==null||v==null||v==='') return false;
+  function n(x){ return String(x).replace(/\s+/g,'').toLowerCase(); }
+  return n(h)===n(v)||String(h).split(' / ').some(function(x){ return n(x)===n(v); }); }
 // What every renderer draws from: the record plus the colours and headers its concentrations give.
 function plateView(p){ if(!p) return p; var v=Object.assign({},p); v.colLabels=plateColLabelsOf(p); v._shW=plateShadeMap(p); return v; }
 // A type's swatch: the colour it paints, or for 'Unused' the hollow ring an unused well is drawn as.
@@ -9581,8 +9595,7 @@ function _plHdrSaysWell(p,c,w){
   if(!w) return false;
   var h=(p.colLabels||{})[c]; if(h==null||h==='') return false;
   var t=plateWellShort(w); if(!t) return false;
-  function n(v){ return String(v).replace(/\s+/g,'').toLowerCase(); }
-  return n(h)===n(t);
+  return _hdrSays(h,t);
 }
 function plateGroupBoxes(p){
   if(!p||!p.groups) return [];
@@ -9851,7 +9864,8 @@ function plateSummary(p){
 // Column headers are part of the record too — "Cols 2–12 · 1000 → 0.02 nM".
 function plateColSummary(p){
   if(!plateHasColLabels(p)) return [];
-  var cl=plateColLabelsOf(p), cols=Object.keys(cl).map(Number).sort(function(a,b){return a-b;});
+  var cl=plateColLabelsOf(p,true), cols=Object.keys(cl).map(Number).sort(function(a,b){return a-b;});
+  if(!cols.length) return [];
   var runs=[], s=cols[0], pv=cols[0];
   for(var i=1;i<cols.length;i++){ if(cols[i]===pv+1) pv=cols[i]; else { runs.push([s,pv]); s=cols[i]; pv=cols[i]; } }
   runs.push([s,pv]);
@@ -10015,7 +10029,7 @@ function plateRowLabelsOf(p){ var out={}; if(!p) return out; var per={};
 function _plAxes(p){ var d=plateDims(p), colL=p.colLabels||{}, rowL=plateRowLabelsOf(p);
   function same(a,b){ return a!=null&&String(a).replace(/\s+/g,'').toLowerCase()===String(b).replace(/\s+/g,'').toLowerCase(); }
   Object.keys(rowL).forEach(function(r){ var adds=false;
-    for(var c=0;c<d.c;c++){ var w=(p.wells||{})[wellIdOf(+r,c)]; if(w&&w.conc&&!same(colL[c],w.conc)) adds=true; }
+    for(var c=0;c<d.c;c++){ var w=(p.wells||{})[wellIdOf(+r,c)]; if(w&&w.conc&&!_hdrSays(colL[c],w.conc)) adds=true; }
     if(!adds) delete rowL[r]; });
   // A label the user wrote beside one row says that row's dose already; it is not headed a second time.
   var side={}; plateEdges(p).items.forEach(function(n){ if((n.side==='l'||n.side==='r')&&n.a===n.b) (side[n.a]=side[n.a]||[]).push(n.text); });
@@ -10026,9 +10040,9 @@ function _plAxes(p){ var d=plateDims(p), colL=p.colLabels||{}, rowL=plateRowLabe
   var colTitle=(p.colTitle&&colKeys.some(function(c){ return /^[\d.,\s]+$/.test(String(colL[c])); }))?String(p.colTitle):'';
   return {colL:colL, rowL:rowL, colKeys:colKeys, colTitle:colTitle, says:function(r,c,w){ if(!w) return false;
     var t=plateWellShort(w);
-    if(t && (same(colL[c],t)||same(rowL[r],t))) return true;
+    if(t && (_hdrSays(colL[c],t)||same(rowL[r],t))) return true;
     if(!w.conc) return false;
-    return same(colL[c],w.conc)||same(rowL[r],w.conc)||sideSays(r,w.conc); }}; }
+    return _hdrSays(colL[c],w.conc)||same(rowL[r],w.conc)||sideSays(r,w.conc); }}; }
 // The compounds a picture has to name: the groups drawn by hand, and every compound the wells carry
 // outside them — a plate whose controls were grouped used to name no compound at all.
 function _plNamedBlocks(p){
@@ -10962,7 +10976,25 @@ function echoFoldIntoPlate(e,dest,fmt){
     cur.echoVol=Math.round(src.vol*100)/100;
   });
 }
-// The compound blocks of a plate map, in the order a person reads the plate. A "slot" is one
+// Which block is compound 1, 2, 3. A series that runs across the columns puts the blocks in columns: down
+// the left column of blocks, then the next. A series that runs down the rows puts them side by side: left to
+// right, then the next band. With no concentration to read, the blocks' shape says it (wider than tall = across).
+function _plBlockOrder(p,items,idsOf){
+  function box(ids){ var r=99, c=99, r1=0, c1=0; ids.forEach(function(id){ var x=wellRC(id); if(!x) return;
+    r=Math.min(r,x.r); c=Math.min(c,x.c); r1=Math.max(r1,x.r); c1=Math.max(c1,x.c); }); return {r:r,c:c,h:r1-r+1,w:c1-c+1}; }
+  var across=0, down=0, wide=0;
+  items.forEach(function(it){ var ids=idsOf(it), rows={}, cols={};
+    ids.forEach(function(id){ var x=wellRC(id), v=((p.wells||{})[id]||{}).conc; if(!x||!v) return;
+      (rows[x.r]=rows[x.r]||{})[v]=1; (cols[x.c]=cols[x.c]||{})[v]=1; });
+    if(Object.keys(rows).some(function(k){ return Object.keys(rows[k]).length>1; })) across++;
+    if(Object.keys(cols).some(function(k){ return Object.keys(cols[k]).length>1; })) down++;
+    var b=box(ids); wide+=b.w>b.h?1:(b.w<b.h?-1:0); });
+  var byCol=(across||down)?across>down:wide>0;
+  return items.map(function(it){ return {it:it, b:box(idsOf(it))}; })
+    .sort(function(x,y){ return byCol?((x.b.c-y.b.c)||(x.b.r-y.b.r)):((x.b.r-y.b.r)||(x.b.c-y.b.c)); })
+    .map(function(x){ return x.it; });
+}
+// The compound blocks of a plate map, in the order the compounds go onto them. A "slot" is one
 // compound: every well that carries the same compound name (a replicate band lower down the plate
 // is the same compound, not a second one), or, for a block that is shaded/dosed but has no name yet,
 // the group it belongs to. Controls, flagged wells and the vehicle are not compounds.
@@ -10979,7 +11011,10 @@ function plateCompoundSlots(p){
     var s=by[key]; if(!s){ s=by[key]={name:nm,gid:w.groupId||null,ids:[]}; out.push(s); }
     s.ids.push(id);
   }
-  if(!out.length) out=_plColumnSlots(p);
+  if(!out.length) return _plColumnSlots(p);
+  // Blocks made by hand follow their own order; a ready-made layout keeps the numbering it was drawn with.
+  if(out.every(function(s){ return s.gid&&p.groups&&p.groups[s.gid]&&p.groups[s.gid].cpd; }))
+    out=_plBlockOrder(p,out,function(s){ return s.ids; });
   return out;
 }
 // A screen plate that draws one compound per column (the D2B 384) names no block: its treatment
@@ -11061,7 +11096,7 @@ function echoAssignSource(expId,res,file,replace){
   }
   function pl0(a){ var o={wells:{}}; a.forEach(function(x){ Object.keys(x.wells).forEach(function(k){ o.wells[k]=1; }); }); return o; }
   var first=slots[0].name||'block 1', last=slots[Math.min(per,n)-1].name||('block '+Math.min(per,n));
-  var msg='Place <b>'+n+' compound'+(n===1?'':'s')+'</b> ('+esc(names[0])+' … '+esc(names[n-1])+') on the <b>'+per+' compound block'+(per===1?'':'s')+'</b> of this plate map ('+esc(first)+' … '+esc(last)+'), in reading order'
+  var msg='Place <b>'+n+' compound'+(n===1?'':'s')+'</b> ('+esc(names[0])+' … '+esc(names[n-1])+') on the <b>'+per+' compound block'+(per===1?'':'s')+'</b> of this plate map ('+esc(first)+' … '+esc(last)+'), in order'
     +(nP>1?(' — <b>'+nP+' assay plates</b> with the same layout, '+per+' compounds each'+((n%per)?(', the last with '+(n%per)):'')):'')
     +'.'+(n<per?(' '+(per-n)+' block'+(per-n===1?'':'s')+' keep their placeholder names.'):'')
     +(dup?(' <b>'+dup+' name'+(dup===1?' is':'s are')+' repeated in the list.</b>'):'')
@@ -11529,7 +11564,7 @@ var PLATE_CARD_WPX_MAX={'6':80,'12':64,'24':48,'48':40,'96':34,'384':18};
 // width and the headers alternate between two rows — evens up, odds down — each one aligned to
 // the edge of its own column, and the space before the unit goes ("12.3nM"). Same rule in the
 // preview and the editor, so the two never disagree about what a header says.
-function _plHdrCompact(t){ return String(t||'').replace(/\s+(?=[µunpmkM]?M$|%$|[pnµum]g\/mL$)/,''); }
+function _plHdrCompact(t){ return String(t||'').split(' / ').map(function(x){ return x.replace(/\s+(?=[µunpmkM]?M$|%$|[pnµum]g\/mL$)/,''); }).join(' / '); }
 function _plHdrCell(ca, ncols, stag, rowBase){
   // returns {row, col:'a/b', align} for column index ca (0-based); rowBase is the first header row
   if(!stag) return {row:rowBase, col:String(ca+1), cls:''};
@@ -12066,7 +12101,9 @@ function plRenderGrid(){ var p=plCur(), host=el('pl-grid'); if(!p||!host) return
   var geo=plEdgeGeo(p,!_plWide(host)), RO=geo.T, CO=geo.Lc;   // rows above and columns before the plate's own: the words beside it, plus one empty tier to write in
   var d=plateDims(p), wpx=_plFitWpx(p,host,geo), fs=Math.max(6,Math.round(wpx/4.2));
   var hasCL=plateHasColLabels(p), h='';
-  var stag=hasCL&&wpx<40;
+  // A column that names two doses ("1.081 µM / 1 µM") is too long to stagger: then every header stands upright.
+  var up=hasCL&&wpx<40&&Object.keys(p.colLabels||{}).some(function(k){ return String(p.colLabels[k]).indexOf(' / ')>=0; });
+  var stag=hasCL&&wpx<40&&!up;
   // Block labels are grid items placed over the wells they span. Once anything is placed
   // explicitly, auto-placed items would flow around it — so every cell states its own position.
   var base=hasCL?(stag?4:3):2, hdrRow=hasCL?(stag?3:2):1;
@@ -12074,7 +12111,8 @@ function plRenderGrid(){ var p=plCur(), host=el('pl-grid'); if(!p||!host) return
   // Optional annotation row above the column numbers (e.g. the nM of each dose column).
   if(hasCL){ h+='<div class="pl-cltitle" style="grid-row:'+(1+RO)+(stag?' / '+(3+RO):'')+';grid-column:'+(1+CO)+';" title="Column header units">'+esc(p.colTitle||'')+'</div>';
     for(var ca=0;ca<d.c;ca++){ var hc=_plHdrCell(ca,d.c,stag,1+RO); var cols=stag?hc.col.split(' / ').map(function(x){ return String(+x+1+CO); }).join(' / '):String(ca+2+CO);
-      h+='<div class="pl-cl'+hc.cls+'" style="grid-row:'+hc.row+';grid-column:'+cols+'">'+esc(stag?_plHdrCompact((p.colLabels||{})[ca]):((p.colLabels||{})[ca]||''))+'</div>'; } }
+      var _hv=(p.colLabels||{})[ca]||'';
+      h+='<div class="pl-cl'+hc.cls+(up?' up':'')+'" style="grid-row:'+hc.row+';grid-column:'+cols+'" title="'+esc(_hv)+'">'+(up?('<span>'+esc(_plHdrCompact(_hv))+'</span>'):esc(stag?_plHdrCompact(_hv):_hv))+'</div>'; } }
   h+='<div class="pl-corner" style="'+at(hdrRow,1)+'" title="Select every well" onclick="plSelectAll()"></div>';
   for(var c=0;c<d.c;c++) h+='<div class="pl-colh" style="'+at(hdrRow,c+2)+'" title="Select column '+(c+1)+'" onmousedown="plSelectCol('+c+',event)">'+(c+1)+'</div>';
   // Wells in a labelled block don't repeat the label — the block writes it once, on top.
@@ -12387,10 +12425,10 @@ function _plIsCtl(p,id){ var w=(p.wells||{})[id]; if(!w) return false;
   if(PLATE_FLAGS.some(function(f){ return w[f.k]; })) return true;
   var t=plateTypes(p).filter(function(x){ return x.id===w.typeId; })[0];
   return !!(t&&/dmso|vehicle|control|blank|untreated|mock|untransf/i.test(t.name||t.id)); }
-// Compound blocks are groups marked as such, numbered in reading order like Lumina's.
+// Compound blocks are groups marked as such, numbered by _plBlockOrder.
 function _plCpdList(p){ var by={};
   Object.keys(p.wells||{}).forEach(function(id){ var g=p.wells[id].groupId; if(g&&p.groups&&p.groups[g]&&p.groups[g].cpd) (by[g]=by[g]||[]).push(id); });
-  var zones=PlateEngine.sortZones(Object.keys(by).map(function(g){ return by[g]; }));
+  var zones=_plBlockOrder(p,PlateEngine.sortZones(Object.keys(by).map(function(g){ return by[g]; })),function(z){ return z; });
   return zones.map(function(z,i){ var g=p.wells[z[0]].groupId; return {gid:g, wells:z, no:i+1, name:(p.groups[g].label||''), named:!!p.groups[g].named}; }); }
 // A block you have not named is "Compound n" by its place, so the numbers follow the plate.
 function _plRenumberCpds(p){ _plCpdList(p).forEach(function(c){
@@ -12578,7 +12616,7 @@ function _expCpdWrite(e,text){ if(_cpdSetupField(e)){ e.setup=e.setup||{}; e.set
 // inside a name ("1,2-propanediol") has no space after it and stays.
 function _cpdNames(text){ var out=[]; PlateEngine.pasteList(text).forEach(function(l){ String(l).split(/\s*;\s*|,\s+/).forEach(function(n){ n=n.trim(); if(n) out.push(n); }); }); return out; }
 function _cpdTidy(text,names){ return PlateEngine.pasteList(text).filter(Boolean).length!==names.length?names.join('\n'):text; }
-// The compounds one plate holds, in reading order: its compound blocks, or — on a layout that carries the compound on the
+// The compounds one plate holds, in block order: its compound blocks, or — on a layout that carries the compound on the
 // wells and has no blocks — the distinct compounds. A name still "Compound n" is not a name.
 function _plSlots(p){ var L=_plCpdList(p);
   if(L.length) return L.map(function(c){ return {gid:c.gid, ids:c.wells, name:c.named?c.name:''}; });

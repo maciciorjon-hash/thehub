@@ -13,6 +13,8 @@
 //   PP6  column concentrations all run one way (all level or all upright)
 //   PP7  title, legend and key start on one left edge
 //   PP8  vehicle wells are not named by a compound a layout left on them (PL8, PS8 the same on paper and on the card)
+//   PP9  a series along the columns heads every one of its columns, and a header names every dose under it: also where one
+//        block runs its own series (the key under the plate said it, the column was blank)
 //
 // The same plates on paper (the PDF record and the bench sheet, printPlateHtml): a third drawing, a table, which printed a 384's
 // doses nowhere, headers over each other, "0.25ug/m" over "L" and a dose beside its row as "3.…". Measured in print media, laid out.
@@ -66,6 +68,23 @@ const res = await page.evaluate(async ({ backup }) => {
   }
   for (let h = 0; h < 2; h++) for (let i = 0; i < 10; i++) p.colLabels[1 + h * 11 + i] = _fmtConc(1000 / Math.pow(3, i));
   cases['two series along the columns'] = p;
+
+  // Two halves of two-row blocks where the last one, a reference, runs its own series: the right-hand columns hold two doses,
+  // one per block, and were headed by nothing.
+  const own = newPlate('384'); own.groups = {}; own.types = L('echo384').build().types;
+  for (let k = 0; k < 14; k++) {
+    const half = k < 7 ? 0 : 1, blk = k % 7, gid = 'h' + k; own.groups[gid] = { label: 'CPD' + (100 + k), cpd: true, named: true };
+    for (let r = 1 + blk * 2; r < 3 + blk * 2; r++) for (let i = 0; i < 10; i++)
+      own.wells[wellIdOf(r, 1 + half * 11 + i)] = { typeId: 'treatment', groupId: gid, compound: 'CPD' + (100 + k), conc: _fmtConc((k === 13 ? 1000 : 1081) / Math.pow(3, i)) };
+  }
+  cases['one block with its own series'] = own;
+  const heads = plateColLabelsOf(own);
+  window.__pp9 = [];
+  for (let c = 0; c < 24; c++) {
+    const doses = [...new Set(Object.keys(own.wells).filter(id => wellRC(id).c === c).map(id => own.wells[id].conc).filter(Boolean))];
+    const h = String(heads[c] || '').split(' / ');
+    if (doses.length && doses.some(v => !h.includes(v))) window.__pp9.push('column ' + (c + 1) + ' holds ' + doses.join(', ') + ' and is headed "' + (heads[c] || '') + '"');
+  }
 
   // A D2B screen after its picklist: a compound per column, the dose down the rows.
   const filled = (top, rowTop) => {
@@ -342,6 +361,7 @@ for (const [width, theme] of [[440, 'light'], [300, 'dark'], [640, 'light']]) {
     return out;
   }, { width, theme }));
 }
+const pp9 = await page.evaluate(() => window.__pp9);
 await browser.close();
 
 if (args.out) {
@@ -351,6 +371,7 @@ if (args.out) {
 let failed = 0;
 res.concat(paper, screen).forEach(r => { if (!r.bad.length) return; failed++; console.log('✗ ' + r.name); r.bad.slice(0, args.all ? 1e9 : 5).forEach(b => console.log('    ' + b)); if (!args.all && r.bad.length > 5) console.log('    … ' + (r.bad.length - 5) + ' more (--all)'); });
 errors.forEach(e => console.log('page error: ' + e));
+if (pp9.length) { failed++; console.log('✗ one block with its own series'); pp9.slice(0, 5).forEach(b => console.log('    PP9 ' + b)); }
 const presets = res.filter(r => r.name.startsWith('preset ')).length;
 if (presets < 10) { console.log('✗ only ' + presets + ' preset plates were built — the check is not looking at them'); failed++; }
 if (screen.length < res.length) { console.log('✗ only ' + screen.length + ' plate cards were measured'); failed++; }

@@ -2120,6 +2120,30 @@ async function suite(opts) {
       if (!junk.error) bad('B22', 'junk', 'an unrelated CSV was accepted');
     });
 
+    // B22c — which block is compound 1, 2, 3: with the series across the columns, down the left column of blocks and then
+    // the next (it went left, right, left, right); with the series down the rows, left to right.
+    if (run('B22')) await guard('B22', 'block order', async () => {
+      const draw = (down) => {
+        const p = newPlate('384'); p.groups = {}; p.types = [{ id: 'dose', name: 'Dose series', color: '#cfe2f3' }];
+        let k = 0;
+        for (let band = 0; band < 3; band++) for (let half = 0; half < 2; half++) {
+          const gid = 'g' + (k++); p.groups[gid] = { label: gid, cpd: true };
+          for (let a = 0; a < 2; a++) for (let i = 0; i < 4; i++) {
+            const r = down ? 1 + band * 4 + i : 1 + band * 2 + a, c = down ? 1 + half * 2 + a : 1 + half * 4 + i;
+            p.wells[wellIdOf(r, c)] = { typeId: 'dose', groupId: gid, conc: _fmtConc(1000 / Math.pow(3, i)) };
+          }
+        }
+        return p;
+      };
+      for (const [name, p, want] of [['series across', draw(false), 'g0,g2,g4,g1,g3,g5'], ['series down', draw(true), 'g0,g1,g2,g3,g4,g5']]) {
+        const typed = _plSlots(p).map(s => s.gid).join();
+        if (typed !== want) bad('B22', name, 'typed names go to blocks ' + typed + ', expected ' + want);
+        _plRenumberCpds(p);
+        const listed = plateCompoundSlots(p).map(s => s.gid).join();
+        if (listed !== want) bad('B22', name, 'a dropped compound list goes to blocks ' + listed + ', expected ' + want);
+      }
+    });
+
     // B22b — the same list on every D2B preset: its 384 plate draws one compound per COLUMN and names no block, so a
     // list was refused with "no plate map with compound blocks" on every D2B experiment (Jon's own picklist, 2026-11-11).
     if (run('B22')) await guard('B22', 'D2B column plate', async () => {
