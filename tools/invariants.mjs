@@ -319,11 +319,13 @@ async function suite(opts) {
   const ONLY = opts.only;
   const out = [];           // {inv, case, msg}
   const counts = {};        // inv → cases checked
-  function run(inv) { return !ONLY || ONLY.includes(inv); }
+  // Where the run is. page.evaluate has no timeout of its own, so the driver is told which case is running and can name a hang.
+  const mark = s => console.debug('@@inv ' + s);
+  function run(inv) { const yes = !ONLY || ONLY.includes(inv); if (yes) mark(inv); return yes; }
   function bad(inv, cs, msg) { out.push({ inv, case: cs, msg }); }
   function tick(inv) { counts[inv] = (counts[inv] || 0) + 1; }
   // One case that throws is a finding for that case, not the end of the run.
-  async function guard(inv, cs, fn) { try { await fn(); } catch (x) { bad(inv, cs, 'threw: ' + String(x && x.message || x)); } }
+  async function guard(inv, cs, fn) { mark(inv + ' ' + cs); try { await fn(); } catch (x) { bad(inv, cs, 'threw: ' + String(x && x.message || x)); } }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // Quiet the app: nothing here should block on a dialog or a toast.
@@ -4567,6 +4569,14 @@ const port = await freePort();
 const srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
 const base = `http://127.0.0.1:${port}/`;
 let failed = 0;
+// A case that never ends fails the run by name after STALL ms without a new one (--stall=<ms>; --trace prints each case).
+const STALL = +args.stall || 240000;
+let at = 'start', atSince = Date.now(), stallTimer = null;
+function here(s) {
+  if (args.trace) console.log(`    [${((Date.now() - atSince) / 1000).toFixed(1)} s] ${at}`);
+  at = s; atSince = Date.now(); clearTimeout(stallTimer);
+  stallTimer = setTimeout(() => { console.log(`\n✗ stalled: ${at} has not finished after ${STALL / 1000} s`); srv.kill(); process.exit(1); }, STALL);
+}
 try {
   await waitHttp(base);
   const urls = args.url ? String(args.url).split(',')
@@ -4579,6 +4589,8 @@ try {
     const pg = await ctx.newPage();
     const errs = [];
     pg.on('pageerror', e => errs.push(String(e && e.message || e)));
+    pg.on('console', m => { const s = m.text(); if (s.startsWith('@@inv ')) here(u + ' ' + s.slice(6)); });
+    here(u + ' loading');
     await pg.goto(url + (url.includes('?') ? '&' : '?') + '_ts=' + Date.now(), { waitUntil: 'load' });
     await pg.waitForFunction(() => window.LB && LB.data && LB.data.presets && Object.keys(LB.data.presets).length && (LB.data.projects || []).length, null, { timeout: 20000 });
     await pg.waitForTimeout(600);
@@ -4588,6 +4600,7 @@ try {
     catch (e) { r = { out: [{ inv: 'harness', case: '-', msg: 'the suite itself threw: ' + String(e && e.message || e).split('\n')[0] }], counts: {}, archive: false, presets: 0 }; }
     // B32 — the Week at a small window: words are not broken, the columns are not crushed.
     if (!ONLY || ONLY.includes('B32')) {
+      here(u + ' B32');
       const b32 = (c, m) => { r.out.push({ inv: 'B32', case: c, msg: m }); };
       try {
         r.counts.B32 = 0;
@@ -4625,6 +4638,7 @@ try {
     }
     // B31 — two windows on one notebook (the same browser profile) keep each other's work. Needs a second page.
     if (!ONLY || ONLY.includes('B31')) {
+      here(u + ' B31');
       const b31 = (c, m) => { r.out.push({ inv: 'B31', case: c, msg: m }); };
       let pg2 = null;
       try {
@@ -4692,6 +4706,7 @@ try {
     // back after a reload; a tree an older build left in localStorage is carried over; of the
     // two copies the newer wins. Needs reloads, so it runs here rather than inside the suite.
     if (!ONLY || ONLY.includes('S1')) {
+      here(u + ' S1');
       const s1 = (c, m) => { r.out.push({ inv: 'S1', case: c, msg: m }); };
       const ready = () => pg.waitForFunction(() => window.LB && !(typeof _localLoading !== 'undefined' && _localLoading) && (LB.data.projects || []).length, null, { timeout: 20000 });
       try {
@@ -4733,6 +4748,7 @@ try {
     }
     // B29 — on a short window every dialog keeps its footer. Needs the window resized, so it runs here.
     if (!ONLY || ONLY.includes('B29')) {
+      here(u + ' B29');
       const b29 = (c, m) => { r.out.push({ inv: 'B29', case: c, msg: m }); };
       try {
         r.counts.B29 = 0;
@@ -4780,6 +4796,6 @@ try {
     await ctx.close();
   }
   await browser.close();
-} finally { srv.kill(); }
+} finally { clearTimeout(stallTimer); srv.kill(); }
 console.log(failed ? `\n${failed} finding(s).` : '\nAll invariants hold.');
 process.exit(failed ? 1 : 0);

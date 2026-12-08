@@ -3133,6 +3133,8 @@ if (run('E82')) await guard('E82', async () => {
 // still read, so only a CSV with the Echo's "Destination Well" column counts as the wrong thing in the reader box.
 if (run('E83')) await guard('E83', async () => {
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }); const q = await c.newPage(); const errs = []; q.on('pageerror', e => errs.push(e.message));
+  // The reader box reads a CSV before it can say what it is. Reading is slowed here, so a check that waits a fixed time and not for the drop fails every run.
+  await q.addInitScript(() => { const read = Blob.prototype.text; Blob.prototype.text = async function () { await new Promise(r => setTimeout(r, 200)); return read.call(this); }; });
   await q.goto('file://' + FILE); await q.waitForTimeout(1200);
   const R = await q.evaluate(async () => {
     await _ensureTestData();
@@ -3141,7 +3143,7 @@ if (run('E83')) await guard('E83', async () => {
     const echoF = n => new File([echoTxt], n, { type: 'text/csv' });
     const rdrF = n => new File([Uint8Array.from(atob(_TEST_READERS[0].b64), ch => ch.charCodeAt(0))], n, { type: mime });
     const ownCsv = new File(['A,B\n1,2\n'], 'plate_values.csv', { type: 'text/csv' });
-    const drop = async (zone, files) => { const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); document.getElementById(zone).dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 120)); };
+    const drop = async (zone, files) => { const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); const z = document.getElementById(zone); z.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); await z.dropped; await new Promise(r => setTimeout(r, 20)); };
     const reset = () => { echoFile = null; echoFiles = []; readerFiles = {}; _wpClose(); };
     const note = () => { const o = document.getElementById('wp-overlay'); return o ? { title: o.querySelector('#wp-title').textContent, text: o.querySelector('#wp-body').textContent, n: document.querySelectorAll('#wp-overlay').length, dlg: !!o.querySelector('[role=dialog][aria-modal=true]') } : null; };
     const o = {};
@@ -3769,6 +3771,10 @@ if (run('E94')) await guard('E94', async () => {
       if (w === 1920 && t !== 'scatter') check('E94', t + ' is a single line on a wide screen', m.h <= 52, m);
     }
   }
+  // Many controls share the row, so each is named by its own label (Unit, X, Y and Group all read as the plot-type buttons).
+  await q.evaluate(() => switchPlotType('scatter')); await q.waitForTimeout(250);
+  const names = await q.evaluate(() => ['sc-xunit', 'sc-x', 'sc-y', 'sc-prot'].map(id => document.getElementById(id).getAttribute('aria-label')));
+  check('E94', 'the scatter menus are named by their own labels', names.join('|') === 'Unit|X|Y|Group', names);
 });
 
 await browser.close();

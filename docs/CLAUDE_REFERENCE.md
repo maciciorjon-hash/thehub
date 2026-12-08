@@ -9720,3 +9720,15 @@ A run holding Archive `turboid` stages gets one panel above the first of them (`
 "+ note" on a protocol step stored `_openNote` on the block and drew a stored `<br>`: a note box could not be closed. Now the open box is session state, an empty one goes on blur, × removes a written one (⌘Z).
 
 Open: `turboid.s5.3` says to adjust to 200 µL, but the digest at 1% TFA is already about 290 µL (the calculator loads 350). Asked Jon; the step is unchanged.
+
+## CI green again: ledger, E83, a hang that now has a name (2026-12-08)
+
+- **Ledger (Echo Plots)**: after the one-row toolbar, `armNames` named Unit/X/Y/Group after the first label-like thing in `.strow`
+  ("ScatterViolin plotSelectivity"). A control's own preceding label now comes first (E94). The other four entries were renames or a
+  control shown only when it has something to clear; pruned.
+- **E83**: the reader box reads a dropped CSV before it can say what it is, and the check waited 120 ms. `setupDrop` keeps the handler's
+  promise on `zone.dropped`; the check awaits it, with `Blob.text` slowed 200 ms so a fixed wait cannot pass.
+- **`tools/invariants.mjs`**: `page.evaluate` has no timeout, so one case that never ended ran the job to its 60-minute cancel with no
+  output. Each case is now announced to the driver; 240 s without a new one fails the run naming it (`--stall=`, `--trace`), and
+  `ci_retry.sh` gets its second attempt.
+

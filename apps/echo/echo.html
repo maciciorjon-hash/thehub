@@ -3779,7 +3779,7 @@ function setupDrop(zoneId, inputId, onFiles) {
   const input = document.getElementById(inputId);
   zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
-  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag'); onFiles(e.dataTransfer.files); });
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag'); zone.dropped = onFiles(e.dataTransfer.files); });   // the reader box reads files first: `dropped` settles when it has
   input.addEventListener('change', () => onFiles(input.files));
 }
 // ── Files dropped in the wrong box ───────────────────────────────────────────────────────────────────────────
@@ -17840,6 +17840,7 @@ ctxApp(null, { acts: [
       if (el.tagName === 'CANVAS') return;
       if (nameOf(el)) return;
       let n = el.getAttribute('title') || el.getAttribute('data-tip') || el.getAttribute('placeholder') || '';
+      if (!n && el.previousElementSibling && el.previousElementSibling.matches('label, .flbl, .lbl')) n = el.previousElementSibling.textContent.trim();   // its own label first: a toolbar row holds many
       if (!n) { const lbl = el.closest('.field, label, .opt, .strow, .sc-ctl, td'); const t = lbl && (lbl.querySelector('label, .flbl, .lbl, span') || lbl); n = t ? (t.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) : ''; }
       if (!n && el.tagName === 'BUTTON') n = (el.getAttribute('onclick') || '').replace(/\(.*$/, '').replace(/([A-Z])/g, ' $1').toLowerCase().trim();
       if (n) el.setAttribute('aria-label', n);
