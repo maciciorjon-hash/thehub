@@ -396,7 +396,7 @@ Settings › Appearance › Theme: **Default** (each app's own stylesheet, every
 
 - A theme is a set of rules under `<html data-skin="…">`, in `tools/themekit/`, carried everywhere by `tools/sync_themekit.py`. Never write theme rules inside an app.
 - A theme changes the look (colour, labels, tiles, tabs, cards). Controls stay where they are: one layout to build and test.
-- Screen only: print, PDF preview and exported figures are the same in every theme.
+- Screen only: printing is the same in every theme. A chart saved as drawn on screen ("Plot as image") takes the theme's colours, as it does in dark mode.
 - A new heading or tab class that should be written on tape is added to `tools/themekit/theme.css`. The family colour of an app is in `APPS` in the sync script.
 - Default's app tiles carry the app's hue at 22 % (28 % dark); no two apps share a hue.
 - `tools/theme_invariants.mjs` TH1–TH7.
