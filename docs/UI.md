@@ -390,6 +390,19 @@ their warm glyphs on purpose.
 
 ---
 
+## Themes (2026-12-08)
+
+Settings › Appearance › Theme: **Default** (each app's own stylesheet, everything in this document) or **Tape** (lab labelling tape). A third is open.
+
+- A theme is a set of rules under `<html data-skin="…">`, in `tools/themekit/`, carried everywhere by `tools/sync_themekit.py`. Never write theme rules inside an app.
+- A theme changes the look (colour, labels, tiles, tabs, cards). Controls stay where they are: one layout to build and test.
+- Screen only: print, PDF preview and exported figures are the same in every theme.
+- A new heading or tab class that should be written on tape is added to `tools/themekit/theme.css`. The family colour of an app is in `APPS` in the sync script.
+- Default's app tiles carry the app's hue at 22 % (28 % dark); no two apps share a hue.
+- `tools/theme_invariants.mjs` TH1–TH7.
+
+---
+
 ## Control strips (2026-12-03)
 
 A toolbar, an options panel or a row of fields reads as one thing. `tools/controls_invariants.mjs` measures it on every tab of every app (CT1–CT8).

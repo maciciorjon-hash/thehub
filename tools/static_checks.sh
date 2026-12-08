@@ -36,6 +36,7 @@ run "Chart editor kit"                "$PY" tools/sync_chartkit.py --check
 run "Multi-plate reader kit"          "$PY" tools/sync_reader_plates.py --check
 run "Setup dialog kit"                 "$PY" tools/sync_setupkit.py --check
 run "Menu kit"                         "$PY" tools/sync_menukit.py --check
+run "Theme kit"                        "$PY" tools/sync_themekit.py --check
 run "Plate kit"                        "$PY" tools/sync_platekit.py --check
 run "History kit"                      "$PY" tools/sync_historykit.py --check
 run "New-analysis kit"                 "$PY" tools/sync_newkit.py --check
