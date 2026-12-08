@@ -82,6 +82,11 @@
 //                           and a gel sent from Blueprint lands there. Lysis is RIPA + protease inhibitors + benzonase wherever a western or TurboID run lyses
 //   L39 a step says what to do  No step of a preset or of the step library carries an explanation ("so the vehicle is matched", "goes on now", "get nothing",
 //                           "note the start time"…), and the TurboID run is MLN4924 3 h, then biotin 1 h
+//   L42 the pulldown set-up  A run holding the Archive turboid stages has one panel above them: the 8 KingFisher plates, the solutions to make (40 samples,
+//                           ×1.1: 17.6 mL Binding/Wash, 52.8 mL NP-40, 35.2 mL NaCl, 8.8 mL TEAB) and the sample numbers from the plate maps (bait 1–24, control 25–40, left
+//                           to right, top row first, so one condition is 1, 7, 13, 19). A typed box is followed by the unticked steps and their plate table, a ticked step keeps its
+//                           numbers, and a number typed on a step comes back to the panel.
+//   L43 a note can be taken back  "+ note" on a protocol step: left empty it goes, an empty one stored before is not drawn, and × removes a written one (⌘Z brings it back).
 //
 //   node tools/labbook_audit_invariants.mjs [--url=URL] [--only=L1,L3]
 //   L31 the setup asks about the run  Edit setup opens on what the steps use (a setup saved earlier that said 10 plates beside a seeding step of 8 opened
@@ -1391,8 +1396,66 @@ try {
     if (r.mln !== 3 || r.bio !== 1 || r.w !== 180 || !/Incubate \{\{c\.wait\}\}/.test(r.txt) || !/Incubate/.test(r.bt)) bad('L39', `TurboID: MLN ${r.mln} h (wait ${r.w}), biotin ${r.bio} h: ${r.txt} | ${r.bt}`);
     errs.forEach(m => bad('L39', 'page error: ' + m)); await ctx.close();
   }
+  // ── L42, L43 ──
+  if (run('L42') || run('L43')) {
+    counts.L42 = 1;
+    const arc = fs.readFileSync(path.join(ROOT, 'apps/archive/archive.html'), 'utf8');
+    const from = arc.indexOf('var PROTOCOL_DATA = ') + 'var PROTOCOL_DATA = '.length;
+    const proto = JSON.parse(arc.slice(from, arc.indexOf('\n', from)).replace(/;\s*$/, '')).turboid;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async stages => {
+      const P = LB.data.projects.find(p => (p.sections || []).length), key = 'PR_TURBOID', tpl = LB.data.presets[key];
+      const before = Object.keys(LB.data.experiments);
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: todayStr(), type: 'PR', title: 't', code: 'AU_L42', setup: Object.assign(setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup))), plate: true });
+      const e = Object.values(LB.data.experiments).find(x => before.indexOf(x.id) < 0);
+      stages.forEach(st => { const b = { id: uid(), date: addDays(todayStr(), 1), dayOffset: 1, title: st.name, proto: { pid: 'turboid', stageId: st.id, v: 8, body: JSON.parse(JSON.stringify(st.body)) }, params: {}, stepNotes: {}, stepDone: {}, html: '', done: false }; refreshProtoHtml(b); e.blocks.push(b); });
+      const S = id => e.blocks.find(b => b.proto && b.proto.stageId === id);
+      S('s2').done = true;
+      openExp(e.id); await new Promise(r => setTimeout(r, 400));
+      const panel = () => document.getElementById('pd-' + e.id);
+      const make = () => panel().querySelector('[data-pdmake]').textContent;
+      const amounts = () => Array.from(panel().querySelectorAll('[data-pdmake] .cc-amt'), n => n.textContent);
+      const type = (k, v) => { const i = panel().querySelector('[data-pdk="' + k + '"]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+      const out = { panels: document.querySelectorAll('.pdset').length, plates: panel() ? panel().querySelectorAll('.pd-plates tr').length - 1 : 0, first: amounts().slice(0, 5),
+        above: !!(panel() && panel().nextElementSibling && panel().nextElementSibling.id === 'blk-' + S('s1').id) };
+      out.nums = pdSampleGroups(e).map(g => ({ name: g.name, col0: g.reps.map(r => r.nums['$' + g.cols[0].key][0]), rows: g.reps.map(r => r.ids.map((_, i) => g.cols.map(c => r.nums['$' + c.key][0])[i])) }));
+      out.stored0 = e.pulldown === undefined;
+      type('kf3', '300'); out.np40 = amounts()[1]; out.table = S('s3').proto.body.find(x => x.t === 'table').rows[2][2];
+      type('tk-maxvol', '300'); out.s1 = JSON.stringify(S('s1').params); out.s1text = document.getElementById('blk-' + S('s1').id).querySelector('input.pchip') ? Array.from(document.getElementById('blk-' + S('s1').id).querySelectorAll('input.pchip'), i => i.value) : [];
+      type('tk-bead', '40'); out.done = JSON.stringify(S('s2').params); out.table2 = S('s3').proto.body.find(x => x.t === 'table').rows[1][2];
+      type('tk-maxvol', '350'); out.back = JSON.stringify(S('s1').params);
+      setProtoParam(S('s3').id, 'teabVol', 'value', '150'); await new Promise(r => setTimeout(r, 200));
+      out.mirror = panel().querySelector('[data-pdk="tk-teab"]').value; out.dttVol = (S('s4').params.dttVol || {}).value; out.teab = amounts()[3];
+      // L43
+      const s1 = S('s1'), sid = s1.proto.body.find(x => x.t === 'steps').items[0].id;
+      const boxes = () => document.querySelectorAll('#blk-' + s1.id + ' .pstep-notew').length;
+      s1.stepNotes[sid] = '<br>'; s1._openNote = sid; renderEditor(); out.ghost = boxes();
+      addProtoNote(s1.id, sid); await new Promise(r => setTimeout(r, 120)); out.opened = boxes();
+      const note = () => document.querySelector('#blk-' + s1.id + ' .pstep-note');
+      note().focus(); note().blur(); out.left = boxes(); out.leftStored = sid in s1.stepNotes;
+      addProtoNote(s1.id, sid); await new Promise(r => setTimeout(r, 120));
+      note().innerHTML = 'vortex gently'; note().dispatchEvent(new Event('input', { bubbles: true })); note().blur(); out.kept = boxes();
+      const x = document.querySelector('#blk-' + s1.id + ' .pstep-notex'); if (x) x.click(); out.removed = boxes(); out.removedStored = sid in LB.data.experiments[e.id].blocks.find(b => b.id === s1.id).stepNotes;
+      lbUndo(); await new Promise(r => setTimeout(r, 200)); out.undone = (LB.data.experiments[e.id].blocks.find(b => b.id === s1.id).stepNotes || {})[sid];
+      return out;
+    }, proto.stages);
+    const j = JSON.stringify;
+    if (r.panels !== 1 || r.plates !== 8 || !r.above) bad('L42', `panel: ${r.panels} of them, ${r.plates} plates, above the first stage ${r.above}`);
+    if (j(r.first) !== j(['17.6 mL', '52.8 mL', '35.2 mL', '8.8 mL', '1.3 mL'])) bad('L42', 'solutions for 40 samples ×1.1: ' + j(r.first));
+    if (r.nums.length !== 2 || j(r.nums[0].col0) !== j([1, 7, 13, 19]) || j(r.nums[1].col0) !== j([25, 29, 33, 37]) || j(r.nums[0].rows[1]) !== j([7, 8, 9, 10, 11, 12])) bad('L42', 'sample numbers: ' + j(r.nums));
+    if (!r.stored0) bad('L42', 'opening the run stored a set-up nobody typed');
+    if (r.np40 !== '48.4 mL' || r.table !== '300 / 400 / 400 µL') bad('L42', `Plate 3 at 300 µL: ${r.np40}, table "${r.table}"`);
+    if (!/"lysateMaxVol":\{"value":300/.test(r.s1) || !/"lysateVol":\{"value":400/.test(r.s1) || r.s1text.indexOf('300') < 0) bad('L42', 'the Lysate step does not follow the box: ' + r.s1 + ' ' + j(r.s1text));
+    if (r.done !== '{}' || !/^340 µL/.test(r.table2)) bad('L42', `beads 40 µL: the ticked step ${r.done}, Plate 2 "${r.table2}"`);
+    if (r.back !== '{}') bad('L42', 'back to the protocol’s number, the step still says it was changed: ' + r.back);
+    if (r.mirror !== '150' || r.dttVol !== 7.9 || r.teab !== '6.6 mL') bad('L42', `150 µL TEAB typed on the step: box ${r.mirror}, DTT ${r.dttVol} µL, TEAB ${r.teab}`);
+    if (r.ghost !== 0) bad('L43', 'an empty note stored before is drawn');
+    if (r.opened !== 1 || r.left !== 0 || r.leftStored) bad('L43', `an empty note: opened ${r.opened}, after leaving ${r.left}, stored ${r.leftStored}`);
+    if (r.kept !== 1 || r.removed !== 0 || r.removedStored || r.undone !== 'vortex gently') bad('L43', `a written note: kept ${r.kept}, after × ${r.removed} (stored ${r.removedStored}), undone "${r.undone}"`);
+    errs.forEach(m => bad('L42', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

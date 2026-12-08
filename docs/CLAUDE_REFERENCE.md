@@ -9703,3 +9703,11 @@ row / column a plate-chemistry compound is named by, plus the split (several com
   without a well are counted on the chart. Storage key `echoViolinV2` (groups carried over from V1).
 - **Guards**: E90 (wells read / gene names not), E91 (default view, menu order), E94 (a line breaks only when the next control does not
   fit; nothing under the plot). Not yet tried on a real screen.
+
+## Labbook: TurboID pulldown set-up and sample numbers; a note can be removed (2026-12-08, L42, L43)
+
+A run holding Archive `turboid` stages gets one panel above the first of them (`pdPanelHtml`, derived at render time, nothing stored until a box is typed in, `e.pulldown.v`): 8 KingFisher plates with per-plate volumes, every solution to make (×excess), sample numbers read from the plate maps (`pdSampleGroups`: line, then replicate plate, then left to right / top row first; bait 1–24, control 25–40) and the amounts of the other steps. Boxes are named after Archive's `tk-*`, so a step param's `calc` expression is evaluated against them (`_pdFollow`): only unticked stages move, plus their plate table, two notes and any Archive calculator on them; a chip or Archive box typed on a step comes back to the panel. The sample tables also print with the first pulldown step.
+
+"+ note" on a protocol step stored `_openNote` on the block and drew a stored `<br>`: a note box could not be closed. Now the open box is session state, an empty one goes on blur, × removes a written one (⌘Z).
+
+Open: `turboid.s5.3` says to adjust to 200 µL, but the digest at 1% TFA is already about 290 µL (the calculator loads 350). Asked Jon; the step is unchanged.

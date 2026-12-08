@@ -616,6 +616,11 @@ img.wb-map{display:block;max-width:100%;max-height:340px;margin:6px 0;border-rad
 .pstep-noteb:hover{color:var(--accent-ink);}
 .pstep-note{margin:3px 0 6px;padding:6px 10px;border-left:2px solid var(--accent);
   background:var(--surface2);border-radius:0 4px 4px 0;font-size:var(--fs-3);min-height:1.4em;}
+.pstep-notew{display:flex;align-items:flex-start;gap:4px;margin:3px 0 6px;}
+.pstep-notew>.pstep-note{flex:1 1 auto;min-width:0;margin:0;}
+.pstep-notex{flex:0 0 28px;width:28px;height:28px;padding:0;background:none;border:none;color:var(--text3);font-size:var(--fs-4);cursor:pointer;border-radius:var(--r-1);}
+.pstep-notex:hover{color:var(--danger);background:var(--surface2);}
+.psteps>li:has(>.pstep-notew) .pstep-noteb{display:none;}
 .pblk-note{margin-top:4px;}
 .pblk-note-lbl{font-size:var(--fs-2);font-weight:600;color:var(--text3);}
 .pblk-note:has(>.rt:empty)>.pblk-note-lbl{display:none;}
@@ -2293,6 +2298,21 @@ details.pl-sec>*:not(summary):last-child{padding-bottom:11px;}
 .bench-inputs .cc-hd{margin:0;min-height:28px;}
 .bench-inputs .blk-calc.open .cc-inputs{margin-top:8px;}
 .bench-inputs .cc-recipe:empty{display:none;}
+/* Pulldown set-up: its boxes inside tables are the size of the ones above them. */
+.pdset:not(.open)>.pd-body{display:none;}
+.pdset .pd-body>.cc-inputs{display:grid;}
+.pdset .cc-inputs.pd-top{grid-template-columns:repeat(2,minmax(0,160px));margin-top:8px;}
+.pdset .cc-grp{margin:14px 0 4px;}
+.pd-body .cc-tbl td,.pd-body .cc-tbl th{padding-top:4px;padding-bottom:4px;vertical-align:middle;}
+.pd-body .cc-tbl input{width:80px;box-sizing:border-box;min-height:28px;border:1px solid var(--border2);background:var(--surface);color:var(--text);border-radius:var(--r-1);padding:3px 7px;font-family:var(--sans);font-size:var(--fs-3);}
+.pd-two{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px;}
+.pd-two i{font-style:normal;color:var(--text3);font-size:var(--fs-2);}
+.pd-body .cc-amt{white-space:nowrap;}
+.pd-nums{width:auto;min-width:60%;}
+.pd-nums caption{text-align:left;font-weight:600;padding:2px 0;}
+.pd-nums td,.pd-nums th{text-align:center;padding-left:6px;padding-right:6px;}
+.pd-body .pd-nums th{white-space:normal;}
+.pd-nums tr>th:first-child{text-align:left;}
 .cc-more{width:28px;height:28px;min-height:28px;padding:0;margin:0;display:inline-flex;align-items:center;justify-content:center;background:none;border-color:transparent;}
 .cc-more svg{width:15px;height:15px;}
 /* No boxes to tick inside a step: a checklist left in an older experiment reads as a list. */
@@ -7546,6 +7566,197 @@ function _wbFromTpl(tpl,setup){ var out=[];
     if(!each.length) each=[''];
     each.forEach(function(n){ var o=JSON.parse(JSON.stringify(r)); o.ab=n.replace(/^\s*\(/,'(').trim(); out.push(o); }); });
   return out; }
+// ── Pulldown set-up (TurboID, Jon 2026-12-08) ────────────────────────────────────────────────
+// A run that holds the Archive `turboid` stages gets one panel above the first of them: the 8 KingFisher plates with their volumes,
+// every solution to make before starting, the sample numbers read from the plate maps, and the amounts of the other steps. The panel is
+// derived from the run (nothing is stored until a box is typed in, in e.pulldown.v); a typed box is followed by the unticked steps and by
+// their Archive calculators. A ticked step keeps its numbers. The boxes are named after Archive's (tk-*), which is what a step's
+// `calc` expression quotes.
+var PD_DEF={n:'',ex:1.1,'tk-ug':350,'tk-maxvol':350,'tk-inputul':100,'tk-bead':30,'tk-nwash':2,'tk-washvol':200,
+  kf3:400,kf4:400,kf5:400,kf6:400,kf7:400,'tk-teab':200,
+  'tk-dttmm':5,'tk-dttmg':7.7,'tk-dttvialul':500,'tk-iaamm':10,'tk-iaamg':9.3,'tk-iaavialul':500,'tk-tryp':25,'tk-vialug':100,'tk-vialul':1000,
+  'tk-load':350,'tk-acn':200,'tk-eq':800,'tk-w1':800,'tk-w2':200,'tk-elu':400,'tk-fa':40};
+var PD_GROUPS=[
+  ['Lysate',[['tk-ug','Protein per sample (µg)'],['tk-maxvol','Lysate onto the beads (µL)'],['tk-inputul','Kept for western blots (µL)']]],
+  ['Streptavidin beads',[['tk-bead','Bead slurry per sample (µL)'],['tk-nwash','Washes before use'],['tk-washvol','Binding/Wash Buffer per wash (µL)']]],
+  ['On-bead reduction, alkylation and digestion',[['tk-dttmm','DTT, final (mM)'],['tk-dttmg','DTT per vial (mg)'],['tk-dttvialul','Water per DTT vial (µL)'],['tk-iaamm','IAA, final (mM)'],['tk-iaamg','IAA per vial (mg)'],['tk-iaavialul','100 mM TEAB per IAA vial (µL)'],
+    ['tk-tryp','Trypsin solution per well (µL)'],['tk-vialug','Trypsin per vial (µg)'],['tk-vialul','100 mM TEAB per trypsin vial (µL)']]],
+  ['Acidify and desalt on a Sep-Pak tC18 plate',[['tk-acn','Acetonitrile to wet (µL)'],['tk-eq','0.1% TFA to equilibrate (µL)'],['tk-load','Sample to load (µL)'],['tk-w1','First wash (µL)'],['tk-w2','Second wash (µL)'],['tk-elu','Elution (µL)'],['tk-fa','5% formic acid per sample (µL)']]]];
+function _pdStages(e){ return (e&&e.blocks||[]).filter(function(b){ return (b.proto&&b.proto.pid==='turboid'); }); }
+function _pdAnchor(e){ var L=_pdStages(e); return L.filter(function(b){ return b.proto.stageId==='s1'; })[0]||L[0]||null; }
+function _pdNum(x){ if(x===''||x==null) return null; var n=+x; return isFinite(n)&&n>=0?n:null; }
+function _pdTyped(e){ var v=(e&&e.pulldown&&e.pulldown.v)||{}, o={};
+  Object.keys(v).forEach(function(k){ var n=_pdNum(v[k]); if(n!=null) o[k]=n; });
+  if(o['tk-teab']!=null) o['tk-beadvol']=o['tk-teab'];   // the beads are digested in the TEAB of Plate 8
+  return o; }
+// What the run says before the panel is typed in: the protocol's amounts, then its Archive calculators, then a number typed on a step.
+function _pdVals(e){
+  var v={}; Object.keys(PD_DEF).forEach(function(k){ v[k]=PD_DEF[k]; });
+  var take=function(k,x){ var n=_pdNum(x); if(n!=null&&v[k]!==undefined) v[k]=n; };
+  _pdStages(e).forEach(function(b){
+    if(b.calc&&b.calc.kind==='archive'&&b.calc.pid==='turboid'){ var I=b.calc.inputs||{};
+      Object.keys(I).forEach(function(k){ take(k,I[k]); }); take('ex',I['tk-ex2']);
+      if(_pdNum(I['tk-wellvol'])!=null) ['kf3','kf4','kf5','kf6','kf7'].forEach(function(k){ take(k,I['tk-wellvol']); }); }
+    var P=_paramKeys(b.proto.body);
+    Object.keys(b.params||{}).forEach(function(k){ var m=/^\{(tk-[a-z0-9]+)\}$/.exec((P[k]||{}).calc||''); if(m&&!b.params[k].pd) take(m[1],b.params[k].value); }); });
+  var T=_pdTyped(e); Object.keys(T).forEach(function(k){ v[k]=T[k]; });
+  v['tk-beadvol']=v['tk-teab'];
+  var wells=0; expPlates(e).forEach(function(p){ wells+=_pdWells(p).length; });
+  v.nAuto=wells||_pdNum((e.setup||{}).nSamples)||0;
+  v.n=_pdNum(v.n)!=null&&v.n!==''?+v.n:v.nAuto;
+  return v; }
+function _pdCalc(v){
+  var o={}, n=v.n, k=n*v.ex;
+  o.slurry=v['tk-bead']*k; o.bw=v['tk-nwash']*v['tk-washvol']*k;
+  o.np40=(v.kf3+v.kf4+v.kf5)*k; o.nacl=(v.kf6+v.kf7)*k; o.teab50=v['tk-teab']*k;
+  var dS=v['tk-dttmg']/154.25/v['tk-dttvialul']*1e6, iS=v['tk-iaamg']/184.96/v['tk-iaavialul']*1e6;
+  o.dtt=dS>v['tk-dttmm']?v['tk-dttmm']*v['tk-teab']/(dS-v['tk-dttmm']):0;
+  o.iaa=iS>v['tk-iaamm']?v['tk-iaamm']*(v['tk-teab']+o.dtt)/(iS-v['tk-iaamm']):0;
+  var vials=function(per,size){ return size>0&&per>0?Math.ceil(per*k/size-1e-9):0; };
+  o.dttVials=vials(o.dtt,v['tk-dttvialul']); o.iaaVials=vials(o.iaa,v['tk-iaavialul']); o.trypVials=vials(v['tk-tryp'],v['tk-vialul']);
+  o.teab100=o.iaaVials*v['tk-iaavialul']+o.trypVials*v['tk-vialul'];
+  o.digest=v['tk-teab']+o.dtt+o.iaa+v['tk-tryp'];
+  o.acid=o.digest/9; o.acidified=o.digest+o.acid; o.topUp=v['tk-load']-o.acidified;
+  o.tfa10=o.acid*k; o.tfa1=Math.max(0,o.topUp)*k;
+  o.acn=v['tk-acn']*k; o.tfa01=(v['tk-eq']+v['tk-w1']+v['tk-w2'])*k; o.elu=v['tk-elu']*k; o.fa=v['tk-fa']*k;
+  o.bind=v['tk-maxvol']+v['tk-bead'];
+  return o; }
+function _pdV(ul){ return ul>=1000?(nfmt(Math.round(ul/100)/10)+' mL'):(nfmt(Math.round(ul*10)/10)+' µL'); }
+function _pdBox(e,key,val,label){ return '<input type="number" min="0" step="any" data-pdk="'+key+'" aria-label="'+esc(label)+'" value="'+esc(String(val))+'"'
+  +(expClosed(e)?' disabled':'')+' oninput="pdUpd(\''+e.id+'\',\''+key+'\',this.value)">'; }
+// The 8 plates, in their positions on the KingFisher Flex.
+var PD_PLATES=[
+  ['1','Empty: holds the tip comb'],['2','Lysate + equilibrated beads'],
+  ['3','50 mM Tris-HCl + 0.5% NP-40','kf3'],['4','50 mM Tris-HCl + 0.5% NP-40','kf4'],['5','50 mM Tris-HCl + 0.5% NP-40','kf5'],
+  ['6','50 mM Tris-HCl + 150 mM NaCl','kf6'],['7','50 mM Tris-HCl + 150 mM NaCl','kf7'],['8','50 mM TEAB (bead collection)','tk-teab']];
+function _pdPlateTotal(v,key){ return _pdV(v[key]*v.n*v.ex); }
+function _pdPlatesHtml(e,v){
+  return '<div class="cc-tblwrap"><table class="cc-tbl pd-plates"><tr><th>Plate</th><th>Contents</th><th>Per well (µL)</th><th>For all wells</th></tr>'
+    +PD_PLATES.map(function(p){ var per='—', tot='—';
+      if(p[0]==='2'){ per='<span class="pd-two">'+_pdBox(e,'tk-maxvol',v['tk-maxvol'],'Lysate per well in Plate 2 (µL)')+'<i>lysate</i>'
+          +_pdBox(e,'tk-bead',v['tk-bead'],'Bead slurry per well in Plate 2 (µL)')+'<i>beads</i></span>';
+        tot='<span data-pdt="bind">'+nfmt(v['tk-maxvol']+v['tk-bead'])+' µL in each well</span>'; }
+      else if(p[2]){ per=_pdBox(e,p[2],v[p[2]],'Plate '+p[0]+' per well (µL)'); tot='<span data-pdt="'+p[2]+'">'+_pdPlateTotal(v,p[2])+'</span>'; }
+      return '<tr><td>'+p[0]+'</td><td>'+p[1]+'</td><td>'+per+'</td><td>'+tot+'</td></tr>'; }).join('')+'</table></div>'; }
+function _pdMakeHtml(e,v){
+  var o=_pdCalc(v), vial=function(n){ return n+' vial'+(n===1?'':'s'); };
+  var rows=function(head,list){ return '<tr><th>'+head+'</th><th>Make</th><th>For</th></tr>'+list.map(function(r){ return '<tr><td>'+r[0]+'</td><td><b class="cc-amt">'+r[1]+'</b></td><td>'+r[2]+'</td></tr>'; }).join(''); };
+  var warn=[];
+  if(o.bind>400) warn.push('Plate 2 holds '+nfmt(o.bind)+' µL per well; the Deepwell 96/500 µL plate works to about 400 µL.');
+  if(['kf3','kf4','kf5','kf6','kf7'].some(function(k){ return v[k]>400; })) warn.push('A wash plate is above 400 µL per well.');
+  if(o.topUp<-0.5) warn.push('The acidified digest is '+nfmt(Math.round(o.acidified))+' µL, more than the '+nfmt(v['tk-load'])+' µL to load.');
+  return '<div class="cc-tblwrap"><table class="cc-tbl">'+rows('Pulldown and digestion',[
+      ['Binding/Wash Buffer: 50 mM Tris-HCl pH 7.5 + 1% NP-40',_pdV(o.bw),'bead washes'],
+      ['50 mM Tris-HCl + 0.5% NP-40',_pdV(o.np40),'Plates 3–5'],
+      ['50 mM Tris-HCl + 150 mM NaCl',_pdV(o.nacl),'Plates 6–7'],
+      ['50 mM TEAB',_pdV(o.teab50),'Plate 8'],
+      ['Streptavidin bead slurry (Thermo 88817)',_pdV(o.slurry),nfmt(v['tk-bead'])+' µL per sample'],
+      ['100 mM TEAB',_pdV(o.teab100),'IAA and trypsin vials'],
+      ['DTT, '+nfmt(v['tk-dttmg'])+' mg in '+nfmt(v['tk-dttvialul'])+' µL water',vial(o.dttVials),nfmt(Math.round(o.dtt*10)/10)+' µL per well'],
+      ['IAA, '+nfmt(v['tk-iaamg'])+' mg in '+nfmt(v['tk-iaavialul'])+' µL 100 mM TEAB',vial(o.iaaVials),nfmt(Math.round(o.iaa))+' µL per well'],
+      ['Trypsin, '+nfmt(v['tk-vialug'])+' µg in '+nfmt(v['tk-vialul'])+' µL 100 mM TEAB',vial(o.trypVials),nfmt(v['tk-tryp'])+' µL per well']])
+    +rows('Desalting',[
+      ['10% TFA',_pdV(o.tfa10),nfmt(Math.round(o.acid))+' µL into each digest'],
+      ['1% TFA',_pdV(o.tfa1),'to '+nfmt(v['tk-load'])+' µL per sample'],
+      ['100% acetonitrile',_pdV(o.acn),'wetting'],
+      ['0.1% TFA',_pdV(o.tfa01),'equilibration and washes'],
+      ['50% acetonitrile / 0.1% TFA',_pdV(o.elu),'elution'],
+      ['5% formic acid',_pdV(o.fa),'resuspension']])+'</table></div>'
+    +warn.map(function(w){ return '<div class="cc-warn">'+w+'</div>'; }).join(''); }
+// Sample numbers, read from the plate maps: line by line, replicate by replicate (one plate each), and inside a plate left to right,
+// top row first. A condition keeps its column across the replicates.
+function _pdWells(p){ return Object.keys((p&&p.wells)||{}).filter(function(id){ var w=p.wells[id]; return w&&w.typeId&&w.typeId!=='blank'&&wellRC(id); })
+  .sort(function(a,b){ var x=wellRC(a), y=wellRC(b); return x.r-y.r||x.c-y.c; }); }
+function pdSampleGroups(e){
+  var groups=[], by={};
+  expPlates(e).forEach(function(p){ var ids=_pdWells(p); if(!ids.length) return;
+    var line=String(p.cellLine||''), g=by['$'+line];
+    if(!g){ g=by['$'+line]={name:line,cols:[],reps:[]}; groups.push(g); }
+    g.reps.push({p:p,ids:ids,nums:{}}); });
+  var n=0;
+  groups.forEach(function(g){ g.reps.forEach(function(r){ r.ids.forEach(function(id){
+    var w=r.p.wells[id], type=(r.p.types||[]).filter(function(t){ return t.id===w.typeId; })[0]||{};
+    var name=String(w.label||type.name||id), key=w.typeId+'|'+name;
+    if(!g.cols.some(function(c){ return c.key===key; })) g.cols.push({key:key,name:name});
+    (r.nums['$'+key]=r.nums['$'+key]||[]).push(++n); }); }); });
+  return groups; }
+function pdSamplesHtml(e){
+  var G=pdSampleGroups(e); if(!G.length) return '';
+  return G.map(function(g){ return '<div class="cc-tblwrap"><table class="cc-tbl pd-nums"><caption>'+esc(g.name||'Samples')+'</caption><tr><th>Replicate</th>'
+    +g.cols.map(function(c){ return '<th>'+esc(c.name)+'</th>'; }).join('')+'</tr>'
+    +g.reps.map(function(r,i){ return '<tr><th>'+(i+1)+'</th>'+g.cols.map(function(c){ return '<td>'+((r.nums['$'+c.key]||[]).join(', ')||'—')+'</td>'; }).join('')+'</tr>'; }).join('')
+    +'</table></div>'; }).join(''); }
+function _pdOpen(e){ var k='pd:'+e.id; if(INPUTS_OPEN[k]!==undefined) return INPUTS_OPEN[k];
+  return !expClosed(e)&&_pdStages(e).some(function(b){ return !b.done; }); }
+function pdToggle(btn,eid){ var c=btn.closest('.pdset'); if(!c) return; var on=c.classList.toggle('open'); INPUTS_OPEN['pd:'+eid]=on; btn.textContent=on?'Hide':'Show'; }
+function pdPanelHtml(e){
+  var v=_pdVals(e), open=_pdOpen(e), nums=pdSamplesHtml(e);
+  var head=function(t){ return '<div class="cc-grp">'+t+'</div>'; };
+  var field=function(f){ return '<label class="ci-f"><span>'+esc(f[1])+'</span>'+_pdBox(e,f[0],v[f[0]],f[1])+'</label>'; };
+  return '<div class="bench-row bench-inputs pd-row" id="pd-'+e.id+'"><div class="dfx-calc"><div class="blk-calc pdset'+(open?' open':'')+'">'
+    +'<div class="cc-hd"><span class="cc-tag">'+tbIco(P_SIGMA,12)+' Pulldown set-up</span><span class="grow"></span>'
+    +'<button class="lean-tog" onclick="pdToggle(this,\''+e.id+'\')">'+(open?'Hide':'Show')+'</button></div>'
+    +'<div class="pd-body">'
+    +'<div class="cc-inputs pd-top">'+field(['n','Samples'])+field(['ex','Excess ×'])+'</div>'
+    +head('KingFisher plates')+_pdPlatesHtml(e,v)
+    +head('Make before you start')+'<div data-pdmake>'+_pdMakeHtml(e,v)+'</div>'
+    +(nums?(head('Sample numbers')+nums):'')
+    +PD_GROUPS.map(function(g){ return head('Amounts: '+g[0])+'<div class="cc-inputs">'+g[1].map(field).join('')+'</div>'; }).join('')
+    +'</div></div></div></div>'; }
+// The unticked steps say the panel's numbers: a step value whose expression quotes a typed box, the plate table and the two notes.
+function _pdFollow(e){
+  var T=_pdTyped(e), V=_pdVals(e), moved=[];
+  var has=function(){ return Array.prototype.some.call(arguments,function(k){ return T[k]!=null; }); };
+  _pdStages(e).forEach(function(b){ if(b.done) return;
+    var was=_canonJSON([b.params||{},b.proto.body]), P=_paramKeys(b.proto.body), got={}, hit={};
+    b.params=b.params||{};
+    Object.keys(P).forEach(function(k){ var q=P[k], expr=q.calc||(k==='loadVol'?'{tk-load}':''); if(!expr) return;
+      var uses=false;
+      var x=String(expr).replace(/\{p\.([A-Za-z0-9_]+)\}/g,function(m,r){ if(hit[r]) uses=true; return '('+(got[r]!=null?got[r]:(P[r]||{}).value)+')'; })
+        .replace(/\{([a-z0-9-]+)\}/g,function(m,id){ if(T[id]!=null) uses=true; return '('+V[id]+')'; });
+      if(!uses){ if(b.params[k]&&b.params[k].pd) delete b.params[k]; return; }
+      if(!/^[\d\s.+\-*\/()e]+$/.test(x)) return;
+      var val; try{ val=Function('return ('+x+')')(); }catch(_e){ return; }
+      if(!isFinite(val)) return;
+      val=+val.toFixed(q.round!=null?q.round:2); got[k]=val; hit[k]=1;
+      if(val===+q.value) delete b.params[k]; else b.params[k]={value:val,pd:1}; });
+    (b.proto.body||[]).forEach(function(x){
+      if(x.t==='table'&&(x.headers||[])[0]==='Plate') (x.rows||[]).forEach(function(r){
+        if(/^Plate 2/.test(r[0])&&has('tk-maxvol','tk-bead')){ r[1]='Lysate ('+nfmt(V['tk-maxvol'])+' µL) + '+nfmt(V['tk-bead'])+' µL of equilibrated beads'; r[2]=nfmt(V['tk-maxvol']+V['tk-bead'])+' µL (at most 400 µL)'; }
+        var set=/^Plates 3/.test(r[0])?['kf3','kf4','kf5']:/^Plates 6/.test(r[0])?['kf6','kf7']:/^Plate 8/.test(r[0])?['tk-teab']:null;
+        if(set&&has.apply(null,set)){ var vs=set.map(function(k){ return V[k]; });
+          r[2]=(vs.every(function(y){ return y===vs[0]; })?nfmt(vs[0]):vs.map(nfmt).join(' / '))+' µL'; } });
+      if(typeof x.html==='string'&&(x.t==='note'||x.t==='warn')){
+        if(has('tk-teab')) x.html=x.html.replace(/(released into |beads in )[\d.,]+ µL of TEAB/,'$1'+nfmt(V['tk-teab'])+' µL of TEAB');
+        if(has('tk-dttmm','tk-iaamm')) x.html=x.html.replace(/give [\d.]+ mM and [\d.]+ mM/,'give '+nfmt(V['tk-dttmm'])+' mM and '+nfmt(V['tk-iaamm'])+' mM'); } });
+    if(_canonJSON([b.params,b.proto.body])!==was){ refreshProtoHtml(b); moved.push(b); } });
+  return moved; }
+// The same numbers in the Archive calculators of the unticked steps.
+function _pdArc(e,key){
+  var V=_pdVals(e), to={};
+  if(key==='n') ['tk-n','tk-n2','tk-n3','tk-n4','tk-n5'].forEach(function(k){ to[k]=V.n; });
+  else if(key==='ex') ['tk-ex1','tk-ex2','tk-ex3','tk-ex4','tk-ex5'].forEach(function(k){ to[k]=V.ex; });
+  else if(/^kf/.test(key)) to['tk-wellvol']=Math.max(V.kf3,V.kf4,V.kf5,V.kf6,V.kf7);
+  else { to[key]=V[key]; if(key==='tk-teab') to['tk-beadvol']=V[key]; if(key==='tk-ug') to['tk-ugin']=V[key]; }
+  return _pdStages(e).filter(function(b){
+    if(b.done||!b.calc||b.calc.kind!=='archive'||b.calc.pid!=='turboid') return false;
+    var I=b.calc.inputs||(b.calc.inputs={}); Object.keys(to).forEach(function(k){ I[k]=String(to[k]); }); return true; }); }
+function _pdStore(e,key,raw){ var P=e.pulldown||(e.pulldown={}); if(!P.v) P.v={};
+  var n=_pdNum(raw); if(n==null) delete P.v[key]; else P.v[key]=n; }
+function pdUpd(eid,key,raw){
+  var e=LB.data.experiments[eid]; if(!e) return;
+  _pdStore(e,key,raw);
+  var arc=_pdArc(e,key), steps=_pdFollow(e), v=_pdVals(e), host=el('pd-'+eid);
+  if(host){
+    var make=host.querySelector('[data-pdmake]'); if(make) make.innerHTML=_pdMakeHtml(e,v);
+    Array.prototype.forEach.call(host.querySelectorAll('[data-pdt]'),function(s){ var k=s.getAttribute('data-pdt');
+      s.textContent=k==='bind'?(nfmt(v['tk-maxvol']+v['tk-bead'])+' µL in each well'):_pdPlateTotal(v,k); });
+    Array.prototype.forEach.call(host.querySelectorAll('[data-pdk="'+key+'"]'),function(i){ if(i!==document.activeElement) i.value=v[key]; }); }
+  steps.forEach(function(b){ var row=el('blk-'+b.id), pb=row&&row.querySelector('.pblk'); if(pb){ pb.outerHTML=protoBlockHtml(b,true); hydrateAtt(row); } });
+  arc.forEach(function(b){ var w=document.querySelector('.blk-calc[data-calc="'+b.id+'"]'); if(!w) return;
+    Array.prototype.forEach.call(w.querySelectorAll('[data-k]'),function(i){ var k=i.getAttribute('data-k'); if(b.calc.inputs[k]!=null) i.value=b.calc.inputs[k]; });
+    var r=el('ccr-'+b.id); if(r) r.innerHTML=expCalcRecipe(b,e); });
+  e.updated=Date.now(); queueSave(); }
 // A stock that is already the strength that goes in (stock = final × X) is added to the wells as it
 // is: there is no intermediate to make. The table used to print "diluted 1:1 · 0 µL of water" under a
 // red "barely a dilution" for a 1 mM biotin stock added straight to the wells (Jon, 2026-11-12).
@@ -7876,6 +8087,7 @@ function calcUpd(id,key){ var b=_blkById(id); if(!b||!b.calc) return; var wrap=d
     save(); renderEditor(); return;
   }
   var _compWas=!!b.calc.inputs.compOn;
+  var _arcWas=(b.calc.kind==='archive'&&b.calc.pid==='turboid'&&!b.done)?JSON.parse(JSON.stringify(b.calc.inputs)):null;
   wrap.querySelectorAll('[data-k]').forEach(function(n){ var k=n.getAttribute('data-k'); var val=n.value;
     b.calc.inputs[k]=(n.type==='checkbox')?n.checked:((n.type==='number')?(val===''?'':parseFloat(val)):val); });
   // The competitor's boxes are drawn only while it is on, so switching it on or off redraws the
@@ -7893,6 +8105,12 @@ function calcUpd(id,key){ var b=_blkById(id); if(!b||!b.calc) return; var wrap=d
     b.calc.own[key]=1;
   }
   var e=_curExp();
+  if(e&&_arcWas){ var _typed=[];
+    Object.keys(b.calc.inputs).forEach(function(k){ var box=k==='tk-beadvol'?'tk-teab':k;
+      if(PD_DEF[box]===undefined||_arcWas[k]===undefined||String(_arcWas[k])===String(b.calc.inputs[k])) return;
+      _pdStore(e,box,b.calc.inputs[k]); _typed.push(box); });
+    if(_typed.length){ _pdFollow(e); var _ph=el('pd-'+e.id); if(_ph) _ph.outerHTML=pdPanelHtml(e);
+      _pdStages(e).forEach(function(s){ var row=el('blk-'+s.id), pb=row&&row.querySelector('.pblk'); if(pb&&!s.done) pb.outerHTML=protoBlockHtml(s,true); }); } }
   if(e&&key==='nPlates') _platesFollow(e,b).forEach(function(f){
     var n=document.querySelector('.blk-calc[data-calc="'+f.id+'"] input[data-k="nPlates"]'); if(n) n.value=f.calc.inputs.nPlates;
     var fr=el('ccr-'+f.id); if(fr) fr.innerHTML=withSeedFix("calcSeedFix('"+f.id+"')", function(){ return expCalcRecipe(f,e); });
@@ -16751,14 +16969,16 @@ function protoItemHtml(b,it,live){
   var sid=it.id;
   var text='<span class="pstep-t">'+protoSubst(b,it.html,it.params,live)+'</span>';
   var note=((b.stepNotes||{})[sid]||'');
-  if(!live) return '<li>'+text+(note?'<div class="pstep-note">'+note+'</div>':'')+'</li>';
+  var has=_hasWriting(note);
+  if(!live) return '<li>'+text+(has?'<div class="pstep-note">'+note+'</div>':'')+'</li>';
   // No tick on a line: a protocol stage reads like every other step, and the step's own tick is the one that records it.
   return '<li data-step="'+esc(sid)+'">'
     +text
     +'<button class="pstep-noteb" title="Add a note to this step" onclick="addProtoNote(\''+b.id+'\',\''+esc(sid)+'\')">+ note</button>'
-    +((note!==''||b._openNote===sid)
-       ? '<div class="rt pstep-note" contenteditable="true" data-ph="Note on this step…" data-ctx="pstep:'+b.id+':'+esc(sid)+'"'
-         +' oninput="setProtoNote(\''+b.id+'\',\''+esc(sid)+'\',this.innerHTML)" onfocus="_activeEd=this">'+note+'</div>'
+    +((has||OPEN_NOTE===b.id+'|'+sid)
+       ? '<div class="pstep-notew"><div class="rt pstep-note" contenteditable="true" data-ph="Note on this step…" data-ctx="pstep:'+b.id+':'+esc(sid)+'"'
+         +' oninput="setProtoNote(\''+b.id+'\',\''+esc(sid)+'\',this.innerHTML)" onfocus="_activeEd=this" onblur="protoNoteLeft(this,\''+b.id+'\',\''+esc(sid)+'\')">'+(has?note:'')+'</div>'
+         +'<button class="pstep-notex" title="Remove this note" aria-label="Remove this note" onmousedown="event.preventDefault()" onclick="removeProtoNote(\''+b.id+'\',\''+esc(sid)+'\')">&times;</button></div>'
        : '')
     +'</li>';
 }
@@ -16810,16 +17030,39 @@ function setProtoParam(bId,key,field,raw){
   b.params=b.params||{};
   if(isNaN(n)){ delete b.params[key]; }
   else { b.params[key]=b.params[key]||{}; b.params[key][field]=n; }
+  if(b.proto.pid==='turboid'&&!b.done&&field==='value'){
+    var q=_paramKeys(b.proto.body)[key]||{}, m=/^\{(tk-[a-z0-9]+)\}$/.exec(q.calc||(key==='loadVol'?'{tk-load}':''));
+    var box=m?(m[1]==='tk-beadvol'?'tk-teab':m[1]):null;
+    if(box&&PD_DEF[box]!==undefined){ _pdStore(f.exp,box,isNaN(n)?'':n); _pdArc(f.exp,box); _pdFollow(f.exp); } }
   refreshProtoHtml(b); f.exp.updated=Date.now(); save(); renderEditor();
 }
+// The empty note box that is open, for the session: a note exists once something is written in it.
+var OPEN_NOTE=null;
 function addProtoNote(bId,sid){
-  var f=_findBlk(bId); if(!f) return; f.blk._openNote=sid; renderEditor();
+  var f=_findBlk(bId); if(!f) return; delete f.blk._openNote; OPEN_NOTE=bId+'|'+sid; renderEditor();
   setTimeout(function(){ var n=document.querySelector('[data-ctx="pstep:'+bId+':'+sid+'"]'); if(n) n.focus(); },30);
 }
 function setProtoNote(bId,sid,html){
   var f=_findBlk(bId); if(!f) return; var b=f.blk;
-  b.stepNotes=b.stepNotes||{}; b.stepNotes[sid]=_persistImgHtml(html);
+  b.stepNotes=b.stepNotes||{};
+  if(_hasWriting(html)) b.stepNotes[sid]=_persistImgHtml(html); else delete b.stepNotes[sid];
+  OPEN_NOTE=bId+'|'+sid;
   refreshProtoHtml(b); f.exp.updated=Date.now(); queueSave();
+}
+function protoNoteLeft(box,bId,sid){
+  if(_hasWriting(box.innerHTML)||!box.isConnected) return;
+  var f=_findBlk(bId); if(!f) return;
+  if(OPEN_NOTE===bId+'|'+sid) OPEN_NOTE=null;
+  if(f.blk.stepNotes&&f.blk.stepNotes[sid]!==undefined){ delete f.blk.stepNotes[sid]; refreshProtoHtml(f.blk); f.exp.updated=Date.now(); queueSave(); }
+  var w=box.closest('.pstep-notew'); if(w) w.remove();
+}
+function removeProtoNote(bId,sid){
+  var f=_findBlk(bId); if(!f) return; var b=f.blk;
+  if(OPEN_NOTE===bId+'|'+sid) OPEN_NOTE=null;
+  if(b.stepNotes&&_hasWriting(b.stepNotes[sid])) undoMark('Remove note',['experiments.'+f.exp.id]);
+  if(b.stepNotes) delete b.stepNotes[sid];
+  delete b._openNote;
+  refreshProtoHtml(b); f.exp.updated=Date.now(); save(); renderEditor();
 }
 // The escape hatch. Sometimes the experiment genuinely leaves the protocol, and a locked pane
 // is then in the way. One-way on purpose: the block becomes ordinary rich text and stops
@@ -16927,6 +17170,7 @@ function applyProtoUpdate(bId){
   b.proto.body=JSON.parse(JSON.stringify(d.u.stage.body));
   b.proto.name=d.u.stage.name; b.proto.v=d.u.to; delete b.protoPinned;
   if(d.u.stage.name) b.title=d.u.stage.name;
+  if(b.proto.pid==='turboid') _pdFollow(f.exp);
   refreshProtoHtml(b); f.exp.updated=Date.now(); save(); renderEditor();
   toast('Step updated to v'+d.u.to+(carried.length?(' · '+carried.length+' note'+(carried.length===1?'':'s')+' moved to Notes'):''));
 }
@@ -20768,8 +21012,9 @@ function benchRowHtml(exp,b,opts){ opts=opts||{}; var eid=exp.id, rc=expCalcReci
   // A ticked step carries its one-line log — what happened — the same field the Journal edits.
   var log=(opts.edit&&b.done)?('<div class="blk-log"><span>Log</span><input value="'+esc(b.log||'')+'" placeholder="What happened \u2014 one line" onchange="setBlockLog(\''+eid+'\',\''+b.id+'\',this.value)"></div>'):'';
   var row=hd+log+recipe+pv+text;
+  var set=(opts.edit&&_pdAnchor(exp)===b)?pdPanelHtml(exp):'';
   var drop=opts.more?(' data-blk="'+b.id+'" ondragover="blkDragOver(event,\''+b.id+'\')" ondragleave="blkDragLeave(event)" ondrop="blkDrop(event,\''+b.id+'\')"'):'';
-  return opts.anchor?('<div class="bench-row'+(b.done?' is-done':'')+'" id="blk-'+b.id+'"'+drop+'>'+row+'</div>'):row;
+  return set+(opts.anchor?('<div class="bench-row'+(b.done?' is-done':'')+'" id="blk-'+b.id+'"'+drop+'>'+row+'</div>'):row);
 }
 var DUE_OPEN={};
 // Whether anything is written in a step's text (an empty paragraph is not).
@@ -27955,6 +28200,7 @@ function printExpByDay(e,o){ o=o||pdfOpts(); var groups=dayGroups(e); if(!groups
       var hd='<span class="pd-bno">'+no+'</span><span class="pd-btitle">'+esc(b.title||'Step')+'</span>';
       return '<div class="pd-block"><div class="pd-bhd">'+hd+'</div><div class="pd-body" data-ctx="expblock:'+e.id+':'+b.id+'">'
         +((o.log&&b.log)?('<p class="pd-log"><em>'+esc(b.log)+'</em></p>'):'')
+        +(_pdAnchor(e)===b?pdSamplesHtml(e):'')
         +'<div class="pd-txt">'+fillCalc(b.html,b,e)+'</div>'
         +(o.recipes?pdRecipe(b):'')+(o.plate?pdPlate(b.plate,o):'')+'</div></div>'; }).join('');
     return '<div class="pd-daygroup">'+dh+cards+'</div>';
