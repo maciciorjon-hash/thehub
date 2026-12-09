@@ -10596,14 +10596,36 @@ function syncExpPlasmids(e){
     if(b.calcSeed&&b.calcSeed.plasmid!==undefined&&String(b.calcSeed.plasmid)!==String(I.plasmid)) return;
     I.plasmid=txt; if(b.calcSeed) b.calcSeed.plasmid=txt; ch=true; });
   return ch; }
+// A map an earlier version let the Echo write over: the plan comes back on the wells whose concentration IS the transfer's (the run's
+// own record, the well's echoConc, or fromEcho) and differs from what the layout plans there. A figure typed in is never one of them.
+// It needs proof the plan is this experiment's: at least one well already holds the plan's value (an old setup without a top
+// concentration plans from the layout's default, which is only right if the map agrees). Done and archived runs are repaired too.
+function syncEchoOverPlan(e){
+  if(!e||!e.plate||!e.layout||e.layout==='none'||!e.setup) return false;
+  var run=e.echoRun&&!e.echoRun.source&&e.echoRun.plates&&e.echoRun.plates[0]&&e.echoRun.plates[0].wells||null;
+  var marked=!!run, W=e.plate.wells||{};
+  if(!marked) for(var k in W){ if(W[k]&&(W[k].fromEcho||W[k].echoConc!==undefined)){ marked=true; break; } }
+  if(!marked) return false;
+  var L=_layoutFor(e.layout,e.plate.format||e.setup.format); if(!L||!L.build) return false;
+  var plan; try{ plan=L.build(Object.assign({},e.setup,{format:e.plate.format||e.setup.format})); }catch(_e){ return false; }
+  if(!plan||!plan.wells) return false;
+  var agree=0, todo=[];
+  Object.keys(plan.wells).forEach(function(id){ var pw=plan.wells[id], w=W[id]; if(!pw||!pw.conc||!w||!w.conc) return;
+    if(w.conc===pw.conc){ if(!w.fromEcho) agree++; return; }
+    var fromRun=run&&run[id]&&run[id].conc===w.conc;
+    if(w.fromEcho||fromRun||(w.echoConc!==undefined&&w.echoConc===w.conc)) todo.push([w,pw.conc]); });
+  if(!agree||!todo.length) return false;
+  todo.forEach(function(t){ var w=t[0]; if(w.echoConc===undefined) w.echoConc=w.conc; w.conc=t[1]; delete w.fromEcho; });
+  return true; }
 function syncExpDerived(e){
-  if(!e||!e.blocks||e.status==='done'||e.status==='archived') return false;
+  var rp=false; try{ rp=syncEchoOverPlan(e); }catch(_e){}
+  if(!e||!e.blocks||e.status==='done'||e.status==='archived') return rp;
   var a=null, b=false;
   try{ a=syncPlateToCalcs(e); }catch(_e){}
   try{ b=syncExpPlasmids(e); }catch(_e){}
   var c=false; try{ c=syncArchiveFeed(e); }catch(_e){}
   var t=false; try{ t=syncD2bTitle(e); }catch(_e){}
-  return !!(a||b||c||t); }
+  return !!(a||b||c||t||rp); }
 // ── The plate is the truth about what went into the wells ───────────────────────────────────
 // The dosing sentence is built from e.setup.topConc/df/nPoints, and nothing ever moved them
 // when the map was redrawn: a plate relaid at 10 µM went on publishing "dosed from 1,000 nM"
@@ -10856,11 +10878,17 @@ function applyEchoToPlate(plate,dest){
     var src=dest.wells[w];
     var cur=plate.wells[w]||(plate.wells[w]={});
     if(src.dmsoOnly){ cur.typeId='vehicle'; if(!cur.compound) cur.compound='DMSO'; dm++; }
-    else { cur.typeId=cur.typeId||'dose'; cur.compound=src.compound; cur.conc=src.conc; n++; }
+    else { cur.typeId=cur.typeId||'dose'; cur.compound=src.compound; _echoConcInto(cur,src); n++; }
     cur.echoVol=Math.round(src.vol*100)/100;
   });
   return {compounds:n, vehicle:dm, outside:out};
 }
+// ONE rule for every way an Echo transfer reaches a map (the editor's Import, the drop on the experiment, a run built from a picklist):
+// the map shows the PLAN. A well with a concentration of its own keeps it; one with none takes the transfer's, marked fromEcho so the
+// next transfer replaces it. What was dispensed is always kept on the well (echoConc) and with the run (e.echoRun) for the calculations.
+function _echoConcInto(cur,src,prevConc){
+  cur.echoConc=src.conc;
+  if(!cur.conc||cur.fromEcho||(prevConc&&cur.conc===prevConc)){ cur.conc=src.conc; cur.fromEcho=true; } }
 // 384 uses rows past H or columns past 12; anything smaller is a 96.
 function echoGuessFormat(dest){
   var mr=0, mc=0;
@@ -10989,10 +11017,7 @@ function echoFoldIntoPlate(e,dest,fmt,prevWells){
     if(!plateTypeById(p,cur.typeId)) cur.typeId=src.dmsoOnly?tid(/dmso|vehicle/i,'vehicle'):tid(/treat|dose|compound/i,'dose');
     if(src.dmsoOnly){ if(!cur.compound) cur.compound='DMSO'; }
     else { cur.compound=src.compound;
-      // The map shows the plan: a concentration already on the well stays, and the dispensed one stays with the run (e.echoRun) for the
-      // calculations. A well with none takes the transfer's; one an earlier transfer wrote is replaced by this one.
-      var was=prevWells&&prevWells[w]&&prevWells[w].conc;
-      if(!cur.conc||cur.fromEcho||(was&&cur.conc===was)){ cur.conc=src.conc; cur.fromEcho=true; } }
+      _echoConcInto(cur,src,prevWells&&prevWells[w]&&prevWells[w].conc); }
     cur.echoVol=Math.round(src.vol*100)/100;
   });
 }

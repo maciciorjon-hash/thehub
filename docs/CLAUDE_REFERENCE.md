@@ -9762,3 +9762,9 @@ Jon on HB20261208: the title said 7 pts for a 10-point run, and the wells held E
 - `syncD2bTitle` (in `syncExpDerived`): a title the layout wrote follows nCompounds/nConc/nReps; a typed one stays. `d2bPlanFollows`: Edit setup moves the plan on wells still holding it.
 - `echoFoldIntoPlate` keeps a concentration already on the well (`fromEcho` marks the ones a transfer wrote, replaced on the next transfer).
 Guard: B71.
+
+### Same errors on USC_HB20261117_BET (2026-12-09): the fix reaches every road and every stored map
+Jon: USC_HB20261117_BET still showed the transfer's 1.081 µM / 332.7 nM … on the left half and "1.081 µM / 1 µM" over the right. Two causes: (1) B71 guarded only the drop on the experiment (`echoFoldIntoPlate`); the plate editor's Import and a run built from a picklist went through `applyEchoToPlate`, which wrote `conc` unconditionally; (2) a fix to the code never reaches a map already stored.
+- `_echoConcInto(cur,src,prevConc)` is the one rule for all of them: a well with its own concentration keeps it, one with none takes the transfer's (`fromEcho`), and the dispensed value is always kept on the well (`echoConc`) and with the run (`e.echoRun`).
+- `syncEchoOverPlan(e)` runs first in `syncExpDerived` (done and archived runs too): wells whose concentration IS the transfer's (run record, `echoConc`, `fromEcho`) and differs from what the layout plans there get the plan back. A typed figure never matches; it needs one well already on the plan as proof the plan is this experiment's (an old setup has no top concentration and plans from the layout's default).
+Guard: B71 (repair, typed, kept, done, editor import).

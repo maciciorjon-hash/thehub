@@ -197,7 +197,7 @@
 //                            made of plasmids has Plate · Plasmids (· Compounds): naming wells and blocks is a fold under the selection, not a step.
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
-//   B71 the D2B plan        The D2B 384 map shows the plan from the setup's inputs (top concentration, dilution factor, points, replicates): the title follows them, a series that does not fit down the rows is a block per compound across the columns (compounds down the left half first, DMSO closing each half), the Echo step says the series, and an Echo transfer file never writes over the plan (what it dispensed stays with the run).
+//   B71 the D2B plan        The D2B 384 map shows the plan from the setup's inputs (top concentration, dilution factor, points, replicates): the title follows them, a series that does not fit down the rows is a block per compound across the columns (compounds down the left half first, DMSO closing each half), the Echo step says the series, and an Echo transfer file never writes over the plan, by any road (drop, editor Import, a run built from a picklist), and a stored map the Echo had written over gets the plan back when it is opened (what was dispensed stays with the run).
 //   B70 manual addition   No shipped design (PRESET_SEED, EXTRA_PRESET_SEED) adds a compound with the serial-dilution calculator: every compound addition is the manual addition block (spike).
 //   B60 spark ns oa        Six presets (HB_SPARK_SC1..6): DELE1-HiBiT by hand, 96-well, two plates of three compounds in duplicate with rows A and H empty and the DMSO in column 12; the
 //       scenarios            steps and days of each scenario (OA none / 3 h before / at seeding / removed), the PROTAC 10x going onto the volume the steps above left (11.11 onto 100, 10 onto 90),
@@ -3841,6 +3841,24 @@ async function suite(opts) {
       if (g.plate.wells.B2.compound !== 'CPD-X' || g.plate.wells.B2.conc !== want(0) || g.plate.wells.B3.conc !== want(1)) bad('B71', 'transfer', 'after the transfer B2 holds ' + g.plate.wells.B2.compound + ' ' + g.plate.wells.B2.conc + ', B3 ' + g.plate.wells.B3.conc + ' (the plan says ' + want(0) + ', ' + want(1) + ')');
       const run = g.echoRun && g.echoRun.plates && g.echoRun.plates[0] && g.echoRun.plates[0].wells.B2;
       if (!run || !/1\.081/.test(String(run.conc))) bad('B71', 'dispensed', 'the dispensed concentration is not kept with the run: ' + JSON.stringify(run));
+      // USC_HB20261117_BET: a map an earlier version already wrote over (the transfer's 1.081 µM / 332.7 nM on the left half, no mark on
+      // the wells) is put back on the plan when the experiment is opened, from the run's own record; a figure typed over a well stays.
+      const h = mk('INV_B71E', { nCompounds: 14, nConc: 10, nReps: 2, topConc: 1000, df: 3 });
+      const dis = ['1.081 µM', '332.7 nM', '83.17 nM'];
+      h.echoRun = { format: '384', plates: [{ name: 'P1', wells: { B2: { conc: dis[0] }, B3: { conc: dis[1] }, B4: { conc: dis[2] }, B5: { conc: '37 nM' } } }] };
+      ['B2', 'B3', 'B4'].forEach((id, i) => { h.plate.wells[id].conc = dis[i]; });
+      h.plate.wells.B5.conc = '36 nM';                       // somebody's own figure, not the transfer's
+      if (!syncExpDerived(h)) bad('B71', 'repair', 'opening a map the Echo had written over changed nothing');
+      const HW = h.plate.wells;
+      if (HW.B2.conc !== want(0) || HW.B3.conc !== want(1) || HW.B4.conc !== want(2)) bad('B71', 'repair', 'after opening B2 ' + HW.B2.conc + ', B3 ' + HW.B3.conc + ', B4 ' + HW.B4.conc + ' (the plan says ' + want(0) + ', ' + want(1) + ', ' + want(2) + ')');
+      if (HW.B5.conc !== '36 nM') bad('B71', 'typed', 'a concentration somebody typed was rewritten to ' + HW.B5.conc);
+      if (HW.B2.echoConc !== dis[0]) bad('B71', 'kept', 'the dispensed value is not kept on the well: ' + HW.B2.echoConc);
+      h.status = 'done'; HW.B2.conc = dis[0]; HW.B2.fromEcho = true; syncExpDerived(h);
+      if (HW.B2.conc !== want(0)) bad('B71', 'done', 'a finished run keeps the Echo values on its map: ' + HW.B2.conc);
+      // the plate editor's Import reaches the map by another road (applyEchoToPlate); it keeps the plan too, and takes the transfer's where there is none
+      const pl = h.plate, dest = { wells: { B2: { compound: 'X', conc: dis[0], vol: 25 }, A1: { compound: 'Y', conc: '5 µM', vol: 25 } } };
+      applyEchoToPlate(pl, dest);
+      if (pl.wells.B2.conc !== want(0) || pl.wells.B2.echoConc !== dis[0] || pl.wells.A1.conc !== '5 µM') bad('B71', 'editor import', 'B2 ' + pl.wells.B2.conc + ' (echoConc ' + pl.wells.B2.echoConc + '), A1 ' + pl.wells.A1.conc);
     });
 
     if (run('B69')) await guard('B69', 'nb 384', async () => {
