@@ -858,6 +858,14 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (run22.dig !== run22.teab + run22.adds) bad('AR22', 'the digest box opens on ' + run22.dig + ' \u00b5L, TEAB + DTT + IAA + trypsin is ' + (run22.teab + run22.adds)); else ok();
   if (run22.load < run22.dig * 10 / 9) bad('AR22', 'the load volume ' + run22.load + ' is under the acidified digest'); else ok();
   if (!(run22.rev >= 8)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
+  // the reduction and alkylation reagents are named with their maker and catalogue number in the reagent table, the steps and the Methods sentence
+  const mk = await p.evaluate(() => { const T = PROTOCOL_DATA.turboid, all = (T.preamble || []).concat(T.stages.flatMap(s => s.body));
+    return { table: all.filter(b => b.t === 'table').flatMap(b => b.rows).map(r => r.join(' ')).join(' | '), steps: all.filter(b => b.t === 'steps').flatMap(b => b.items).map(i => i.html).join(' '),
+      pub: T.stages.find(s => s.id === 's4').pub, rev: PROTOCOL_REV.turboid }; });
+  for (const [what, cat, name] of [['DTT', 'A39255', 'Pierce DTT'], ['iodoacetamide', 'A39271', 'Pierce Iodoacetamide']])
+    for (const [where, text] of [['reagent table', mk.table], ['steps', mk.steps], ['Methods sentence', mk.pub]])
+      if (!(text.includes(name) && text.includes('Thermo Scientific ' + cat))) bad('AR22', what + ' is not named with Thermo Scientific ' + cat + ' in the ' + where); else ok();
+  if (!(mk.rev >= 10)) bad('AR22', 'a run made before the maker and catalogue number were added is not told the protocol moved (revision ' + mk.rev + ')'); else ok();
   // a plate renumbered in the plate table is renumbered in the BindIt table and in the steps (the sheet moved the binding to Plate 2 in one table only)
   const plateOf = (rows, re) => { const r = rows.find(x => re.test(x[0])); return r ? (r[0].match(/Plates? (\d+(?:\u2013\d+)?)/) || [])[1] : null; };
   for (const [what, inTable, inBindIt] of [['binding', /binding/i, /binding/i], ['first washes', /washes 1\u2013/i, /washes 1\u2013/i], ['last washes', /washes 4\u2013/i, /washes 4\u2013/i], ['release', /bead collection/i, /release/i]]) {
