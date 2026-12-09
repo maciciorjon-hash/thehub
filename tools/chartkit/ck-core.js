@@ -53,7 +53,7 @@ var ChartKitCore = (function(){
       // the results table under the figure (the app says what can be in it: doc.table). cols: {id: bool} — an id not here follows the app's default
       table: { show: false, size: 8, cols: {}, orient: 'rows', style: 'banded', potUnit: 'auto', sig: 3, dec: null, units: 'cell', note: true, swatch: true },
       hidden: {}, seen: {}, omit: {}, pos: {}, margin: { l: 0, r: 0, t: 0, b: 0 },
-      snap: true, grid2: false
+      snap: true, grid2: false, src: true
     };
   }
   function merge(a, b){ if (!b || typeof b !== 'object') return a; Object.keys(b).forEach(function(k){ if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) && typeof b[k] === 'object' && b[k]) merge(a[k], b[k]); else a[k] = b[k]; }); return a; }

@@ -49,6 +49,9 @@
 //   K26 results table     A switch puts a table of the fitted values (potency, effect, Hill, R²) under the figure — one row per compound drawn, in the PNG, PDF and SVG too. It follows the curve drawn (a refit after
 //                         a replicate is left out changes it), leaves out a hidden compound, stays inside the page at any width, and each app names its own columns (DC50/Dmax, IC50/Span, EC50/Emax) with the
 //                         numbers its Results table has.
+//   K31 the source        A saved figure (PNG, PDF, SVG) says where it came from and the day: under Default one line below the figure, under
+//                         Tape a torn strip of tape on the top-left corner, the figure moved down to make room; the Source switch takes it
+//                         off for a paper; the figure on screen is never touched
 //   K27 the table is      A Table tab with a yes/no switch, a switch per parameter (potency, effect, Hill, R², p-potency, bottom, top, n), compounds in rows or in columns, three looks, a potency unit,
 //       the person's        significant figures, decimals, units in the title or beside the value; the same grid is the figure's text and the Copy / CSV / Excel data (numbers themselves, one unit named
 //                           in the title, laid out the same way); a table narrower than its text is cut, not overflowed.
@@ -668,6 +671,28 @@ for (const name of Object.keys(APPS)) {
   e.forEach(x => appErrs.push(x));
   await c.close();
 }
+// K31 — the source of a saved figure
+const k31 = await ev(async () => {
+  const C = ChartKitCore, X = ChartKitExport, o = {};
+  const doc = { title: ['T', '', ''], xTitle: 'x', yTitle: 'y', items: [{ id: 'a', name: 'A', points: [1, 2, 3].map(x => ({ x, reps: [{ id: 'r' + x, v: x }] })) }] };
+  const sc = C.build(doc, { kind: 'xy' }), label = 'SP_NB_TEST · 9 Dec 2026';
+  const d = X.withSource(sc, { text: label, skin: 'default' }), t = X.withSource(sc, { text: label, skin: 'tape', color: '#ffe45c' });
+  o.def = { grew: d.H > sc.H + 8, text: d.prims.some(p => p.t === 'text' && p.text === label && p.y > sc.H), same: d.prims.slice(0, sc.prims.length).every((p, i) => p === sc.prims[i]) };
+  const tab = t.prims.find(p => p.el === 'source-tape');
+  o.tape = { grew: t.H > sc.H + 15, tab: !!tab && tab.closed && tab.fill === '#ffe45c' && tab.pts.length >= 10, top: tab && Math.min(...tab.pts.map(q => q[1])) < 10, moved: t.prims[0].t === sc.prims[0].t && JSON.stringify(t.prims[0]) !== JSON.stringify(sc.prims[0]) };
+  o.screen = JSON.stringify(sc.prims.filter(p => p.el === 'source' || p.el === 'source-tape')) === '[]' && !!sc.H;
+  const svg = X.toSVG(t), svgD = X.toSVG(d), pdf = new TextDecoder('latin1').decode(new Uint8Array(await X.toPDF(t).arrayBuffer()));
+  o.svg = svg.includes(label.replace('·', '·')) && /<path[^>]*d="M[^"]*Z" fill="#ffe45c"/.test(svg) && svgD.includes(label);
+  o.pdf = pdf.includes('(SP_NB_TEST') && /\bh\b/.test(pdf) && /MediaBox \[0 0 \d+ \d+/.test(pdf);
+  o.off = X.withSource(sc, null) === sc;
+  return o;
+});
+check('K31 Default: one line of source under the figure, the figure itself unchanged', k31.def.grew && k31.def.text && k31.def.same, JSON.stringify(k31.def));
+check('K31 Tape: a torn strip of tape on the top-left corner, the figure moved down for it', k31.tape.grew && k31.tape.tab && k31.tape.top && k31.tape.moved, JSON.stringify(k31.tape));
+check('K31 the scene on screen carries no source; the SVG and the vector PDF carry it; no source asked, no change', k31.screen && k31.svg && k31.pdf && k31.off, JSON.stringify({ s: k31.screen, svg: k31.svg, pdf: k31.pdf, off: k31.off }));
+{ const sw = await ev(() => { const r = document.querySelector('.ck-root'); return r ? !!r.querySelector('[data-a=src]') : null; });
+  check('K31 the Source switch is in the kit', sw === true || sw === null, String(sw)); }
+
 check('no page or console errors in the apps', appErrs.length === 0, appErrs.slice(0, 3).join(' | '));
 
 check('no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | '));

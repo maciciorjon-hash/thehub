@@ -8622,7 +8622,7 @@ var ChartKitCore = (function(){
       // the results table under the figure (the app says what can be in it: doc.table). cols: {id: bool} — an id not here follows the app's default
       table: { show: false, size: 8, cols: {}, orient: 'rows', style: 'banded', potUnit: 'auto', sig: 3, dec: null, units: 'cell', note: true, swatch: true },
       hidden: {}, seen: {}, omit: {}, pos: {}, margin: { l: 0, r: 0, t: 0, b: 0 },
-      snap: true, grid2: false
+      snap: true, grid2: false, src: true
     };
   }
   function merge(a, b){ if (!b || typeof b !== 'object') return a; Object.keys(b).forEach(function(k){ if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) && typeof b[k] === 'object' && b[k]) merge(a[k], b[k]); else a[k] = b[k]; }); return a; }
@@ -9252,7 +9252,7 @@ var ChartKitExport = (function(){
     var a = attrs ? ' ' + attrs : '', el = p.el ? ' data-el="' + esc(p.el) + '"' : '';
     var st = function(){ return (p.stroke ? ' stroke="' + p.stroke + '" stroke-width="' + n(p.sw || 1) + '"' + (p.dash ? ' stroke-dasharray="' + p.dash + '"' : '') + (p.cap ? ' stroke-linecap="' + p.cap + '"' : '') + ' stroke-linejoin="round"' : ''); };
     if (p.t === 'line') return '<line' + el + a + ' x1="' + n(p.x1) + '" y1="' + n(p.y1) + '" x2="' + n(p.x2) + '" y2="' + n(p.y2) + '"' + st() + '/>';
-    if (p.t === 'path') { if (!p.pts.length) return ''; var d = p.pts.map(function(q, i){ return (i ? 'L' : 'M') + n(q[0]) + ' ' + n(q[1]); }).join(''); return '<path' + el + a + ' d="' + d + '" fill="none"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>'; }
+    if (p.t === 'path') { if (!p.pts.length) return ''; var d = p.pts.map(function(q, i){ return (i ? 'L' : 'M') + n(q[0]) + ' ' + n(q[1]); }).join(''); return '<path' + el + a + ' d="' + d + (p.closed ? 'Z' : '') + '" fill="' + (p.closed && p.fill ? p.fill : 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>'; }
     if (p.t === 'rect') return '<rect' + el + a + ' x="' + n(p.x) + '" y="' + n(p.y) + '" width="' + n(p.w) + '" height="' + n(p.h) + '" fill="' + (p.fill || 'none') + '"' + st() + '/>';
     if (p.t === 'circle') return '<circle' + el + a + ' cx="' + n(p.cx) + '" cy="' + n(p.cy) + '" r="' + n(p.r) + '" fill="' + (p.fill || 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>';
     if (p.t === 'marker') { var mp = markerPath(p.type, p.cx, p.cy, p.r); return mp ? '<path' + el + a + ' d="' + mp + '" fill="' + (p.fill || 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>' : '<circle' + el + a + ' cx="' + n(p.cx) + '" cy="' + n(p.cy) + '" r="' + n(p.r) + '" fill="' + (p.fill || 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>'; }
@@ -9346,7 +9346,7 @@ var ChartKitExport = (function(){
       // a shape clipped to the plot (a point or bar past the end of a typed axis) is drawn inside the plot's rectangle
       if (p.clip && (p.t === 'rect' || p.t === 'circle' || p.t === 'marker')) { ops.push('q ' + n(scene.clip.x) + ' ' + Y(scene.clip.y + scene.clip.h) + ' ' + n(scene.clip.w) + ' ' + n(scene.clip.h) + ' re W n'); draw(Object.assign({}, p, { clip: false })); ops.push('Q'); return; }
       if (p.t === 'line') ops.push(paint(p, n(p.x1) + ' ' + Y(p.y1) + ' m ' + n(p.x2) + ' ' + Y(p.y2) + ' l'));
-      else if (p.t === 'path') { if (p.pts.length < 2) return; var d = p.pts.map(function(q, i){ return n(q[0]) + ' ' + Y(q[1]) + (i ? ' l' : ' m'); }).join(' '); ops.push((p.clip ? 'q ' + n(scene.clip.x) + ' ' + Y(scene.clip.y + scene.clip.h) + ' ' + n(scene.clip.w) + ' ' + n(scene.clip.h) + ' re W n ' : '') + paint({ stroke: p.stroke, sw: p.sw, dash: p.dash, cap: p.cap }, d) + (p.clip ? ' Q' : '')); }
+      else if (p.t === 'path') { if (p.pts.length < 2) return; var d = p.pts.map(function(q, i){ return n(q[0]) + ' ' + Y(q[1]) + (i ? ' l' : ' m'); }).join(' '); ops.push((p.clip ? 'q ' + n(scene.clip.x) + ' ' + Y(scene.clip.y + scene.clip.h) + ' ' + n(scene.clip.w) + ' ' + n(scene.clip.h) + ' re W n ' : '') + paint({ fill: p.closed ? p.fill : null, stroke: p.stroke, sw: p.sw, dash: p.dash, cap: p.cap }, d + (p.closed ? ' h' : '')) + (p.clip ? ' Q' : '')); }
       else if (p.t === 'rect') ops.push(paint(p, n(p.x) + ' ' + Y(p.y + p.h) + ' ' + n(p.w) + ' ' + n(p.h) + ' re'));
       else if (p.t === 'circle' || (p.t === 'marker' && !markerPath(p.type, 0, 0, 1))) {
         var cx = p.cx, cy = p.cy, r = p.r, k = 0.5523 * r;
@@ -9456,7 +9456,36 @@ var ChartKitExport = (function(){
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 4000);
   }
-  return { toSVG: toSVG, toPNG: toPNG, toPDF: toPDF, toPDFPages: toPDFPages, curvePDF: curvePDF, curveCell: cellSize, curveSpec: curveSpec, pngSize: pngSize, save: save, setPngDpi: setPngDpi, esc: esc };
+  // ── the source of a figure ──────────────────────────────────
+  // What a figure that leaves the app says about itself: the file or experiment it came from and the day it was made. Default writes it small
+  // under the figure; Tape sticks a strip of tape on the top-left corner. The scene on screen is left alone; only what is saved carries it.
+  function shiftPrim(p, dy){
+    var q = {}; Object.keys(p).forEach(function(a){ q[a] = p[a]; });
+    ['y', 'y1', 'y2', 'cy'].forEach(function(f){ if (typeof q[f] === 'number') q[f] += dy; });
+    if (q.pts) q.pts = q.pts.map(function(a){ return [a[0], a[1] + dy]; });
+    if (q.kids) q.kids = q.kids.map(function(k){ return shiftPrim(k, dy); });
+    return q;
+  }
+  function withSource(scene, o){
+    if (!o || !o.text) return scene;
+    var sz = 7.5, tape = o.skin === 'tape', sc = {}, text = String(o.text);
+    Object.keys(scene).forEach(function(a){ sc[a] = scene[a]; });
+    if (!tape) {
+      var fb = 14;
+      sc.prims = scene.prims.concat([{ t: 'text', x: 10, y: scene.H + 10, text: text, size: sz, fill: '#6b6e78', font: 'Arial', anchor: 'start', el: 'source' }]);
+      sc.H = scene.H + fb; return sc;
+    }
+    var band = 24, w = ChartKitCore.measure(text, 8.5, true, false, 'Arial') + 20, h = 15, x0 = 8, y0 = 5, x1 = x0 + w, n2 = 2.4, rot = -1.4 * Math.PI / 180, cx = x0 + w / 2, cy = y0 + h / 2;
+    var raw = [[x0, y0], [x1, y0], [x1 - n2, y0 + h * .17], [x1, y0 + h * .33], [x1 - n2, y0 + h * .5], [x1, y0 + h * .67], [x1 - n2, y0 + h * .83], [x1, y0 + h], [x0, y0 + h], [x0 + n2, y0 + h * .83], [x0, y0 + h * .67], [x0 + n2, y0 + h * .5], [x0, y0 + h * .33], [x0 + n2, y0 + h * .17]];
+    var pts = raw.map(function(q){ var dx = q[0] - cx, dy = q[1] - cy; return [cx + dx * Math.cos(rot) - dy * Math.sin(rot), cy + dx * Math.sin(rot) + dy * Math.cos(rot)]; });
+    sc.prims = scene.prims.map(function(p){ return shiftPrim(p, band); }).concat([
+      { t: 'path', pts: pts, closed: true, fill: o.color || '#ffe45c', el: 'source-tape' },
+      { t: 'text', x: cx, y: cy + 3, text: text, size: 8.5, bold: true, fill: '#17181c', font: 'Arial', anchor: 'middle', rot: -1.4, el: 'source' }]);
+    if (scene.clip) sc.clip = { x: scene.clip.x, y: scene.clip.y + band, w: scene.clip.w, h: scene.clip.h };
+    sc.H = scene.H + band; return sc;
+  }
+
+  return { withSource: withSource, toSVG: toSVG, toPNG: toPNG, toPDF: toPDF, toPDFPages: toPDFPages, curvePDF: curvePDF, curveCell: cellSize, curveSpec: curveSpec, pngSize: pngSize, save: save, setPngDpi: setPngDpi, esc: esc };
 })();
 /* ChartKit UI — the editor around the scene.
  *
@@ -9498,6 +9527,7 @@ var ChartKit = (function(){
         '</div>' +
         '<div class="ck-menurow"><div class="ck-menu" role="toolbar" aria-label="Settings"></div><span class="ck-gap"></span>' +
           '<label class="ck-chk ck-tblchk" title="Add a table of the fitted values for the compounds drawn under the figure. It is part of the PNG, PDF and SVG; what it holds is set under Table." hidden><span class="ck-tog"><input type="checkbox" data-p="table.show" data-t="bool"><i></i></span> Add table</label>' +
+          '<label class="ck-chk" title="The file or experiment the figure came from and the day it was made, written on the saved PNG, PDF and SVG (Default: a line under the figure; Tape: a strip of tape on the corner). Switch it off for a figure that goes into a paper."><span class="ck-tog"><input type="checkbox" data-a="src"><i></i></span> Source</label>' +
           '<label class="ck-chk" title="Titles and the legend snap to each other, to the plot and to the centre of the figure. Hold Alt to move freely."><span class="ck-tog"><input type="checkbox" data-a="snap"><i></i></span> Snap &amp; align</label>' +
         '</div>' +
         '<div class="ck-canvas"><svg class="ck-svg" role="img" aria-label="Chart preview"></svg></div>' +
@@ -9533,7 +9563,7 @@ var ChartKit = (function(){
       root.querySelector('[data-a=undo]').disabled = !undo.length; root.querySelector('[data-a=redo]').disabled = !redo.length;
       if (!hasTable() && cur === 'table') closeMenu();
       var tc = root.querySelector('.ck-tblchk'); if (tc) { tc.hidden = !hasTable(); tc.querySelector('input').checked = !!spec.table.show; }
-      root.querySelector('[data-a=snap]').checked = !!spec.snap; root.querySelector('[data-a=dpi]').value = String(dpi);
+      root.querySelector('[data-a=snap]').checked = !!spec.snap; root.querySelector('[data-a=src]').checked = spec.src !== false; root.querySelector('[data-a=dpi]').value = String(dpi);
       root.querySelectorAll('.ck-kind button').forEach(function(b){ b.classList.toggle('active', b.dataset.kind === spec.kind); });
       renderMenu();
     }
@@ -9814,7 +9844,7 @@ var ChartKit = (function(){
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
       el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
-    function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
+    function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(saved(), dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){
       var its = doc.items || [];
       if (!its.length) return '<div class="ck-hint">Nothing to plot yet.</div>';
@@ -9853,6 +9883,7 @@ var ChartKit = (function(){
       else if (t.dataset.a === 'toggleitem') { pushUndo('hide'); if (t.checked) delete spec.hidden[t.dataset.id]; else spec.hidden[t.dataset.id] = true; if (!t.checked && sel && itemOf(sel) === t.dataset.id) sel = null; draw(); renderSel(); renderPanel(); save(); }
       else if (t.dataset.tcol !== undefined) { pushUndo('tcol'); spec.table.cols[t.dataset.tcol] = t.checked; draw(); renderPanel(); save(); }
       else if (t.dataset.a === 'snap') { pushUndo('snap'); spec.snap = t.checked; save(); }
+      else if (t.dataset.a === 'src') { pushUndo('src'); spec.src = t.checked; save(); }
       else if (t.dataset.hex) { var hx = String(t.value).trim(); if (hx.charAt(0) !== '#') hx = '#' + hx; if (/^#[0-9a-f]{6}$/i.test(hx)) { pushUndo('col:' + t.dataset.hex); spec.colors[t.dataset.hex] = hx.toLowerCase(); draw(); save(); } renderSel(); renderPanel(); }
       else if (t.dataset.item) { renderSel(); renderPanel(); }
       else if (t.dataset.p) {
@@ -9960,12 +9991,19 @@ var ChartKit = (function(){
 
     // ── export ─────────────────────────────────────────────────
     function base(){ var n = opts.filename ? opts.filename() : (opts.key || 'chart'); return String(n || 'chart').replace(/[^\w.\-]+/g, '_').slice(0, 60); }
+    // The scene as it is saved: with its source (file or experiment, and the day) unless it is switched off.
+    function saved(){
+      if (!scene || spec.src === false) return scene;
+      var de = document.documentElement, tape = de.getAttribute('data-skin') === 'tape', who = opts.provenance ? opts.provenance() : base();
+      var day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      return X.withSource(scene, { text: (who ? who + ' · ' : '') + day, skin: tape ? 'tape' : 'default', color: tape ? (getComputedStyle(de).getPropertyValue('--tape').trim() || '#ffe45c') : null });
+    }
     function exportPNG(){
       if (!scene) return; toast('Making the ' + dpi + ' dpi PNG…');
-      X.toPNG(scene, dpi).then(function(r){ X.save(r.blob, base() + '_' + dpi + 'dpi.png'); toast('PNG saved — ' + r.size.w + ' × ' + r.size.h + ' px, tagged ' + r.size.effective + ' dpi' + (r.size.scaled ? ' (the most this browser can draw)' : '') + '.'); }).catch(function(err){ toast(err.message, 'err'); });
+      X.toPNG(saved(), dpi).then(function(r){ X.save(r.blob, base() + '_' + dpi + 'dpi.png'); toast('PNG saved — ' + r.size.w + ' × ' + r.size.h + ' px, tagged ' + r.size.effective + ' dpi' + (r.size.scaled ? ' (the most this browser can draw)' : '') + '.'); }).catch(function(err){ toast(err.message, 'err'); });
     }
-    function exportPDF(){ if (!scene) return; X.save(X.toPDF(scene), base() + '.pdf'); toast('PDF saved — vector, ' + (scene.W / 72).toFixed(1) + ' × ' + (scene.H / 72).toFixed(1) + ' in.'); }
-    function exportSVG(){ if (!scene) return; X.save(new Blob([X.toSVG(scene)], { type: 'image/svg+xml' }), base() + '.svg'); toast('SVG saved.'); }
+    function exportPDF(){ if (!scene) return; X.save(X.toPDF(saved()), base() + '.pdf'); toast('PDF saved — vector, ' + (scene.W / 72).toFixed(1) + ' × ' + (scene.H / 72).toFixed(1) + ' in.'); }
+    function exportSVG(){ if (!scene) return; X.save(new Blob([X.toSVG(saved())], { type: 'image/svg+xml' }), base() + '.svg'); toast('SVG saved.'); }
 
     var lastSig = null;
     // A figure of thirty compounds is a smear, so a compound the kit has not met yet starts unticked and the person picks the ones to draw.

@@ -38,6 +38,7 @@ var ChartKit = (function(){
         '</div>' +
         '<div class="ck-menurow"><div class="ck-menu" role="toolbar" aria-label="Settings"></div><span class="ck-gap"></span>' +
           '<label class="ck-chk ck-tblchk" title="Add a table of the fitted values for the compounds drawn under the figure. It is part of the PNG, PDF and SVG; what it holds is set under Table." hidden><span class="ck-tog"><input type="checkbox" data-p="table.show" data-t="bool"><i></i></span> Add table</label>' +
+          '<label class="ck-chk" title="The file or experiment the figure came from and the day it was made, written on the saved PNG, PDF and SVG (Default: a line under the figure; Tape: a strip of tape on the corner). Switch it off for a figure that goes into a paper."><span class="ck-tog"><input type="checkbox" data-a="src"><i></i></span> Source</label>' +
           '<label class="ck-chk" title="Titles and the legend snap to each other, to the plot and to the centre of the figure. Hold Alt to move freely."><span class="ck-tog"><input type="checkbox" data-a="snap"><i></i></span> Snap &amp; align</label>' +
         '</div>' +
         '<div class="ck-canvas"><svg class="ck-svg" role="img" aria-label="Chart preview"></svg></div>' +
@@ -73,7 +74,7 @@ var ChartKit = (function(){
       root.querySelector('[data-a=undo]').disabled = !undo.length; root.querySelector('[data-a=redo]').disabled = !redo.length;
       if (!hasTable() && cur === 'table') closeMenu();
       var tc = root.querySelector('.ck-tblchk'); if (tc) { tc.hidden = !hasTable(); tc.querySelector('input').checked = !!spec.table.show; }
-      root.querySelector('[data-a=snap]').checked = !!spec.snap; root.querySelector('[data-a=dpi]').value = String(dpi);
+      root.querySelector('[data-a=snap]').checked = !!spec.snap; root.querySelector('[data-a=src]').checked = spec.src !== false; root.querySelector('[data-a=dpi]').value = String(dpi);
       root.querySelectorAll('.ck-kind button').forEach(function(b){ b.classList.toggle('active', b.dataset.kind === spec.kind); });
       renderMenu();
     }
@@ -354,7 +355,7 @@ var ChartKit = (function(){
       var k = scene.k || 1, pt = spec.x.size * k, y = spec.y.size * k, lo = Math.min(pt, y);
       el.innerHTML = spec.scale ? 'The figure scales with its width. Axis numbers are ' + (+lo.toFixed(1)) + ' pt at ' + (+spec.w.toFixed(1)) + ' in.' + (lo < 6 ? ' <span class="ck-warn">Most journals want 6 pt or more — raise the sizes, or use a wider page.</span>' : '') : 'Sizes are in real points.';
     }
-    function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(scene, dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
+    function pngNote(){ var el = panel.querySelector('#ck-pngnote'); if (!el || !scene) return; var s = X.pngSize(saved(), dpi); el.textContent = 'PNG at ' + dpi + ' dpi: ' + s.w + ' × ' + s.h + ' px' + (s.scaled ? ' — larger than a browser can draw, so it is made at ' + s.effective + ' dpi' : '') + '.'; }
     function compoundsHtml(){
       var its = doc.items || [];
       if (!its.length) return '<div class="ck-hint">Nothing to plot yet.</div>';
@@ -393,6 +394,7 @@ var ChartKit = (function(){
       else if (t.dataset.a === 'toggleitem') { pushUndo('hide'); if (t.checked) delete spec.hidden[t.dataset.id]; else spec.hidden[t.dataset.id] = true; if (!t.checked && sel && itemOf(sel) === t.dataset.id) sel = null; draw(); renderSel(); renderPanel(); save(); }
       else if (t.dataset.tcol !== undefined) { pushUndo('tcol'); spec.table.cols[t.dataset.tcol] = t.checked; draw(); renderPanel(); save(); }
       else if (t.dataset.a === 'snap') { pushUndo('snap'); spec.snap = t.checked; save(); }
+      else if (t.dataset.a === 'src') { pushUndo('src'); spec.src = t.checked; save(); }
       else if (t.dataset.hex) { var hx = String(t.value).trim(); if (hx.charAt(0) !== '#') hx = '#' + hx; if (/^#[0-9a-f]{6}$/i.test(hx)) { pushUndo('col:' + t.dataset.hex); spec.colors[t.dataset.hex] = hx.toLowerCase(); draw(); save(); } renderSel(); renderPanel(); }
       else if (t.dataset.item) { renderSel(); renderPanel(); }
       else if (t.dataset.p) {
@@ -500,12 +502,19 @@ var ChartKit = (function(){
 
     // ── export ─────────────────────────────────────────────────
     function base(){ var n = opts.filename ? opts.filename() : (opts.key || 'chart'); return String(n || 'chart').replace(/[^\w.\-]+/g, '_').slice(0, 60); }
+    // The scene as it is saved: with its source (file or experiment, and the day) unless it is switched off.
+    function saved(){
+      if (!scene || spec.src === false) return scene;
+      var de = document.documentElement, tape = de.getAttribute('data-skin') === 'tape', who = opts.provenance ? opts.provenance() : base();
+      var day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      return X.withSource(scene, { text: (who ? who + ' · ' : '') + day, skin: tape ? 'tape' : 'default', color: tape ? (getComputedStyle(de).getPropertyValue('--tape').trim() || '#ffe45c') : null });
+    }
     function exportPNG(){
       if (!scene) return; toast('Making the ' + dpi + ' dpi PNG…');
-      X.toPNG(scene, dpi).then(function(r){ X.save(r.blob, base() + '_' + dpi + 'dpi.png'); toast('PNG saved — ' + r.size.w + ' × ' + r.size.h + ' px, tagged ' + r.size.effective + ' dpi' + (r.size.scaled ? ' (the most this browser can draw)' : '') + '.'); }).catch(function(err){ toast(err.message, 'err'); });
+      X.toPNG(saved(), dpi).then(function(r){ X.save(r.blob, base() + '_' + dpi + 'dpi.png'); toast('PNG saved — ' + r.size.w + ' × ' + r.size.h + ' px, tagged ' + r.size.effective + ' dpi' + (r.size.scaled ? ' (the most this browser can draw)' : '') + '.'); }).catch(function(err){ toast(err.message, 'err'); });
     }
-    function exportPDF(){ if (!scene) return; X.save(X.toPDF(scene), base() + '.pdf'); toast('PDF saved — vector, ' + (scene.W / 72).toFixed(1) + ' × ' + (scene.H / 72).toFixed(1) + ' in.'); }
-    function exportSVG(){ if (!scene) return; X.save(new Blob([X.toSVG(scene)], { type: 'image/svg+xml' }), base() + '.svg'); toast('SVG saved.'); }
+    function exportPDF(){ if (!scene) return; X.save(X.toPDF(saved()), base() + '.pdf'); toast('PDF saved — vector, ' + (scene.W / 72).toFixed(1) + ' × ' + (scene.H / 72).toFixed(1) + ' in.'); }
+    function exportSVG(){ if (!scene) return; X.save(new Blob([X.toSVG(saved())], { type: 'image/svg+xml' }), base() + '.svg'); toast('SVG saved.'); }
 
     var lastSig = null;
     // A figure of thirty compounds is a smear, so a compound the kit has not met yet starts unticked and the person picks the ones to draw.

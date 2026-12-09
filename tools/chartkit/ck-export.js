@@ -18,7 +18,7 @@ var ChartKitExport = (function(){
     var a = attrs ? ' ' + attrs : '', el = p.el ? ' data-el="' + esc(p.el) + '"' : '';
     var st = function(){ return (p.stroke ? ' stroke="' + p.stroke + '" stroke-width="' + n(p.sw || 1) + '"' + (p.dash ? ' stroke-dasharray="' + p.dash + '"' : '') + (p.cap ? ' stroke-linecap="' + p.cap + '"' : '') + ' stroke-linejoin="round"' : ''); };
     if (p.t === 'line') return '<line' + el + a + ' x1="' + n(p.x1) + '" y1="' + n(p.y1) + '" x2="' + n(p.x2) + '" y2="' + n(p.y2) + '"' + st() + '/>';
-    if (p.t === 'path') { if (!p.pts.length) return ''; var d = p.pts.map(function(q, i){ return (i ? 'L' : 'M') + n(q[0]) + ' ' + n(q[1]); }).join(''); return '<path' + el + a + ' d="' + d + '" fill="none"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>'; }
+    if (p.t === 'path') { if (!p.pts.length) return ''; var d = p.pts.map(function(q, i){ return (i ? 'L' : 'M') + n(q[0]) + ' ' + n(q[1]); }).join(''); return '<path' + el + a + ' d="' + d + (p.closed ? 'Z' : '') + '" fill="' + (p.closed && p.fill ? p.fill : 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>'; }
     if (p.t === 'rect') return '<rect' + el + a + ' x="' + n(p.x) + '" y="' + n(p.y) + '" width="' + n(p.w) + '" height="' + n(p.h) + '" fill="' + (p.fill || 'none') + '"' + st() + '/>';
     if (p.t === 'circle') return '<circle' + el + a + ' cx="' + n(p.cx) + '" cy="' + n(p.cy) + '" r="' + n(p.r) + '" fill="' + (p.fill || 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>';
     if (p.t === 'marker') { var mp = markerPath(p.type, p.cx, p.cy, p.r); return mp ? '<path' + el + a + ' d="' + mp + '" fill="' + (p.fill || 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>' : '<circle' + el + a + ' cx="' + n(p.cx) + '" cy="' + n(p.cy) + '" r="' + n(p.r) + '" fill="' + (p.fill || 'none') + '"' + st() + (p.clip ? ' clip-path="url(#ckclip)"' : '') + '/>'; }
@@ -112,7 +112,7 @@ var ChartKitExport = (function(){
       // a shape clipped to the plot (a point or bar past the end of a typed axis) is drawn inside the plot's rectangle
       if (p.clip && (p.t === 'rect' || p.t === 'circle' || p.t === 'marker')) { ops.push('q ' + n(scene.clip.x) + ' ' + Y(scene.clip.y + scene.clip.h) + ' ' + n(scene.clip.w) + ' ' + n(scene.clip.h) + ' re W n'); draw(Object.assign({}, p, { clip: false })); ops.push('Q'); return; }
       if (p.t === 'line') ops.push(paint(p, n(p.x1) + ' ' + Y(p.y1) + ' m ' + n(p.x2) + ' ' + Y(p.y2) + ' l'));
-      else if (p.t === 'path') { if (p.pts.length < 2) return; var d = p.pts.map(function(q, i){ return n(q[0]) + ' ' + Y(q[1]) + (i ? ' l' : ' m'); }).join(' '); ops.push((p.clip ? 'q ' + n(scene.clip.x) + ' ' + Y(scene.clip.y + scene.clip.h) + ' ' + n(scene.clip.w) + ' ' + n(scene.clip.h) + ' re W n ' : '') + paint({ stroke: p.stroke, sw: p.sw, dash: p.dash, cap: p.cap }, d) + (p.clip ? ' Q' : '')); }
+      else if (p.t === 'path') { if (p.pts.length < 2) return; var d = p.pts.map(function(q, i){ return n(q[0]) + ' ' + Y(q[1]) + (i ? ' l' : ' m'); }).join(' '); ops.push((p.clip ? 'q ' + n(scene.clip.x) + ' ' + Y(scene.clip.y + scene.clip.h) + ' ' + n(scene.clip.w) + ' ' + n(scene.clip.h) + ' re W n ' : '') + paint({ fill: p.closed ? p.fill : null, stroke: p.stroke, sw: p.sw, dash: p.dash, cap: p.cap }, d + (p.closed ? ' h' : '')) + (p.clip ? ' Q' : '')); }
       else if (p.t === 'rect') ops.push(paint(p, n(p.x) + ' ' + Y(p.y + p.h) + ' ' + n(p.w) + ' ' + n(p.h) + ' re'));
       else if (p.t === 'circle' || (p.t === 'marker' && !markerPath(p.type, 0, 0, 1))) {
         var cx = p.cx, cy = p.cy, r = p.r, k = 0.5523 * r;
@@ -222,5 +222,34 @@ var ChartKitExport = (function(){
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 4000);
   }
-  return { toSVG: toSVG, toPNG: toPNG, toPDF: toPDF, toPDFPages: toPDFPages, curvePDF: curvePDF, curveCell: cellSize, curveSpec: curveSpec, pngSize: pngSize, save: save, setPngDpi: setPngDpi, esc: esc };
+  // ── the source of a figure ──────────────────────────────────
+  // What a figure that leaves the app says about itself: the file or experiment it came from and the day it was made. Default writes it small
+  // under the figure; Tape sticks a strip of tape on the top-left corner. The scene on screen is left alone; only what is saved carries it.
+  function shiftPrim(p, dy){
+    var q = {}; Object.keys(p).forEach(function(a){ q[a] = p[a]; });
+    ['y', 'y1', 'y2', 'cy'].forEach(function(f){ if (typeof q[f] === 'number') q[f] += dy; });
+    if (q.pts) q.pts = q.pts.map(function(a){ return [a[0], a[1] + dy]; });
+    if (q.kids) q.kids = q.kids.map(function(k){ return shiftPrim(k, dy); });
+    return q;
+  }
+  function withSource(scene, o){
+    if (!o || !o.text) return scene;
+    var sz = 7.5, tape = o.skin === 'tape', sc = {}, text = String(o.text);
+    Object.keys(scene).forEach(function(a){ sc[a] = scene[a]; });
+    if (!tape) {
+      var fb = 14;
+      sc.prims = scene.prims.concat([{ t: 'text', x: 10, y: scene.H + 10, text: text, size: sz, fill: '#6b6e78', font: 'Arial', anchor: 'start', el: 'source' }]);
+      sc.H = scene.H + fb; return sc;
+    }
+    var band = 24, w = ChartKitCore.measure(text, 8.5, true, false, 'Arial') + 20, h = 15, x0 = 8, y0 = 5, x1 = x0 + w, n2 = 2.4, rot = -1.4 * Math.PI / 180, cx = x0 + w / 2, cy = y0 + h / 2;
+    var raw = [[x0, y0], [x1, y0], [x1 - n2, y0 + h * .17], [x1, y0 + h * .33], [x1 - n2, y0 + h * .5], [x1, y0 + h * .67], [x1 - n2, y0 + h * .83], [x1, y0 + h], [x0, y0 + h], [x0 + n2, y0 + h * .83], [x0, y0 + h * .67], [x0 + n2, y0 + h * .5], [x0, y0 + h * .33], [x0 + n2, y0 + h * .17]];
+    var pts = raw.map(function(q){ var dx = q[0] - cx, dy = q[1] - cy; return [cx + dx * Math.cos(rot) - dy * Math.sin(rot), cy + dx * Math.sin(rot) + dy * Math.cos(rot)]; });
+    sc.prims = scene.prims.map(function(p){ return shiftPrim(p, band); }).concat([
+      { t: 'path', pts: pts, closed: true, fill: o.color || '#ffe45c', el: 'source-tape' },
+      { t: 'text', x: cx, y: cy + 3, text: text, size: 8.5, bold: true, fill: '#17181c', font: 'Arial', anchor: 'middle', rot: -1.4, el: 'source' }]);
+    if (scene.clip) sc.clip = { x: scene.clip.x, y: scene.clip.y + band, w: scene.clip.w, h: scene.clip.h };
+    sc.H = scene.H + band; return sc;
+  }
+
+  return { withSource: withSource, toSVG: toSVG, toPNG: toPNG, toPDF: toPDF, toPDFPages: toPDFPages, curvePDF: curvePDF, curveCell: cellSize, curveSpec: curveSpec, pngSize: pngSize, save: save, setPngDpi: setPngDpi, esc: esc };
 })();
