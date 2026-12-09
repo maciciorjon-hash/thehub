@@ -134,13 +134,27 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);f
 /* NAV — fixed, always on top */
 #hub-nav{--nav-h:32px;position:fixed;top:0;left:0;right:0;height:var(--top);z-index:20;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:10px;}
 #nav-crumb{transition:opacity 0.25s ease;}
-/* Default: the curve and dHUB, drawn once as paths (docs/brand); Tape keeps its tape tile and text */
-#hub-logo .hl-svg{display:none;height:21px;width:auto;}
-#hub-logo .hl-curve{display:none;}
-:root:not([data-skin]) #hub-logo .hl-svg{display:block;}
-:root:not([data-skin]) #hub-logo .hl-d,:root:not([data-skin]) #nav-title{display:none;}
-#hub-logo{width:32px;height:32px;background:#2c2f45;border-radius:var(--r-1);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:var(--fs-6);font-weight:700;color:#fff;flex-shrink:0;cursor:pointer;user-select:none;}
-:root:not([data-skin]) #hub-logo{width:auto;min-width:32px;background:none;color:var(--text);}
+/* The mark is one thing: a dose-response curve with its DC50 dot on a tile, no letters (docs/brand).
+   Every so often a soft shadow draws the curve once and the dot gives a ring, so the header is
+   alive without looping: _logoAlive() starts one pass, the animation is transform and opacity. */
+#hub-logo,.hi-mark{--logo-bg:#2c2f45;background:var(--logo-bg);color:#fff;border-radius:var(--r-2);overflow:hidden;}
+#hub-logo{width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;user-select:none;}
+.hl-curve{display:block;width:100%;height:100%;overflow:visible;}
+.hl-line,.hl-shadow{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;}
+.hl-line{stroke-width:1.7;}
+.hl-sh1{stroke-width:6;opacity:.14;}
+.hl-sh2{stroke-width:3.4;opacity:.22;}
+.hl-dot{fill:var(--dc50,#ff7a1a);stroke:var(--logo-bg);stroke-width:2.4;paint-order:stroke;}
+.hl-ring{fill:none;stroke:var(--dc50,#ff7a1a);stroke-width:.9;opacity:0;}
+.hl-trace{opacity:0;}
+.hl-cover{fill:var(--logo-bg);transform-box:fill-box;transform-origin:100% 50%;}
+.hl-ring{transform-box:fill-box;transform-origin:50% 50%;}
+#hub-logo.hl-go .hl-trace{animation:hl-trace 2.8s ease-in-out both;}
+#hub-logo.hl-go .hl-cover{animation:hl-sweep 1.8s cubic-bezier(.45,0,.2,1) both;}
+#hub-logo.hl-go .hl-ring{animation:hl-ring 1.2s ease-out .75s both;}
+@keyframes hl-trace{0%{opacity:0}14%{opacity:1}70%{opacity:1}100%{opacity:0}}
+@keyframes hl-sweep{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes hl-ring{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(2.6)}}
 #hub-back-lbl{display:none;font-size:var(--fs-3);font-weight:600;color:var(--text2);cursor:pointer;margin-left:-2px;}
 /* Touch devices: hover-revealed controls are unreachable and hover transforms stick. */
 @media (hover:none){
@@ -152,7 +166,6 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);f
 @media (hover:none){
   .card:hover,.ld-card:hover{transform:none!important;}
 }
-#nav-title{font-size:var(--fs-5);font-weight:600;color:var(--text);white-space:nowrap;}
 /* SEARCH */
 #hub-search-wrap{margin-left:auto;max-width:320px;width:220px;position:relative;}
 #hub-search{width:100%;height:var(--nav-h);min-height:var(--nav-h);box-sizing:border-box;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r-1);padding:0 12px;color:var(--text);font-family:var(--sans);font-size:var(--fs-3);outline:none;transition:border-color .15s,width .2s;}
@@ -530,7 +543,6 @@ body.ws #hub-home .home-wrap{max-width:none;padding:22px 26px 40px;}
 @media(max-width:560px){
   #hub-search-wrap{display:none!important;}
   #hub-search-btn{display:flex;}
-  #nav-title{display:none;}
 }
 @media(max-width:760px){
   body.ws #ws-rail{display:none;}
@@ -584,14 +596,12 @@ body.ws #hub-home .home-wrap{max-width:none;padding:22px 26px 40px;}
   #nav-chips .nav-chip{padding:6px 10px;font-size:var(--fs-2);}
   #ws-where{display:none;}
   #hub-nav{padding:0 10px;gap:6px;}
-  #nav-title{font-size:var(--fs-4);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   #hub-search-wrap{width:auto;flex:1;max-width:none;min-width:60px;}
   #hub-nav{--nav-h:34px;}
   #hub-search{font-size:var(--fs-3);padding:0 10px;width:100%;}
   #opts-btn{padding:0 10px;font-size:var(--fs-4);min-width:34px;}
   .nav-btn-label{display:none;}
   /* When inside an app: strip the nav down to just the logo + settings */
-  body.in-app #nav-title{display:none;}
   body.in-app #hub-search-wrap{display:none;}
   body.in-app #nav-crumb{display:none!important;}
   /* ...which left the logo as the only way out, advertised solely by a hover tooltip that a
@@ -725,7 +735,7 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
    it is done. */
 #hub-intro{display:none;position:fixed;inset:0;z-index:300;pointer-events:none;align-items:center;justify-content:center;}
 html.hub-intro #hub-intro{display:flex;}
-html.hub-intro #hub-logo,html.hub-intro #nav-title{visibility:hidden;}
+html.hub-intro #hub-logo{visibility:hidden;}
 /* the ground is its own layer, so leaving is an opacity fade and not a repaint of the screen */
 .hi-bg{position:absolute;inset:0;background:var(--bg);will-change:opacity;transition:opacity 420ms var(--ease);}
 .hi-stage{position:relative;width:340px;height:222px;max-width:80vw;}
@@ -742,20 +752,16 @@ html.hub-intro #hub-logo,html.hub-intro #nav-title{visibility:hidden;}
 #hub-intro.p1 .hi-wipe{transform:scaleX(0);transition:transform 760ms cubic-bezier(.4,0,.2,1);}
 #hub-intro.p3 .hi-plotwrap{opacity:0;transform:scale(.3);}
 .hi-brand{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:14px;}
-.hi-mark{width:64px;height:64px;border-radius:8px;background:#2c2f45;color:#fff;font-family:var(--mono);
-  font-weight:700;font-size:34px;display:flex;align-items:center;justify-content:center;flex:none;
+.hi-mark{width:64px;height:64px;flex:none;
   opacity:0;transform:scale(.6);transform-origin:50% 50%;will-change:transform,opacity;
   transition:opacity 260ms var(--ease),transform 420ms var(--ease-out);}
-.hi-word{font-size:var(--fs-9);font-weight:700;letter-spacing:-1.2px;color:var(--text);white-space:nowrap;
-  opacity:0;transform:translateX(-10px);transform-origin:0 0;will-change:transform,opacity;
-  transition:opacity 300ms var(--ease) 90ms,transform 420ms var(--ease-out) 90ms;}
+.hi-mark .hl-trace{display:none;}
 #hub-intro.p3 .hi-mark{opacity:1;transform:none;}
-#hub-intro.p3 .hi-word{opacity:1;transform:none;}
 /* the flight measures from the top-left corner; switching the origin while the mark is at rest
    (transform:none) moves nothing */
 #hub-intro.p4 .hi-mark{transform-origin:0 0;}
 #hub-intro.p4 .hi-bg{opacity:0;}
-#hub-intro.p4 .hi-mark,#hub-intro.p4 .hi-word{transition:transform 480ms cubic-bezier(.22,1,.36,1),opacity 200ms var(--ease) 300ms;}
+#hub-intro.p4 .hi-mark{transition:transform 480ms cubic-bezier(.22,1,.36,1),opacity 200ms var(--ease) 300ms;}
 
 /* ── The rail's ink: one highlight that slides to the section you picked, rather than one
    switching off and another switching on. Left and right follow the rail's padding, so a
@@ -1259,13 +1265,9 @@ var CalcKit = (function(){
 }
 @media screen {
 /* the shell's own chrome under Tape */
-:root[data-skin="tape"] :is(#hub-logo,.hi-mark){background:#ffe45c!important;color:#17181c!important;border-radius:0!important;clip-path:var(--torn);rotate:-5deg;font-family:var(--sans)!important;}
-:root[data-skin="tape"] #hub-logo{width:38px;font-size:var(--fs-7);}
+:root[data-skin="tape"] :is(#hub-logo,.hi-mark){--logo-bg:#ffe45c;background:#ffe45c!important;color:#17181c!important;border-radius:0!important;clip-path:var(--torn);rotate:-5deg;}
 :root[data-skin="tape"] :is(#crumb-name,#ws-where){background:var(--tape);color:#17181c!important;font-weight:700!important;padding:2px 13px;clip-path:var(--torn);rotate:-1deg;}
-:root[data-skin="tape"] #nav-title{font-family:var(--hand);font-weight:400;font-size-adjust:.5;font-size:var(--fs-6);letter-spacing:0;}
-/* the mark is the curve on a strip of tape, the name beside it in marker */
-:root[data-skin="tape"] #hub-logo .hl-d,:root[data-skin="tape"] #hub-logo .hl-svg{display:none;}
-:root[data-skin="tape"] #hub-logo .hl-curve{display:block;height:19px;width:auto;}
+/* the mark is the curve on a strip of tape */
 :root[data-skin="tape"] .ws-item.on .ws-ico{background:var(--tape)!important;border-radius:0!important;clip-path:var(--torn);color:#17181c!important;}
 :root[data-skin="tape"] .ws-item.on .ws-ico svg{color:#17181c;stroke:#17181c;}
 :root[data-skin="tape"] .ws-tab.on{background:var(--tape);color:#17181c!important;clip-path:var(--torn);}
@@ -1278,7 +1280,6 @@ var CalcKit = (function(){
 }
 /* a phone header has no spare width: the labels shrink and cut off before they push a button out */
 @media screen and (max-width:760px) {
-:root[data-skin="tape"] #hub-logo{width:32px;font-size:var(--fs-6);}
 :root[data-skin="tape"] :is(#crumb-name,#ws-where){padding:1px 8px;font-size:var(--fs-3)!important;min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 }
 @media screen {
@@ -1377,7 +1378,7 @@ document.addEventListener('DOMContentLoaded', function(){
      the header. Decided here, before the page paints, so it never flashes; run by _introStart. -->
 <div id="hub-intro" aria-hidden="true"><div class="hi-bg"></div><div class="hi-stage">
   <div class="hi-plotwrap"><svg class="hi-plot" viewBox="0 0 260 170"><path class="hi-axis" d="M18 10V152H250"/><g><circle class="hi-pt" cx="34" cy="32.6" r="4.6"/><circle class="hi-pt" cx="62" cy="29.6" r="4.6"/><circle class="hi-pt" cx="90" cy="43.7" r="4.6"/><circle class="hi-pt" cx="118" cy="63.0" r="4.6"/><circle class="hi-pt" cx="146" cy="107.0" r="4.6"/><circle class="hi-pt" cx="174" cy="124.3" r="4.6"/><circle class="hi-pt" cx="202" cy="137.4" r="4.6"/><circle class="hi-pt" cx="232" cy="135.4" r="4.6"/></g><path class="hi-curve" d="M28.0 30.5 L34.0 30.6 L40.0 30.8 L46.0 31.2 L52.0 31.6 L58.0 32.2 L64.0 32.9 L70.0 34.0 L76.0 35.4 L82.0 37.3 L88.0 39.7 L94.0 42.9 L100.0 46.9 L106.0 51.9 L112.0 57.9 L118.0 65.0 L124.0 72.8 L130.0 81.2 L136.0 89.7 L142.0 97.9 L148.0 105.5 L154.0 112.2 L160.0 117.9 L166.0 122.5 L172.0 126.3 L178.0 129.2 L184.0 131.4 L190.0 133.1 L196.0 134.4 L202.0 135.4 L208.0 136.1 L214.0 136.6 L220.0 137.0 L226.0 137.2 L232.0 137.4 L238.0 137.6"/></svg><div class="hi-wipe"></div></div>
-  <div class="hi-brand"><div class="hi-mark">d</div><div class="hi-word">dHUB</div></div>
+  <div class="hi-brand"><div class="hi-mark"><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-trace"><path class="hl-shadow hl-sh1" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><path class="hl-shadow hl-sh2" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><rect class="hl-cover" width="32" height="32"/></g><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><circle class="hl-ring" cx="16" cy="16" r="2.4"/><circle class="hl-dot" cx="16" cy="16" r="2.3"/></svg></div></div>
 </div></div>
 <script>
 (function(){ try{
@@ -1394,8 +1395,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <a class="skip-link" href="#hub-home" onclick="return hubSkipToContent(event)">Skip to content</a>
 <div id="hub-nav" role="banner">
-  <div id="hub-logo" title="" role="button" tabindex="0" aria-label="dHUB home"><span class="hl-d">d</span><svg xmlns="http://www.w3.org/2000/svg" class="hl-svg" role="img" aria-hidden="true" focusable="false" viewBox="0 -1.5 496.3 103"><defs><mask id="hl-k" maskUnits="userSpaceOnUse" x="-5" y="-5" width="160" height="110"><rect x="-5" y="-5" width="160" height="110" fill="#fff"/><circle cx="60.0" cy="50" r="17.80" fill="#000"/></mask></defs><path d="M9.69 10.23L11.37 10.33L13.04 10.44L14.72 10.58L16.40 10.73L18.08 10.92L19.75 11.14L21.43 11.40L23.11 11.70L24.78 12.05L26.46 12.47L28.14 12.95L29.81 13.51L31.49 14.17L33.17 14.93L34.85 15.81L36.52 16.82L38.20 17.98L39.88 19.30L41.55 20.80L43.23 22.50L44.91 24.40L46.58 26.51L48.26 28.83L49.94 31.37L51.62 34.11L53.29 37.04L54.97 40.13L56.65 43.34L58.32 46.65L60.00 50.00L61.68 53.35L63.35 56.66L65.03 59.87L66.71 62.96L68.38 65.89L70.06 68.63L71.74 71.17L73.42 73.49L75.09 75.60L76.77 77.50L78.45 79.20L80.12 80.70L81.80 82.02L83.48 83.18L85.15 84.19L86.83 85.07L88.51 85.83L90.19 86.49L91.86 87.05L93.54 87.53L95.22 87.95L96.89 88.30L98.57 88.60L100.25 88.86L101.92 89.08L103.60 89.27L105.28 89.42L106.96 89.56L108.63 89.67L110.31 89.77" fill="none" stroke="currentColor" stroke-width="19.38" stroke-linecap="round" stroke-linejoin="round" mask="url(#hl-k)"/><circle cx="60.0" cy="50" r="13.15" fill="var(--dc50,#ff7a1a)"/><path d="M166.29 101.42Q156.76 101.42 149.22 96.73Q141.69 92.04 137.34 83.96Q133.00 75.89 133.00 65.73Q133.00 55.46 137.34 47.40Q141.68 39.33 149.20 34.60Q156.71 29.87 166.29 29.87Q173.72 29.87 179.64 32.89Q185.56 35.92 189.21 41.22Q192.85 46.51 193.10 53.27V77.67Q192.85 84.42 189.26 89.81Q185.67 95.20 179.69 98.31Q173.72 101.42 166.29 101.42ZM169.49 84.21Q174.75 84.21 178.63 81.85Q182.51 79.48 184.71 75.30Q186.91 71.12 186.91 65.65Q186.91 60.13 184.72 55.98Q182.53 51.83 178.64 49.46Q174.75 47.08 169.58 47.08Q164.40 47.08 160.50 49.47Q156.59 51.85 154.33 56.03Q152.06 60.22 152.06 65.65Q152.06 71.09 154.29 75.28Q156.52 79.47 160.49 81.84Q164.45 84.21 169.49 84.21ZM204.48 100.00H185.95V81.54L188.94 64.79L185.77 48.19V0.00H204.48Z" fill="currentColor"/><path d="M222.48 100.00V0.00H241.86V100.00ZM285.25 100.00V0.00H304.63V100.00ZM234.78 56.97V39.86H290.69V56.97Z" fill="currentColor"/><path d="M363.41 101.49Q351.57 101.49 342.37 96.29Q333.16 91.08 327.90 81.99Q322.63 72.89 322.63 61.34V0.00H342.01V61.88Q342.01 68.52 344.83 73.39Q347.66 78.26 352.52 80.88Q357.38 83.50 363.40 83.50Q369.53 83.50 374.24 80.88Q378.95 78.27 381.69 73.42Q384.43 68.58 384.43 62.02V0.00H403.85V61.49Q403.85 73.03 398.65 82.06Q393.45 91.08 384.36 96.29Q375.26 101.49 363.41 101.49Z" fill="currentColor"/><path d="M436.04 100.00V84.21H462.14Q469.15 84.21 473.06 79.96Q476.97 75.71 476.97 69.84Q476.97 65.90 475.21 62.61Q473.45 59.32 470.13 57.40Q466.80 55.48 462.14 55.48H436.04V39.90H460.01Q465.95 39.90 469.57 36.88Q473.20 33.85 473.20 27.84Q473.20 21.83 469.57 18.81Q465.95 15.79 460.01 15.79H436.04V0.00H462.32Q472.21 0.00 478.95 3.65Q485.68 7.29 489.10 13.18Q492.51 19.06 492.51 26.03Q492.51 34.60 487.34 40.79Q482.16 46.98 472.17 50.00L473.06 43.71Q484.12 46.83 490.20 54.02Q496.28 61.20 496.28 71.30Q496.28 79.27 492.35 85.76Q488.42 92.25 480.95 96.12Q473.49 100.00 462.85 100.00ZM421.85 100.00V0.00H441.09V100.00Z" fill="currentColor"/></svg><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" role="img" aria-hidden="true" focusable="false" viewBox="0 -1.5 120 103"><defs><mask id="hl-k2" maskUnits="userSpaceOnUse" x="-5" y="-5" width="160" height="110"><rect x="-5" y="-5" width="160" height="110" fill="#fff"/><circle cx="60.0" cy="50" r="17.80" fill="#000"/></mask></defs><path d="M9.69 10.23L11.37 10.33L13.04 10.44L14.72 10.58L16.40 10.73L18.08 10.92L19.75 11.14L21.43 11.40L23.11 11.70L24.78 12.05L26.46 12.47L28.14 12.95L29.81 13.51L31.49 14.17L33.17 14.93L34.85 15.81L36.52 16.82L38.20 17.98L39.88 19.30L41.55 20.80L43.23 22.50L44.91 24.40L46.58 26.51L48.26 28.83L49.94 31.37L51.62 34.11L53.29 37.04L54.97 40.13L56.65 43.34L58.32 46.65L60.00 50.00L61.68 53.35L63.35 56.66L65.03 59.87L66.71 62.96L68.38 65.89L70.06 68.63L71.74 71.17L73.42 73.49L75.09 75.60L76.77 77.50L78.45 79.20L80.12 80.70L81.80 82.02L83.48 83.18L85.15 84.19L86.83 85.07L88.51 85.83L90.19 86.49L91.86 87.05L93.54 87.53L95.22 87.95L96.89 88.30L98.57 88.60L100.25 88.86L101.92 89.08L103.60 89.27L105.28 89.42L106.96 89.56L108.63 89.67L110.31 89.77" fill="none" stroke="currentColor" stroke-width="19.38" stroke-linecap="round" stroke-linejoin="round" mask="url(#hl-k2)"/><circle cx="60.0" cy="50" r="13.15" fill="var(--dc50,#ff7a1a)"/></svg></div><span id="hub-back-lbl">Back</span>
-  <span id="nav-title">dHUB</span>
+  <div id="hub-logo" title="" role="button" tabindex="0" aria-label="dHUB home"><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-trace"><path class="hl-shadow hl-sh1" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><path class="hl-shadow hl-sh2" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><rect class="hl-cover" width="32" height="32"/></g><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><circle class="hl-ring" cx="16" cy="16" r="2.4"/><circle class="hl-dot" cx="16" cy="16" r="2.3"/></svg></div><span id="hub-back-lbl">Back</span>
   <div id="nav-crumb" style="display:none;align-items:center;gap:6px;flex-shrink:0;opacity:0;">
     <span style="color:var(--text3);font-size:15px;line-height:1;">›</span>
     <div id="crumb-icon" style="width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;font-family:var(--mono);flex-shrink:0;"></div>
@@ -2513,18 +2513,31 @@ function _introStart(){
   setTimeout(function(){ _intro.ready=true; _introGo(); }, 1900);
   setTimeout(_introEnd, 3200);
 }
+// The mark is alive: now and then a soft shadow draws the curve once and the DC50 dot gives a
+// ring. One pass every 7-11 s, none while the tab is hidden, the intro plays or motion is reduced.
+function _logoAlive(){
+  var el=document.getElementById('hub-logo'); if(!el) return;
+  function next(ms){ setTimeout(pass, ms); }
+  function pass(){
+    var rm=window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(document.hidden || rm || document.documentElement.classList.contains('hub-intro') || navigator.webdriver){ next(4000); return; }
+    el.classList.remove('hl-go'); void el.offsetWidth; el.classList.add('hl-go');
+    next(7000+Math.random()*4000);
+  }
+  el.addEventListener('animationend',function(e){ if(e.animationName==='hl-trace') el.classList.remove('hl-go'); });
+  next(4500);
+}
 function _introReady(){ _intro.ready=true; _introGo(); }
 function _introGo(){
   var el=_intro.el; if(!el||_intro.done||_intro.flying||!_intro.drawn||!_intro.ready) return;
   _intro.flying=true;
-  var pairs=[[el.querySelector('.hi-mark'),document.getElementById('hub-logo')],
-             [el.querySelector('.hi-word'),document.getElementById('nav-title')]];
+  var pairs=[[el.querySelector('.hi-mark'),document.getElementById('hub-logo')]];
   var from=pairs.map(function(p){ return p[0] ? p[0].getBoundingClientRect() : null; });
   el.classList.add('p4');
   pairs.forEach(function(p,i){
     var a=p[0], b=p[1], ra=from[i]; if(!a||!ra) return;
     var rb=b && b.getBoundingClientRect();
-    if(!rb || !rb.width){ a.style.opacity='0'; return; }       // the phone header has no title
+    if(!rb || !rb.width){ a.style.opacity='0'; return; }
     var k=rb.height/ra.height;
     a.style.transform='translate('+(rb.left-ra.left)+'px,'+((rb.top+rb.height/2)-(ra.top+ra.height*k/2))+'px) scale('+k+')';
   });
@@ -2648,6 +2661,7 @@ window.addEventListener('resize',function(){ _railInk(); _hubInk(document.getEle
 
 function initHub() {
   _introStart();
+  _logoAlive();
   renderSuites();
 
   // Preload Archive so its protocol index (window.ARCHIVE_INDEX) is available to Labbook's @/protocol insert.
