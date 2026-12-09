@@ -688,12 +688,16 @@ const k31 = await ev(async () => {
   const odd = X.withSource(sc, { text: 'Caf\u00e9 · 9 Dec 2026', skin: 'tape', color: '#ffe45c' }); o.fallback = odd.prims.some(p => p.t === 'text' && p.el === 'source');
   o.svg = /<path data-el="source" transform="translate\([^"]*scale\(/.test(svg) && /<path[^>]*d="M[^"]*Z" fill="#ffe45c"/.test(svg) && svgD.includes(label);
   o.pdf = !pdf.includes('(SP_NB_TEST') && (pdf.match(/ c /g) || []).length > 20 && (pdf.match(/ h f Q/g) || []).length >= 2 && pdfD.includes('(SP_NB_TEST') && /MediaBox \[0 0 \d+ \d+/.test(pdf);
+  // a long Assay ID on a narrow figure (3.4 in) is made smaller and then shortened, the day kept, so it never runs off the page
+  const nar = C.build(doc, { kind: 'xy', w: 3.4, h: 2.1 }), long = 'SP_NB20261209_CRBN_DELE1_CTD_HT_PROTAC_SERIES_BATCH2 \u00b7 9 Dec 2026';
+  const nt = X.withSource(nar, { text: long, skin: 'tape', color: '#ffe45c' }), nd = X.withSource(nar, { text: long, skin: 'default' }), tp = nt.prims.find(p => p.el === 'source-tape'), dl = nd.prims.find(p => p.el === 'source');
+  o.fit = { tape: Math.max(...tp.pts.map(q => q[0])) <= nar.W - 4 && Math.min(...tp.pts.map(q => q[0])) >= 0, line: dl.x + C.measure(dl.text, dl.size, false, false, 'Arial') <= nar.W, kept: /9 Dec 2026$/.test(dl.text) && /\.\.\./.test(dl.text) };
   o.off = X.withSource(sc, null) === sc;
   return o;
 });
 check('K31 Default: one line of source under the figure, the figure itself unchanged', k31.def.grew && k31.def.text && k31.def.same, JSON.stringify(k31.def));
 check('K31 Tape: a torn strip of tape on the top-left corner, the figure moved down for it', k31.tape.grew && k31.tape.tab && k31.tape.top && k31.tape.moved, JSON.stringify(k31.tape));
-check('K31 the scene on screen carries no source; the SVG and the vector PDF carry it (Tape\'s as marker shapes, a character the marker lacks falls back to text); no source asked, no change', k31.screen && k31.hand && k31.fallback && k31.svg && k31.pdf && k31.off, JSON.stringify({ s: k31.screen, hand: k31.hand, fb: k31.fallback, svg: k31.svg, pdf: k31.pdf, off: k31.off }));
+check('K31 the scene on screen carries no source; the SVG and the vector PDF carry it (Tape\'s as marker shapes, a character the marker lacks falls back to text); no source asked, no change', k31.screen && k31.hand && k31.fallback && k31.svg && k31.pdf && k31.off && k31.fit.tape && k31.fit.line && k31.fit.kept, JSON.stringify({ s: k31.screen, fit: k31.fit, hand: k31.hand, fb: k31.fallback, svg: k31.svg, pdf: k31.pdf, off: k31.off }));
 { const sw = await ev(() => { const r = document.querySelector('.ck-root'); return r ? !!r.querySelector('[data-a=src]') : null; });
   check('K31 the Source switch is in the kit', sw === true || sw === null, String(sw)); }
 

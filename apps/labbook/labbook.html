@@ -7705,7 +7705,7 @@ function _wbFromTpl(tpl,setup){ var out=[];
 // `calc` expression quotes.
 var PD_DEF={n:'',ex:1.1,'tk-ug':350,'tk-maxvol':350,'tk-inputul':100,'tk-bead':30,'tk-nwash':2,'tk-washvol':200,
   kf3:400,kf4:400,kf5:400,kf6:400,kf7:400,'tk-teab':200,
-  'tk-dttmm':5,'tk-dttstock':100,'tk-dttmg':7.7,'tk-iaamm':10,'tk-iaastock':100,'tk-iaamg':9.3,'tk-tryp':25,'tk-vialug':100,'tk-trypconc':0.1,
+  'tk-dttmm':7,'tk-dttstock':100,'tk-dttmg':7.7,'tk-iaamm':14,'tk-iaastock':100,'tk-iaamg':9.3,'tk-tryp':25,'tk-vialug':100,'tk-trypconc':0.1,
   'tk-load':350,'tk-acn':200,'tk-eq':800,'tk-w1':800,'tk-w2':200,'tk-elu':400,'tk-fa':40};
 var PD_GROUPS=[
   ['Lysate',[['tk-ug','Protein per sample (µg)'],['tk-maxvol','Lysate onto the beads (µL)'],['tk-inputul','Kept for western blots (µL)']]],
@@ -20221,7 +20221,7 @@ function expDeviations(e){
       var ov=b.params[k];
       var was=protoParamText(d,null), now=protoParamText(d,ov);
       if(was===now) return;
-      out.push({block:b, kind:'param', label:d.label||k, from:was, to:now});
+      out.push({block:b, kind:'param', key:k, label:d.label||k, from:was, to:now});
     });
   });
   return out;
@@ -20349,12 +20349,12 @@ function presetStaleHtml(e){
 }
 function deviationsHtml(e){
   var d=expDeviations(e); if(!d.length) return '';
-  var nAcc=d.filter(function(x){ return x.kind==='calc'; }).length;
+  var nAcc=d.filter(function(x){ return x.kind==='calc'||x.kind==='param'; }).length;
   var rows=d.map(function(x){
-    // Only a calculator input can be accepted: it has a planned value to move. A protocol
-    // parameter you overrode and a step you unlocked have no plan to re-point at — they are
-    // the record of what happened, and the report is where they are supposed to be.
-    var acc=(x.kind==='calc')?('<button class="dev-ok" title="You changed the plan, not the run — make '
+    // A calculator input and a protocol parameter both have a planned value to move. A step you
+    // unlocked has no plan to re-point at — it is the record of what happened, and the report
+    // is where it is supposed to be.
+    var acc=(x.kind==='calc'||x.kind==='param')?('<button class="dev-ok" title="You changed the plan, not the run — make '
       +esc(x.to)+' the planned value and stop reporting it" onclick="event.stopPropagation();acceptDeviation(\''+e.id
       +'\',\''+x.block.id+'\',\''+esc(x.key||'')+'\')">Accept</button>'):'';
     return '<div class="dev-row" onclick="openBlk(\''+e.id+'\',\''+x.block.id+'\')" title="Jump to this step">'
@@ -20365,7 +20365,7 @@ function deviationsHtml(e){
   }).join('');
   return '<div class="dev-pane"><div class="dev-hd">'+hdIcon(P_FLASK)+d.length+' deviation'+(d.length===1?'':'s')
     +' from the protocol<span class="dev-sub">what this run did differently</span><span class="grow"></span>'
-    +(nAcc>1?('<button class="dev-ok" title="Accept all '+nAcc+' calculator changes as the plan" onclick="acceptDeviation(\''+e.id+'\')">Accept all</button>'):'')
+    +(nAcc>1?('<button class="dev-ok" title="Accept all '+nAcc+' changes as the plan" onclick="acceptDeviation(\''+e.id+'\')">Accept all</button>'):'')
     +'<button class="lean-tog" title="The list of differences" onclick="leanToggle(this,\'.dev-pane\')">List</button></div>'
     +'<div class="dev-list">'+rows+'</div></div>';
 }
@@ -20376,9 +20376,20 @@ function deviationsHtml(e){
 // one was intentional" are different statements.
 function acceptDeviation(expId,blkId,key){
   var e=LB.data.experiments[expId]; if(!e) return;
-  var todo=[];
+  var todo=[], ptodo=[];
   (e.blocks||[]).forEach(function(b){
     if(blkId&&b.id!==blkId) return;
+    // A protocol parameter: the plan is the stage's own default in this step's snapshot, the
+    // run's value is the override. Accepting writes the override into the snapshot and drops it.
+    if(b.proto&&b.params&&!b.freedFrom){
+      var P=_paramKeys(b.proto.body);
+      Object.keys(b.params).forEach(function(k){
+        if(key&&k!==key) return;
+        var d=P[k]; if(!d) return;
+        if(protoParamText(d,null)===protoParamText(d,b.params[k])) return;
+        ptodo.push([b,k,d]);
+      });
+    }
     if(!b.calc||!b.calc.inputs||!b.calcSeed) return;
     Object.keys(b.calc.inputs).forEach(function(k){
       if(key&&k!==key) return;
@@ -20387,10 +20398,16 @@ function acceptDeviation(expId,blkId,key){
       todo.push([b,k]);
     });
   });
-  if(!todo.length) return;
+  if(!todo.length&&!ptodo.length) return;
   undoMark('Accept as the plan',['experiments.'+expId]);   /* it removes the deviation from the record: one ⌘Z brings it back */
   todo.forEach(function(t){ t[0].calcSeed[t[1]]=t[0].calc.inputs[t[1]]; });
-  var n=todo.length;
+  var seen={};
+  ptodo.forEach(function(t){ var b=t[0], k=t[1], d=t[2], ov=b.params[k];
+    if(ov.value!=null) d.value=ov.value;
+    if(ov.max!=null) d.max=ov.max;
+    delete b.params[k]; seen[b.id]=b; });
+  Object.keys(seen).forEach(function(id){ refreshProtoHtml(seen[id]); });
+  var n=todo.length+ptodo.length;
   e.updated=Date.now(); save(); renderEditor();
   toast(n+' change'+(n===1?'':'s')+' accepted as the plan');
 }

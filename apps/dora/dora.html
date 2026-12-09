@@ -6305,16 +6305,26 @@ var ChartKitExport = (function(){
     if (q.kids) q.kids = q.kids.map(function(k){ return shiftPrim(k, dy); });
     return q;
   }
+  // A label wider than the page is made smaller (down to minFs) and then shortened in the middle of the code, the day kept: SP_NB2026…CH2 · 9 Dec 2026
+  function fitLabel(text, maxW, fs, minFs, measure){
+    while (measure(text, fs) > maxW && fs > minFs) fs = Math.max(minFs, fs - 0.5);
+    if (measure(text, fs) <= maxW) return { text: text, fs: fs };
+    var cut = text.lastIndexOf(' \u00b7 '), who = cut < 0 ? text : text.slice(0, cut), rest = cut < 0 ? '' : text.slice(cut);
+    while (who.length > 3 && measure(who + '...' + rest, fs) > maxW) who = who.slice(0, -1);
+    return { text: who + '...' + rest, fs: fs };
+  }
   function withSource(scene, o){
     if (!o || !o.text) return scene;
     var sz = 7.5, tape = o.skin === 'tape', sc = {}, text = String(o.text);
     Object.keys(scene).forEach(function(a){ sc[a] = scene[a]; });
     if (!tape) {
-      var fb = 14;
-      sc.prims = scene.prims.concat([{ t: 'text', x: 10, y: scene.H + 10, text: text, size: sz, fill: '#6b6e78', font: 'Arial', anchor: 'start', el: 'source' }]);
+      var fb = 14, fl = fitLabel(text, scene.W - 20, sz, sz, function(t, f){ return ChartKitCore.measure(t, f, false, false, 'Arial'); });
+      sc.prims = scene.prims.concat([{ t: 'text', x: 10, y: scene.H + 10, text: fl.text, size: sz, fill: '#6b6e78', font: 'Arial', anchor: 'start', el: 'source' }]);
       sc.H = scene.H + fb; return sc;
     }
-    var hand = ChartKitHand.has(text), fs = hand ? 12.5 : 8.5, band = 26, w = (hand ? ChartKitHand.width(text, fs) : ChartKitCore.measure(text, fs, true, false, 'Arial')) + 20, h = 17, x0 = 8, y0 = 5, x1 = x0 + w, n2 = 2.4, rot = -1.4 * Math.PI / 180, cx = x0 + w / 2, cy = y0 + h / 2;
+    var hand = ChartKitHand.has(text), mt = hand ? function(t, f){ return ChartKitHand.width(t, f); } : function(t, f){ return ChartKitCore.measure(t, f, true, false, 'Arial'); };
+    var fl = fitLabel(text, scene.W - 16 - 20 - 4, hand ? 12.5 : 8.5, hand ? 8 : 6.5, mt); text = fl.text; hand = ChartKitHand.has(text);
+    var fs = fl.fs, band = 26, w = mt(text, fs) + 20, h = 17, x0 = 8, y0 = 5, x1 = x0 + w, n2 = 2.4, rot = -1.4 * Math.PI / 180, cx = x0 + w / 2, cy = y0 + h / 2;
     var raw = [[x0, y0], [x1, y0], [x1 - n2, y0 + h * .17], [x1, y0 + h * .33], [x1 - n2, y0 + h * .5], [x1, y0 + h * .67], [x1 - n2, y0 + h * .83], [x1, y0 + h], [x0, y0 + h], [x0 + n2, y0 + h * .83], [x0, y0 + h * .67], [x0 + n2, y0 + h * .5], [x0, y0 + h * .33], [x0 + n2, y0 + h * .17]];
     var pts = raw.map(function(q){ var dx = q[0] - cx, dy = q[1] - cy; return [cx + dx * Math.cos(rot) - dy * Math.sin(rot), cy + dx * Math.sin(rot) + dy * Math.cos(rot)]; });
     // the label stands on a baseline across the strip's centre, turned with the strip; Caveat Brush is drawn as shapes (an SVG image loads no fonts, a PDF here has only Helvetica)
