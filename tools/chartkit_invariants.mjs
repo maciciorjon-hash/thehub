@@ -682,15 +682,18 @@ const k31 = await ev(async () => {
   const tab = t.prims.find(p => p.el === 'source-tape');
   o.tape = { grew: t.H > sc.H + 15, tab: !!tab && tab.closed && tab.fill === '#ffe45c' && tab.pts.length >= 10, top: tab && Math.min(...tab.pts.map(q => q[1])) < 10, moved: t.prims[0].t === sc.prims[0].t && JSON.stringify(t.prims[0]) !== JSON.stringify(sc.prims[0]) };
   o.screen = JSON.stringify(sc.prims.filter(p => p.el === 'source' || p.el === 'source-tape')) === '[]' && !!sc.H;
-  const svg = X.toSVG(t), svgD = X.toSVG(d), pdf = new TextDecoder('latin1').decode(new Uint8Array(await X.toPDF(t).arrayBuffer()));
-  o.svg = svg.includes(label.replace('·', '·')) && /<path[^>]*d="M[^"]*Z" fill="#ffe45c"/.test(svg) && svgD.includes(label);
-  o.pdf = pdf.includes('(SP_NB_TEST') && /\bh\b/.test(pdf) && /MediaBox \[0 0 \d+ \d+/.test(pdf);
+  const svg = X.toSVG(t), svgD = X.toSVG(d), pdf = new TextDecoder('latin1').decode(new Uint8Array(await X.toPDF(t).arrayBuffer())), pdfD = new TextDecoder('latin1').decode(new Uint8Array(await X.toPDF(d).arrayBuffer()));
+  // Tape writes in marker, drawn as shapes (an SVG image loads no fonts, a PDF here has only Helvetica); Default's line is plain text
+  o.hand = t.prims.some(p => p.t === 'outline' && p.el === 'source' && /^M/.test(p.d) && p.d.length > 100) && !t.prims.some(p => p.t === 'text' && p.el === 'source');
+  const odd = X.withSource(sc, { text: 'Caf\u00e9 · 9 Dec 2026', skin: 'tape', color: '#ffe45c' }); o.fallback = odd.prims.some(p => p.t === 'text' && p.el === 'source');
+  o.svg = /<path data-el="source" transform="translate\([^"]*scale\(/.test(svg) && /<path[^>]*d="M[^"]*Z" fill="#ffe45c"/.test(svg) && svgD.includes(label);
+  o.pdf = !pdf.includes('(SP_NB_TEST') && (pdf.match(/ c /g) || []).length > 20 && (pdf.match(/ h f Q/g) || []).length >= 2 && pdfD.includes('(SP_NB_TEST') && /MediaBox \[0 0 \d+ \d+/.test(pdf);
   o.off = X.withSource(sc, null) === sc;
   return o;
 });
 check('K31 Default: one line of source under the figure, the figure itself unchanged', k31.def.grew && k31.def.text && k31.def.same, JSON.stringify(k31.def));
 check('K31 Tape: a torn strip of tape on the top-left corner, the figure moved down for it', k31.tape.grew && k31.tape.tab && k31.tape.top && k31.tape.moved, JSON.stringify(k31.tape));
-check('K31 the scene on screen carries no source; the SVG and the vector PDF carry it; no source asked, no change', k31.screen && k31.svg && k31.pdf && k31.off, JSON.stringify({ s: k31.screen, svg: k31.svg, pdf: k31.pdf, off: k31.off }));
+check('K31 the scene on screen carries no source; the SVG and the vector PDF carry it (Tape\'s as marker shapes, a character the marker lacks falls back to text); no source asked, no change', k31.screen && k31.hand && k31.fallback && k31.svg && k31.pdf && k31.off, JSON.stringify({ s: k31.screen, hand: k31.hand, fb: k31.fallback, svg: k31.svg, pdf: k31.pdf, off: k31.off }));
 { const sw = await ev(() => { const r = document.querySelector('.ck-root'); return r ? !!r.querySelector('[data-a=src]') : null; });
   check('K31 the Source switch is in the kit', sw === true || sw === null, String(sw)); }
 

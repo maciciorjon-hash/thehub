@@ -26,6 +26,7 @@ var ChartKitExport = (function(){
       var tf = (p.rot ? ' transform="rotate(' + n(p.rot) + ' ' + n(p.x) + ' ' + n(p.y) + ')"' : '');
       return '<text' + el + a + ' x="' + n(p.x) + '" y="' + n(p.y) + '"' + tf + ' font-family="' + esc(p.font || 'Arial') + ', Helvetica, sans-serif" font-size="' + n(p.size) + '"' + (p.bold ? ' font-weight="bold"' : '') + (p.italic ? ' font-style="italic"' : '') + ' text-anchor="' + p.anchor + '" fill="' + (p.fill || '#000') + '">' + textSpans(p) + '</text>';
     }
+    if (p.t === 'outline') return '<path' + el + a + ' transform="translate(' + n(p.x) + ' ' + n(p.y) + ')' + (p.rot ? ' rotate(' + n(p.rot) + ')' : '') + ' scale(' + (+p.s).toFixed(5) + ' -' + (+p.s).toFixed(5) + ')" d="' + p.d + '" fill="' + (p.fill || '#000') + '"/>';
     if (p.t === 'group') return '<g' + el + a + '>' + p.kids.map(function(k){ return svgPrim(k); }).join('') + '</g>';
     return '';
   }
@@ -108,6 +109,21 @@ var ChartKitExport = (function(){
       var o = (f ? col(p.fill) + ' rg ' : '') + (s ? stroke(p) : '') + shape + (f && s ? ' B' : f ? ' f' : s ? ' S' : ' n');
       return 'q ' + o + ' Q';
     }
+    // An outline (a label drawn as shapes) in page coordinates: font units → scaled and flipped → turned → moved; a quadratic becomes a cubic.
+    function outlineOps(p){
+      var th = (p.rot || 0) * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), t = p.d.match(/[MLQCZ]|-?\d+/g) || [], i = 0, o = [], cx = 0, cy = 0, ax = 0, ay = 0;
+      function T(u, v){ var a = u * p.s, b = -v * p.s; return [p.x + a * cs - b * sn, p.y + a * sn + b * cs]; }
+      function pt(u, v){ var q = T(u, v); return n(q[0]) + ' ' + Y(q[1]); }
+      while (i < t.length) {
+        var c = t[i++];
+        if (c === 'M') { cx = ax = +t[i++]; cy = ay = +t[i++]; o.push(pt(cx, cy) + ' m'); }
+        else if (c === 'L') { cx = +t[i++]; cy = +t[i++]; o.push(pt(cx, cy) + ' l'); }
+        else if (c === 'Q') { var qx = +t[i++], qy = +t[i++], ex = +t[i++], ey = +t[i++]; o.push(pt(cx + 2 / 3 * (qx - cx), cy + 2 / 3 * (qy - cy)) + ' ' + pt(ex + 2 / 3 * (qx - ex), ey + 2 / 3 * (qy - ey)) + ' ' + pt(ex, ey) + ' c'); cx = ex; cy = ey; }
+        else if (c === 'C') { var x1 = +t[i++], y1 = +t[i++], x2 = +t[i++], y2 = +t[i++]; cx = +t[i++]; cy = +t[i++]; o.push(pt(x1, y1) + ' ' + pt(x2, y2) + ' ' + pt(cx, cy) + ' c'); }
+        else if (c === 'Z') { o.push('h'); cx = ax; cy = ay; }
+      }
+      return o.join(' ');
+    }
     function draw(p){
       // a shape clipped to the plot (a point or bar past the end of a typed axis) is drawn inside the plot's rectangle
       if (p.clip && (p.t === 'rect' || p.t === 'circle' || p.t === 'marker')) { ops.push('q ' + n(scene.clip.x) + ' ' + Y(scene.clip.y + scene.clip.h) + ' ' + n(scene.clip.w) + ' ' + n(scene.clip.h) + ' re W n'); draw(Object.assign({}, p, { clip: false })); ops.push('Q'); return; }
@@ -134,6 +150,7 @@ var ChartKitExport = (function(){
           cur += w0;
         });
       }
+      else if (p.t === 'outline') ops.push(paint({ fill: p.fill || '#000000' }, outlineOps(p)));
       else if (p.t === 'group') p.kids.forEach(draw);
     }
     function measureStr(s, size, p){ return ChartKitCore.measure(s, size, p.bold, p.italic, 'Arial'); }
@@ -241,12 +258,15 @@ var ChartKitExport = (function(){
       sc.prims = scene.prims.concat([{ t: 'text', x: 10, y: scene.H + 10, text: text, size: sz, fill: '#6b6e78', font: 'Arial', anchor: 'start', el: 'source' }]);
       sc.H = scene.H + fb; return sc;
     }
-    var band = 24, w = ChartKitCore.measure(text, 8.5, true, false, 'Arial') + 20, h = 15, x0 = 8, y0 = 5, x1 = x0 + w, n2 = 2.4, rot = -1.4 * Math.PI / 180, cx = x0 + w / 2, cy = y0 + h / 2;
+    var hand = ChartKitHand.has(text), fs = hand ? 12.5 : 8.5, band = 26, w = (hand ? ChartKitHand.width(text, fs) : ChartKitCore.measure(text, fs, true, false, 'Arial')) + 20, h = 17, x0 = 8, y0 = 5, x1 = x0 + w, n2 = 2.4, rot = -1.4 * Math.PI / 180, cx = x0 + w / 2, cy = y0 + h / 2;
     var raw = [[x0, y0], [x1, y0], [x1 - n2, y0 + h * .17], [x1, y0 + h * .33], [x1 - n2, y0 + h * .5], [x1, y0 + h * .67], [x1 - n2, y0 + h * .83], [x1, y0 + h], [x0, y0 + h], [x0 + n2, y0 + h * .83], [x0, y0 + h * .67], [x0 + n2, y0 + h * .5], [x0, y0 + h * .33], [x0 + n2, y0 + h * .17]];
     var pts = raw.map(function(q){ var dx = q[0] - cx, dy = q[1] - cy; return [cx + dx * Math.cos(rot) - dy * Math.sin(rot), cy + dx * Math.sin(rot) + dy * Math.cos(rot)]; });
+    // the label stands on a baseline across the strip's centre, turned with the strip; Caveat Brush is drawn as shapes (an SVG image loads no fonts, a PDF here has only Helvetica)
+    var by = cy + fs * 0.3, lx = cx - (w - 20) / 2, label = hand
+      ? { t: 'outline', d: ChartKitHand.path(text), s: fs / ChartKitHand.UPM, x: cx + (lx - cx) * Math.cos(rot) - (by - cy) * Math.sin(rot), y: cy + (lx - cx) * Math.sin(rot) + (by - cy) * Math.cos(rot), rot: -1.4, fill: '#17181c', el: 'source' }
+      : { t: 'text', x: cx, y: cy + 3, text: text, size: fs, bold: true, fill: '#17181c', font: 'Arial', anchor: 'middle', rot: -1.4, el: 'source' };
     sc.prims = scene.prims.map(function(p){ return shiftPrim(p, band); }).concat([
-      { t: 'path', pts: pts, closed: true, fill: o.color || '#ffe45c', el: 'source-tape' },
-      { t: 'text', x: cx, y: cy + 3, text: text, size: 8.5, bold: true, fill: '#17181c', font: 'Arial', anchor: 'middle', rot: -1.4, el: 'source' }]);
+      { t: 'path', pts: pts, closed: true, fill: o.color || '#ffe45c', el: 'source-tape' }, label]);
     if (scene.clip) sc.clip = { x: scene.clip.x, y: scene.clip.y + band, w: scene.clip.w, h: scene.clip.h };
     sc.H = scene.H + band; return sc;
   }
