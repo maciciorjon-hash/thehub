@@ -136,7 +136,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);f
 #nav-crumb{transition:opacity 0.25s ease;}
 /* The mark: a "d" on a tile at rest. Every 10 s, or when you point at it, the dose-response curve is
    drawn again, the DC50 dot appears with a pulse and the "d" comes back. Press it over and over and
-   it cranks, shakes harder, spins, smokes, loses the fan and rebuilds itself (_logoAlive).
+   it cranks, shakes harder, spins, smokes, loses the fan (it drops, bounces off to the right
+   leaving wind and leaves: _fanFly) and rebuilds itself (_logoAlive).
    One-shot passes, transform and opacity only. */
 #hub-logo,.hi-mark{--logo-bg:#2c2f45;background:var(--logo-bg);color:#fff;border-radius:var(--r-2);overflow:hidden;}
 #hub-logo{width:32px;height:32px;display:grid;place-items:center;flex-shrink:0;cursor:pointer;user-select:none;}
@@ -2524,7 +2525,7 @@ function _introStart(){
   setTimeout(_introEnd, 3200);
 }
 // ── The fan breaks loose ──────────────────────────────────────────────────
-// Once the page has loaded the mark revs up (wind blows off it), comes off the tile, drops to the
+// Mash the mark: once it is over-revved (wind blows off it) the fan comes off the tile, drops to the
 // bottom of the screen and rolls to the right, bouncing less each time. One canvas, one rAF loop,
 // removed when everything has settled. A rigid disc of radius Rp: gravity, restitution, Coulomb
 // friction coupled to the spin at every impact (so it rolls when it stops bouncing), a squash
@@ -2712,33 +2713,19 @@ function _logoAlive(){
       st.vel=500+3500*u*u; st.ang+=st.vel*dt; draw();
       el.style.transform='translate('+((Math.random()-.5)*2*amp).toFixed(1)+'px,'+((Math.random()-.5)*2*amp).toFixed(1)+'px) rotate('+((Math.random()-.5)*amp*1.6).toFixed(1)+'deg)';
       if(t>.4 && now>st.smokeAt){ puff(); st.smokeAt=now+230-170*u; }
+      if(st.fly){ var ro=el.getBoundingClientRect(); st.fly.rev(ro.left+ro.width/2,ro.top+ro.height/2,st.vel*Math.PI/180,dt); }
       if(t>=2.6){ breakOff(); return; }
-    } else if(st.mode==='load'){
-      var tl=Math.max(0,(now-st.t0)/1000), ul=Math.min(1,tl/1.25), ampl=.3+1.7*ul, rr=el.getBoundingClientRect();
-      st.vel=60+1740*Math.pow(ul,1.6); st.ang+=st.vel*dt; draw();
-      el.style.transform='translate('+((Math.random()-.5)*2*ampl).toFixed(1)+'px,'+((Math.random()-.5)*2*ampl).toFixed(1)+'px) rotate('+((Math.random()-.5)*ampl*1.4).toFixed(1)+'deg)';
-      if(st.fly) st.fly.rev(rr.left+rr.width/2,rr.top+rr.height/2,st.vel*Math.PI/180,dt);
-      if(tl>=1.25){ release(rr); return; }
     } else return;
     st.raf=requestAnimationFrame(frame);
   }
   function go(){ st.last=performance.now(); if(!st.raf) st.raf=requestAnimationFrame(frame); }
   function breakOff(){
     setMode('fall'); el.style.transform='';
-    var r=el.getBoundingClientRect(), segs=line.getAttribute('d').match(/[ML][\d.]+ [\d.]+/g), mid=Math.floor(segs.length/2);
-    var A=segs.slice(0,mid+1).join(''), B='M'+segs[mid].slice(1)+segs.slice(mid+1).join('');
-    var fall=(innerHeight-r.top)+80, ang=st.ang%360;
-    function piece(inner,dx,rot,delay){
-      var d=document.createElement('div'); d.style.cssText='position:fixed;z-index:400;pointer-events:none;left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;transform:rotate('+ang+'deg)';
-      d.innerHTML='<svg viewBox="0 0 32 32" width="100%" height="100%" style="overflow:visible">'+inner+'</svg>'; document.body.appendChild(d);
-      d.animate([{transform:'translate(0,0) rotate('+ang+'deg)',offset:0},{transform:'translate('+dx*.3+'px,-9px) rotate('+(ang+rot*.2)+'deg)',offset:.16,easing:'cubic-bezier(.5,0,.9,.55)'},
-        {transform:'translate('+dx+'px,'+fall+'px) rotate('+(ang+rot)+'deg)',offset:1}],{duration:1150,delay:delay,fill:'both'}).onfinish=function(){ d.remove(); };
-    }
-    var st1='fill="none" stroke="var(--text)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"';
-    piece('<path d="'+A+'" '+st1+'/>',-16,-300,0); piece('<path d="'+B+'" '+st1+'/>',20,340,60);
-    piece('<circle cx="16" cy="16" r="2.8" fill="var(--dc50,#ff7a1a)"/>',4,120,30);
-    el.classList.add('hl-broken'); spin.style.transform='';
+    var r=el.getBoundingClientRect(), fly=st.fly; st.fly=null;
+    el.classList.add('hl-broken');
     el.animate([{transform:'none'},{transform:'translate(0,3px) scale(.93)'},{transform:'none'}],{duration:240,easing:'ease-out'});
+    if(fly) fly.release(r.left+r.width/2,r.top+r.height/2,st.ang*Math.PI/180,Math.min(50,st.vel*Math.PI/180));
+    spin.style.transform='';
     for(var i=0;i<7;i++) setTimeout(puff,i*130);
     setTimeout(rebuild,1500);
   }
@@ -2746,35 +2733,12 @@ function _logoAlive(){
     st.ang=0; st.heat=0; st.settle=false; el.classList.remove('hl-broken','hl-fan'); setMode('regen'); runPass(true);
     setTimeout(function(){ if(st.mode==='regen'){ el.classList.remove('hl-go','hl-fromempty'); setMode('idle'); } },4200);
   }
-  // Loaded: the mark revs up, wind blows off it, it comes off the tile and rolls away (_fanFly).
-  function launch(){
-    if(st.mode!=='idle' || reduced() || document.hidden || !document.getElementById('hub-logo')) return false;
-    try{ st.fly=_fanFly(); }catch(e){ st.fly=null; return false; }
-    el.classList.remove('hl-go','hl-fromempty'); el.classList.add('hl-fan'); setMode('load'); st.t0=performance.now(); st.settle=false; go(); return true;
-  }
-  function release(rr){
-    var fly=st.fly; st.fly=null; setMode('roll'); el.style.transform=''; el.classList.add('hl-broken'); spin.style.transform='';
-    var a=st.ang*Math.PI/180, w=st.vel*Math.PI/180;
-    el.animate([{transform:'none'},{transform:'translate(0,3px) scale(.93)'},{transform:'none'}],{duration:240,easing:'ease-out'});
-    fly.release(rr.left+rr.width/2,rr.top+rr.height/2,a,w);
-    setTimeout(function(){ if(st.mode==='roll') rebuild(); },1500);
-  }
-  window.hubLogoFan=launch;
-  // once everything has loaded, not before the intro has landed, never in a hidden tab
-  (function(){
-    if(navigator.webdriver || reduced()) return;
-    var n=0, iv=setInterval(function(){
-      if(++n>60){ clearInterval(iv); return; }
-      if(document.readyState!=='complete' || !_hubShown || document.hidden || document.documentElement.classList.contains('hub-intro')) return;
-      clearInterval(iv); setTimeout(launch,700);
-    },250);
-  })();
   el.addEventListener('click',function(){
-    if(reduced() || st.mode==='over' || st.mode==='fall' || st.mode==='regen' || st.mode==='load' || st.mode==='roll') return;
+    if(reduced() || st.mode==='over' || st.mode==='fall' || st.mode==='regen') return;
     var now=performance.now(), h=st.heat=heatNow(now)+1; st.hT=now; st.lastClick=now;
     if(st.mode==='idle'){ if(h<2) return; el.classList.remove('hl-go','hl-fromempty'); el.classList.add('hl-fan'); setMode('crank'); st.tgt=st.ang; }
     st.settle=false; st.tgt+=26+h*9; shake(Math.min(6,.8+h*.5)); if(h>6) puff();
-    if(h>=9){ setMode('over'); st.t0=now; st.smokeAt=now; el.classList.add('hl-fan'); }
+    if(h>=9){ setMode('over'); st.t0=now; st.smokeAt=now; el.classList.add('hl-fan'); try{ st.fly=_fanFly(); }catch(e){ st.fly=null; } }
     go();
   });
   el.addEventListener('pointerenter',function(e){

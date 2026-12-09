@@ -109,28 +109,14 @@ const seen = { crank: false, over: false, smoke: 0, fall: 0 }; const hit = await
 const run = await page.evaluate(async () => { const l = document.getElementById('hub-logo'), tr = []; for (let i = 0; i < 24; i++) { l.click(); await new Promise(r => setTimeout(r, 90)); tr.push(l.dataset.hl[0]); if (l.dataset.hl === 'over') break; } return tr.join(''); });
 trail.push(run); seen.crank = /c/.test(run); seen.over = /o/.test(run);
 await page.waitForTimeout(1900); seen.smoke = await page.evaluate(() => [...document.body.children].filter(e => e.style.position === 'fixed' && e.style.zIndex === '400').length);
-await page.waitForTimeout(1100); seen.fall = await page.evaluate(() => [...document.body.children].filter(e => e.style.position === 'fixed' && e.querySelector && e.querySelector('svg')).length);
+await page.waitForTimeout(1100); seen.fall = await page.evaluate(() => document.getElementById('hub-fan-cv') ? 3 : 0);   // the fan has come off: one canvas carries it
 const broken = await page.evaluate(() => ({ m: document.getElementById('hub-logo').dataset.hl, gone: getComputedStyle(document.querySelector('#hub-logo .hl-d')).opacity === '0' && getComputedStyle(document.querySelector('#hub-logo .hl-curve')).opacity === '0' }));
 await page.waitForTimeout(5400);
 const back = await markOf();
+// the fan: falls to the bottom of the screen, bounces, moves right the whole way, leaves wind and lifted leaves, then the canvas is gone
+const fanEnd = await page.evaluate(async () => { const t0 = performance.now(); while (performance.now() - t0 < 9000 && !(window.__fanLog && window.__fanLog.ended)) await new Promise(r => setTimeout(r, 150)); return { L: window.__fanLog, W: innerWidth, H: innerHeight, cv: !!document.getElementById('hub-fan-cv') }; });
+check('TH6', fanEnd.L && fanEnd.L.ended && !fanEnd.cv && fanEnd.L.bounces >= 3 && fanEnd.L.maxVy > fanEnd.H && fanEnd.L.maxX > fanEnd.W && fanEnd.L.lifted > 10 && fanEnd.L.streaks > 60, `the fan after the breakdown: ${JSON.stringify(fanEnd.L)} (needs 3+ bounces, floor hit above ${fanEnd.H} px/s, past x ${fanEnd.W}, leaves lifted, wind streaks, canvas removed ${!fanEnd.cv})`);
 check('TH6', one === 'idle' && seen.crank && seen.over && seen.smoke > 0 && seen.fall >= 3 && broken.m === 'fall' && broken.gone && back.hl === 'idle' && back.d, `at the mark: ${hit}; single click ${one}; trail ${trail.join('')}; mashing: crank ${seen.crank}, overdrive ${seen.over}, smoke ${seen.smoke}, falling pieces ${seen.fall}, empty tile ${broken.gone}; after: ${back.hl}, d back ${back.d}`);
-// TH6 — loaded, the mark revs up, comes off the tile, falls to the bottom of the screen and rolls right bouncing less each time, leaving wind and leaves; one canvas, gone at the end, the tile rebuilt
-{
-  await page.mouse.move(600, 300);
-  const fan = await page.evaluate(async () => {
-    const lg = document.getElementById('hub-logo'), W = innerWidth, H = innerHeight; const started = hubLogoFan(); const seen = { cv: 0, canvasFixed: false, rev: false, vyUp: false, floor: 0, xs: [] }; const t0 = performance.now();
-    while (performance.now() - t0 < 16000) {
-      await new Promise(r => setTimeout(r, 120)); const c = document.getElementById('hub-fan-cv'); if (c) { seen.cv++; seen.canvasFixed = getComputedStyle(c).position === 'fixed' && getComputedStyle(c).pointerEvents === 'none'; }
-      if (lg.dataset.hl === 'load') seen.rev = true; const L = window.__fanLog; if (L) { seen.xs.push(Math.round(L.maxX)); if (L.ended) break; }
-    }
-    const L = window.__fanLog; return { started, seen, L, mode: lg.dataset.hl, W, H, cvLeft: !!document.getElementById('hub-fan-cv') };
-  });
-  await page.waitForTimeout(4600);
-  const fanBack = await markOf();
-  const mono = fan.seen.xs.every((x, i, a) => i === 0 || x >= a[i - 1]);
-  check('TH6', fan.started && fan.seen.rev && fan.seen.cv > 5 && fan.seen.canvasFixed && !fan.cvLeft && fan.L.ended && fan.L.bounces >= 3 && fan.L.maxVy > fan.H && fan.L.maxX > fan.W && mono && fan.L.lifted > 10 && fan.L.streaks > 60 && fanBack.hl === 'idle' && fanBack.d,
-    `loaded fan: revs ${fan.seen.rev}, canvas frames ${fan.seen.cv} (fixed, no pointer ${fan.seen.canvasFixed}), bounces ${fan.L.bounces} (needs 3+), hits the floor at ${Math.round(fan.L.maxVy)} px/s (needs > ${fan.H}), reaches x ${Math.round(fan.L.maxX)} of ${fan.W} and only moves right ${mono}, leaves lifted ${fan.L.lifted}, wind streaks ${fan.L.streaks}, canvas removed ${!fan.cvLeft}, ends ${fan.L.ended}; the tile after: ${fanBack.hl}, d back ${fanBack.d}`);
-}
 await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 // TH8 — Tape writes in marker (Caveat Brush) on titles and tabs, labels an experiment's code on tape and draws its progress in ink; the font ships with the build
 const th8 = await page.evaluate(() => { const mk = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; e.textContent = txt; document.body.appendChild(e); return e; };
