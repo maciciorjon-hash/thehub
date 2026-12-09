@@ -4990,7 +4990,7 @@ function bGraphShow(){
     : bEmpty('graph', 'Nothing to draw yet', 'Read a plate first, then mark its compounds: the figure — bars or dose–response curves, with error bars, PNG at 1200 dpi and PDF — is made from them.', 'Go to the plate', "switchTab('plate')", '<button class="lm-link bn-empty-alt" onclick="bsOpen()">Open Setup</button>'));
   root.style.display = has ? '' : 'none';
   if (!has) return;
-  if (!_bgKit) _bgKit = ChartKit.mount(root, { key: 'beacon', doc: bGraphDoc, slot: bGraphSlot, filename: function(){ return _bFile('Figure'); }, toast: beaconToast });
+  if (!_bgKit) _bgKit = ChartKit.mount(root, { key: 'beacon', doc: bGraphDoc, provenance: function(){ return bAnalysisName(); }, slot: bGraphSlot, filename: function(){ return _bFile('Figure'); }, toast: beaconToast });
   else _bgKit.refresh();
   _bgRev = state.rev;
 }
@@ -8781,7 +8781,7 @@ var ChartKit = (function(){
     // The scene as it is saved: with its source (file or experiment, and the day) unless it is switched off.
     function saved(){
       if (!scene || spec.src === false) return scene;
-      var de = document.documentElement, tape = de.getAttribute('data-skin') === 'tape', who = opts.provenance ? opts.provenance() : base();
+      var de = document.documentElement, tape = de.getAttribute('data-skin') === 'tape', who = String((opts.provenance && opts.provenance()) || '').trim() || base();
       var day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
       return X.withSource(scene, { text: (who ? who + ' · ' : '') + day, skin: tape ? 'tape' : 'default', color: tape ? (getComputedStyle(de).getPropertyValue('--tape').trim() || '#ffe45c') : null });
     }

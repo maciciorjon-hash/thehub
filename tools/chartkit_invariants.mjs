@@ -65,6 +65,7 @@
 //   K29 switching entries   Going from one entry of the menu to another never leaves the old one behind (no picture of it stays over the new one, however fast the clicks), starts the new one at
 //                         its top, and costs the same width whichever entry scrolls (the scrollbar's room is kept); the docked column lays out as a plain flow, not as columns.
 import { chromium } from 'playwright';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -693,6 +694,19 @@ check('K31 the scene on screen carries no source; the SVG and the vector PDF car
 { const sw = await ev(() => { const r = document.querySelector('.ck-root'); return r ? !!r.querySelector('[data-a=src]') : null; });
   check('K31 the Source switch is in the kit', sw === true || sw === null, String(sw)); }
 
+// K32 — the figure's source is the analysis's name (the Assay ID, the experiment code) in the apps that have one
+for (const [name, setName] of [['echo', () => { document.getElementById('p-assay').value = 'SP_NB20261209'; }], ['lumina', () => { state.assayId = 'SP_NB20261209'; }], ['beacon', () => { state.name = 'SP_NB20261209'; state.nameAuto = false; }]]) {
+  const { c, pg, e } = await openApp(name);
+  try {
+    await pg.evaluate(setName); await pg.waitForTimeout(300);
+    const grab = async () => { const [dl] = await Promise.all([pg.waitForEvent('download'), pg.evaluate(() => document.querySelector('.ck-root [data-a=svg]').click())]); return fs.readFileSync(await dl.path(), 'utf8'); };
+    const on = await grab();
+    await pg.evaluate(k => { const kit = window[k]; kit.spec().src = false; }, APPS[name].kit);
+    const off = await grab();
+    check('K32 ' + name + ': the saved figure carries the Assay ID and the day; the Source switch takes it off', />SP_NB20261209 · \d{1,2} \w{3} \d{4}</.test(on) && !/SP_NB20261209/.test(off), JSON.stringify({ on: /SP_NB20261209/.test(on), off: /SP_NB20261209/.test(off) }));
+  } catch (err) { check('K32 ' + name + ': ran to the end', false, String(err && err.message || err).split('\n')[0]); }
+  e.forEach(x => appErrs.push(x)); await c.close();
+}
 check('no page or console errors in the apps', appErrs.length === 0, appErrs.slice(0, 3).join(' | '));
 
 check('no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | '));
