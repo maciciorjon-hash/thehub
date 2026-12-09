@@ -1,12 +1,13 @@
 // Themes (Settings > Appearance): Default is each app's own look, Tape a set of rules under <html data-skin="tape">.
 //
-//   TH1  Default is the default      a first visit has no data-skin anywhere, Default is the checked choice and the accent is the one blue
+//   TH1  Default is the default      a first visit has no data-skin anywhere, Default is the checked choice and the accent is the deep teal
 //   TH2  one choice, every frame     Tape reaches the shell, an app already open and an app opened afterwards, each in its family's colour,
 //                                    and the keyboard moves the choice
 //   TH3  it is kept                  after a reload the Hub and its apps are still in Tape
 //   TH4  it comes off whole          back to Default: no data-skin anywhere, no inline --tape, the accent and the tiles as before
 //   TH5  screen only                 printed, a Tape page has the Default colours and no torn labels
-//   TH6  Default, refined            app colours are visible on their tiles and no two apps share one; the visitor's code box starts on the
+//   TH6  Default, refined            tiles are neutral and the icon accent is the DC50 orange (Tape keeps the app hues); the top bar draws
+//                                    the curve + dHUB logo, not the text title (Tape keeps its tape tile); the visitor's code box starts on the
 //                                    title's left edge; home, launcher, Hit Finder and Blueprint headings are sentence case; protocol tags
 //                                    are not stretched to the height of the button beside them
 //   TH7  Tape on a phone             at 390 and 320 px the header's buttons stay on screen
@@ -51,7 +52,7 @@ const checked = () => page.evaluate(() => [...document.querySelectorAll('#skin-s
 await boot(); await open('lumina');
 const d0 = await look(''), d1 = await look('lumina');
 check('TH1', d0.skin === null && d1.skin === null && await checked() === 'default', `first visit: shell ${d0.skin}, lumina ${d1.skin}, checked "${await checked()}"`);
-check('TH1', d0.accent === '#4b76b5' && d1.accent === '#4b76b5', `accent ${d0.accent} / ${d1.accent}`);
+check('TH1', d0.accent === '#0b6e75' && d1.accent === '#0b6e75', `accent ${d0.accent} / ${d1.accent}`);
 
 await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 await open('echo'); await open('pd');
@@ -69,15 +70,25 @@ check('TH3', r0.skin === 'tape' && r1.skin === 'tape' && await checked() === 'ta
 
 await page.emulateMedia({ media: 'print' });
 const pr = await look('lumina');
-check('TH5', pr.accent === '#4b76b5' && !pr.tape, `printed Tape page: accent ${pr.accent}, --tape "${pr.tape}"`);
+check('TH5', pr.accent === '#0b6e75' && !pr.tape, `printed Tape page: accent ${pr.accent}, --tape "${pr.tape}"`);
 await page.emulateMedia({ media: 'screen' });
 
 await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300);
 const b0 = await look(''), b1 = await look('lumina');
 check('TH4', b0.skin === null && b1.skin === null && !b0.inline, `back to Default: shell ${b0.skin}, lumina ${b1.skin}, inline "${b0.inline}"`);
 check('TH4', b0.accent === d0.accent && b1.accent === d1.accent && b0.tile === d0.tile && b1.tile === d1.tile, `accent/tiles differ from the first visit: ${b0.tile} vs ${d0.tile}`);
+const logo = await page.evaluate(() => { const l = document.getElementById('hub-logo'), svg = l.querySelector('.hl-svg'), n = document.getElementById('nav-title');
+  const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+  return { svg: vis(svg), title: vis(n), d: vis(l.querySelector('.hl-d')), h: Math.round(svg.getBoundingClientRect().height) }; });
+check('TH6', logo.svg && !logo.title && !logo.d && logo.h >= 18, `Default top bar: logo drawn ${logo.svg} (${logo.h}px), text title shown ${logo.title}, letter tile shown ${logo.d}`);
+await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
+const logoT = await page.evaluate(() => { const l = document.getElementById('hub-logo'), n = document.getElementById('nav-title');
+  const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+  return { svg: vis(l.querySelector('.hl-svg')), d: vis(l.querySelector('.hl-d')), title: vis(n) }; });
+check('TH6', !logoT.svg && logoT.d && logoT.title, `Tape top bar keeps its tile and text: drawn logo ${logoT.svg}, letter ${logoT.d}, title ${logoT.title}`);
+await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300);
 
-// TH6 — hues apart, tiles coloured, one left edge, sentence case, tags their own height
+// TH6 — hues apart (Tape), Default tiles neutral, one left edge, sentence case, tags their own height
 const src = fs.readFileSync(path.join(ROOT, 'tools/sync_icons.py'), 'utf8').split('HUES = {')[1].split('}')[0];
 const hues = [...src.matchAll(/'(\w+)':'#([0-9a-f]{6})'/g)].map(m => [m[1], [0, 2, 4].map(i => parseInt(m[2].slice(i, i + 2), 16))]);
 const near = []; hues.forEach(([a1, x], i) => hues.slice(i + 1).forEach(([a2, y]) => { if (Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 14) near.push(a1 + '/' + a2); }));
@@ -85,7 +96,7 @@ check('TH6', hues.length >= 18 && !near.includes('echo/ribbon'), `hues: ${hues.l
 const chroma = await page.evaluate(() => { const d = document.createElement('div'); d.className = 'ic-tile'; d.style.setProperty('--hue', '#b8646a'); document.body.appendChild(d);
   const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d'); g.fillStyle = getComputedStyle(d).backgroundColor; g.fillRect(0, 0, 1, 1); d.remove();
   const px = g.getImageData(0, 0, 1, 1).data; return Math.max(px[0], px[1], px[2]) - Math.min(px[0], px[1], px[2]); });
-check('TH6', chroma >= 14, `a tile's colour is ${chroma} levels from grey`);
+check('TH6', chroma <= 12, `a Default tile is neutral: ${chroma} levels from grey (the accent is the DC50 orange, not the app's hue)`);
 await open('protocols');
 const tags = await page.evaluate(() => { const w = document.getElementById('frame-protocols').contentWindow; w.openProtocol('gibson');
   return [...w.document.querySelectorAll('.detail-wrap .detail-badges .tag')].filter(t => t.offsetHeight).map(t => t.offsetHeight); });
