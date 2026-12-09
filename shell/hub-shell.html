@@ -135,26 +135,25 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);f
 #hub-nav{--nav-h:32px;position:fixed;top:0;left:0;right:0;height:var(--top);z-index:20;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:10px;}
 #nav-crumb{transition:opacity 0.25s ease;}
 /* The mark is one thing: a dose-response curve with its DC50 dot on a tile, no letters (docs/brand).
-   Every so often a soft shadow draws the curve once and the dot gives a ring, so the header is
-   alive without looping: _logoAlive() starts one pass, the animation is transform and opacity. */
+   Pointing at it spins the curve like a spinner and it slows to rest when you leave (_logoAlive);
+   every 10 s the curve is drawn again and the dot appears with a pulse. One-shot, transform and
+   opacity only. */
 #hub-logo,.hi-mark{--logo-bg:#2c2f45;background:var(--logo-bg);color:#fff;border-radius:var(--r-2);overflow:hidden;}
 #hub-logo{width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;user-select:none;}
 .hl-curve{display:block;width:100%;height:100%;overflow:visible;}
-.hl-line,.hl-shadow{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;}
-.hl-line{stroke-width:1.7;}
-.hl-sh1{stroke-width:6;opacity:.14;}
-.hl-sh2{stroke-width:3.4;opacity:.22;}
-.hl-dot{fill:var(--dc50,#ff7a1a);stroke:var(--logo-bg);stroke-width:2.4;paint-order:stroke;}
-.hl-ring{fill:none;stroke:var(--dc50,#ff7a1a);stroke-width:.9;opacity:0;}
-.hl-trace{opacity:0;}
-.hl-cover{fill:var(--logo-bg);transform-box:fill-box;transform-origin:100% 50%;}
-.hl-ring{transform-box:fill-box;transform-origin:50% 50%;}
-#hub-logo.hl-go .hl-trace{animation:hl-trace 2.8s ease-in-out both;}
-#hub-logo.hl-go .hl-cover{animation:hl-sweep 1.8s cubic-bezier(.45,0,.2,1) both;}
-#hub-logo.hl-go .hl-ring{animation:hl-ring 1.2s ease-out .75s both;}
-@keyframes hl-trace{0%{opacity:0}14%{opacity:1}70%{opacity:1}100%{opacity:0}}
-@keyframes hl-sweep{from{transform:scaleX(1)}to{transform:scaleX(0)}}
-@keyframes hl-ring{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(2.6)}}
+.hl-line{fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;}
+.hl-spin{transform-box:view-box;transform-origin:50% 50%;will-change:transform;}
+.hl-dot{fill:var(--dc50,#ff7a1a);stroke:var(--logo-bg);stroke-width:2.4;paint-order:stroke;transform-box:fill-box;transform-origin:50% 50%;}
+.hl-ring{fill:none;stroke:var(--dc50,#ff7a1a);stroke-width:.9;opacity:0;transform-box:fill-box;transform-origin:50% 50%;}
+.hl-cover{fill:var(--logo-bg);transform:scaleX(0);transform-box:fill-box;transform-origin:100% 50%;}
+#hub-logo.hl-go .hl-line{animation:hl-line 2.6s linear both;}
+#hub-logo.hl-go .hl-cover{animation:hl-sweep 2.6s linear both;}
+#hub-logo.hl-go .hl-dot{animation:hl-dot 2.6s linear both;}
+#hub-logo.hl-go .hl-ring{animation:hl-ring 2.6s linear both;}
+@keyframes hl-line{0%{opacity:1}10%{opacity:0}12%{opacity:1}100%{opacity:1}}
+@keyframes hl-sweep{0%,10%{transform:scaleX(0)}11%{transform:scaleX(1);animation-timing-function:cubic-bezier(.45,0,.25,1)}62%,100%{transform:scaleX(0)}}
+@keyframes hl-dot{0%{opacity:1;transform:scale(1)}9%{opacity:0;transform:scale(.4)}40%{opacity:0;transform:scale(.4)}48%{opacity:1;transform:scale(1.55)}56%{transform:scale(.88)}64%{transform:scale(1.22)}74%,100%{opacity:1;transform:scale(1)}}
+@keyframes hl-ring{0%,44%{opacity:0;transform:scale(1)}48%{opacity:.65;transform:scale(1)}80%,100%{opacity:0;transform:scale(2.9)}}
 #hub-back-lbl{display:none;font-size:var(--fs-3);font-weight:600;color:var(--text2);cursor:pointer;margin-left:-2px;}
 /* Touch devices: hover-revealed controls are unreachable and hover transforms stick. */
 @media (hover:none){
@@ -755,7 +754,6 @@ html.hub-intro #hub-logo{visibility:hidden;}
 .hi-mark{width:64px;height:64px;flex:none;
   opacity:0;transform:scale(.6);transform-origin:50% 50%;will-change:transform,opacity;
   transition:opacity 260ms var(--ease),transform 420ms var(--ease-out);}
-.hi-mark .hl-trace{display:none;}
 #hub-intro.p3 .hi-mark{opacity:1;transform:none;}
 /* the flight measures from the top-left corner; switching the origin while the mark is at rest
    (transform:none) moves nothing */
@@ -1378,7 +1376,7 @@ document.addEventListener('DOMContentLoaded', function(){
      the header. Decided here, before the page paints, so it never flashes; run by _introStart. -->
 <div id="hub-intro" aria-hidden="true"><div class="hi-bg"></div><div class="hi-stage">
   <div class="hi-plotwrap"><svg class="hi-plot" viewBox="0 0 260 170"><path class="hi-axis" d="M18 10V152H250"/><g><circle class="hi-pt" cx="34" cy="32.6" r="4.6"/><circle class="hi-pt" cx="62" cy="29.6" r="4.6"/><circle class="hi-pt" cx="90" cy="43.7" r="4.6"/><circle class="hi-pt" cx="118" cy="63.0" r="4.6"/><circle class="hi-pt" cx="146" cy="107.0" r="4.6"/><circle class="hi-pt" cx="174" cy="124.3" r="4.6"/><circle class="hi-pt" cx="202" cy="137.4" r="4.6"/><circle class="hi-pt" cx="232" cy="135.4" r="4.6"/></g><path class="hi-curve" d="M28.0 30.5 L34.0 30.6 L40.0 30.8 L46.0 31.2 L52.0 31.6 L58.0 32.2 L64.0 32.9 L70.0 34.0 L76.0 35.4 L82.0 37.3 L88.0 39.7 L94.0 42.9 L100.0 46.9 L106.0 51.9 L112.0 57.9 L118.0 65.0 L124.0 72.8 L130.0 81.2 L136.0 89.7 L142.0 97.9 L148.0 105.5 L154.0 112.2 L160.0 117.9 L166.0 122.5 L172.0 126.3 L178.0 129.2 L184.0 131.4 L190.0 133.1 L196.0 134.4 L202.0 135.4 L208.0 136.1 L214.0 136.6 L220.0 137.0 L226.0 137.2 L232.0 137.4 L238.0 137.6"/></svg><div class="hi-wipe"></div></div>
-  <div class="hi-brand"><div class="hi-mark"><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-trace"><path class="hl-shadow hl-sh1" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><path class="hl-shadow hl-sh2" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><rect class="hl-cover" width="32" height="32"/></g><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><circle class="hl-ring" cx="16" cy="16" r="2.4"/><circle class="hl-dot" cx="16" cy="16" r="2.3"/></svg></div></div>
+  <div class="hi-brand"><div class="hi-mark"><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-spin"><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/></g><rect class="hl-cover" width="32" height="32"/><circle class="hl-ring" cx="16" cy="16" r="3"/><circle class="hl-dot" cx="16" cy="16" r="2.8"/></svg></div></div>
 </div></div>
 <script>
 (function(){ try{
@@ -1395,7 +1393,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <a class="skip-link" href="#hub-home" onclick="return hubSkipToContent(event)">Skip to content</a>
 <div id="hub-nav" role="banner">
-  <div id="hub-logo" title="" role="button" tabindex="0" aria-label="dHUB home"><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-trace"><path class="hl-shadow hl-sh1" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><path class="hl-shadow hl-sh2" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><rect class="hl-cover" width="32" height="32"/></g><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/><circle class="hl-ring" cx="16" cy="16" r="2.4"/><circle class="hl-dot" cx="16" cy="16" r="2.3"/></svg></div><span id="hub-back-lbl">Back</span>
+  <div id="hub-logo" title="" role="button" tabindex="0" aria-label="dHUB home"><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-spin"><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/></g><rect class="hl-cover" width="32" height="32"/><circle class="hl-ring" cx="16" cy="16" r="3"/><circle class="hl-dot" cx="16" cy="16" r="2.8"/></svg></div><span id="hub-back-lbl">Back</span>
   <div id="nav-crumb" style="display:none;align-items:center;gap:6px;flex-shrink:0;opacity:0;">
     <span style="color:var(--text3);font-size:15px;line-height:1;">›</span>
     <div id="crumb-icon" style="width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;font-family:var(--mono);flex-shrink:0;"></div>
@@ -2513,19 +2511,42 @@ function _introStart(){
   setTimeout(function(){ _intro.ready=true; _introGo(); }, 1900);
   setTimeout(_introEnd, 3200);
 }
-// The mark is alive: now and then a soft shadow draws the curve once and the DC50 dot gives a
-// ring. One pass every 7-11 s, none while the tab is hidden, the intro plays or motion is reduced.
+// The mark is alive. Every 10 s the curve is drawn again and the dot appears with a pulse (none
+// while the tab is hidden, the intro plays or motion is reduced). Pointing at it spins the curve;
+// leaving slows it to rest on a half turn (the curve is symmetric), decelerating evenly from the speed it had.
 function _logoAlive(){
   var el=document.getElementById('hub-logo'); if(!el) return;
-  function next(ms){ setTimeout(pass, ms); }
-  function pass(){
-    var rm=window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if(document.hidden || rm || document.documentElement.classList.contains('hub-intro') || navigator.webdriver){ next(4000); return; }
-    el.classList.remove('hl-go'); void el.offsetWidth; el.classList.add('hl-go');
-    next(7000+Math.random()*4000);
+  var spin=el.querySelector('.hl-spin'), V=480, ang=0, vel=0, mode='rest', t0=0, a0=0, s=0, T=0, last=0, raf=0;
+  function reduced(){ return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function draw(){ spin.style.transform='rotate('+ang.toFixed(2)+'deg)'; }
+  function frame(now){
+    var dt=Math.min(.05,(now-last)/1000); last=now;
+    if(mode==='up'){ vel+=(V-vel)*(1-Math.exp(-dt/.14)); ang+=vel*dt; }
+    else if(mode==='down'){
+      var k=(now-t0)/1000;
+      if(k>=T){ ang=a0+s; vel=0; mode='rest'; ang%=180; draw(); raf=0; return; }
+      var v0=vel0; ang=a0+v0*k-(v0/(2*T))*k*k; vel=v0*(1-k/T);
+    }
+    draw(); raf=requestAnimationFrame(frame);
   }
-  el.addEventListener('animationend',function(e){ if(e.animationName==='hl-trace') el.classList.remove('hl-go'); });
-  next(4500);
+  var vel0=0;
+  function go(){ last=performance.now(); if(!raf) raf=requestAnimationFrame(frame); }
+  el.addEventListener('pointerenter',function(e){
+    if(e.pointerType==='touch' || reduced()) return;
+    el.classList.remove('hl-go'); mode='up'; go();
+  });
+  el.addEventListener('pointerleave',function(){
+    if(mode!=='up') return;
+    vel0=vel; var d=180-(ang%180); if(d<vel0*.15) d+=180;     // the curve is the same upside down, so it rests on the next half turn
+    a0=ang; s=d; T=2*s/Math.max(vel0,1); t0=performance.now(); mode='down'; go();
+  });
+  function pass(){
+    if(!(document.hidden || reduced() || navigator.webdriver || mode!=='rest' || document.documentElement.classList.contains('hub-intro'))){
+      el.classList.remove('hl-go'); void el.offsetWidth; el.classList.add('hl-go');
+    }
+  }
+  el.addEventListener('animationend',function(e){ if(e.animationName==='hl-dot') el.classList.remove('hl-go'); });
+  setInterval(pass,10000);
 }
 function _introReady(){ _intro.ready=true; _introGo(); }
 function _introGo(){

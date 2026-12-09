@@ -79,21 +79,26 @@ await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300)
 const b0 = await look(''), b1 = await look('lumina');
 check('TH4', b0.skin === null && b1.skin === null && !b0.inline, `back to Default: shell ${b0.skin}, lumina ${b1.skin}, inline "${b0.inline}"`);
 check('TH4', b0.accent === d0.accent && b1.accent === d1.accent && b0.tile === d0.tile && b1.tile === d1.tile, `accent/tiles differ from the first visit: ${b0.tile} vs ${d0.tile}`);
-// TH6 — the mark is one thing in both themes: the curve and its DC50 dot on a tile, thin (1.7 of 32), no letter and no name beside it
+// TH6 — the mark is one thing in both themes: the curve and its DC50 dot on a tile, medium weight (2.8 of 32), no letter and no name beside it
 const markOf = () => page.evaluate(() => { const l = document.getElementById('hub-logo'), c = l.querySelector('.hl-curve'), line = l.querySelector('.hl-line');
   const cs = getComputedStyle(l), r = l.getBoundingClientRect(), k = r.width / 32;
   return { curve: !!c && c.getBoundingClientRect().height >= 18, dot: !!l.querySelector('.hl-dot'), thin: line ? +(parseFloat(getComputedStyle(line).strokeWidth) * c.getBoundingClientRect().width / 32).toFixed(2) : 99,
     text: l.textContent.trim(), title: !!document.getElementById('nav-title'), tile: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', torn: cs.clipPath !== 'none', w: Math.round(r.width) }; });
 const logo = await markOf();
-check('TH6', logo.curve && logo.dot && logo.thin > 0 && logo.thin <= 2.4 && logo.text === '' && !logo.title && logo.tile && !logo.torn, `Default top bar: curve ${logo.curve}, dot ${logo.dot}, line ${logo.thin}px, letters "${logo.text}", name beside it ${logo.title}, tile ${logo.tile}`);
+check('TH6', logo.curve && logo.dot && logo.thin >= 2.4 && logo.thin <= 3.4 && logo.text === '' && !logo.title && logo.tile && !logo.torn, `Default top bar: curve ${logo.curve}, dot ${logo.dot}, line ${logo.thin}px, letters "${logo.text}", name beside it ${logo.title}, tile ${logo.tile}`);
 await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 const logoT = await markOf();
 check('TH6', logoT.curve && logoT.dot && logoT.text === '' && !logoT.title && logoT.tile && logoT.torn, `Tape top bar: the curve on a torn tile (${logoT.curve}/${logoT.torn}), letters "${logoT.text}", name beside it ${logoT.title}`);
-// TH6 — now and then the curve is drawn once by a soft shadow; it ends on its own (no infinite loop at rest)
+// TH6 — every 10 s the curve is drawn again and the dot pulses (one pass, no infinite loop); pointing at the mark spins the curve and leaving slows it to rest on a half turn
 const alive = await page.evaluate(async () => { const l = document.getElementById('hub-logo'); l.classList.add('hl-go');
-  const a = [...l.querySelectorAll('.hl-trace,.hl-cover,.hl-ring')].map(e => getComputedStyle(e).animationName + '/' + getComputedStyle(e).animationIterationCount);
-  await new Promise(r => setTimeout(r, 3300)); const fin = [...l.querySelectorAll('.hl-trace')].map(e => getComputedStyle(e).opacity); l.classList.remove('hl-go'); return { a, fin }; });
-check('TH6', alive.a.length === 3 && alive.a.every(x => /hl-(trace|sweep|ring)\/1$/.test(x)) && alive.fin[0] === '0', `logo pass: ${alive.a.join(' ')}, faded to ${alive.fin[0]}`);
+  const a = [...l.querySelectorAll('.hl-line,.hl-cover,.hl-dot,.hl-ring')].map(e => getComputedStyle(e).animationName + '/' + getComputedStyle(e).animationIterationCount);
+  const mid = []; for (const t of [150, 1200]) { await new Promise(r => setTimeout(r, t === 150 ? 150 : 1050)); mid.push(+getComputedStyle(l.querySelector('.hl-dot')).opacity); }
+  await new Promise(r => setTimeout(r, 1700)); const fin = getComputedStyle(l.querySelector('.hl-dot')).opacity + '/' + l.classList.contains('hl-go'); l.classList.remove('hl-go'); return { a, mid, fin }; });
+check('TH6', alive.a.length === 4 && alive.a.every(x => /hl-(line|sweep|dot|ring)\/1$/.test(x)) && alive.fin === '1/false', `regenerate pass: ${alive.a.join(' ')}, ends ${alive.fin}`);
+const spinAng = () => page.evaluate(() => { const m = getComputedStyle(document.querySelector('#hub-logo .hl-spin')).transform; if (m === 'none') return 0; const v = m.match(/matrix\(([^)]+)\)/)[1].split(',').map(Number); return Math.round(Math.atan2(v[1], v[0]) * 180 / Math.PI); });
+await page.hover('#hub-logo'); await page.waitForTimeout(450); const s1 = await spinAng(); await page.waitForTimeout(120); const s2 = await spinAng();
+await page.mouse.move(600, 300); await page.waitForTimeout(80); const e1 = await spinAng(); await page.waitForTimeout(100); const e2 = await spinAng(); await page.waitForTimeout(1900); const e3 = await spinAng(), e4 = (await page.waitForTimeout(250), await spinAng());
+check('TH6', s1 !== s2 && e3 % 180 === 0 && e4 % 180 === 0 && e1 !== e2, `hover spins the curve (${s1}° → ${s2}°), leaving slows it (${e1}° → ${e2}°) and it rests upright (${e3}°, ${e4}°)`);
 // TH8 — Tape writes in marker (Caveat Brush) on titles and tabs, labels an experiment's code on tape and draws its progress in ink; the font ships with the build
 const th8 = await page.evaluate(() => { const mk = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; e.textContent = txt; document.body.appendChild(e); return e; };
   const t = mk('div', 'hub-title', 'dHUB'), bar0 = null, tab = mk('button', 'tab', 'Tab'), code = mk('span', 'xv-code', 'SW_X'), bar = mk('span', 'xv-bar', ''), body = document.body; bar.style.display = 'block'; bar.style.flexShrink = '0'; bar.style.width = '60px';
