@@ -1426,6 +1426,12 @@ try {
       type('tk-maxvol', '350'); out.back = JSON.stringify(S('s1').params);
       setProtoParam(S('s3').id, 'teabVol', 'value', '150'); await new Promise(r => setTimeout(r, 200));
       out.mirror = panel().querySelector('[data-pdk="tk-teab"]').value; out.dttVol = (S('s4').params.dttVol || {}).value; out.teab = amounts()[3];
+      // a vial is made from the stock asked for and its mass: those are the boxes, the volume is worked out and is not a box
+      const li = () => document.querySelector('#blk-' + S('s4').id + ' [data-step="turboid.s4.2"]');
+      out.chips = Array.from(li().querySelectorAll('input.pchip'), i => i.value); out.derivedTxt = Array.from(li().querySelectorAll('.pparam.derived'), n => n.textContent.replace(/\s+/g, ' ').trim());
+      type('tk-dttstock', '200');
+      out.water = (S('s4').params.dttWater || {}).value; out.makeRow = make().match(/DTT, [^\n]*?mM\)/) ? make().match(/DTT, [^\n]*?mM\)/)[0] : make().slice(0, 0);
+      out.iaaMake = make().match(/IAA, \d[^\n]*? mM\)/) ? make().match(/IAA, \d[^\n]*? mM\)/)[0] : '';
       // L43
       const s1 = S('s1'), sid = s1.proto.body.find(x => x.t === 'steps').items[0].id;
       const boxes = () => document.querySelectorAll('#blk-' + s1.id + ' .pstep-notew').length;
@@ -1449,6 +1455,10 @@ try {
     if (r.done !== '{}' || !/^340 µL/.test(r.table2)) bad('L42', `beads 40 µL: the ticked step ${r.done}, Plate 2 "${r.table2}"`);
     if (r.back !== '{}') bad('L42', 'back to the protocol’s number, the step still says it was changed: ' + r.back);
     if (r.mirror !== '150' || r.dttVol !== 7.9 || r.teab !== '6.6 mL') bad('L42', `150 µL TEAB typed on the step: box ${r.mirror}, DTT ${r.dttVol} µL, TEAB ${r.teab}`);
+    // 7.7 mg of DTT (154.25 g/mol) at 200 mM is 249.6 uL (the step rounds to 250); the table says the same
+    if (j(r.chips) !== j(['100', '7.7', '5', '150']) || r.derivedTxt.length !== 2) bad('L42', 'the DTT step types the stock and the vial mass, not the volume: ' + j(r.chips) + ' / ' + j(r.derivedTxt));
+    if (r.water !== 250 || !/7\.7 mg in 250 µL water \(200 mM\)/.test(r.makeRow)) bad('L42', `7.7 mg DTT at 200 mM: step ${r.water} µL, table "${r.makeRow}" (hand: 249.6)`);
+    if (!/9\.3 mg in 503 µL 100 mM TEAB \(100 mM\)/.test(r.iaaMake)) bad('L42', 'the IAA row: ' + r.iaaMake + ' (9.3 mg at 100 mM is 502.8 µL)');
     if (r.ghost !== 0) bad('L43', 'an empty note stored before is drawn');
     if (r.opened !== 1 || r.left !== 0 || r.leftStored) bad('L43', `an empty note: opened ${r.opened}, after leaving ${r.left}, stored ${r.leftStored}`);
     if (r.kept !== 1 || r.removed !== 0 || r.removedStored || r.undone !== 'vortex gently') bad('L43', `a written note: kept ${r.kept}, after × ${r.removed} (stored ${r.removedStored}), undone "${r.undone}"`);

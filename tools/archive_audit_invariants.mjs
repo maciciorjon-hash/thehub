@@ -878,7 +878,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   let r = await rows({ 'tk-n': 24, 'tk-ug': 300, 'tk-maxvol': 400, 'tk-conc': 1.5, 'tk-inputul': 100,
     'tk-n2': 24, 'tk-bead': 30, 'tk-nwash': 2, 'tk-washvol': 200, 'tk-ex2': 1.2,
     'tk-n3': 24, 'tk-wellvol': 400, 'tk-nrip': 4, 'tk-ndf': 1, 'tk-teab': 100, 'tk-ex3': 1.2,
-    'tk-n4': 24, 'tk-beadvol': 100, 'tk-dttmm': 10, 'tk-iaamm': 20, 'tk-dttmg': 7.7, 'tk-iaamg': 9.3, 'tk-tryp': 5, 'tk-dttvialul': 250, 'tk-iaavialul': 500, 'tk-vialug': 100, 'tk-vialul': 400, 'tk-ugin': 300, 'tk-ex4': 1.25,
+    'tk-n4': 24, 'tk-beadvol': 100, 'tk-dttmm': 10, 'tk-iaamm': 20, 'tk-dttmg': 7.7, 'tk-iaamg': 9.3, 'tk-tryp': 5, 'tk-dttstock': 200, 'tk-iaastock': 100, 'tk-vialug': 100, 'tk-trypconc': 0.25, 'tk-ugin': 300, 'tk-ex4': 1.25,
     'tk-n5': 24, 'tk-dig': 135, 'tk-load': 300, 'tk-acn': 200, 'tk-eq': 800, 'tk-w1': 800, 'tk-w2': 200, 'tk-elu': 400, 'tk-fa': 40, 'tk-ex5': 1.2 });
   // 300 ug in 400 uL is 0.75 ug/uL; 400 + 100 uL kept = 500 uL, 375 ug, so 250 uL of a 1.5 ug/uL lysate
   num('lysate uL (0.75 x 500 / 1.5)', r, 'Lysate per sample', 250, 0.01);
@@ -890,17 +890,19 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   num('Tris-NP-40 mL (4 plates)', r, '50 mM Tris-HCl + 0.5% NP-40', 46.08, 0.06);
   num('TEAB mL (100 x 24 x 1.2)', r, '50 mM TEAB, Plate 8', 2.88, 0.006);
   num('RIPA to bring to 500 uL (500 - 250)', r, 'RIPA to bring it to', 250, 0.01);
-  // stocks from the vials (7.7 mg DTT in 250 uL = 199.7 mM; 9.3 mg IAA in 500 uL = 100.6 mM), volume = Cf x V / (Cs - Cf)
-  num('DTT stock mM', r, 'DTT stock', 199.7, 0.1);
-  num('DTT uL per well (10 x 100 / 189.7)', r, 'DTT per well', 5.27, 0.01);
+  // the stock is typed (200 mM DTT, 100 mM IAA) and the vial volume worked out: mg / MW (154.25, 184.96) / mM x 1e6 = 249.6 and 502.8 uL; per well = Cf x V / (Cs - Cf)
+  num('DTT stock mM', r, 'DTT stock', 200, 0.01);
+  if (!/7\.7 mg vial in 250 µL of water/.test(r['DTT stock'] || '')) bad('AR22', '7.7 mg of DTT (154.25 g/mol) at 200 mM is 249.6 uL of water: ' + r['DTT stock']); else ok();
+  num('DTT uL per well (10 x 100 / 190)', r, 'DTT per well', 5.26, 0.01);
   num('DTT final mM', r, 'DTT, final', 10, 0.05);
-  num('DTT uL in total (5.27 x 24 x 1.25)', r, 'DTT to prepare', 158, 0.5);
-  num('DTT vials (158 uL of 250 uL vials)', r, 'DTT vials', 1, 0);
-  num('IAA stock mM', r, 'IAA stock', 100.6, 0.1);
-  num('IAA uL per well (20 x 105.3 / 80.56)', r, 'IAA per well', 26.1, 0.05);
+  num('DTT uL in total (5.263 x 24 x 1.25)', r, 'DTT to prepare', 157.9, 0.5);
+  num('DTT vials (157.9 uL of 249.6 uL vials)', r, 'DTT vials', 1, 0);
+  num('IAA stock mM', r, 'IAA stock', 100, 0.01);
+  if (!/9\.3 mg vial in 503 µL of 100 mM TEAB/.test(r['IAA stock'] || '')) bad('AR22', '9.3 mg of iodoacetamide (184.96 g/mol) at 100 mM is 502.8 uL: ' + r['IAA stock']); else ok();
+  num('IAA uL per well (20 x 105.263 / 80)', r, 'IAA per well', 26.3, 0.05);
   num('IAA final mM', r, 'IAA, final', 20, 0.05);
-  num('IAA uL in total (26.1 x 24 x 1.25)', r, 'IAA to prepare', 784, 1);
-  num('IAA vials (784 uL of 500 uL vials)', r, 'IAA vials', 2, 0);
+  num('IAA uL in total (26.316 x 24 x 1.25)', r, 'IAA to prepare', 789.5, 1);
+  num('IAA vials (789.5 uL of 502.8 uL vials)', r, 'IAA vials', 2, 0);
   num('IAA over thiol (20 / 16.0)', r, 'IAA per DTT thiol', 1.25, 0.01);
   if (/below the thiol/.test(r.__notes)) bad('AR22', 'IAA above the thiol is warned about'); else ok();
   const eq = await rows({ 'tk-iaamm': 10 });
@@ -917,7 +919,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   num('elution mL (400 x 24 x 1.2)', r, '50% acetonitrile / 0.1% TFA to elute', 11.52, 0.006);
   num('formic acid mL (40 x 24 x 1.2)', r, '5% formic acid to resuspend', 1.15, 0.006);
   // the sheet's own volumes: 4 uL of a 0.25 ug/uL trypsin on 300 ug is 1:300, not the 1:15 its summary names
-  r = await rows({ 'tk-tryp': 4, 'tk-vialug': 100, 'tk-vialul': 400, 'tk-ugin': 300 });
+  r = await rows({ 'tk-tryp': 4, 'tk-vialug': 100, 'tk-trypconc': 0.25, 'tk-ugin': 300 });
   if (!/1:300 on 300 µg/.test(r['Trypsin per well'] || '')) bad('AR22', "the sheet's 4 uL of trypsin is not shown as 1:300: " + r['Trypsin per well']); else ok();
   // a lysate too dilute for the well says so, with the most the well can hold
   r = await rows({ 'tk-ug': 300, 'tk-maxvol': 400, 'tk-conc': 0.5 });
@@ -927,6 +929,18 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (d.days.join() !== '0,0,0,0,1') bad('AR22', 'the stages fall on days ' + d.days.join() + ': the desalting is the morning after the overnight digest'); else ok();
   if (d.cat !== 'proteomics') bad('AR22', 'the card is under ' + d.cat); else ok();
   if (d.boxes !== 5) bad('AR22', d.boxes + ' calculator boxes, not 5'); else ok();
+  // a vial is made by asking for a stock (mM, or ug/uL) and giving its mass: the step's typed values are those, the volume is worked out (derived), and the defaults are the hand arithmetic
+  const vials = await p.evaluate(() => { const o = {}; PROTOCOL_DATA.turboid.stages.forEach(s => (s.body || []).forEach(b => (b.items || []).forEach(it => Object.entries(it.params || {}).forEach(([k, v]) => { o[k] = v; }))));
+    return { p: o, box: ['tk-dttstock', 'tk-iaastock', 'tk-trypconc', 'tk-dttmg', 'tk-iaamg'].map(id => [id, (document.getElementById(id) || {}).defaultValue]), old: ['tk-dttvialul', 'tk-iaavialul', 'tk-vialul'].filter(id => document.getElementById(id)) }; });
+  if (vials.old.length) bad('AR22', 'a vial volume is a box again (' + vials.old.join() + '): it is worked out from the stock and the mass'); else ok();
+  const want = { dttWater: 7.7 / 154.25 / 0.1 * 1000, iaaBuf: 9.3 / 184.96 / 0.1 * 1000, vialVol: 100 / 0.1 };
+  for (const [k, w] of Object.entries(want)) {
+    const q = vials.p[k];
+    if (!q || !q.derived || !/\{tk-/.test(q.calc || '')) bad('AR22', k + ' is not a derived value of the boxes'); else if (Math.abs(q.value - w) > 0.5) bad('AR22', k + ' is ' + q.value + ' uL, the arithmetic gives ' + w.toFixed(1)); else ok();
+  }
+  for (const [k, c] of [['dttStock', 'tk-dttstock'], ['iaaStock', 'tk-iaastock'], ['trypConc', 'tk-trypconc'], ['dttVial', 'tk-dttmg'], ['iaaVial', 'tk-iaamg']])
+    if (!vials.p[k] || vials.p[k].derived || vials.p[k].calc !== '{' + c + '}') bad('AR22', k + ' is not typed from ' + c); else ok();
+  if (vials.box.join() !== 'tk-dttstock,100,tk-iaastock,100,tk-trypconc,0.1,tk-dttmg,7.7,tk-iaamg,9.3') bad('AR22', 'the vial boxes open at ' + vials.box.join()); else ok();
   // the capture is on magnetic beads: no agarose preclear in the protocol, its Methods, the boxes or the recipe
   const matrix = await p.evaluate(() => [JSON.stringify(PROTOCOL_DATA.turboid), document.getElementById('detail-turboid').textContent, JSON.stringify(generateTurboidSteps())].join(' ').match(/agarose|pre-?clear/gi));
   if (matrix) bad('AR22', 'a magnetic bead pulldown still names ' + [...new Set(matrix)].join(', ')); else ok();

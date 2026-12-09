@@ -7643,13 +7643,13 @@ function _wbFromTpl(tpl,setup){ var out=[];
 // `calc` expression quotes.
 var PD_DEF={n:'',ex:1.1,'tk-ug':350,'tk-maxvol':350,'tk-inputul':100,'tk-bead':30,'tk-nwash':2,'tk-washvol':200,
   kf3:400,kf4:400,kf5:400,kf6:400,kf7:400,'tk-teab':200,
-  'tk-dttmm':5,'tk-dttmg':7.7,'tk-dttvialul':500,'tk-iaamm':10,'tk-iaamg':9.3,'tk-iaavialul':500,'tk-tryp':25,'tk-vialug':100,'tk-vialul':1000,
+  'tk-dttmm':5,'tk-dttstock':100,'tk-dttmg':7.7,'tk-iaamm':10,'tk-iaastock':100,'tk-iaamg':9.3,'tk-tryp':25,'tk-vialug':100,'tk-trypconc':0.1,
   'tk-load':350,'tk-acn':200,'tk-eq':800,'tk-w1':800,'tk-w2':200,'tk-elu':400,'tk-fa':40};
 var PD_GROUPS=[
   ['Lysate',[['tk-ug','Protein per sample (µg)'],['tk-maxvol','Lysate onto the beads (µL)'],['tk-inputul','Kept for western blots (µL)']]],
   ['Streptavidin beads',[['tk-bead','Bead slurry per sample (µL)'],['tk-nwash','Washes before use'],['tk-washvol','Binding/Wash Buffer per wash (µL)']]],
-  ['On-bead reduction, alkylation and digestion',[['tk-dttmm','DTT, final (mM)'],['tk-dttmg','DTT per vial (mg)'],['tk-dttvialul','Water per DTT vial (µL)'],['tk-iaamm','IAA, final (mM)'],['tk-iaamg','IAA per vial (mg)'],['tk-iaavialul','100 mM TEAB per IAA vial (µL)'],
-    ['tk-tryp','Trypsin solution per well (µL)'],['tk-vialug','Trypsin per vial (µg)'],['tk-vialul','100 mM TEAB per trypsin vial (µL)']]],
+  ['On-bead reduction, alkylation and digestion',[['tk-dttmm','DTT, final (mM)'],['tk-dttstock','DTT stock to make (mM)'],['tk-dttmg','DTT per vial (mg)'],['tk-iaamm','IAA, final (mM)'],['tk-iaastock','IAA stock to make (mM)'],['tk-iaamg','IAA per vial (mg)'],
+    ['tk-tryp','Trypsin solution per well (µL)'],['tk-vialug','Trypsin per vial (µg)'],['tk-trypconc','Trypsin stock to make (µg/µL)']]],
   ['Acidify and desalt on a Sep-Pak tC18 plate',[['tk-acn','Acetonitrile to wet (µL)'],['tk-eq','0.1% TFA to equilibrate (µL)'],['tk-load','Sample to load (µL)'],['tk-w1','First wash (µL)'],['tk-w2','Second wash (µL)'],['tk-elu','Elution (µL)'],['tk-fa','5% formic acid per sample (µL)']]]];
 function _pdStages(e){ return (e&&e.blocks||[]).filter(function(b){ return (b.proto&&b.proto.pid==='turboid'); }); }
 function _pdAnchor(e){ var L=_pdStages(e); return L.filter(function(b){ return b.proto.stageId==='s1'; })[0]||L[0]||null; }
@@ -7678,12 +7678,15 @@ function _pdCalc(v){
   var o={}, n=v.n, k=n*v.ex;
   o.slurry=v['tk-bead']*k; o.bw=v['tk-nwash']*v['tk-washvol']*k;
   o.np40=(v.kf3+v.kf4+v.kf5)*k; o.nacl=(v.kf6+v.kf7)*k; o.teab50=v['tk-teab']*k;
-  var dS=v['tk-dttmg']/154.25/v['tk-dttvialul']*1e6, iS=v['tk-iaamg']/184.96/v['tk-iaavialul']*1e6;
+  // The volume that makes a vial the stock asked for: mg / MW (DTT 154.25, iodoacetamide 184.96 g/mol) = mmol, / mM = L, x 1e6 = µL.
+  var pos=function(k){ return v[k]>0?v[k]:PD_DEF[k]; };
+  var dS=pos('tk-dttstock'), iS=pos('tk-iaastock');
+  o.dttVialUL=v['tk-dttmg']/154.25/dS*1e6; o.iaaVialUL=v['tk-iaamg']/184.96/iS*1e6; o.trypVialUL=v['tk-vialug']/pos('tk-trypconc');
   o.dtt=dS>v['tk-dttmm']?v['tk-dttmm']*v['tk-teab']/(dS-v['tk-dttmm']):0;
   o.iaa=iS>v['tk-iaamm']?v['tk-iaamm']*(v['tk-teab']+o.dtt)/(iS-v['tk-iaamm']):0;
   var vials=function(per,size){ return size>0&&per>0?Math.ceil(per*k/size-1e-9):0; };
-  o.dttVials=vials(o.dtt,v['tk-dttvialul']); o.iaaVials=vials(o.iaa,v['tk-iaavialul']); o.trypVials=vials(v['tk-tryp'],v['tk-vialul']);
-  o.teab100=o.iaaVials*v['tk-iaavialul']+o.trypVials*v['tk-vialul'];
+  o.dttVials=vials(o.dtt,o.dttVialUL); o.iaaVials=vials(o.iaa,o.iaaVialUL); o.trypVials=vials(v['tk-tryp'],o.trypVialUL);
+  o.teab100=o.iaaVials*o.iaaVialUL+o.trypVials*o.trypVialUL;
   o.digest=v['tk-teab']+o.dtt+o.iaa+v['tk-tryp'];
   o.acid=o.digest/9; o.acidified=o.digest+o.acid; o.topUp=v['tk-load']-o.acidified;
   o.tfa10=o.acid*k; o.tfa1=Math.max(0,o.topUp)*k;
@@ -7721,9 +7724,9 @@ function _pdMakeHtml(e,v){
       ['50 mM TEAB',_pdV(o.teab50),'Plate 8'],
       ['Streptavidin bead slurry (Thermo 88817)',_pdV(o.slurry),nfmt(v['tk-bead'])+' µL per sample'],
       ['100 mM TEAB',_pdV(o.teab100),'IAA and trypsin vials'],
-      ['DTT, '+nfmt(v['tk-dttmg'])+' mg in '+nfmt(v['tk-dttvialul'])+' µL water',vial(o.dttVials),nfmt(Math.round(o.dtt*10)/10)+' µL per well'],
-      ['IAA, '+nfmt(v['tk-iaamg'])+' mg in '+nfmt(v['tk-iaavialul'])+' µL 100 mM TEAB',vial(o.iaaVials),nfmt(Math.round(o.iaa))+' µL per well'],
-      ['Trypsin, '+nfmt(v['tk-vialug'])+' µg in '+nfmt(v['tk-vialul'])+' µL 100 mM TEAB',vial(o.trypVials),nfmt(v['tk-tryp'])+' µL per well']])
+      ['DTT, '+nfmt(v['tk-dttmg'])+' mg in '+nfmt(Math.round(o.dttVialUL))+' µL water ('+nfmt(v['tk-dttstock'])+' mM)',vial(o.dttVials),nfmt(Math.round(o.dtt*10)/10)+' µL per well'],
+      ['IAA, '+nfmt(v['tk-iaamg'])+' mg in '+nfmt(Math.round(o.iaaVialUL))+' µL 100 mM TEAB ('+nfmt(v['tk-iaastock'])+' mM)',vial(o.iaaVials),nfmt(Math.round(o.iaa))+' µL per well'],
+      ['Trypsin, '+nfmt(v['tk-vialug'])+' µg in '+nfmt(Math.round(o.trypVialUL))+' µL 100 mM TEAB ('+nfmt(v['tk-trypconc'])+' µg/µL)',vial(o.trypVials),nfmt(v['tk-tryp'])+' µL per well']])
     +rows('Desalting',[
       ['10% TFA',_pdV(o.tfa10),nfmt(Math.round(o.acid))+' µL into each digest'],
       ['1% TFA',_pdV(o.tfa1),'to '+nfmt(v['tk-load'])+' µL per sample'],
@@ -17096,6 +17099,8 @@ function protoParamHtml(b,key,v,live){
   var changed=ov?' changed':'';
   var lbl=esc(v.label||key)+(ov?' — changed from the protocol':'');
   if(!live) return '<span class="pparam'+changed+'" title="'+lbl+'">'+protoParamText(v,ov)+'</span>';
+  // A value the step works out (the volume that makes a vial its stock) is read, not typed: its boxes are the ones it comes from.
+  if(v.derived) return '<span class="pparam derived'+changed+'" title="'+esc(v.label||key)+'">'+protoParamText(v,ov)+'</span>';
   var unit=v.unit?('<span class="punit">'+_pgap(v.unit)+esc(v.unit)+'</span>'):'';
   var inner;
   if(v.type==='ratio') inner='1:'+_chip(b.id,key,'value',_pnum(e.value));
