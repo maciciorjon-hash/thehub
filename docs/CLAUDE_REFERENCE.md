@@ -1214,6 +1214,15 @@ removed, on leave, so the surface freezes where it is instead of snapping; a fla
 splitting breathes a soft `--warn` halo. Reduced motion clamps all of it. The old
 `vslPulse` drop-shadow glow is gone.
 
+**Refined 2026-12-09** (same frame, same colour logic): every corner of `FLASK_BODY` is round (the
+shoulder corners were sharp); `FLASK_INNER` is the wall's thickness, an open inner line that stops
+at the neck (the plate already had its inner ring); `FLASK_RULER` replaces the three ticks that
+read as a hamburger menu with a real scale, long mark every second one, drawn over the medium;
+`FLASK_CREST` is a white line on the medium's surface that rides the same wave (class `vsl-wave`,
+so it drifts with it on hover). The vertical highlight (`vsl-hl`) is gone. Screenshot note: the
+arrival animation is mid-flight for ~1 s after a reload, so an empty flask in a screenshot is
+timing, not a bug.
+
 Traps: the body wall is filled first and its stroke drawn *after* the liquid, or the stroke is
 painted over by the wall fill; the neck is painted over the wall where it passes so it reads as
 open to the body; a `clipPath` needs an id per vessel (`vc_<id>`), the same as the gradient.
