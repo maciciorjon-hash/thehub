@@ -14,6 +14,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = os.path.join(BASE, 'vendor')
 FB = '10.12.2'
 UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
+CAVEAT_CSS = 'https://fonts.googleapis.com/css2?family=Caveat+Brush&display=swap'
 FONT_CSS = ('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500'
             '&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap')
 
@@ -47,7 +48,8 @@ def main():
 
     # IBM Plex: only the Latin and Latin-extended subsets (what an English/Spanish lab notebook needs); the Cyrillic,
     # Greek and Vietnamese ranges are dropped and the browser falls back to the system font for them.
-    css = get(FONT_CSS, ua=True).decode()
+    # Caveat Brush (SIL OFL 1.1) is Tape's marker hand: titles and tabs only, the same two subsets.
+    css = get(FONT_CSS, ua=True).decode() + '\n' + get(CAVEAT_CSS, ua=True).decode()
     out, seen = [], {}
     for m in re.finditer(r'/\* ([a-z-]+) \*/\s*(@font-face \{.*?\})', css, re.S):
         subset, block = m.group(1), m.group(2)
@@ -58,11 +60,11 @@ def main():
         u = re.search(r'url\((https://[^)]+\.woff2)\)', block).group(1)
         # Google serves one variable file for every weight of a family/subset: keep one copy, point every weight at it.
         if u not in seen:
-            seen[u] = 'fonts/%s-%s.woff2' % (fam.lower().replace(' ', '-'), subset) if 'Sans' in fam else 'fonts/%s-%s-%s.woff2' % (fam.lower().replace(' ', '-'), wgt, subset)
+            seen[u] = 'fonts/%s-%s.woff2' % (fam.lower().replace(' ', '-'), subset) if ('Sans' in fam or 'Caveat' in fam) else 'fonts/%s-%s-%s.woff2' % (fam.lower().replace(' ', '-'), wgt, subset)
             put(seen[u], get(u), u)
         name = seen[u]
         out.append(re.sub(r'url\([^)]+\)', 'url(%s)' % os.path.basename(name), block))
-    put('fonts/plex.css', ('/* IBM Plex Sans + Mono, Latin and Latin-ext (SIL Open Font License 1.1). */\n' + '\n'.join(out) + '\n').encode(),
+    put('fonts/plex.css', ('/* IBM Plex Sans + Mono and Caveat Brush, Latin and Latin-ext (SIL Open Font License 1.1). */\n' + '\n'.join(out) + '\n').encode(),
         FONT_CSS)
 
     json.dump(manifest, open(os.path.join(V, 'MANIFEST.json'), 'w'), indent=1, sort_keys=True)

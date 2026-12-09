@@ -10,6 +10,8 @@
 //                                    the curve + dHUB logo, not the text title (Tape keeps its tape tile); the visitor's code box starts on the
 //                                    title's left edge; home, launcher, Hit Finder and Blueprint headings are sentence case; protocol tags
 //                                    are not stretched to the height of the button beside them
+//   TH8  Tape's hand                 titles and tabs are written in Caveat Brush (body stays Plex), an experiment's code is a torn tape label and its
+//                                    progress bar is drawn in ink; the font files, plex.css and the manifest agree
 //   TH7  Tape on a phone             at 390 and 320 px the header's buttons stay on screen
 //
 //   node tools/theme_invariants.mjs [--shell=PATH]      exit 1 on any finding
@@ -85,7 +87,20 @@ await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 const logoT = await page.evaluate(() => { const l = document.getElementById('hub-logo'), n = document.getElementById('nav-title');
   const vis = e => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
   return { svg: vis(l.querySelector('.hl-svg')), d: vis(l.querySelector('.hl-d')), title: vis(n) }; });
-check('TH6', !logoT.svg && logoT.d && logoT.title, `Tape top bar keeps its tile and text: drawn logo ${logoT.svg}, letter ${logoT.d}, title ${logoT.title}`);
+const logoT2 = await page.evaluate(() => { const l = document.getElementById('hub-logo'), c = l.querySelector('.hl-curve'), r = c && c.getBoundingClientRect();
+  return { curve: !!c && getComputedStyle(c).display !== 'none' && r.height >= 14, tile: getComputedStyle(l).clipPath !== 'none', font: getComputedStyle(document.getElementById('nav-title')).fontFamily };});
+check('TH6', !logoT.svg && !logoT.d && logoT.title && logoT2.curve && logoT2.tile && /Caveat Brush/.test(logoT2.font), `Tape top bar: the curve on a torn tile (${logoT2.curve}/${logoT2.tile}), the name in marker (${logoT2.font.slice(0, 20)}), full logo ${logoT.svg}, letter ${logoT.d}, title ${logoT.title}`);
+// TH8 — Tape writes in marker (Caveat Brush) on titles and tabs, labels an experiment's code on tape and draws its progress in ink; the font ships with the build
+const th8 = await page.evaluate(() => { const mk = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; e.textContent = txt; document.body.appendChild(e); return e; };
+  const t = mk('div', 'hub-title', 'dHUB'), bar0 = null, tab = mk('button', 'tab', 'Tab'), code = mk('span', 'xv-code', 'SW_X'), bar = mk('span', 'xv-bar', ''), body = document.body; bar.style.display = 'block'; bar.style.flexShrink = '0'; bar.style.width = '60px';
+  const cs = e => getComputedStyle(e), out = { title: cs(t).fontFamily, tab: cs(tab).fontFamily, body: cs(body).fontFamily, code: cs(code).backgroundColor + ' ' + (cs(code).clipPath !== 'none'), bar: cs(bar).borderTopWidth + ' ' + cs(bar).height };
+  [t, tab, code, bar].forEach(e => e.remove()); return out; });
+check('TH8', /^"?Caveat Brush/.test(th8.title) && /^"?Caveat Brush/.test(th8.tab) && /Plex Sans/.test(th8.body) && !/Caveat/.test(th8.body), `marker on titles "${th8.title.slice(0, 16)}" and tabs "${th8.tab.slice(0, 16)}", body stays "${th8.body.slice(0, 18)}"`);
+check('TH8', /true$/.test(th8.code) && !th8.code.startsWith('rgba(0, 0, 0, 0)'), `experiment code is a torn tape label: ${th8.code}`);
+check('TH8', parseFloat(th8.bar) >= 2 && parseFloat(th8.bar.split(' ')[1]) >= 9, `progress bar drawn in ink: border/height ${th8.bar}`);
+{ const css = fs.readFileSync(path.join(ROOT, 'vendor/fonts/plex.css'), 'utf8'), man = JSON.parse(fs.readFileSync(path.join(ROOT, 'vendor/MANIFEST.json'), 'utf8'));
+  const ok = ['latin', 'latin-ext'].every(x => css.includes('caveat-brush-' + x + '.woff2') && man['fonts/caveat-brush-' + x + '.woff2'] && fs.existsSync(path.join(ROOT, 'vendor/fonts/caveat-brush-' + x + '.woff2')));
+  check('TH8', ok, 'Caveat Brush files, plex.css and the manifest agree'); }
 await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300);
 
 // TH6 — hues apart (Tape), Default tiles neutral, one left edge, sentence case, tags their own height

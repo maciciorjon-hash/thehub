@@ -6,6 +6,7 @@ function hubSetSkin(s){
   try{ localStorage.setItem('hub_skin', s); }catch(e){}
   (function walk(doc){
     if(s === 'default') doc.documentElement.removeAttribute('data-skin'); else doc.documentElement.setAttribute('data-skin', s);
+    if(s === 'tape' && doc.head && !doc.getElementById('hub-hand')){ var l = doc.createElement('link'); l.id = 'hub-hand'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Caveat+Brush&display=swap'; doc.head.appendChild(l); }
     doc.querySelectorAll('iframe').forEach(function(f){ try{ if(f.contentDocument && f.contentDocument.documentElement) walk(f.contentDocument); }catch(e){} });
   })(document);
   _skinPaint();
