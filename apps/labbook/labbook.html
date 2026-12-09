@@ -17100,7 +17100,7 @@ function protoParamHtml(b,key,v,live){
   var lbl=esc(v.label||key)+(ov?' — changed from the protocol':'');
   if(!live) return '<span class="pparam'+changed+'" title="'+lbl+'">'+protoParamText(v,ov)+'</span>';
   // A value the step works out (the volume that makes a vial its stock) is read, not typed: its boxes are the ones it comes from.
-  if(v.derived) return '<span class="pparam derived'+changed+'" title="'+esc(v.label||key)+'">'+protoParamText(v,ov)+'</span>';
+  if(v.derived){ var dv=ov&&ov.pd?ov:undefined; return '<span class="pparam derived" title="'+esc(v.label||key)+'">'+protoParamText(v,dv)+'</span>'; }
   var unit=v.unit?('<span class="punit">'+_pgap(v.unit)+esc(v.unit)+'</span>'):'';
   var inner;
   if(v.type==='ratio') inner='1:'+_chip(b.id,key,'value',_pnum(e.value));
@@ -17318,7 +17318,8 @@ function applyProtoUpdate(bId){
     carried.push('<p><em>From a step removed in v'+d.u.to+':</em></p>'+t); delete b.stepNotes[id];
   });
   if(carried.length) b.note=(b.note||'')+carried.join('');
-  Object.keys(b.params||{}).forEach(function(k){ if(!newP[k]) delete b.params[k]; });
+  // a value the new step works out is not typed: a number typed over it before is dropped, the boxes it comes from decide
+  Object.keys(b.params||{}).forEach(function(k){ if(!newP[k]||(newP[k].derived&&!b.params[k].pd)) delete b.params[k]; });
   Object.keys(b.stepDone||{}).forEach(function(id){ if(!newS[id]) delete b.stepDone[id]; });
   b.proto.body=JSON.parse(JSON.stringify(d.u.stage.body));
   b.proto.name=d.u.stage.name; b.proto.v=d.u.to; delete b.protoPinned;

@@ -1432,6 +1432,19 @@ try {
       type('tk-dttstock', '200');
       out.water = (S('s4').params.dttWater || {}).value; out.makeRow = make().match(/DTT, [^\n]*?mM\)/) ? make().match(/DTT, [^\n]*?mM\)/)[0] : make().slice(0, 0);
       out.iaaMake = make().match(/IAA, \d[^\n]*? mM\)/) ? make().match(/IAA, \d[^\n]*? mM\)/)[0] : '';
+      // the stock typed on the step itself moves the volume of the same vial, and the volumes that follow
+      setProtoParam(S('s4').id, 'iaaStock', 'value', '200'); await new Promise(r => setTimeout(r, 150));
+      const li4 = () => document.querySelector('#blk-' + S('s4').id + ' [data-step="turboid.s4.4"]');
+      out.iaaBuf = (S('s4').params.iaaBuf || {}).value; out.iaaVol = (S('s4').params.iaaVol || {}).value; out.iaaBox = panel().querySelector('[data-pdk="tk-iaastock"]').value;
+      out.iaaTxt = li4().textContent.replace(/\s+/g, ' ');
+      // a step recorded before this version (typed stock-free volumes, an override typed over the water) takes the update and keeps no typed volume
+      const old = JSON.parse(JSON.stringify(S('s4').proto.body)); const it2 = old.find(x => x.t === 'steps').items.find(i => i.id === 'turboid.s4.2');
+      it2.html = 'Make 100 mM DTT: add {{p.dttWater}} of water to a {{p.dttVial}} DTT vial.'; it2.params = { dttWater: { type: 'vol', value: 500, unit: 'µL', label: 'w', calc: '{tk-dttvialul}' }, dttVial: { type: 'mass', value: 7.7, unit: 'mg', label: 'm', calc: '{tk-dttmg}' } };
+      const bo = { id: uid(), date: addDays(todayStr(), 1), dayOffset: 1, title: 'old', proto: { pid: 'turboid', stageId: 's4', v: 8, body: old }, params: { dttWater: { value: 480 } }, stepNotes: {}, stepDone: {}, html: '', done: false };
+      refreshProtoHtml(bo); e.blocks.push(bo); window.ARCHIVE_PROTOCOL = pid => pid === 'turboid' ? { version: 9, stages } : null;   // the Archive of this page is not loaded here: it says what the current protocol is
+      applyProtoUpdate(bo.id); await new Promise(r => setTimeout(r, 150));
+      const lo = document.querySelector('#blk-' + bo.id + ' [data-step="turboid.s4.2"]');
+      out.upd = { v: bo.proto.v, kept: JSON.stringify(bo.params.dttWater || null), txt: lo ? lo.textContent.replace(/\s+/g, ' ') : '', chips: lo ? lo.querySelectorAll('input.pchip').length : -1, ov: lo ? lo.innerHTML.indexOf('480') : -2 };
       // L43
       const s1 = S('s1'), sid = s1.proto.body.find(x => x.t === 'steps').items[0].id;
       const boxes = () => document.querySelectorAll('#blk-' + s1.id + ' .pstep-notew').length;
@@ -1459,6 +1472,9 @@ try {
     if (j(r.chips) !== j(['100', '7.7', '5', '150']) || r.derivedTxt.length !== 2) bad('L42', 'the DTT step types the stock and the vial mass, not the volume: ' + j(r.chips) + ' / ' + j(r.derivedTxt));
     if (r.water !== 250 || !/7\.7 mg in 250 µL water \(200 mM\)/.test(r.makeRow)) bad('L42', `7.7 mg DTT at 200 mM: step ${r.water} µL, table "${r.makeRow}" (hand: 249.6)`);
     if (!/9\.3 mg in 503 µL 100 mM TEAB \(100 mM\)/.test(r.iaaMake)) bad('L42', 'the IAA row: ' + r.iaaMake + ' (9.3 mg at 100 mM is 502.8 µL)');
+    // 9.3 mg of IAA at 200 mM: 9.3 / 184.96 / 200 x 1e6 = 251.4 uL; DTT 5 mM from a 200 mM stock in 150 uL of beads = 3.8 uL, IAA 10 x 153.8 / 190 = 8.1 uL
+    if (r.iaaBuf !== 251 || r.iaaVol !== 8 || r.iaaBox !== '200' || !/251 µL of 100 mM TEAB/.test(r.iaaTxt)) bad('L42', `IAA stock typed on the step: vial ${r.iaaBuf} µL (hand 251.4), per well ${r.iaaVol} (hand 8.1), box ${r.iaaBox}, text "${r.iaaTxt}"`);
+    if (r.upd.v !== 9 || /480/.test(r.upd.kept) || r.upd.chips !== 4 || r.upd.ov >= 0 || !/DTT: add 250 µL of water to a/.test(r.upd.txt)) bad('L42', 'a step recorded before the stock was a value takes the update: ' + JSON.stringify(r.upd));
     if (r.ghost !== 0) bad('L43', 'an empty note stored before is drawn');
     if (r.opened !== 1 || r.left !== 0 || r.leftStored) bad('L43', `an empty note: opened ${r.opened}, after leaving ${r.left}, stored ${r.leftStored}`);
     if (r.kept !== 1 || r.removed !== 0 || r.removedStored || r.undone !== 'vortex gently') bad('L43', `a written note: kept ${r.kept}, after × ${r.removed} (stored ${r.removedStored}), undone "${r.undone}"`);
