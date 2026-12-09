@@ -867,7 +867,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   const bindP = plateOf(run22.plates, /binding/i), collP = plateOf(run22.plates, /bead collection/i);
   for (const re of [new RegExp('into Plate ' + bindP + ', together with the lysate'), new RegExp('binding in Plate ' + bindP), new RegExp('release into Plate ' + collP), new RegExp('from Plate ' + collP + ' to a deep-well')])
     if (!re.test(run22.steps)) bad('AR22', 'no step says "' + re.source + '"'); else ok();
-  if (!(Math.abs(run22.mm[0] - 5) < 0.2 && Math.abs(run22.mm[1] - 10) < 0.2)) bad('AR22', 'DTT and IAA do not open at 5 and 10 mM: ' + run22.mm.map(m => m.toFixed(2)).join(' / ')); else ok();
+  if (!(Math.abs(run22.mm[0] - 7) < 0.2 && Math.abs(run22.mm[1] - 14) < 0.2)) bad('AR22', 'DTT and IAA do not open at 7 and 14 mM: ' + run22.mm.map(m => m.toFixed(2)).join(' / ')); else ok();
   if (run22.maxvol + 30 > 400) bad('AR22', 'lysate ' + run22.maxvol + ' uL + 30 uL of beads is over the 400 uL well'); else ok();
   const num = (label, r, key, want, tol) => {
     const k = Object.keys(r).find(x => x.startsWith(key)); if (!k) { bad('AR22', label + ': no row "' + key + '"'); return; }

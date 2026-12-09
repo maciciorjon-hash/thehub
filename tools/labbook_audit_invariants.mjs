@@ -90,6 +90,8 @@
 //                           drawings, the 40 samples in A1… left to right and top row first in the same wells of every plate, a tip that names the sample, replicate and what the plate holds, the
 //                           same sample ringed in the other plates. A step's recipe in the Planner/Journal is drawn like the experiment's (bulleted, no box). The protocol takes nothing to a
 //                           facility and carries no warning under the digestion.
+//   L45 accept a deviation  7 mM DTT / 14 mM IAA is the protocol's standard (Archive, its calculators, Labbook's panel). A protocol parameter changed in a run has an Accept button like a calculator
+//                           input; accepting writes it into the step's own protocol and the notice goes, the value used is unchanged, one ⌘Z brings the notice back.
 //   L43 a note can be taken back  "+ note" on a protocol step: left empty it goes, an empty one stored before is not drawn, and × removes a written one (⌘Z brings it back).
 //
 //   node tools/labbook_audit_invariants.mjs [--url=URL] [--only=L1,L3]
@@ -1471,13 +1473,13 @@ try {
     if (!/"lysateMaxVol":\{"value":300/.test(r.s1) || !/"lysateVol":\{"value":400/.test(r.s1) || r.s1text.indexOf('300') < 0) bad('L42', 'the Lysate step does not follow the box: ' + r.s1 + ' ' + j(r.s1text));
     if (r.done !== '{}' || !/^340 µL/.test(r.table2)) bad('L42', `beads 40 µL: the ticked step ${r.done}, Plate 2 "${r.table2}"`);
     if (r.back !== '{}') bad('L42', 'back to the protocol’s number, the step still says it was changed: ' + r.back);
-    if (r.mirror !== '150' || r.dttVol !== 7.9 || r.teab !== '6.6 mL') bad('L42', `150 µL TEAB typed on the step: box ${r.mirror}, DTT ${r.dttVol} µL, TEAB ${r.teab}`);
+    if (r.mirror !== '150' || r.dttVol !== 11.3 || r.teab !== '6.6 mL') bad('L42', `150 µL TEAB typed on the step: box ${r.mirror}, DTT ${r.dttVol} µL (hand 11.3), TEAB ${r.teab}`);
     // 7.7 mg of DTT (154.25 g/mol) at 200 mM is 249.6 uL (the step rounds to 250); the table says the same
-    if (j(r.chips) !== j(['100', '7.7', '5', '150']) || r.derivedTxt.length !== 2) bad('L42', 'the DTT step types the stock and the vial mass, not the volume: ' + j(r.chips) + ' / ' + j(r.derivedTxt));
+    if (j(r.chips) !== j(['100', '7.7', '7', '150']) || r.derivedTxt.length !== 2) bad('L42', 'the DTT step types the stock and the vial mass, not the volume: ' + j(r.chips) + ' / ' + j(r.derivedTxt));
     if (r.water !== 250 || !/7\.7 mg in 250 µL water \(200 mM\)/.test(r.makeRow)) bad('L42', `7.7 mg DTT at 200 mM: step ${r.water} µL, table "${r.makeRow}" (hand: 249.6)`);
     if (!/9\.3 mg in 503 µL 100 mM TEAB \(100 mM\)/.test(r.iaaMake)) bad('L42', 'the IAA row: ' + r.iaaMake + ' (9.3 mg at 100 mM is 502.8 µL)');
     // 9.3 mg of IAA at 200 mM: 9.3 / 184.96 / 200 x 1e6 = 251.4 uL; DTT 5 mM from a 200 mM stock in 150 uL of beads = 3.8 uL, IAA 10 x 153.8 / 190 = 8.1 uL
-    if (r.iaaBuf !== 251 || r.iaaVol !== 8 || r.iaaBox !== '200' || !/251 µL of 100 mM TEAB/.test(r.iaaTxt)) bad('L42', `IAA stock typed on the step: vial ${r.iaaBuf} µL (hand 251.4), per well ${r.iaaVol} (hand 8.1), box ${r.iaaBox}, text "${r.iaaTxt}"`);
+    if (r.iaaBuf !== 251 || r.iaaVol !== 12 || r.iaaBox !== '200' || !/251 µL of 100 mM TEAB/.test(r.iaaTxt)) bad('L42', `IAA stock typed on the step: vial ${r.iaaBuf} µL (hand 251.4), per well ${r.iaaVol} (hand 11.7), box ${r.iaaBox}, text "${r.iaaTxt}"`);
     if (r.upd.v !== 9 || /480/.test(r.upd.kept) || r.upd.chips !== 4 || r.upd.ov >= 0 || !/DTT: add 250 µL of water to a/.test(r.upd.txt)) bad('L42', 'a step recorded before the stock was a value takes the update: ' + JSON.stringify(r.upd));
     if (r.ghost !== 0) bad('L43', 'an empty note stored before is drawn');
     if (r.opened !== 1 || r.left !== 0 || r.leftStored) bad('L43', `an empty note: opened ${r.opened}, after leaving ${r.left}, stored ${r.leftStored}`);
@@ -1541,8 +1543,48 @@ try {
     if (r.recipe.list !== 'disc' || r.recipe.left !== '0px' || !/rgba\(0, 0, 0, 0\)|transparent/.test(r.recipe.bg) || r.planner !== 2) bad('L44', 'a step recipe in the Planner is drawn unlike the experiment: ' + j(r.recipe) + ' ' + r.planner);
     errs.forEach(m => bad('L44', 'page error: ' + m)); await ctx.close();
   }
+  // ── L45 ──
+  if (run('L45')) {
+    counts.L45 = 1;
+    const arc = fs.readFileSync(path.join(ROOT, 'apps/archive/archive.html'), 'utf8');
+    const from = arc.indexOf('var PROTOCOL_DATA = ') + 'var PROTOCOL_DATA = '.length;
+    const proto = JSON.parse(arc.slice(from, arc.indexOf('\n', from)).replace(/;\s*$/, '')).turboid;
+    const ps = {}; proto.stages.forEach(st => st.body.forEach(b => (b.items || []).forEach(it => Object.assign(ps, it.params || {}))));
+    if (ps.dttFinal.value !== 7 || ps.iaaFinal.value !== 14 || ps.dttVol.value !== 15.1 || ps.iaaVol.value !== 35) bad('L45', `the standard is DTT ${ps.dttFinal.value} mM / IAA ${ps.iaaFinal.value} mM (${ps.dttVol.value} / ${ps.iaaVol.value} µL), not 7 / 14 (15.1 / 35)`);
+    if (!/id="tk-dttmm" value="7"/.test(arc) || !/id="tk-iaamm" value="14"/.test(arc)) bad('L45', 'the Archive calculator boxes do not start at 7 mM DTT / 14 mM IAA');
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async stages => {
+      const P = LB.data.projects.find(p => (p.sections || []).length), key = 'PR_TURBOID', tpl = LB.data.presets[key];
+      const before = Object.keys(LB.data.experiments);
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: todayStr(), type: 'PR', title: 't', code: 'AU_L45', setup: Object.assign(setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup))), plate: true });
+      const e = Object.values(LB.data.experiments).find(x => before.indexOf(x.id) < 0);
+      const st = stages.find(x => x.id === 's4');
+      const b = { id: uid(), date: addDays(todayStr(), 1), dayOffset: 1, title: st.name, proto: { pid: 'turboid', stageId: 's4', v: 11, body: JSON.parse(JSON.stringify(st.body)) }, params: { dttFinal: { value: 9 }, iaaFinal: { value: 12 } }, stepNotes: {}, stepDone: {}, html: '', done: false };
+      refreshProtoHtml(b); e.blocks.push(b); openExp(e.id); await new Promise(r => setTimeout(r, 300));
+      const live = () => LB.data.experiments[e.id], blk = () => live().blocks.find(x => x.id === b.id);
+      const out = {};
+      out.n0 = expDeviations(live()).filter(d => d.kind === 'param').length;
+      const h = deviationsHtml(live());
+      out.btns = (h.match(/>Accept</g) || []).length; out.all = /Accept all/.test(h);
+      const used = () => { const P = _paramKeys(blk().proto.body); return protoParamText(P.dttFinal, (blk().params || {}).dttFinal); };
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      UNDO.last = 0; acceptDeviation(e.id, b.id, 'dttFinal'); await sleep(80);
+      out.after1 = expDeviations(live()).filter(d => d.kind === 'param').length; out.used = used(); out.kept = !!(blk().params || {}).iaaFinal;
+      out.html = /9 mM/.test(blk().html);
+      acceptDeviation(e.id); await sleep(80);
+      out.after2 = expDeviations(live()).length; out.paneGone = deviationsHtml(live()) === '';
+      lbUndo(); await sleep(80); lbUndo(); await sleep(80);
+      out.undone = expDeviations(live()).filter(d => d.kind === 'param').length;
+      return out; }, proto.stages);
+    if (r.n0 !== 2) bad('L45', 'two changed protocol parameters should be two deviations, got ' + r.n0);
+    if (r.btns !== 2 || !r.all) bad('L45', `a protocol-parameter deviation has no Accept (${r.btns} buttons, Accept all ${r.all})`);
+    if (r.after1 !== 1 || r.used !== '9 mM' || !r.kept || !r.html) bad('L45', `accepting one: ${r.after1} left, value ${r.used}, other kept ${r.kept}, step text says 9 mM ${r.html}`);
+    if (r.after2 !== 0 || !r.paneGone) bad('L45', 'after accepting all the notice is still there');
+    if (r.undone !== 2) bad('L45', 'one ⌘Z did not bring the notice back: ' + r.undone);
+    errs.forEach(m => bad('L45', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);
