@@ -2523,6 +2523,148 @@ function _introStart(){
   setTimeout(function(){ _intro.ready=true; _introGo(); }, 1900);
   setTimeout(_introEnd, 3200);
 }
+// ── The fan breaks loose ──────────────────────────────────────────────────
+// Once the page has loaded the mark revs up (wind blows off it), comes off the tile, drops to the
+// bottom of the screen and rolls to the right, bouncing less each time. One canvas, one rAF loop,
+// removed when everything has settled. A rigid disc of radius Rp: gravity, restitution, Coulomb
+// friction coupled to the spin at every impact (so it rolls when it stops bouncing), a squash
+// on contact. The wind it leaves is curled streaks; leaves lying on the floor are lifted by the
+// wake and impacts, flutter down and fade. window.__fanLog carries what happened for the test.
+function _fanFly(){
+  var W=innerWidth,H=innerHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+  var cv=document.createElement('canvas'); cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); cv.id='hub-fan-cv';
+  cv.style.cssText='position:fixed;left:0;top:0;width:'+W+'px;height:'+H+'px;z-index:401;pointer-events:none';
+  cv.setAttribute('aria-hidden','true'); document.body.appendChild(cv);
+  var g=cv.getContext('2d'); g.scale(dpr,dpr);
+  function rgb(v){ var p=document.createElement('i'); p.style.cssText='position:absolute;visibility:hidden;color:'+v; document.body.appendChild(p);
+    var m=(getComputedStyle(p).color.match(/[\d.]+/g)||[120,120,120]).slice(0,3).join(','); p.remove(); return m; }
+  var cTx=rgb('var(--text)'), cT2=rgb('var(--text2)'), cDot=rgb('var(--dc50,#ff7a1a)');
+  function C(m,a){ return 'rgba('+m+','+a.toFixed(3)+')'; }
+  function rnd(a,b){ return a+Math.random()*(b-a); }
+  var lineEl=document.querySelector('#hub-logo .hl-line');
+  var fanP=new Path2D(lineEl.getAttribute('d')), leafP=new Path2D('M-1 0C-.55 -.62 .35 -.7 1 0C.35 .7 -.55 .62 -1 0Z'), ribP=new Path2D('M-1.3 0L.8 0');
+  var Rp=17, S=1.72, G=2600, E=.58, MU=.45, floorC=H-Rp;
+  var F={ph:'rev',x:0,y:0,vx:0,vy:0,a:0,w:0,sc:1,t:0,q0:0,qt:9};
+  var leaves=[],streaks=[],dust=[],rings=[];
+  var T=0,last=0,raf=0,goneAt=-1,done=false,em=0;
+  var LOG=window.__fanLog={bounces:0,maxX:0,maxVy:0,leaves:0,lifted:0,streaks:0,ended:false,phase:'rev'};
+  var PAL=['201,119,43','181,80,42','217,164,65','138,154,59','111,138,58','164,85,44','226,190,90'];
+
+  function streak(x,y,vx,vy,o){ o=o||{}; LOG.streaks++;
+    streaks.push({xs:[x],ys:[y],vx:vx,vy:vy,t:0,life:o.life||rnd(.9,1.6),om:o.om!==undefined?o.om:rnd(-2.6,2.6),dr:o.dr||rnd(.8,1.5),wd:o.wd||rnd(1.2,2.4),al:o.al||rnd(.3,.5)}); }
+  function lift(l,k){ l.s=1; l.vy=-(80+rnd(0,230))*k; l.vx+=(l.x>F.x?1:-1)*rnd(30,190)*k+F.vx*.35; l.w=rnd(-10,10); l.fw=rnd(5,12); LOG.lifted++; }
+  function impact(vin){
+    LOG.bounces++; F.q0=Math.min(.3,vin/3000); F.qt=0;
+    var n=Math.min(16,3+Math.round(vin/110)),i;
+    for(i=0;i<n;i++) dust.push({x:F.x+rnd(-8,8),y:H-7,vx:rnd(-1,1)*(60+vin*.18)+F.vx*.25,vy:-rnd(10,50)-vin*.02,t:0,life:rnd(.55,1.1),r0:rnd(4,8),r1:rnd(16,32),al:rnd(.16,.32)});
+    rings.push({x:F.x,t:0,a:Math.min(.5,vin/1700)});
+    for(i=0;i<6;i++) streak(F.x,H-rnd(6,26),(Math.random()<.5?-1:1)*rnd(150,430),-rnd(10,90),{life:rnd(.4,.85),om:rnd(-3,3)});
+    leaves.forEach(function(l){ if(!l.s && Math.abs(l.x-F.x)<230 && Math.random()<.8) lift(l,Math.min(1.3,.35+vin/1300)*(1-Math.abs(l.x-F.x)/330)); });
+  }
+  function stepFan(h){
+    var vt=Math.max(280,Math.min(560,W/4.3)), onF=F.y>=floorC-.5 && Math.abs(F.vy)<30;
+    F.vx+=((vt-F.vx)*(onF?1.5:.7)+70*Math.sin(T*2.3)+40*Math.sin(T*5.1+1))*h;
+    F.vy+=G*h; F.x+=F.vx*h; F.y+=F.vy*h; F.a+=F.w*h;
+    if(F.y>=floorC){
+      var vin=F.vy; F.y=floorC;
+      if(vin>140){
+        F.vy=-vin*E; var vs=F.vx-F.w*Rp, J=Math.max(-MU*(1+E)*vin,Math.min(MU*(1+E)*vin,-vs/3));
+        F.vx+=J; F.w-=2*J/Rp; if(vin>LOG.maxVy) LOG.maxVy=vin; impact(vin);
+      } else { F.vy=0; F.w+=(F.vx/Rp-F.w)*Math.min(1,12*h); }
+    } else F.w*=Math.exp(-.12*h);
+  }
+  function mkLeaves(){
+    var n=Math.min(46,Math.round(W/34)),i; LOG.leaves=n;
+    for(i=0;i<n;i++) leaves.push({x:rnd(W*.1,W*1.02),y:0,fl:H-rnd(4,20),vx:0,vy:0,a:rnd(0,6.28),w:0,flip:rnd(0,6.28),fw:0,L:rnd(9,15),c:PAL[(Math.random()*PAL.length)|0],al:0,d:rnd(0,.7),s:0,fr:rnd(3,7),ph:rnd(0,6.28)});
+    leaves.forEach(function(l){ l.y=l.fl; });
+  }
+  function stepLeaves(dt){
+    var fadeOut=goneAt<0?0:Math.max(0,Math.min(1,(T-goneAt-1.9)/1.5)), i,l;
+    for(i=leaves.length-1;i>=0;i--){ l=leaves[i];
+      l.al=Math.max(0,Math.min(1,(T-F.t-l.d)/.7))*(1-fadeOut);
+      if(!l.s){
+        l.vx*=Math.exp(-5*dt); l.x+=l.vx*dt;
+        if(F.ph==='free' && F.y>H-120 && Math.abs(l.x-F.x)<80 && Math.random()<.5) lift(l,.45+Math.min(1,Math.abs(F.vx)/450)*.8);
+      } else {
+        var dx=l.x-F.x, dy=l.y-F.y, d=Math.sqrt(dx*dx+dy*dy)+1, f=F.ph==='free'?Math.exp(-(d*d)/(150*150)):0;
+        var wx=F.vx*.85*f+(-dy/d)*F.w*Rp*.3*f, wy=F.vy*.3*f+(dx/d)*F.w*Rp*.3*f, k=1-Math.exp(-(1.5+7*f)*dt);
+        l.vx+=(wx-l.vx)*k+Math.sin(T*l.fr+l.ph)*120*dt; l.vy+=(wy-l.vy)*k+300*dt;
+        l.x+=l.vx*dt; l.y+=l.vy*dt; l.a+=l.w*dt; l.flip+=l.fw*dt; l.w*=Math.exp(-.5*dt);
+        if(l.y>=l.fl){ l.y=l.fl; l.s=0; l.vx*=.4; l.vy=0; l.w*=.2; l.fw=0; }
+      }
+      if(l.x>W+40 || l.x<-60) leaves.splice(i,1);
+    }
+  }
+  function stepStreaks(dt){
+    var i,s,n,k,q; for(i=streaks.length-1;i>=0;i--){ s=streaks[i]; s.t+=dt; q=Math.max(1,Math.ceil(dt*60)); var h=dt/q;   // sampled at 60 Hz whatever the frame rate
+      for(k=0;k<q;k++){
+        s.om*=Math.exp(-1.2*h); var c=Math.cos(s.om*h), sn=Math.sin(s.om*h), vx=s.vx*c-s.vy*sn, vy=s.vx*sn+s.vy*c, dr=Math.exp(-s.dr*h);
+        s.vx=vx*dr; s.vy=vy*dr-9*h; var L=s.xs.length;
+        s.xs.push(s.xs[L-1]+s.vx*h); s.ys.push(s.ys[L-1]+s.vy*h);
+        n=s.t>s.life*.55?2:0; if(s.xs.length>26) n=Math.max(n,1);
+        while(n-- >0 && s.xs.length>1){ s.xs.shift(); s.ys.shift(); }
+      }
+      if(s.t>s.life || s.xs.length<2) streaks.splice(i,1);
+    }
+  }
+  function emit(dt){
+    var sp=Math.sqrt(F.vx*F.vx+F.vy*F.vy); em+=dt*Math.min(52,sp/10); var d=Math.sign(F.vx)||1;
+    while(em>=1){ em--; streak(F.x-d*rnd(0,Rp*1.4),F.y+rnd(-1.2,1.2)*Rp,F.vx*rnd(.55,.95)+rnd(-20,20),F.vy*rnd(.3,.6)+rnd(-20,20),Math.random()<.14?{om:(Math.random()<.5?-1:1)*rnd(7,11),life:rnd(1,1.6),al:.6}:null); }
+  }
+  function drawStreaks(){
+    g.lineCap='round'; g.lineJoin='round';
+    streaks.forEach(function(s){ var n=s.xs.length,a=s.al*(1-Math.pow(s.t/s.life,2)),k,i,from; if(n<2||a<=.005) return;
+      for(k=0;k<3;k++){ from=Math.floor((n-1)*k/3); var to=Math.floor((n-1)*(k+1)/3)+1; if(to>n-1) to=n-1; if(to<=from) continue;
+        g.beginPath(); g.moveTo(s.xs[from],s.ys[from]); for(i=from+1;i<=to;i++) g.lineTo(s.xs[i],s.ys[i]);
+        g.strokeStyle=C(cTx,a*(.25+.75*(k+1)/3)); g.lineWidth=s.wd*(.45+.55*(k+1)/3); g.stroke(); } });
+  }
+  function drawDust(dt){
+    var i,p,u,r,gr; for(i=dust.length-1;i>=0;i--){ p=dust[i]; p.t+=dt; u=p.t/p.life; if(u>=1){ dust.splice(i,1); continue; }
+      p.vx*=Math.exp(-2.4*dt); p.vy*=Math.exp(-2.4*dt); p.x+=p.vx*dt; p.y+=p.vy*dt; r=p.r0+(p.r1-p.r0)*Math.sqrt(u);
+      gr=g.createRadialGradient(p.x,p.y,0,p.x,p.y,r); gr.addColorStop(0,C(cT2,p.al*(1-u))); gr.addColorStop(1,C(cT2,0)); g.fillStyle=gr; g.beginPath(); g.arc(p.x,p.y,r,0,6.2832); g.fill(); }
+    for(i=rings.length-1;i>=0;i--){ p=rings[i]; p.t+=dt; u=p.t/.55; if(u>=1){ rings.splice(i,1); continue; }
+      g.strokeStyle=C(cTx,p.a*(1-u)*.5); g.lineWidth=1.3; g.beginPath(); g.ellipse(p.x,H-4,24+150*Math.sqrt(u),3+9*u,0,0,6.2832); g.stroke(); }
+  }
+  function drawLeaves(){
+    leaves.forEach(function(l){ if(l.al<=.01) return;
+      var fs=l.s?Math.max(.2,Math.abs(Math.cos(l.flip))):.42; g.save(); g.translate(l.x,l.y); g.rotate(l.a); g.scale(l.L,l.L*fs); g.globalAlpha=l.al;
+      g.fillStyle='rgb('+l.c+')'; g.fill(leafP); g.strokeStyle='rgba(0,0,0,.32)'; g.lineWidth=.1; g.stroke(ribP); g.restore(); });
+    g.globalAlpha=1;
+  }
+  function drawFan(dt){
+    var h=Math.max(0,floorC-F.y), sh=Math.max(0,1-h/460);
+    if(sh>.02){ g.save(); g.translate(F.x,H-8); g.scale(1,.2); var gr=g.createRadialGradient(0,0,0,0,0,Rp*1.7*(.6+.4*sh)); gr.addColorStop(0,'rgba(0,0,0,'+(.34*sh).toFixed(3)+')'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=gr; g.beginPath(); g.arc(0,0,Rp*1.7,0,6.2832); g.fill(); g.restore(); }
+    var q=F.qt<.5?F.q0*Math.exp(-13*F.qt)*Math.cos(34*F.qt):0, n=Math.max(1,Math.min(7,Math.ceil(Math.abs(F.w)*dt/.22))), j;
+    g.save(); g.translate(F.x,F.y+Rp); g.scale(1+q*.7,1-q); g.translate(0,-Rp);
+    g.lineCap='round'; g.lineJoin='round'; g.lineWidth=2.8;
+    for(j=0;j<n;j++){ g.save(); g.rotate(F.a-F.w*dt*j/n); g.scale(F.sc,F.sc); g.translate(-16,-16); g.strokeStyle=C(cTx,n===1?1:Math.max(.3,1.5/n)); g.stroke(fanP); g.restore(); }
+    g.fillStyle=C(cDot,1); g.beginPath(); g.arc(0,0,2.8*F.sc,0,6.2832); g.fill(); g.restore();
+  }
+  function finish(){ if(done) return; done=true; if(raf) cancelAnimationFrame(raf); raf=0; window.removeEventListener('resize',finish); cv.remove(); LOG.ended=true; if(api.onEnd) api.onEnd(); }
+  function frame(now){
+    raf=0; var dt=Math.min(.04,(now-last)/1000); last=now; if(dt<=0){ raf=requestAnimationFrame(frame); return; } T+=dt;
+    if(F.ph==='free'){
+      var steps=Math.max(1,Math.ceil(dt*180)),h=dt/steps,i; for(i=0;i<steps;i++) stepFan(h);
+      F.sc=1+(S-1)*Math.min(1,(T-F.t0)/.3); F.qt+=dt; emit(dt);
+      if(F.x>LOG.maxX) LOG.maxX=F.x;
+      if(F.x>W+Rp*3){ F.ph='gone'; goneAt=T; LOG.phase='gone'; }
+    } else if(F.ph==='gone') F.qt+=dt;
+    stepLeaves(dt); stepStreaks(dt);
+    g.clearRect(0,0,W,H); drawDust(dt); drawStreaks(); drawLeaves(); if(F.ph==='free') drawFan(dt);
+    if(T>16 || (F.ph==='gone' && T-goneAt>3.6 && !streaks.length && !dust.length)) return finish();
+    raf=requestAnimationFrame(frame);
+  }
+  var api={
+    // the tile is spinning: wind blows off it, towards the way the fan is going
+    rev:function(x,y,w,dt){ em+=dt*Math.min(60,Math.abs(w)*1.5); while(em>=1){ em--; streak(x+rnd(8,20),y+rnd(-14,14),rnd(110,420)*Math.min(1,Math.abs(w)/25+.2),rnd(-60,40),{life:rnd(.5,1.1),om:rnd(-5,5),wd:rnd(1,1.9)}); } },
+    release:function(x,y,a,w){
+      F.ph='free'; LOG.phase='free'; F.x=x; F.y=y; F.a=a; F.w=w; F.vx=170; F.vy=-300; F.t0=T; F.t=T; mkLeaves();
+      for(var i=0;i<9;i++){ var th=rnd(0,6.283),sp=rnd(120,300); streak(x,y,Math.cos(th)*sp+120,Math.sin(th)*sp,{life:rnd(.5,1),om:rnd(-8,8)}); }
+    },
+    stop:finish, onEnd:null, raf:function(){ last=performance.now(); if(!raf) raf=requestAnimationFrame(frame); }
+  };
+  window.addEventListener('resize',finish); api.raf(); return api;
+}
 // The mark is alive. At rest it is a "d"; every 10 s, and when you point at it, the curve is drawn
 // again, the dot pulses and the "d" returns. Press it over and over (heat builds, 1.5 a second
 // cools): it cranks, shakes harder, spins up, smokes, the fan breaks off and falls, and the tile
@@ -2530,7 +2672,7 @@ function _introStart(){
 function _logoAlive(){
   var el=document.getElementById('hub-logo'); if(!el) return;
   var spin=el.querySelector('.hl-spin'), line=el.querySelector('.hl-line');
-  var st={mode:'idle',heat:0,hT:0,ang:0,tgt:0,vel:0,t0:0,last:0,lastClick:0,smokeAt:0,settle:false,raf:0};
+  var st={mode:'idle',heat:0,hT:0,ang:0,tgt:0,vel:0,t0:0,last:0,lastClick:0,smokeAt:0,settle:false,raf:0,fly:null};
   function setMode(m){ st.mode=m; el.dataset.hl=m; }
   setMode('idle');
   function reduced(){ return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
@@ -2560,7 +2702,7 @@ function _logoAlive(){
       {transform:'translate('+(-x*.7).toFixed(1)+'px,'+(-y).toFixed(1)+'px) rotate('+(-x).toFixed(1)+'deg)'},{transform:'none'}],{duration:150,easing:'ease-out'});
   }
   function frame(now){
-    var dt=Math.min(.05,(now-st.last)/1000); st.last=now; st.raf=0;
+    var dt=Math.max(0,Math.min(.05,(now-st.last)/1000)); st.last=now; st.raf=0;
     if(st.mode==='crank'){
       st.ang+=(st.tgt-st.ang)*(1-Math.exp(-dt/.07)); draw();
       if(!st.settle && now-st.lastClick>650 && heatNow(now)<1){ st.settle=true; st.tgt=Math.round(st.ang/180)*180; }
@@ -2571,6 +2713,12 @@ function _logoAlive(){
       el.style.transform='translate('+((Math.random()-.5)*2*amp).toFixed(1)+'px,'+((Math.random()-.5)*2*amp).toFixed(1)+'px) rotate('+((Math.random()-.5)*amp*1.6).toFixed(1)+'deg)';
       if(t>.4 && now>st.smokeAt){ puff(); st.smokeAt=now+230-170*u; }
       if(t>=2.6){ breakOff(); return; }
+    } else if(st.mode==='load'){
+      var tl=Math.max(0,(now-st.t0)/1000), ul=Math.min(1,tl/1.25), ampl=.3+1.7*ul, rr=el.getBoundingClientRect();
+      st.vel=60+1740*Math.pow(ul,1.6); st.ang+=st.vel*dt; draw();
+      el.style.transform='translate('+((Math.random()-.5)*2*ampl).toFixed(1)+'px,'+((Math.random()-.5)*2*ampl).toFixed(1)+'px) rotate('+((Math.random()-.5)*ampl*1.4).toFixed(1)+'deg)';
+      if(st.fly) st.fly.rev(rr.left+rr.width/2,rr.top+rr.height/2,st.vel*Math.PI/180,dt);
+      if(tl>=1.25){ release(rr); return; }
     } else return;
     st.raf=requestAnimationFrame(frame);
   }
@@ -2592,13 +2740,37 @@ function _logoAlive(){
     el.classList.add('hl-broken'); spin.style.transform='';
     el.animate([{transform:'none'},{transform:'translate(0,3px) scale(.93)'},{transform:'none'}],{duration:240,easing:'ease-out'});
     for(var i=0;i<7;i++) setTimeout(puff,i*130);
-    setTimeout(function(){
-      st.ang=0; st.heat=0; st.settle=false; el.classList.remove('hl-broken','hl-fan'); setMode('regen'); runPass(true);
-      setTimeout(function(){ if(st.mode==='regen'){ el.classList.remove('hl-go','hl-fromempty'); setMode('idle'); } },4200);
-    },1500);
+    setTimeout(rebuild,1500);
   }
+  function rebuild(){
+    st.ang=0; st.heat=0; st.settle=false; el.classList.remove('hl-broken','hl-fan'); setMode('regen'); runPass(true);
+    setTimeout(function(){ if(st.mode==='regen'){ el.classList.remove('hl-go','hl-fromempty'); setMode('idle'); } },4200);
+  }
+  // Loaded: the mark revs up, wind blows off it, it comes off the tile and rolls away (_fanFly).
+  function launch(){
+    if(st.mode!=='idle' || reduced() || document.hidden || !document.getElementById('hub-logo')) return false;
+    try{ st.fly=_fanFly(); }catch(e){ st.fly=null; return false; }
+    el.classList.remove('hl-go','hl-fromempty'); el.classList.add('hl-fan'); setMode('load'); st.t0=performance.now(); st.settle=false; go(); return true;
+  }
+  function release(rr){
+    var fly=st.fly; st.fly=null; setMode('roll'); el.style.transform=''; el.classList.add('hl-broken'); spin.style.transform='';
+    var a=st.ang*Math.PI/180, w=st.vel*Math.PI/180;
+    el.animate([{transform:'none'},{transform:'translate(0,3px) scale(.93)'},{transform:'none'}],{duration:240,easing:'ease-out'});
+    fly.release(rr.left+rr.width/2,rr.top+rr.height/2,a,w);
+    setTimeout(function(){ if(st.mode==='roll') rebuild(); },1500);
+  }
+  window.hubLogoFan=launch;
+  // once everything has loaded, not before the intro has landed, never in a hidden tab
+  (function(){
+    if(navigator.webdriver || reduced()) return;
+    var n=0, iv=setInterval(function(){
+      if(++n>60){ clearInterval(iv); return; }
+      if(document.readyState!=='complete' || !_hubShown || document.hidden || document.documentElement.classList.contains('hub-intro')) return;
+      clearInterval(iv); setTimeout(launch,700);
+    },250);
+  })();
   el.addEventListener('click',function(){
-    if(reduced() || st.mode==='over' || st.mode==='fall' || st.mode==='regen') return;
+    if(reduced() || st.mode==='over' || st.mode==='fall' || st.mode==='regen' || st.mode==='load' || st.mode==='roll') return;
     var now=performance.now(), h=st.heat=heatNow(now)+1; st.hT=now; st.lastClick=now;
     if(st.mode==='idle'){ if(h<2) return; el.classList.remove('hl-go','hl-fromempty'); el.classList.add('hl-fan'); setMode('crank'); st.tgt=st.ang; }
     st.settle=false; st.tgt+=26+h*9; shake(Math.min(6,.8+h*.5)); if(h>6) puff();
