@@ -55,6 +55,7 @@ const res = await page.evaluate(async ({ backup }) => {
   const L = id => PLATE_LAYOUTS.find(x => x.id === id);
   PLATE_LAYOUTS.forEach(l => { cases['layout ' + l.id] = l.build({ nCompounds: 20, nConc: 7, nReps: 2 }); });
 
+  cases['layout d2b384, 10 points in duplicate'] = L('d2b384').build({ nCompounds: 14, nConc: 10, nReps: 2, topConc: 1000, df: 3 });
   // Jon's plate: fourteen two-row blocks, two series of ten along the columns.
   const p = newPlate('384'); p.title = 'Echo 384 — compound gradient'; p.groups = {}; p.colLabels = {};
   p.types = L('echo384').build().types;

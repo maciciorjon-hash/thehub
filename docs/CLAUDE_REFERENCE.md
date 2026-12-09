@@ -9744,3 +9744,12 @@ HB20261208 (D2B_SEED1, 384, two halves of two-row blocks, series across). Two fa
 - Compound blocks were numbered row by row (left, right, left, right). `_plBlockOrder`: series across → down the left column of blocks, then the next; series down → left to right; no concentrations → block shape. Used by `_plCpdList` and, for hand-made blocks only, `plateCompoundSlots` (ready-made layouts keep their own numbering). Lumina's `PlateEngine.sortZones` is untouched.
 - The reference block ran its own series, so columns 13–22 held two doses and had no header. `plateColLabelsOf` now writes "1.081 µM / 1 µM" when every block holds one dose in the column (`strict` for the column summary); `_hdrSays` matches either; the editor stands headers upright (`.pl-cl.up`) when one is shared.
 Guards: B22 "block order", PP9 in `tools/plate_png_invariants.mjs` (PS4/PL5 alone accept the key under the plate).
+
+## D2B 384 map shows the plan (2026-12-09)
+
+Jon on HB20261208: the title said 7 pts for a 10-point run, and the wells held Echo-style values (1.081 µM …) instead of "1000 nM, 3-fold". The map shows the PLAN; the Echo transfer file says what was dispensed and is kept in `e.echoRun` for the calculations.
+- D2B setup has `topConc` (nM, 1000) and `df` (3), also on the Echo calculator (`SETUP_CALC_MAP`, step text "10 concentrations (3-fold from 1 µM)"). `d2b384` writes the plan on every treatment well.
+- `_d2bShape(su)`: a series that fits down the rows (points × replicates ≤ 14) is one compound per column; otherwise a block per compound across the columns (cpd groups, 2 halves, DMSO column closing each, compounds down the left half first). It no longer cuts points to fit. `d2bPerPlate` reads it.
+- `syncD2bTitle` (in `syncExpDerived`): a title the layout wrote follows nCompounds/nConc/nReps; a typed one stays. `d2bPlanFollows`: Edit setup moves the plan on wells still holding it.
+- `echoFoldIntoPlate` keeps a concentration already on the well (`fromEcho` marks the ones a transfer wrote, replaced on the next transfer).
+Guard: B71.

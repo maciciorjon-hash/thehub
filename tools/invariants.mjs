@@ -197,6 +197,7 @@
 //                            made of plasmids has Plate · Plasmids (· Compounds): naming wells and blocks is a fold under the selection, not a step.
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
+//   B71 the D2B plan        The D2B 384 map shows the plan from the setup's inputs (top concentration, dilution factor, points, replicates): the title follows them, a series that does not fit down the rows is a block per compound across the columns (compounds down the left half first, DMSO closing each half), the Echo step says the series, and an Echo transfer file never writes over the plan (what it dispensed stays with the run).
 //   B70 manual addition   No shipped design (PRESET_SEED, EXTRA_PRESET_SEED) adds a compound with the serial-dilution calculator: every compound addition is the manual addition block (spike).
 //   B60 spark ns oa        Six presets (HB_SPARK_SC1..6): DELE1-HiBiT by hand, 96-well, two plates of three compounds in duplicate with rows A and H empty and the DMSO in column 12; the
 //       scenarios            steps and days of each scenario (OA none / 3 h before / at seeding / removed), the PROTAC 10x going onto the volume the steps above left (11.11 onto 100, 10 onto 90),
@@ -3792,6 +3793,56 @@ async function suite(opts) {
     });
 
     // B69 — NanoBRET SPARK screen on a 384-well plate drawn as Jon draws it, the mix spiked into the cells (live and permeabilised).
+    // B71 — the D2B 384 map shows the PLAN, from the setup's inputs: top concentration and dilution factor on every well, the title
+    // saying the setup's compounds, points and replicates (10 points in duplicate used to be cut to 7 and titled "7 pts"), a series that
+    // does not fit down the rows drawn as a block per compound across the columns, compounds down the left half first. The Echo
+    // transfer file fills what the map has not got and never writes over the plan; what it dispensed stays with the run.
+    if (run('B71')) await guard('B71', 'd2b plan', async () => {
+      const P = (LB.data.projects || []).find(p => (p.sections || []).length);
+      const key = 'D2B_SEED1', tpl = LB.data.presets[key];
+      if (!tpl) { bad('B71', key, 'the preset is not in the notebook'); return; }
+      const mk = (code, over) => {
+        const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})), over || {});
+        const before = new Set(Object.keys(LB.data.experiments));
+        buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: '2026-12-09', type: 'D2B', title: 'INV plan', code, setup: su, plate: true });
+        const e = Object.values(LB.data.experiments).find(x => !before.has(x.id)); clean.push(e); return e; };
+      const e = mk('INV_B71A', { nCompounds: 14, nConc: 10, nReps: 2, topConc: 1000, df: 3 }); tick('B71');
+      const W = e.plate.wells, want = i => _fmtConc(1000 / Math.pow(3, i));
+      if (e.plate.title !== 'D2B 384 — 14 compounds × 10 pts × 2 replicates') bad('B71', 'title', 'the map is titled "' + e.plate.title + '"');
+      for (const [id, i] of [['B2', 0], ['B11', 9], ['B13', 0], ['O22', 9], ['N2', 0]]) if (!W[id] || W[id].conc !== want(i)) bad('B71', 'plan ' + id, id + ' holds ' + (W[id] && W[id].conc) + ', the plan says ' + want(i));
+      if (!W.B12 || W.B12.typeId !== 'dmso' || !W.O23 || W.O23.typeId !== 'dmso') bad('B71', 'DMSO', 'DMSO does not close each half (B12, O23)');
+      const cl = _plSlots(e.plate).map(s => s.ids[0]).join();
+      if (cl !== 'B2,D2,F2,H2,J2,L2,N2,B13,D13,F13,H13,J13,L13,N13') bad('B71', 'order', 'compounds go to blocks ' + cl);
+      const heads = plateColLabelsOf(e.plate); if (heads[12] !== want(0) || heads[21] !== want(9)) bad('B71', 'headers', 'the right half is headed "' + heads[12] + '" … "' + heads[21] + '"');
+      // a series that fits down the rows stays one compound per column, with the plan on the wells
+      const c7 = mk('INV_B71B', { nCompounds: 20, nConc: 7, nReps: 2 });
+      if (c7.plate.title !== 'D2B 384 — 20 compounds × 7 pts × 2 replicates' || c7.plate.wells.B2.conc !== want(0) || c7.plate.wells.H2.conc !== want(6) || c7.plate.wells.I2.conc !== want(0)) bad('B71', 'column shape', 'B2 ' + c7.plate.wells.B2.conc + ', H2 ' + c7.plate.wells.H2.conc + ', I2 ' + c7.plate.wells.I2.conc + ', "' + c7.plate.title + '"');
+      // the title follows the inputs; one somebody typed does not
+      e.setup.nConc = 8; e.setup.nReps = 2; syncExpDerived(e);
+      if (e.plate.title !== 'D2B 384 — 14 compounds × 8 pts × 2 replicates') bad('B71', 'title follows', 'after the setup said 8 points the title is "' + e.plate.title + '"');
+      e.plate.title = 'My plate'; e.setup.nConc = 9; syncExpDerived(e); if (e.plate.title !== 'My plate') bad('B71', 'typed title', 'a title somebody typed was rewritten to "' + e.plate.title + '"');
+      // top concentration and fold in the setup move the plan on the wells that still hold it, and only those
+      e.setup.nConc = 10; e.plate.wells.B3.conc = '999 nM';
+      const prev = JSON.parse(JSON.stringify(e.setup)), next = Object.assign({}, prev, { topConc: 10000, df: 2 });
+      d2bPlanFollows(e, prev, next);
+      if (e.plate.wells.B2.conc !== _fmtConc(10000) || e.plate.wells.B4.conc !== _fmtConc(10000 / 4) || e.plate.wells.B3.conc !== '999 nM') bad('B71', 'follows', 'B2 ' + e.plate.wells.B2.conc + ', B4 ' + e.plate.wells.B4.conc + ', B3 ' + e.plate.wells.B3.conc);
+      // the Echo calculator says the plan
+      const eb = mk('INV_B71C', { nCompounds: 14, nConc: 10, nReps: 2, topConc: 1000, df: 3 }).blocks.find(b => b.title === 'Compound addition (Echo)');
+      if (!eb || eb.calc.inputs.topConc !== 1000 || eb.calc.inputs.df !== 3 || !/10 concentrations \(3-fold from 1 µM\)/.test(String(fillCalcText(eb.html, eb, e)).replace(/<[^>]+>/g, ' '))) bad('B71', 'step', 'the Echo step does not say the series: ' + (eb && JSON.stringify(eb.calc.inputs)));
+      // the transfer file: plan stays, the dispensed value is kept on the run
+      const f = mk('INV_B71D', { nCompounds: 14, nConc: 10, nReps: 2, topConc: 1000, df: 3 }); openExp(f.id);
+      const rows = 'ABCDEFGHIJKLMNOP', L = ['Protocol Name,D2B_INV.edr', 'Run Date/Time,2026-12-09 10:00', '', '[DETAILS]',
+        'Source Plate Name,Source Well,Destination Plate Name,Destination Well,Transfer Volume,Actual Volume,Sample Name,Fluid Type,Destination Concentration,Destination Concentration Units,Transfer Status'];
+      L.push('S,A1,P1,B2,25,25,CPD-X,DMSO,1.081E-06,M,OK', 'S,A1,P1,B3,25,25,CPD-X,DMSO,3.327E-07,M,OK', 'S,A1,P1,E2,25,25,CPD-Y,DMSO,1.081E-06,M,OK');
+      const c0 = window.lbConfirm; window.lbConfirm = () => Promise.resolve(true);
+      echoImportText(f.id, L.join('\n'), new File([L.join('\n')], 'INV_plan.csv'), false); await sleep(400);
+      window.lbConfirm = c0;
+      const g = LB.data.experiments[f.id];
+      if (g.plate.wells.B2.compound !== 'CPD-X' || g.plate.wells.B2.conc !== want(0) || g.plate.wells.B3.conc !== want(1)) bad('B71', 'transfer', 'after the transfer B2 holds ' + g.plate.wells.B2.compound + ' ' + g.plate.wells.B2.conc + ', B3 ' + g.plate.wells.B3.conc + ' (the plan says ' + want(0) + ', ' + want(1) + ')');
+      const run = g.echoRun && g.echoRun.plates && g.echoRun.plates[0] && g.echoRun.plates[0].wells.B2;
+      if (!run || !/1\.081/.test(String(run.conc))) bad('B71', 'dispensed', 'the dispensed concentration is not kept with the run: ' + JSON.stringify(run));
+    });
+
     if (run('B69')) await guard('B69', 'nb 384', async () => {
       const P = (LB.data.projects || []).find(p => (p.sections || []).length);
       const mk = (key, code) => { const tpl = LB.data.presets[key]; if (!tpl) { bad('B69', key, 'the preset is not in the notebook'); return null; }
