@@ -79,26 +79,42 @@ await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300)
 const b0 = await look(''), b1 = await look('lumina');
 check('TH4', b0.skin === null && b1.skin === null && !b0.inline, `back to Default: shell ${b0.skin}, lumina ${b1.skin}, inline "${b0.inline}"`);
 check('TH4', b0.accent === d0.accent && b1.accent === d1.accent && b0.tile === d0.tile && b1.tile === d1.tile, `accent/tiles differ from the first visit: ${b0.tile} vs ${d0.tile}`);
-// TH6 — the mark is one thing in both themes: the curve and its DC50 dot on a tile, medium weight (2.8 of 32), no letter and no name beside it
-const markOf = () => page.evaluate(() => { const l = document.getElementById('hub-logo'), c = l.querySelector('.hl-curve'), line = l.querySelector('.hl-line');
-  const cs = getComputedStyle(l), r = l.getBoundingClientRect(), k = r.width / 32;
-  return { curve: !!c && c.getBoundingClientRect().height >= 18, dot: !!l.querySelector('.hl-dot'), thin: line ? +(parseFloat(getComputedStyle(line).strokeWidth) * c.getBoundingClientRect().width / 32).toFixed(2) : 99,
-    text: l.textContent.trim(), title: !!document.getElementById('nav-title'), tile: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', torn: cs.clipPath !== 'none', w: Math.round(r.width) }; });
+// TH6 — the mark is a "d" on a tile at rest in both themes (no name beside it); the curve and its DC50 dot are drawn over it for the 10 s pass, hover and the breakdown
+const markOf = () => page.evaluate(() => { const l = document.getElementById('hub-logo'), d = l.querySelector('.hl-d'), c = l.querySelector('.hl-curve'), line = l.querySelector('.hl-line');
+  const cs = getComputedStyle(l);
+  return { d: !!d && getComputedStyle(d).opacity === '1' && d.getBoundingClientRect().width > 0 && d.textContent === 'd', curveHidden: getComputedStyle(c).opacity === '0', dot: !!l.querySelector('.hl-dot'),
+    weight: +(parseFloat(getComputedStyle(line).strokeWidth)).toFixed(2), title: !!document.getElementById('nav-title'), tile: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', torn: cs.clipPath !== 'none', hl: l.dataset.hl }; });
 const logo = await markOf();
-check('TH6', logo.curve && logo.dot && logo.thin >= 2.4 && logo.thin <= 3.4 && logo.text === '' && !logo.title && logo.tile && !logo.torn, `Default top bar: curve ${logo.curve}, dot ${logo.dot}, line ${logo.thin}px, letters "${logo.text}", name beside it ${logo.title}, tile ${logo.tile}`);
+check('TH6', logo.d && logo.curveHidden && logo.dot && logo.weight >= 2.4 && logo.weight <= 3.4 && !logo.title && logo.tile && !logo.torn && logo.hl === 'idle', `Default top bar: d shown ${logo.d}, curve hidden ${logo.curveHidden}, line ${logo.weight}, name beside it ${logo.title}, tile ${logo.tile}, state ${logo.hl}`);
 await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 const logoT = await markOf();
-check('TH6', logoT.curve && logoT.dot && logoT.text === '' && !logoT.title && logoT.tile && logoT.torn, `Tape top bar: the curve on a torn tile (${logoT.curve}/${logoT.torn}), letters "${logoT.text}", name beside it ${logoT.title}`);
-// TH6 — every 10 s the curve is drawn again and the dot pulses (one pass, no infinite loop); pointing at the mark spins the curve and leaving slows it to rest on a half turn
+check('TH6', logoT.d && logoT.curveHidden && !logoT.title && logoT.tile && logoT.torn, `Tape top bar: d on a torn tile (${logoT.d}/${logoT.torn}), name beside it ${logoT.title}`);
+await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300);
+// the pass: curve over the d, dot pulses, the d returns; one pass, no infinite loop
 const alive = await page.evaluate(async () => { const l = document.getElementById('hub-logo'); l.classList.add('hl-go');
-  const a = [...l.querySelectorAll('.hl-line,.hl-cover,.hl-dot,.hl-ring')].map(e => getComputedStyle(e).animationName + '/' + getComputedStyle(e).animationIterationCount);
-  const mid = []; for (const t of [150, 1200]) { await new Promise(r => setTimeout(r, t === 150 ? 150 : 1050)); mid.push(+getComputedStyle(l.querySelector('.hl-dot')).opacity); }
-  await new Promise(r => setTimeout(r, 1700)); const fin = getComputedStyle(l.querySelector('.hl-dot')).opacity + '/' + l.classList.contains('hl-go'); l.classList.remove('hl-go'); return { a, mid, fin }; });
-check('TH6', alive.a.length === 4 && alive.a.every(x => /hl-(line|sweep|dot|ring)\/1$/.test(x)) && alive.fin === '1/false', `regenerate pass: ${alive.a.join(' ')}, ends ${alive.fin}`);
-const spinAng = () => page.evaluate(() => { const m = getComputedStyle(document.querySelector('#hub-logo .hl-spin')).transform; if (m === 'none') return 0; const v = m.match(/matrix\(([^)]+)\)/)[1].split(',').map(Number); return Math.round(Math.atan2(v[1], v[0]) * 180 / Math.PI); });
-await page.hover('#hub-logo'); await page.waitForTimeout(450); const s1 = await spinAng(); await page.waitForTimeout(120); const s2 = await spinAng();
-await page.mouse.move(600, 300); await page.waitForTimeout(80); const e1 = await spinAng(); await page.waitForTimeout(100); const e2 = await spinAng(); await page.waitForTimeout(1900); const e3 = await spinAng(), e4 = (await page.waitForTimeout(250), await spinAng());
-check('TH6', s1 !== s2 && e3 % 180 === 0 && e4 % 180 === 0 && e1 !== e2, `hover spins the curve (${s1}° → ${s2}°), leaving slows it (${e1}° → ${e2}°) and it rests upright (${e3}°, ${e4}°)`);
+  const a = [...l.querySelectorAll('.hl-d,.hl-curve,.hl-cover,.hl-dot,.hl-ring')].map(e => getComputedStyle(e).animationName + '/' + getComputedStyle(e).animationIterationCount);
+  await new Promise(r => setTimeout(r, 1900)); const mid = { d: +getComputedStyle(l.querySelector('.hl-d')).opacity, c: +getComputedStyle(l.querySelector('.hl-curve')).opacity, dot: +getComputedStyle(l.querySelector('.hl-dot')).opacity };
+  await new Promise(r => setTimeout(r, 1900)); const fin = getComputedStyle(l.querySelector('.hl-d')).opacity + '/' + l.classList.contains('hl-go'); l.classList.remove('hl-go'); return { a, mid, fin }; });
+check('TH6', alive.a.length === 5 && alive.a.every(x => /hl-(d|svg|sweep|dot|ring)\/1$/.test(x)) && alive.mid.d === 0 && alive.mid.c === 1 && alive.mid.dot === 1 && alive.fin === '1/false', `pass: ${alive.a.join(' ')}, mid ${JSON.stringify(alive.mid)}, ends ${alive.fin}`);
+// hover replays the pass
+await page.hover('#hub-logo'); await page.waitForTimeout(250);
+const hov = await page.evaluate(() => document.getElementById('hub-logo').classList.contains('hl-go'));
+await page.mouse.move(600, 300); await page.waitForTimeout(3700);
+check('TH6', hov && !(await page.evaluate(() => document.getElementById('hub-logo').classList.contains('hl-go'))), `hover starts the pass (${hov}) and it ends on its own`);
+// one click is only a click; mashing cranks, shakes, spins, smokes, breaks off, falls and rebuilds
+const bx = await page.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+await page.mouse.click(bx[0], bx[1]); await page.waitForTimeout(900);
+const one = await page.evaluate(() => document.getElementById('hub-logo').dataset.hl);
+const seen = { crank: false, over: false, smoke: 0, fall: 0 }; const hit = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? (e.id || e.className || e.tagName) : 'none'; }, bx); const trail = [];
+const run = await page.evaluate(async () => { const l = document.getElementById('hub-logo'), tr = []; for (let i = 0; i < 24; i++) { l.click(); await new Promise(r => setTimeout(r, 90)); tr.push(l.dataset.hl[0]); if (l.dataset.hl === 'over') break; } return tr.join(''); });
+trail.push(run); seen.crank = /c/.test(run); seen.over = /o/.test(run);
+await page.waitForTimeout(1900); seen.smoke = await page.evaluate(() => [...document.body.children].filter(e => e.style.position === 'fixed' && e.style.zIndex === '400').length);
+await page.waitForTimeout(1100); seen.fall = await page.evaluate(() => [...document.body.children].filter(e => e.style.position === 'fixed' && e.querySelector && e.querySelector('svg')).length);
+const broken = await page.evaluate(() => ({ m: document.getElementById('hub-logo').dataset.hl, gone: getComputedStyle(document.querySelector('#hub-logo .hl-d')).opacity === '0' && getComputedStyle(document.querySelector('#hub-logo .hl-curve')).opacity === '0' }));
+await page.waitForTimeout(5400);
+const back = await markOf();
+check('TH6', one === 'idle' && seen.crank && seen.over && seen.smoke > 0 && seen.fall >= 3 && broken.m === 'fall' && broken.gone && back.hl === 'idle' && back.d, `at the mark: ${hit}; single click ${one}; trail ${trail.join('')}; mashing: crank ${seen.crank}, overdrive ${seen.over}, smoke ${seen.smoke}, falling pieces ${seen.fall}, empty tile ${broken.gone}; after: ${back.hl}, d back ${back.d}`);
+await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 // TH8 — Tape writes in marker (Caveat Brush) on titles and tabs, labels an experiment's code on tape and draws its progress in ink; the font ships with the build
 const th8 = await page.evaluate(() => { const mk = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; e.textContent = txt; document.body.appendChild(e); return e; };
   const t = mk('div', 'hub-title', 'dHUB'), bar0 = null, tab = mk('button', 'tab', 'Tab'), code = mk('span', 'xv-code', 'SW_X'), bar = mk('span', 'xv-bar', ''), body = document.body; bar.style.display = 'block'; bar.style.flexShrink = '0'; bar.style.width = '60px';

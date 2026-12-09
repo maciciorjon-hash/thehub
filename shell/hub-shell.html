@@ -134,26 +134,36 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);f
 /* NAV — fixed, always on top */
 #hub-nav{--nav-h:32px;position:fixed;top:0;left:0;right:0;height:var(--top);z-index:20;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:10px;}
 #nav-crumb{transition:opacity 0.25s ease;}
-/* The mark is one thing: a dose-response curve with its DC50 dot on a tile, no letters (docs/brand).
-   Pointing at it spins the curve like a spinner and it slows to rest when you leave (_logoAlive);
-   every 10 s the curve is drawn again and the dot appears with a pulse. One-shot, transform and
-   opacity only. */
+/* The mark: a "d" on a tile at rest. Every 10 s, or when you point at it, the dose-response curve is
+   drawn again, the DC50 dot appears with a pulse and the "d" comes back. Press it over and over and
+   it cranks, shakes harder, spins, smokes, loses the fan and rebuilds itself (_logoAlive).
+   One-shot passes, transform and opacity only. */
 #hub-logo,.hi-mark{--logo-bg:#2c2f45;background:var(--logo-bg);color:#fff;border-radius:var(--r-2);overflow:hidden;}
-#hub-logo{width:32px;height:32px;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;user-select:none;}
-.hl-curve{display:block;width:100%;height:100%;overflow:visible;}
+#hub-logo{width:32px;height:32px;display:grid;place-items:center;flex-shrink:0;cursor:pointer;user-select:none;}
+.hl-d{grid-area:1/1;font-family:var(--mono);font-size:var(--fs-6);font-weight:700;line-height:1;transition:opacity 200ms var(--ease);}
+.hl-curve{grid-area:1/1;display:block;width:100%;height:100%;overflow:visible;opacity:0;transition:opacity 200ms var(--ease);}
+.hi-mark{display:block;}
+.hi-mark .hl-curve{opacity:1;}
+#hub-logo.hl-fan .hl-d{opacity:0;}
+#hub-logo.hl-fan .hl-curve{opacity:1;}
+#hub-logo.hl-broken .hl-d,#hub-logo.hl-broken .hl-curve{opacity:0;transition:none;}
 .hl-line{fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;}
 .hl-spin{transform-box:view-box;transform-origin:50% 50%;will-change:transform;}
 .hl-dot{fill:var(--dc50,#ff7a1a);stroke:var(--logo-bg);stroke-width:2.4;paint-order:stroke;transform-box:fill-box;transform-origin:50% 50%;}
 .hl-ring{fill:none;stroke:var(--dc50,#ff7a1a);stroke-width:.9;opacity:0;transform-box:fill-box;transform-origin:50% 50%;}
 .hl-cover{fill:var(--logo-bg);transform:scaleX(0);transform-box:fill-box;transform-origin:100% 50%;}
-#hub-logo.hl-go .hl-line{animation:hl-line 2.6s linear both;}
-#hub-logo.hl-go .hl-cover{animation:hl-sweep 2.6s linear both;}
-#hub-logo.hl-go .hl-dot{animation:hl-dot 2.6s linear both;}
-#hub-logo.hl-go .hl-ring{animation:hl-ring 2.6s linear both;}
-@keyframes hl-line{0%{opacity:1}10%{opacity:0}12%{opacity:1}100%{opacity:1}}
-@keyframes hl-sweep{0%,10%{transform:scaleX(0)}11%{transform:scaleX(1);animation-timing-function:cubic-bezier(.45,0,.25,1)}62%,100%{transform:scaleX(0)}}
-@keyframes hl-dot{0%{opacity:1;transform:scale(1)}9%{opacity:0;transform:scale(.4)}40%{opacity:0;transform:scale(.4)}48%{opacity:1;transform:scale(1.55)}56%{transform:scale(.88)}64%{transform:scale(1.22)}74%,100%{opacity:1;transform:scale(1)}}
-@keyframes hl-ring{0%,44%{opacity:0;transform:scale(1)}48%{opacity:.65;transform:scale(1)}80%,100%{opacity:0;transform:scale(2.9)}}
+#hub-logo.hl-go .hl-d{animation:hl-d 3.4s linear both;}
+#hub-logo.hl-go.hl-fromempty .hl-d{animation-name:hl-d0;}
+#hub-logo.hl-go .hl-curve{animation:hl-svg 3.4s linear both;}
+#hub-logo.hl-go .hl-cover{animation:hl-sweep 2.6s linear .15s both;}
+#hub-logo.hl-go .hl-dot{animation:hl-dot 2.6s linear .15s both;}
+#hub-logo.hl-go .hl-ring{animation:hl-ring 2.6s linear .15s both;}
+@keyframes hl-d{0%{opacity:1}6%,91%{opacity:0}100%{opacity:1}}
+@keyframes hl-d0{0%,91%{opacity:0}100%{opacity:1}}
+@keyframes hl-svg{0%{opacity:0}6%,91%{opacity:1}100%{opacity:0}}
+@keyframes hl-sweep{0%{transform:scaleX(1);animation-timing-function:cubic-bezier(.45,0,.25,1)}50%,100%{transform:scaleX(0)}}
+@keyframes hl-dot{0%,28%{opacity:0;transform:scale(.4)}36%{opacity:1;transform:scale(1.55)}44%{transform:scale(.88)}52%{transform:scale(1.22)}62%,100%{opacity:1;transform:scale(1)}}
+@keyframes hl-ring{0%,32%{opacity:0;transform:scale(1)}36%{opacity:.65;transform:scale(1)}70%,100%{opacity:0;transform:scale(2.9)}}
 #hub-back-lbl{display:none;font-size:var(--fs-3);font-weight:600;color:var(--text2);cursor:pointer;margin-left:-2px;}
 /* Touch devices: hover-revealed controls are unreachable and hover transforms stick. */
 @media (hover:none){
@@ -1263,6 +1273,7 @@ var CalcKit = (function(){
 }
 @media screen {
 /* the shell's own chrome under Tape */
+:root[data-skin="tape"] .hl-d{font-family:var(--sans);}
 :root[data-skin="tape"] :is(#hub-logo,.hi-mark){--logo-bg:#ffe45c;background:#ffe45c!important;color:#17181c!important;border-radius:0!important;clip-path:var(--torn);rotate:-5deg;}
 :root[data-skin="tape"] :is(#crumb-name,#ws-where){background:var(--tape);color:#17181c!important;font-weight:700!important;padding:2px 13px;clip-path:var(--torn);rotate:-1deg;}
 /* the mark is the curve on a strip of tape */
@@ -1393,7 +1404,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <a class="skip-link" href="#hub-home" onclick="return hubSkipToContent(event)">Skip to content</a>
 <div id="hub-nav" role="banner">
-  <div id="hub-logo" title="" role="button" tabindex="0" aria-label="dHUB home"><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-spin"><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/></g><rect class="hl-cover" width="32" height="32"/><circle class="hl-ring" cx="16" cy="16" r="3"/><circle class="hl-dot" cx="16" cy="16" r="2.8"/></svg></div><span id="hub-back-lbl">Back</span>
+  <div id="hub-logo" title="" role="button" tabindex="0" aria-label="dHUB home"><span class="hl-d">d</span><svg xmlns="http://www.w3.org/2000/svg" class="hl-curve" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><g class="hl-spin"><path class="hl-line" d="M5.69 7.85L6.37 7.89L7.06 7.95L7.75 8.03L8.44 8.15L9.12 8.31L9.81 8.52L10.50 8.81L11.19 9.20L11.88 9.71L12.56 10.36L13.25 11.18L13.94 12.18L14.62 13.34L15.31 14.63L16.00 16.00L16.69 17.37L17.38 18.66L18.06 19.82L18.75 20.82L19.44 21.64L20.12 22.29L20.81 22.80L21.50 23.19L22.19 23.48L22.88 23.69L23.56 23.85L24.25 23.97L24.94 24.05L25.63 24.11L26.31 24.15"/></g><rect class="hl-cover" width="32" height="32"/><circle class="hl-ring" cx="16" cy="16" r="3"/><circle class="hl-dot" cx="16" cy="16" r="2.8"/></svg></div><span id="hub-back-lbl">Back</span>
   <div id="nav-crumb" style="display:none;align-items:center;gap:6px;flex-shrink:0;opacity:0;">
     <span style="color:var(--text3);font-size:15px;line-height:1;">›</span>
     <div id="crumb-icon" style="width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;font-family:var(--mono);flex-shrink:0;"></div>
@@ -2504,6 +2515,7 @@ function _introStart(){
   var el=document.getElementById('hub-intro'); if(!el) return;
   if(!document.documentElement.classList.contains('hub-intro')){ el.parentNode.removeChild(el); return; }
   _intro.el=el; _intro.ready=_hubShown;
+  var lg=document.getElementById('hub-logo'); if(lg) lg.classList.add('hl-fan');   // it lands as the curve it flew as
   try{ sessionStorage.setItem('hub_intro_seen','1'); }catch(e){}
   void el.offsetWidth; el.classList.add('p1');
   setTimeout(function(){ el.classList.add('p3'); }, 780);
@@ -2511,42 +2523,96 @@ function _introStart(){
   setTimeout(function(){ _intro.ready=true; _introGo(); }, 1900);
   setTimeout(_introEnd, 3200);
 }
-// The mark is alive. Every 10 s the curve is drawn again and the dot appears with a pulse (none
-// while the tab is hidden, the intro plays or motion is reduced). Pointing at it spins the curve;
-// leaving slows it to rest on a half turn (the curve is symmetric), decelerating evenly from the speed it had.
+// The mark is alive. At rest it is a "d"; every 10 s, and when you point at it, the curve is drawn
+// again, the dot pulses and the "d" returns. Press it over and over (heat builds, 1.5 a second
+// cools): it cranks, shakes harder, spins up, smokes, the fan breaks off and falls, and the tile
+// rebuilds itself. data-hl says where it is: idle, crank, over, fall, regen.
 function _logoAlive(){
   var el=document.getElementById('hub-logo'); if(!el) return;
-  var spin=el.querySelector('.hl-spin'), V=480, ang=0, vel=0, mode='rest', t0=0, a0=0, s=0, T=0, last=0, raf=0;
+  var spin=el.querySelector('.hl-spin'), line=el.querySelector('.hl-line');
+  var st={mode:'idle',heat:0,hT:0,ang:0,tgt:0,vel:0,t0:0,last:0,lastClick:0,smokeAt:0,settle:false,raf:0};
+  function setMode(m){ st.mode=m; el.dataset.hl=m; }
+  setMode('idle');
   function reduced(){ return window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches; }
-  function draw(){ spin.style.transform='rotate('+ang.toFixed(2)+'deg)'; }
+  function heatNow(t){ return Math.max(0, st.heat-1.5*(t-st.hT)/1000); }
+  function draw(){ spin.style.transform='rotate('+st.ang.toFixed(1)+'deg)'; }
+  function runPass(fromEmpty){
+    el.classList.remove('hl-go','hl-fromempty'); void el.offsetWidth;
+    if(fromEmpty) el.classList.add('hl-fromempty');
+    el.classList.add('hl-go');
+  }
+  el.addEventListener('animationend',function(e){
+    if(e.animationName!=='hl-svg') return;
+    el.classList.remove('hl-go','hl-fromempty');
+    if(st.mode==='regen') setMode('idle');
+  });
+  function puff(){
+    var r=el.getBoundingClientRect(), sz=9+Math.random()*9, d=document.createElement('div');
+    d.style.cssText='position:fixed;z-index:400;pointer-events:none;border-radius:50%;width:'+sz+'px;height:'+sz+'px;left:'+(r.left+r.width*(.25+Math.random()*.5)-sz/2)+'px;top:'+(r.top+3-sz/2)+'px;background:radial-gradient(circle,rgba(105,109,126,.9),rgba(105,109,126,0) 70%)';
+    document.body.appendChild(d);
+    var dx=(Math.random()-.5)*28, dy=-(34+Math.random()*36);
+    d.animate([{transform:'translate(0,0) scale(.6)',opacity:.8},{transform:'translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px) scale('+(2+Math.random()*1.5).toFixed(2)+')',opacity:0}],
+      {duration:900+Math.random()*600,easing:'ease-out'}).onfinish=function(){ d.remove(); };
+  }
+  function shake(a){
+    var x=(Math.random()<.5?-1:1)*a, y=(Math.random()-.5)*a;
+    el.animate([{transform:'none'},{transform:'translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+(x*1.6).toFixed(1)+'deg)'},
+      {transform:'translate('+(-x*.7).toFixed(1)+'px,'+(-y).toFixed(1)+'px) rotate('+(-x).toFixed(1)+'deg)'},{transform:'none'}],{duration:150,easing:'ease-out'});
+  }
   function frame(now){
-    var dt=Math.min(.05,(now-last)/1000); last=now;
-    if(mode==='up'){ vel+=(V-vel)*(1-Math.exp(-dt/.14)); ang+=vel*dt; }
-    else if(mode==='down'){
-      var k=(now-t0)/1000;
-      if(k>=T){ ang=a0+s; vel=0; mode='rest'; ang%=180; draw(); raf=0; return; }
-      var v0=vel0; ang=a0+v0*k-(v0/(2*T))*k*k; vel=v0*(1-k/T);
-    }
-    draw(); raf=requestAnimationFrame(frame);
+    var dt=Math.min(.05,(now-st.last)/1000); st.last=now; st.raf=0;
+    if(st.mode==='crank'){
+      st.ang+=(st.tgt-st.ang)*(1-Math.exp(-dt/.07)); draw();
+      if(!st.settle && now-st.lastClick>650 && heatNow(now)<1){ st.settle=true; st.tgt=Math.round(st.ang/180)*180; }
+      if(st.settle && Math.abs(st.tgt-st.ang)<.4){ st.ang=0; draw(); el.classList.remove('hl-fan'); st.heat=0; setMode('idle'); return; }
+    } else if(st.mode==='over'){
+      var t=(now-st.t0)/1000, u=Math.min(1,t/2.6), amp=1.2+3.4*u;
+      st.vel=500+3500*u*u; st.ang+=st.vel*dt; draw();
+      el.style.transform='translate('+((Math.random()-.5)*2*amp).toFixed(1)+'px,'+((Math.random()-.5)*2*amp).toFixed(1)+'px) rotate('+((Math.random()-.5)*amp*1.6).toFixed(1)+'deg)';
+      if(t>.4 && now>st.smokeAt){ puff(); st.smokeAt=now+230-170*u; }
+      if(t>=2.6){ breakOff(); return; }
+    } else return;
+    st.raf=requestAnimationFrame(frame);
   }
-  var vel0=0;
-  function go(){ last=performance.now(); if(!raf) raf=requestAnimationFrame(frame); }
+  function go(){ st.last=performance.now(); if(!st.raf) st.raf=requestAnimationFrame(frame); }
+  function breakOff(){
+    setMode('fall'); el.style.transform='';
+    var r=el.getBoundingClientRect(), segs=line.getAttribute('d').match(/[ML][\d.]+ [\d.]+/g), mid=Math.floor(segs.length/2);
+    var A=segs.slice(0,mid+1).join(''), B='M'+segs[mid].slice(1)+segs.slice(mid+1).join('');
+    var fall=(innerHeight-r.top)+80, ang=st.ang%360;
+    function piece(inner,dx,rot,delay){
+      var d=document.createElement('div'); d.style.cssText='position:fixed;z-index:400;pointer-events:none;left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;transform:rotate('+ang+'deg)';
+      d.innerHTML='<svg viewBox="0 0 32 32" width="100%" height="100%" style="overflow:visible">'+inner+'</svg>'; document.body.appendChild(d);
+      d.animate([{transform:'translate(0,0) rotate('+ang+'deg)',offset:0},{transform:'translate('+dx*.3+'px,-9px) rotate('+(ang+rot*.2)+'deg)',offset:.16,easing:'cubic-bezier(.5,0,.9,.55)'},
+        {transform:'translate('+dx+'px,'+fall+'px) rotate('+(ang+rot)+'deg)',offset:1}],{duration:1150,delay:delay,fill:'both'}).onfinish=function(){ d.remove(); };
+    }
+    var st1='fill="none" stroke="var(--text)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"';
+    piece('<path d="'+A+'" '+st1+'/>',-16,-300,0); piece('<path d="'+B+'" '+st1+'/>',20,340,60);
+    piece('<circle cx="16" cy="16" r="2.8" fill="var(--dc50,#ff7a1a)"/>',4,120,30);
+    el.classList.add('hl-broken'); spin.style.transform='';
+    el.animate([{transform:'none'},{transform:'translate(0,3px) scale(.93)'},{transform:'none'}],{duration:240,easing:'ease-out'});
+    for(var i=0;i<7;i++) setTimeout(puff,i*130);
+    setTimeout(function(){
+      st.ang=0; st.heat=0; st.settle=false; el.classList.remove('hl-broken','hl-fan'); setMode('regen'); runPass(true);
+      setTimeout(function(){ if(st.mode==='regen'){ el.classList.remove('hl-go','hl-fromempty'); setMode('idle'); } },4200);
+    },1500);
+  }
+  el.addEventListener('click',function(){
+    if(reduced() || st.mode==='over' || st.mode==='fall' || st.mode==='regen') return;
+    var now=performance.now(), h=st.heat=heatNow(now)+1; st.hT=now; st.lastClick=now;
+    if(st.mode==='idle'){ if(h<2) return; el.classList.remove('hl-go','hl-fromempty'); el.classList.add('hl-fan'); setMode('crank'); st.tgt=st.ang; }
+    st.settle=false; st.tgt+=26+h*9; shake(Math.min(6,.8+h*.5)); if(h>6) puff();
+    if(h>=9){ setMode('over'); st.t0=now; st.smokeAt=now; el.classList.add('hl-fan'); }
+    go();
+  });
   el.addEventListener('pointerenter',function(e){
-    if(e.pointerType==='touch' || reduced()) return;
-    el.classList.remove('hl-go'); mode='up'; go();
+    if(e.pointerType==='touch' || reduced() || st.mode!=='idle' || el.classList.contains('hl-go')) return;
+    runPass(false);
   });
-  el.addEventListener('pointerleave',function(){
-    if(mode!=='up') return;
-    vel0=vel; var d=180-(ang%180); if(d<vel0*.15) d+=180;     // the curve is the same upside down, so it rests on the next half turn
-    a0=ang; s=d; T=2*s/Math.max(vel0,1); t0=performance.now(); mode='down'; go();
-  });
-  function pass(){
-    if(!(document.hidden || reduced() || navigator.webdriver || mode!=='rest' || document.documentElement.classList.contains('hub-intro'))){
-      el.classList.remove('hl-go'); void el.offsetWidth; el.classList.add('hl-go');
-    }
-  }
-  el.addEventListener('animationend',function(e){ if(e.animationName==='hl-dot') el.classList.remove('hl-go'); });
-  setInterval(pass,10000);
+  setInterval(function(){
+    if(document.hidden || reduced() || navigator.webdriver || st.mode!=='idle' || document.documentElement.classList.contains('hub-intro')) return;
+    runPass(false);
+  },10000);
 }
 function _introReady(){ _intro.ready=true; _introGo(); }
 function _introGo(){
@@ -2567,6 +2633,8 @@ function _introGo(){
 function _introEnd(){
   if(_intro.done) return; _intro.done=true;
   document.documentElement.classList.remove('hub-intro');
+  var lg=document.getElementById('hub-logo');
+  if(lg && lg.classList.contains('hl-fan')) setTimeout(function(){ if(lg.dataset.hl==='idle') lg.classList.remove('hl-fan'); },1100);
   var el=_intro.el||document.getElementById('hub-intro');
   if(el && el.parentNode) el.parentNode.removeChild(el);
 }
