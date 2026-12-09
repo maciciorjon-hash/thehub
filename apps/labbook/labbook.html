@@ -801,9 +801,8 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--accent-soft);outline-
    text inheriting --text, so in dark mode the day view's recipe was light grey on light grey
    and could not be read at all. (The #print-root copy keeps its literals: paper has one
    theme, and docs/UI.md says so.) */
-.dfx-recipe,.pd-recipe{background:var(--accent-dim);border-left:3px solid var(--accent);border-radius:0 6px 6px 0;padding:7px 11px;margin:4px 0 6px;font-size:var(--fs-3);line-height:1.55;}
-.dfx-recipe{font-size:var(--fs-4);}   /* a step's recipe is step text: the menus' 13px, like the table and the list under it (it was 12 beside 13) */
-.dfx-recipe b{color:var(--good-ink);}
+.pd-recipe{background:var(--accent-dim);border-left:3px solid var(--accent);border-radius:0 6px 6px 0;padding:7px 11px;margin:4px 0 6px;font-size:var(--fs-3);line-height:1.55;}
+.dfx-recipe{margin:4px 0 6px;}   /* the recipe of a step reads the same in the experiment, the Planner and the Journal: .cc-recipe, no box */   /* a step's recipe is step text: the menus' 13px, like the table and the list under it (it was 12 beside 13) */
 .ps-calc{margin:4px 0 6px;}.ps-calc-add{background:none;border:1px dashed var(--border2);color:var(--accent-ink);cursor:pointer;font-size:var(--fs-2);padding:5px 10px;border-radius:var(--r-2);font-family:var(--sans);margin:4px 0;}.ps-calc-add:hover{border-color:var(--accent);}
 /* Experiment free canvas + collapsible dated sections */
 .exp-canvas{padding:6px 0;min-height:52px;margin:4px 0 12px;}
@@ -2306,6 +2305,56 @@ details.pl-sec>*:not(summary):last-child{padding-bottom:11px;}
 .pdset .cc-grp{margin:14px 0 4px;}
 .pd-body .cc-tbl td,.pd-body .cc-tbl th{padding-top:4px;padding-bottom:4px;vertical-align:middle;}
 .pd-body .cc-tbl input{width:80px;box-sizing:border-box;min-height:28px;border:1px solid var(--border2);background:var(--surface);color:var(--text);border-radius:var(--r-1);padding:3px 7px;font-family:var(--sans);font-size:var(--fs-3);}
+
+/* Plate maps (the pulldown's nine plates). One colour a function; a plate is a card, a well a disc with its sample number. */
+.modal.pdm{max-width:min(1180px,96vw);}
+.pdm,.pdm-tip{--k-comb:var(--text3);--k-bind:#d98a1f;--k-washA:#3f6fa8;--k-washB:#2b9a8c;--k-rel:#8b5fbf;--k-dig:#c04a7a;}
+:root[data-theme="dark"] .pdm,:root[data-theme="dark"] .pdm-tip{--k-bind:#f0b060;--k-washA:#7fa6dc;--k-washB:#6fd0b8;--k-rel:#b99be0;--k-dig:#ee8fb3;}
+.pdm-body{overflow:auto;margin-top:12px;padding:2px 2px 6px;}
+.pdm-top{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;}
+.pdm-leg,.pdm-cond{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.pdm-cond b{font-size:var(--fs-3);color:var(--text2);margin-right:2px;}
+.pdm-note{font-size:var(--fs-2);color:var(--text3);margin-top:4px;}
+.pdm-chip{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-3);padding:3px 10px 3px 7px;border-radius:var(--r-full);border:1px solid var(--border2);color:var(--text);background:var(--surface);cursor:default;}
+.pdm-chip i{width:10px;height:10px;border-radius:var(--r-full);background:var(--k);flex:none;}
+.pdm-chip[data-role]{--k:var(--k-comb);}
+.pdm-chip[data-role="bind"],.pdm-card[data-role="bind"]{--k:var(--k-bind);}
+.pdm-chip[data-role="washA"],.pdm-card[data-role="washA"]{--k:var(--k-washA);}
+.pdm-chip[data-role="washB"],.pdm-card[data-role="washB"]{--k:var(--k-washB);}
+.pdm-chip[data-role="rel"],.pdm-card[data-role="rel"]{--k:var(--k-rel);}
+.pdm-chip[data-role="dig"],.pdm-card[data-role="dig"]{--k:var(--k-dig);}
+.pdm-card[data-role="comb"]{--k:var(--k-comb);}
+.pdm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;}
+.pdm-card{--k:var(--k-comb);border:1px solid var(--border2);border-top:3px solid var(--k);border-radius:var(--r-3);padding:12px 12px 10px;background:var(--surface);
+  animation:pdm-in var(--dur-3) var(--ease-out) backwards;animation-delay:calc(var(--i,0)*45ms);transition:opacity var(--dur-2) var(--ease-out);}
+@keyframes pdm-in{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+.pdm-body[data-hl]:not([data-hl=""]) .pdm-card{opacity:.3;}
+.pdm-body[data-hl][data-hl="comb"] .pdm-card[data-role="comb"],.pdm-body[data-hl][data-hl="bind"] .pdm-card[data-role="bind"],.pdm-body[data-hl][data-hl="washA"] .pdm-card[data-role="washA"],
+.pdm-body[data-hl][data-hl="washB"] .pdm-card[data-role="washB"],.pdm-body[data-hl][data-hl="rel"] .pdm-card[data-role="rel"],.pdm-body[data-hl][data-hl="dig"] .pdm-card[data-role="dig"]{opacity:1;}
+.pdm-hd{display:flex;align-items:center;gap:10px;}
+.pdm-no{flex:none;width:30px;height:30px;border-radius:var(--r-full);display:grid;place-items:center;font-weight:700;font-size:var(--fs-5);color:var(--text);
+  background:color-mix(in srgb,var(--k) 28%,var(--surface));border:2px solid var(--k);}
+.pdm-tt{display:flex;flex-direction:column;min-width:0;}
+.pdm-tt b{font-size:var(--fs-5);line-height:1.2;color:var(--text);}
+.pdm-tt i{font-style:normal;font-size:var(--fs-2);color:var(--text3);}
+.pdm-buf{margin-top:8px;font-size:var(--fs-4);font-weight:600;color:var(--text);line-height:1.35;}
+.pdm-vol{font-size:var(--fs-3);color:var(--text2);line-height:1.4;min-height:2.8em;margin-bottom:8px;}
+.pdm-grid{display:grid;grid-template-columns:auto repeat(12,minmax(0,1fr));gap:2px;align-items:center;}
+.pdm-ax{font-style:normal;font-size:var(--fs-1);color:var(--text3);text-align:center;padding:0 3px;line-height:1.2;}
+.pdm-w{aspect-ratio:1;border-radius:var(--r-1);display:grid;place-items:center;font-size:var(--fs-1);line-height:1;font-variant-numeric:tabular-nums;color:var(--text);
+  background:color-mix(in srgb,var(--c,var(--k)) 38%,var(--surface));border:1px solid color-mix(in srgb,var(--c,var(--k)) 75%,var(--surface));overflow:hidden;}
+.pdm-w.e{background:transparent;border:1px dashed var(--border2);}
+.pdm-w[data-n]{cursor:default;}
+.pdm-w.hl{outline:2px solid var(--text);outline-offset:1px;position:relative;z-index:1;}
+.pdm-tip{position:fixed;z-index:10000;max-width:260px;padding:9px 12px;border-radius:var(--r-2);background:var(--surface);color:var(--text);border:1px solid var(--border2);box-shadow:var(--shadow-md);
+  font-size:var(--fs-3);line-height:1.45;pointer-events:none;opacity:0;transition:opacity var(--dur-1) var(--ease-out);}
+.pdm-tip.on{opacity:1;}
+.pdm-tip b{font-size:var(--fs-4);margin-right:8px;}
+.pdm-tip span{color:var(--text3);}
+.pdm-tip-c{font-weight:600;}
+.pdm-tip-s,.pdm-tip-p{color:var(--text2);}
+.pdm-tip-p{margin-top:4px;padding-top:4px;border-top:1px solid var(--border);}
+@media (prefers-reduced-motion:reduce){.pdm-card{animation:none;}}
 .pd-two{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px;}
 .pd-two i{font-style:normal;color:var(--text3);font-size:var(--fs-2);}
 .pd-body .cc-amt{white-space:nowrap;}
@@ -3487,7 +3536,7 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
        OK is never below the fold. Every variant is named: `.modal.wide` etc. are (0,2,0) and
        a bare `.modal{max-width:none}` would lose to them whatever the order. */
     .modal-back{align-items:flex-end;justify-content:stretch;padding:0;}
-    .modal,.modal.wide,.modal.pick,.modal.prep,.modal.nm,.modal.plate-modal,.modal.ckp{max-width:none;width:100%;max-height:92dvh;
+    .modal,.modal.wide,.modal.pick,.modal.prep,.modal.pdm,.modal.nm,.modal.plate-modal,.modal.ckp{max-width:none;width:100%;max-height:92dvh;
       border-radius:var(--r-4) var(--r-4) 0 0;border-left:none;border-right:none;border-bottom:none;
       padding:14px 16px calc(14px + var(--lb-safe-b));}
     .modal-t{position:sticky;top:-14px;z-index:3;margin:-14px -16px 12px;padding:16px 16px 10px;background:var(--glass-solid);}
@@ -7709,11 +7758,14 @@ function _pdCalc(v){
 function _pdV(ul){ return ul>=1000?(nfmt(Math.round(ul/100)/10)+' mL'):(nfmt(Math.round(ul*10)/10)+' µL'); }
 function _pdBox(e,key,val,label){ return '<input type="number" min="0" step="any" data-pdk="'+key+'" aria-label="'+esc(label)+'" value="'+esc(String(val))+'"'
   +(expClosed(e)?' disabled':'')+' oninput="pdUpd(\''+e.id+'\',\''+key+'\',this.value)">'; }
-// The 8 plates, in their positions on the KingFisher Flex.
+// The plates of the pulldown in the order they are used: [number, contents, box key, role, function, where]. The table and the maps read this one list.
 var PD_PLATES=[
-  ['1','Empty: holds the tip comb'],['2','Lysate + equilibrated beads'],
-  ['3','50 mM Tris-HCl + 0.5% NP-40','kf3'],['4','50 mM Tris-HCl + 0.5% NP-40','kf4'],['5','50 mM Tris-HCl + 0.5% NP-40','kf5'],
-  ['6','50 mM Tris-HCl + 150 mM NaCl','kf6'],['7','50 mM Tris-HCl + 150 mM NaCl','kf7'],['8','50 mM TEAB (bead collection)','tk-teab']];
+  ['1','Empty: holds the tip comb',null,'comb','Tip comb','KingFisher'],
+  ['2','Lysate + equilibrated beads',null,'bind','Binding','KingFisher'],
+  ['3','50 mM Tris-HCl + 0.5% NP-40','kf3','washA','Wash 1','KingFisher'],['4','50 mM Tris-HCl + 0.5% NP-40','kf4','washA','Wash 2','KingFisher'],['5','50 mM Tris-HCl + 0.5% NP-40','kf5','washA','Wash 3','KingFisher'],
+  ['6','50 mM Tris-HCl + 150 mM NaCl','kf6','washB','Wash 4','KingFisher'],['7','50 mM Tris-HCl + 150 mM NaCl','kf7','washB','Wash 5','KingFisher'],
+  ['8','50 mM TEAB (bead collection)','tk-teab','rel','Release','KingFisher'],
+  ['9','Deep-well Protein LoBind: beads + DTT, IAA, trypsin (digestion)',null,'dig','Digestion','By hand']];
 function _pdPlateTotal(v,key){ return _pdV(v[key]*v.n*v.ex); }
 function _pdPlatesHtml(e,v){
   return '<div class="cc-tblwrap"><table class="cc-tbl pd-plates"><tr><th>Plate</th><th>Contents</th><th>Per well (µL)</th><th>For all wells</th></tr>'
@@ -7721,6 +7773,7 @@ function _pdPlatesHtml(e,v){
       if(p[0]==='2'){ per='<span class="pd-two">'+_pdBox(e,'tk-maxvol',v['tk-maxvol'],'Lysate per well in Plate 2 (µL)')+'<i>lysate</i>'
           +_pdBox(e,'tk-bead',v['tk-bead'],'Bead slurry per well in Plate 2 (µL)')+'<i>beads</i></span>';
         tot='<span data-pdt="bind">'+nfmt(v['tk-maxvol']+v['tk-bead'])+' µL in each well</span>'; }
+      else if(p[0]==='9'){ tot='<span data-pdt="dig">about '+nfmt(Math.round(_pdCalc(v).digest))+' µL in each well</span>'; }
       else if(p[2]){ per=_pdBox(e,p[2],v[p[2]],'Plate '+p[0]+' per well (µL)'); tot='<span data-pdt="'+p[2]+'">'+_pdPlateTotal(v,p[2])+'</span>'; }
       return '<tr><td>'+p[0]+'</td><td>'+p[1]+'</td><td>'+per+'</td><td>'+tot+'</td></tr>'; }).join('')+'</table></div>'; }
 function _pdMakeHtml(e,v){
@@ -7762,7 +7815,7 @@ function pdSampleGroups(e){
   groups.forEach(function(g){ g.reps.forEach(function(r){ r.ids.forEach(function(id){
     var w=r.p.wells[id], type=(r.p.types||[]).filter(function(t){ return t.id===w.typeId; })[0]||{};
     var name=String(w.label||type.name||id), key=w.typeId+'|'+name;
-    if(!g.cols.some(function(c){ return c.key===key; })) g.cols.push({key:key,name:name});
+    if(!g.cols.some(function(c){ return c.key===key; })) g.cols.push({key:key,name:name,color:type.color||''});
     (r.nums['$'+key]=r.nums['$'+key]||[]).push(++n); }); }); });
   return groups; }
 function pdSamplesHtml(e){
@@ -7771,6 +7824,75 @@ function pdSamplesHtml(e){
     +g.cols.map(function(c){ return '<th>'+esc(c.name)+'</th>'; }).join('')+'</tr>'
     +g.reps.map(function(r,i){ return '<tr><th>'+(i+1)+'</th>'+g.cols.map(function(c){ return '<td>'+((r.nums['$'+c.key]||[]).join(', ')||'—')+'</td>'; }).join('')+'</tr>'; }).join('')
     +'</table></div>'; }).join(''); }
+// ── Plate maps: every plate of the pulldown drawn as a 96-well plate, the samples in the wells ─────────────────────────────
+// Sample 1 is in A1, then left to right and top row first, in every plate, so hovering a well lights the same sample in all of them.
+var PD_ROLES=[['comb','Tip comb'],['bind','Binding'],['washA','Wash, NP-40'],['washB','Wash, NaCl'],['rel','Release'],['dig','Digestion']];
+function pdSampleList(e){ var out=[];
+  pdSampleGroups(e).forEach(function(g){ g.reps.forEach(function(r,i){ r.ids.forEach(function(id){
+    var w=r.p.wells[id], type=(r.p.types||[]).filter(function(t){ return t.id===w.typeId; })[0]||{};
+    out.push({n:out.length+1,line:g.name,rep:i+1,reps:g.reps.length,name:String(w.label||type.name||id),well:id,color:type.color||''}); }); }); });
+  return out; }
+function _pdMapCard(pl,i,v,o,n,S){
+  var role=pl[3], cap=n>96?96:n, vol='', liquid='';
+  if(role==='comb'){ liquid='Nothing in the wells'; vol='Holds the tip comb'; }
+  else if(role==='bind'){ liquid='Lysate + equilibrated streptavidin beads'; vol=nfmt(v['tk-maxvol'])+' µL lysate + '+nfmt(v['tk-bead'])+' µL beads per well'; }
+  else if(role==='dig'){ liquid='Beads in TEAB + DTT, IAA, trypsin'; vol='about '+nfmt(Math.round(o.digest))+' µL per well · deep-well Protein LoBind, off the KingFisher'; }
+  else { liquid=pl[1].replace(/ \(bead collection\)/,''); vol=nfmt(v[pl[2]])+' µL per well · '+_pdPlateTotal(v,pl[2])+' to make'; }
+  var h='<div class="pdm-card" data-role="'+role+'" style="--i:'+i+'"><div class="pdm-hd"><span class="pdm-no">'+pl[0]+'</span>'
+    +'<span class="pdm-tt"><b>'+esc(pl[4])+'</b><i>'+esc(pl[5]==='By hand'?'Not on the KingFisher':'KingFisher plate '+pl[0])+'</i></span></div>'
+    +'<div class="pdm-buf">'+esc(liquid)+'</div><div class="pdm-vol">'+esc(vol)+'</div>'
+    +'<div class="pdm-grid"><span></span>';
+  for(var c=1;c<=12;c++) h+='<i class="pdm-ax">'+c+'</i>';
+  for(var k=0;k<96;k++){
+    if(k%12===0) h+='<i class="pdm-ax">'+'ABCDEFGH'.charAt(k/12)+'</i>';
+    var on=role!=='comb'&&k<cap, smp=S[k], own=on&&(role==='bind'||role==='dig')&&smp&&smp.color;
+    h+='<span class="pdm-w'+(on?'':' e')+'" data-p="'+pl[0]+'"'+(on?(' data-n="'+(k+1)+'"'):'')+(own?(' style="--c:'+esc(smp.color)+'"'):'')+'>'+(on?(k+1):'')+'</span>'; }
+  return h+'</div></div>'; }
+function pdMapsHtml(e){
+  var v=_pdVals(e), o=_pdCalc(v), S=pdSampleList(e), n=Math.round(v.n)||S.length;
+  var G=pdSampleGroups(e);
+  var role='<div class="pdm-leg">'+PD_ROLES.map(function(r){ return '<span class="pdm-chip" data-role="'+r[0]+'"><i></i>'+r[1]+'</span>'; }).join('')+'</div>';
+  var cond=G.map(function(g){ return '<div class="pdm-cond"><b>'+esc(g.name||'Samples')+'</b>'+g.cols.map(function(c){
+    return '<span class="pdm-chip s"><i style="background:'+(c.color?esc(c.color):'var(--text3)')+'"></i>'+esc(c.name)+'</span>'; }).join('')+'</div>'; }).join('');
+  return '<div class="pdm-top">'+role+(cond?('<div class="pdm-note">Plates 2 and 9 take the colour of the sample\'s condition:</div>'+cond):'')+'</div>'
+    +'<div class="pdm-cards">'+PD_PLATES.map(function(pl,i){ return _pdMapCard(pl,i,v,o,n,S); }).join('')+'</div>'; }
+function pdMaps(eid){
+  var e=LB.data.experiments[eid]; if(!e) return;
+  var S=pdSampleList(e), v=_pdVals(e), n=Math.round(v.n)||S.length;
+  var d=_lbDlg(), card=el('lb-dialog-card'); card.className='modal pdm';
+  Array.prototype.forEach.call(d.querySelectorAll('.pdm-tip'),function(x){ x.remove(); });
+  card.innerHTML='<div class="modal-t">Pulldown plates</div>'
+    +'<div class="dlg-msg">'+nfmt(n)+' sample'+(n===1?'':'s')+', left to right and top row first, in the same wells of every plate. Hover a well to see the sample and what is in the plate.</div>'
+    +'<div class="pdm-body">'+pdMapsHtml(e)+'</div>'
+    +'<div class="modal-act"><span class="grow"></span><button class="btn" id="lb-dlg-ok">Done</button></div>';
+  var tip=document.createElement('div'); tip.className='pdm-tip'; tip.setAttribute('role','tooltip'); d.appendChild(tip);
+  d.classList.add('open');
+  var body=card.querySelector('.pdm-body'); body.style.maxHeight=_dlgRoom(card,240)+'px';
+  function done(){ tip.remove(); _lbDlgClose(); }
+  d._onCancel=done; el('lb-dlg-ok').onclick=done;
+  var cur=null;
+  function lit(nn){ Array.prototype.forEach.call(body.querySelectorAll('.pdm-w.hl'),function(x){ x.classList.remove('hl'); });
+    if(nn) Array.prototype.forEach.call(body.querySelectorAll('.pdm-w[data-n="'+nn+'"]'),function(x){ x.classList.add('hl'); }); }
+  function show(w){
+    var nn=+w.getAttribute('data-n'), pn=w.getAttribute('data-p'), s=S[nn-1]||null;
+    var pl=PD_PLATES.filter(function(x){ return x[0]===pn; })[0]||[], k=nn-1, well='ABCDEFGH'.charAt(Math.floor(k/12))+(k%12+1);
+    var what=pl[3]==='bind'?'lysate + beads':pl[3]==='dig'?'beads + DTT, IAA, trypsin':pl[1].replace(/ \(bead collection\)/,'');
+    tip.innerHTML='<b>Sample '+nn+'</b><span>'+well+'</span>'
+      +(s?('<div>'+esc(s.line||'Samples')+' · replicate '+s.rep+' of '+s.reps+'</div><div class="pdm-tip-c">'+esc(s.name)+'</div><div class="pdm-tip-s">6-well plate, well '+esc(s.well)+'</div>'):'')
+      +'<div class="pdm-tip-p">Plate '+pn+' · '+esc(pl[4]||'')+': '+esc(what)+'</div>';
+    tip.classList.add('on');
+    var r=w.getBoundingClientRect(), tw=tip.offsetWidth, th=tip.offsetHeight, x=r.left+r.width/2-tw/2, y=r.bottom+8;
+    if(y+th>window.innerHeight-8) y=r.top-th-8;
+    tip.style.left=Math.max(8,Math.min(x,window.innerWidth-tw-8))+'px'; tip.style.top=Math.max(8,y)+'px'; }
+  body.addEventListener('mouseover',function(ev){
+    var w=ev.target.closest&&ev.target.closest('.pdm-w[data-n]');
+    if(w){ if(w!==cur){ cur=w; lit(w.getAttribute('data-n')); show(w); } return; }
+    var c=ev.target.closest&&ev.target.closest('.pdm-chip[data-role]');
+    cur=null; lit(null); tip.classList.remove('on');
+    body.setAttribute('data-hl',c?c.getAttribute('data-role'):''); });
+  body.addEventListener('mouseleave',function(){ cur=null; lit(null); tip.classList.remove('on'); body.setAttribute('data-hl',''); });
+  body.addEventListener('scroll',function(){ cur=null; lit(null); tip.classList.remove('on'); });
+}
 function _pdOpen(e){ var k='pd:'+e.id; if(INPUTS_OPEN[k]!==undefined) return INPUTS_OPEN[k];
   return !expClosed(e)&&_pdStages(e).some(function(b){ return !b.done; }); }
 function pdToggle(btn,eid){ var c=btn.closest('.pdset'); if(!c) return; var on=c.classList.toggle('open'); INPUTS_OPEN['pd:'+eid]=on; btn.textContent=on?'Hide':'Show'; }
@@ -7780,10 +7902,11 @@ function pdPanelHtml(e){
   var field=function(f){ return '<label class="ci-f"><span>'+esc(f[1])+'</span>'+_pdBox(e,f[0],v[f[0]],f[1])+'</label>'; };
   return '<div class="bench-row bench-inputs pd-row" id="pd-'+e.id+'"><div class="dfx-calc"><div class="blk-calc pdset'+(open?' open':'')+'">'
     +'<div class="cc-hd"><span class="cc-tag">'+tbIco(P_SIGMA,12)+' Pulldown set-up</span><span class="grow"></span>'
+    +'<button class="lean-tog pd-mapbtn" onclick="pdMaps(\''+e.id+'\')">'+tbIco(P_GRID,12)+' Plate maps</button>'
     +'<button class="lean-tog" onclick="pdToggle(this,\''+e.id+'\')">'+(open?'Hide':'Show')+'</button></div>'
     +'<div class="pd-body">'
     +'<div class="cc-inputs pd-top">'+field(['n','Samples'])+field(['ex','Excess ×'])+'</div>'
-    +head('KingFisher plates')+_pdPlatesHtml(e,v)
+    +head('Plates')+_pdPlatesHtml(e,v)
     +head('Make before you start')+'<div data-pdmake>'+_pdMakeHtml(e,v)+'</div>'
     +(nums?(head('Sample numbers')+nums):'')
     +PD_GROUPS.map(function(g){ return head('Amounts: '+g[0])+'<div class="cc-inputs">'+g[1].map(field).join('')+'</div>'; }).join('')
@@ -7812,8 +7935,7 @@ function _pdFollow(e){
         if(set&&has.apply(null,set)){ var vs=set.map(function(k){ return V[k]; });
           r[2]=(vs.every(function(y){ return y===vs[0]; })?nfmt(vs[0]):vs.map(nfmt).join(' / '))+' µL'; } });
       if(typeof x.html==='string'&&(x.t==='note'||x.t==='warn')){
-        if(has('tk-teab')) x.html=x.html.replace(/(released into |beads in )[\d.,]+ µL of TEAB/,'$1'+nfmt(V['tk-teab'])+' µL of TEAB');
-        if(has('tk-dttmm','tk-iaamm')) x.html=x.html.replace(/give [\d.]+ mM and [\d.]+ mM/,'give '+nfmt(V['tk-dttmm'])+' mM and '+nfmt(V['tk-iaamm'])+' mM'); } });
+        if(has('tk-teab')) x.html=x.html.replace(/(released into |beads in )[\d.,]+ µL of TEAB/,'$1'+nfmt(V['tk-teab'])+' µL of TEAB'); } });
     if(_canonJSON([b.params,b.proto.body])!==was){ refreshProtoHtml(b); moved.push(b); } });
   return moved; }
 // The same numbers in the Archive calculators of the unticked steps.
@@ -7835,7 +7957,7 @@ function pdUpd(eid,key,raw){
   if(host){
     var make=host.querySelector('[data-pdmake]'); if(make) make.innerHTML=_pdMakeHtml(e,v);
     Array.prototype.forEach.call(host.querySelectorAll('[data-pdt]'),function(s){ var k=s.getAttribute('data-pdt');
-      s.textContent=k==='bind'?(nfmt(v['tk-maxvol']+v['tk-bead'])+' µL in each well'):_pdPlateTotal(v,k); });
+      s.textContent=k==='bind'?(nfmt(v['tk-maxvol']+v['tk-bead'])+' µL in each well'):k==='dig'?('about '+nfmt(Math.round(_pdCalc(v).digest))+' µL in each well'):_pdPlateTotal(v,k); });
     Array.prototype.forEach.call(host.querySelectorAll('[data-pdk="'+key+'"]'),function(i){ if(i!==document.activeElement) i.value=v[key]; }); }
   steps.forEach(function(b){ var row=el('blk-'+b.id), pb=row&&row.querySelector('.pblk'); if(pb){ pb.outerHTML=protoBlockHtml(b,true); hydrateAtt(row); } });
   arc.forEach(function(b){ var w=document.querySelector('.blk-calc[data-calc="'+b.id+'"]'); if(!w) return;
@@ -21191,7 +21313,7 @@ function benchRowHtml(exp,b,opts){ opts=opts||{}; var eid=exp.id, rc=expCalcReci
   // The Steps tab edits the calculator (its inputs fold under the recipe); the Journal's row
   // shows the recipe as computed and nothing else.
   var recipe=opts.edit ? (b.calc?('<div class="dfx-calc">'+calcInputsHtml(b)+'</div>'):'')
-                       : (rc?'<div class="dfx-recipe"'+(opts.anchor?(' id="ccr-'+b.id+'"'):'')+'>'+rc+'</div>':'');
+                       : (rc?'<div class="dfx-recipe cc-recipe"'+(opts.anchor?(' id="ccr-'+b.id+'"'):'')+'>'+rc+'</div>':'');
   var text=(b.proto ? protoBlockHtml(b,true)
               : '<div class="rt dfx-blk" contenteditable="true" data-ph="Write here \u2014 what you did, what you saw, anything at all\u2026" data-ctx="expblock:'+eid+':'+b.id+'" oninput="setExpBlockHtml(\''+eid+'\',\''+b.id+'\',this.innerHTML)" onfocus="_activeEd=this">'+fillCalc(b.html,b,exp)+'</div>');
   // Inputs are a panel: their one line, the boxes under it, and a text box only if something was written there.
@@ -21229,7 +21351,7 @@ function dayDueBlocksHtml(g){
   return g.blocks.map(function(b){ return benchRowHtml(g.exp,b,{fold:true,snooze:true}); }).join('');
 }
 function dueBodyHtml(exp,b){ var rc=expCalcRecipe(b), eid=exp.id;
-  return (rc?'<div class="dfx-recipe">'+rc+'</div>':'')
+  return (rc?'<div class="dfx-recipe cc-recipe">'+rc+'</div>':'')
     +(b.plate?('<div class="dfx-plate">'+platePreviewHtml(b.plate,'blk:'+eid+':'+b.id)+'</div>'):'')
     +carryBodyHtml(eid,b);
 }

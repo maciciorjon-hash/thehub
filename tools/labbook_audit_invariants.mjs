@@ -86,6 +86,10 @@
 //                           ×1.1: 17.6 mL Binding/Wash, 52.8 mL NP-40, 35.2 mL NaCl, 8.8 mL TEAB) and the sample numbers from the plate maps (bait 1–24, control 25–40, left
 //                           to right, top row first, so one condition is 1, 7, 13, 19). A typed box is followed by the unticked steps and their plate table, a ticked step keeps its
 //                           numbers, and a number typed on a step comes back to the panel.
+//   L44 plate maps          The pulldown panel opens a popup with the nine plates (the LoBind digest plate is Plate 9, named where the plates are first listed and in the first digestion step): 96-well
+//                           drawings, the 40 samples in A1… left to right and top row first in the same wells of every plate, a tip that names the sample, replicate and what the plate holds, the
+//                           same sample ringed in the other plates. A step's recipe in the Planner/Journal is drawn like the experiment's (bulleted, no box). The protocol takes nothing to a
+//                           facility and carries no warning under the digestion.
 //   L43 a note can be taken back  "+ note" on a protocol step: left empty it goes, an empty one stored before is not drawn, and × removes a written one (⌘Z brings it back).
 //
 //   node tools/labbook_audit_invariants.mjs [--url=URL] [--only=L1,L3]
@@ -1459,7 +1463,7 @@ try {
       return out;
     }, proto.stages);
     const j = JSON.stringify;
-    if (r.panels !== 1 || r.plates !== 8 || !r.above) bad('L42', `panel: ${r.panels} of them, ${r.plates} plates, above the first stage ${r.above}`);
+    if (r.panels !== 1 || r.plates !== 9 || !r.above) bad('L42', `panel: ${r.panels} of them, ${r.plates} plates, above the first stage ${r.above}`);
     if (j(r.first) !== j(['17.6 mL', '52.8 mL', '35.2 mL', '8.8 mL', '1.3 mL'])) bad('L42', 'solutions for 40 samples ×1.1: ' + j(r.first));
     if (r.nums.length !== 2 || j(r.nums[0].col0) !== j([1, 7, 13, 19]) || j(r.nums[1].col0) !== j([25, 29, 33, 37]) || j(r.nums[0].rows[1]) !== j([7, 8, 9, 10, 11, 12])) bad('L42', 'sample numbers: ' + j(r.nums));
     if (!r.stored0) bad('L42', 'opening the run stored a set-up nobody typed');
@@ -1480,8 +1484,65 @@ try {
     if (r.kept !== 1 || r.removed !== 0 || r.removedStored || r.undone !== 'vortex gently') bad('L43', `a written note: kept ${r.kept}, after × ${r.removed} (stored ${r.removedStored}), undone "${r.undone}"`);
     errs.forEach(m => bad('L42', 'page error: ' + m)); await ctx.close();
   }
+  // ── L44 ──
+  if (run('L44')) {
+    counts.L44 = 1;
+    const arc = fs.readFileSync(path.join(ROOT, 'apps/archive/archive.html'), 'utf8');
+    const from = arc.indexOf('var PROTOCOL_DATA = ') + 'var PROTOCOL_DATA = '.length;
+    const proto = JSON.parse(arc.slice(from, arc.indexOf('\n', from)).replace(/;\s*$/, '')).turboid;
+    const text = JSON.stringify(proto);
+    if (/facility/i.test(text) || /ClipTip/.test(text)) bad('L44', 'the protocol still sends something to a facility');
+    const warns = proto.stages.flatMap(st => st.body).filter(b => b.t === 'warn').map(b => b.html);
+    if (warns.some(w => /DTT and IAA volumes give/.test(w))) bad('L44', 'the digestion has a warning that only states a number');
+    const s41 = proto.stages.find(st => st.id === 's4').body.find(b => b.t === 'steps').items[0].html;
+    if (!/LoBind plate \(Plate 9\)/.test(s41)) bad('L44', 'the first step that uses the LoBind plate does not call it Plate 9: ' + s41);
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async stages => {
+      const P = LB.data.projects.find(p => (p.sections || []).length), key = 'PR_TURBOID', tpl = LB.data.presets[key];
+      const before = Object.keys(LB.data.experiments);
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: todayStr(), type: 'PR', title: 't', code: 'AU_L44', setup: Object.assign(setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup))), plate: true });
+      const e = Object.values(LB.data.experiments).find(x => before.indexOf(x.id) < 0);
+      stages.forEach(st => { const b = { id: uid(), date: addDays(todayStr(), 1), dayOffset: 1, title: st.name, proto: { pid: 'turboid', stageId: st.id, v: 10, body: JSON.parse(JSON.stringify(st.body)) }, params: {}, stepNotes: {}, stepDone: {}, html: '', done: false }; refreshProtoHtml(b); e.blocks.push(b); });
+      openExp(e.id); await new Promise(r => setTimeout(r, 400));
+      const out = {};
+      const panel = document.getElementById('pd-' + e.id);
+      out.row9 = Array.from(panel.querySelectorAll('.pd-plates tr')).map(t => t.textContent).filter(t => /^9/.test(t)).join('|');
+      out.btn = !!panel.querySelector('.pd-mapbtn');
+      pdMaps(e.id); await new Promise(r => setTimeout(r, 300));
+      const cards = Array.from(document.querySelectorAll('.pdm-card'));
+      out.cards = cards.length;
+      out.perCard = cards.map(c => c.querySelectorAll('.pdm-w[data-n]').length);
+      out.order = Array.from(cards[2].querySelectorAll('.pdm-w[data-n]'), w => +w.getAttribute('data-n')).every((n, i) => n === i + 1);
+      // sample 13 is the first well of row B: twelve to a row, left to right, top row first
+      const w13 = cards[2].querySelectorAll('.pdm-w')[12];
+      out.w13 = w13.getAttribute('data-n') + '/' + (w13.previousElementSibling && w13.previousElementSibling.textContent);
+      const w = cards[4].querySelector('.pdm-w[data-n="17"]'); w.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await new Promise(r => setTimeout(r, 120));
+      const tip = document.querySelector('.pdm-tip');
+      out.tip = tip.textContent; out.tipOn = tip.classList.contains('on');
+      const tr = tip.getBoundingClientRect(); out.tipIn = tr.left >= 0 && tr.top >= 0 && tr.right <= innerWidth && tr.bottom <= innerHeight;
+      out.hl = document.querySelectorAll('.pdm-w.hl').length;
+      out.fits = (() => { const b = document.querySelector('.pdm-body'), a = document.querySelector('#lb-dlg-ok').getBoundingClientRect(); return a.bottom <= innerHeight; })();
+      document.querySelector('#lb-dlg-ok').click();
+      out.tipGone = !document.querySelector('.pdm-tip');
+      // a step's recipe outside the experiment reads like the one inside it
+      const host = document.createElement('div'); host.className = 'dfx-recipe cc-recipe'; host.innerHTML = '<p>Heading</p><ul><li>one</li></ul>'; document.body.appendChild(host);
+      const cs = getComputedStyle(host), li = getComputedStyle(host.querySelector('ul'));
+      out.recipe = { list: li.listStyleType, left: cs.borderLeftWidth, bg: cs.backgroundColor }; host.remove();
+      out.planner = (benchRowHtml.toString().match(/dfx-recipe cc-recipe/g) || []).length + (dueBodyHtml.toString().match(/dfx-recipe cc-recipe/g) || []).length;
+      return out;
+    }, proto.stages);
+    const j = JSON.stringify;
+    if (!/LoBind/.test(r.row9) || !r.btn) bad('L44', `Plate 9 in the panel's table: "${r.row9}", button ${r.btn}`);
+    if (r.cards !== 9 || j(r.perCard) !== j([0, 40, 40, 40, 40, 40, 40, 40, 40]) || !r.order) bad('L44', `maps: ${r.cards} cards, samples per card ${j(r.perCard)}, in order ${r.order}`);
+    if (r.w13 !== '13/B') bad('L44', 'sample 13 is not the first well of row B: ' + r.w13);
+    if (!r.tipOn || !/Sample 17/.test(r.tip) || !/B5/.test(r.tip) || !/replicate \d of \d/.test(r.tip) || !/Plate 5/.test(r.tip) || !r.tipIn) bad('L44', `the tip of sample 17: on ${r.tipOn}, in the window ${r.tipIn}, "${r.tip}"`);
+    if (r.hl !== 8) bad('L44', 'the sample is ringed in ' + r.hl + ' plates, not the 8 that hold it');
+    if (!r.fits || !r.tipGone) bad('L44', `Done below the window ${!r.fits}, tip left behind ${!r.tipGone}`);
+    if (r.recipe.list !== 'disc' || r.recipe.left !== '0px' || !/rgba\(0, 0, 0, 0\)|transparent/.test(r.recipe.bg) || r.planner !== 2) bad('L44', 'a step recipe in the Planner is drawn unlike the experiment: ' + j(r.recipe) + ' ' + r.planner);
+    errs.forEach(m => bad('L44', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);
