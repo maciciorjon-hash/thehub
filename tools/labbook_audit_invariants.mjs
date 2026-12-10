@@ -1640,10 +1640,13 @@ try {
     const r = await page.evaluate(() => {
       const says = replace => { const b = { id: 'x47', calc: { kind: 'reagent', inputs: { name: 'R', diluent: 'PBS', perWellUL: 50, nWells: 72, excess: 1.1, dilution: 125, wellVolUL: 100, replace } } };
         return { text: expCalcRecipe(b).replace(/<[^>]+>/g, ' '), final: calcValuesOf(b, null).finalVol }; };
-      return { swap: says(true), add: says(false), tenth: Object.keys(LB.data.presets).filter(k => /add 1\/10 volume/.test(JSON.stringify(LB.data.presets[k].blocks || []))) };
+      const susp = nMinus => fillCalcText(NB_COMMON.susp.html, { id: 'x47s', calc: { kind: 'nbsusp', inputs: { cellLine: 'HeLa', cellsPerWell: 20000, volPerWell: 90, nPlus: 48, nMinus, ligName: 'HT', stockUM: 100, finalNM: 100, excess: 1.1 } } }, null).replace(/<[^>]+>/g, ' ');
+      return { aside0: susp(0), aside4: susp(4), swap: says(true), add: says(false), tenth: Object.keys(LB.data.presets).filter(k => /add 1\/10 volume/.test(JSON.stringify(LB.data.presets[k].blocks || []))) };
     });
     if (/already there/.test(r.swap.text) || !/in place of the medium, 50 µL per well/.test(r.swap.text) || r.swap.final !== '50 µL') bad('L47', `a reagent that replaces the medium leaves ${r.swap.final} in the well and says: ${r.swap.text.slice(-110)}`);
     if (!/onto the 100 µL already there, 150 µL per well/.test(r.add.text) || r.add.final !== '150 µL') bad('L47', `a reagent added on top: ${r.add.final}, ${r.add.text.slice(-110)}`);
+    if (/aside/.test(r.aside0)) bad('L47', 'a suspension with no wells without ligand still says to set some aside: ' + r.aside0.slice(0, 200));
+    if (!/Set .* aside for the 4 wells/.test(r.aside4)) bad('L47', 'the set-aside line is gone for 4 wells without ligand: ' + r.aside4.slice(0, 200));
     if (r.tenth.length) bad('L47', 'a 10× is added as a tenth of the well volume, which leaves the dose at 91%: ' + r.tenth.join(', '));
     errs.forEach(m => bad('L47', 'page error: ' + m)); await ctx.close();
   }
