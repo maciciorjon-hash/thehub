@@ -148,10 +148,14 @@ def _vendor(rel):
         sys.exit(1)
     return data
 _FONT_LINK = re.compile(r'<link href="https://fonts\.googleapis\.com/css2[^>]*>')
+# Tape's marker is asked for from script (themekit) when the theme is on, so it is an address in a string, not a <link>.
+_HAND_URL = 'https://fonts.googleapis.com/css2?family=Caveat+Brush&display=swap'
+def _local_fonts(html):
+    return _FONT_LINK.sub('<link rel="stylesheet" href="fonts/plex.css">', html).replace(_HAND_URL, 'fonts/plex.css')
 def _localize(html):
     # Every document the app embeds is localised the same way: the fonts and SheetJS are files next to index.html.
     # (A srcdoc frame resolves relative URLs against its parent's, so the same relative path works inside them.)
-    html, n = _FONT_LINK.subn('<link rel="stylesheet" href="fonts/plex.css">', html)
+    html = _local_fonts(html)
     html = html.replace('<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>',
                         '<script src="xlsx.full.min.js"></script>')
     return html
@@ -500,7 +504,7 @@ if not _SHEETJS_BLOCK.search(src):
 # ./dHUB.html opened from disk keeps the Google link, since there is no fonts/ folder beside it.
 SELF_FONTS = bool(args) and profile in ('all', 'product')
 if SELF_FONTS:
-    src = _FONT_LINK.sub('<link rel="stylesheet" href="fonts/plex.css">', src)
+    src = _local_fonts(src)
 
 def strip_card(html, key):
     r"""Remove one app's home card, matching <div>s by depth.
@@ -574,7 +578,7 @@ for key, rel in APPS:
         # Echo's test data is a file beside the build (see _ensureTestData in echo.html), not 870 KB inside every Hub.
         ECHO_TESTDATA = open(os.path.join(BASE, 'apps/echo/echo-testdata.js'), 'rb').read()
     if SELF_FONTS:
-        data = _FONT_LINK.sub('<link rel="stylesheet" href="fonts/plex.css">', data.decode('utf-8')).encode('utf-8')
+        data = _local_fonts(data.decode('utf-8')).encode('utf-8')
     b64 = base64.b64encode(data).decode('ascii')
     src, n = re.subn(r'(?<=' + key + r': ")[^"]*', b64, src)
     print(f'  {key}: {n} replacement(s)')
