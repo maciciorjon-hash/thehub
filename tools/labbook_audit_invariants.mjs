@@ -109,6 +109,9 @@
 //   L49 what is drawn reads        A search result's title and its second line are two lines (not one run-together word), the plate editor's active plate chip in Tape is legible (ink on ink was a black pill) and
 //                           its count and hint have a gap, a toast or the save pill never types a check mark, the report and the Methods sheet label Methods once, and no message sends the person to a menu
 //                           that is gone (Home, View → Backup). (SW_NB_SPARKNanoBRET…, an empty black chip, "Saved ✓", METHODS twice, "out of Home")
+//   L50 what is typed is kept and shown as typed  A title, code or plasmid list still being typed when the page goes away (reload, close, a phone switching apps) is saved; a name with a < in it is
+//                           text in a step, not markup; reader values grouped with spaces (12 345) are the number, not its first group; Edit setup names a ticked step in what will change; renaming an
+//                           experiment is one undo. (the title was saved on blur only; "NL-<POI>" read "NL-"; 12 345 read 12; a ticked seeding changed with no word)
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -1737,8 +1740,50 @@ try {
     if (gone.length) bad('L49', 'a message sends the person to a place that is gone: ' + gone.join(' | '));
     errs.forEach(x => bad('L49', 'page error: ' + x)); await ctx.close();
   }
+  // ── L50 — what is typed is kept and shown as typed ──
+  if (run('L50')) {
+    counts.L50 = 1;
+    const ctx = await newCtx(); let { page, errs } = await open(ctx);
+    const ids = await page.evaluate(`${SEED}`); await page.waitForTimeout(1200);
+    await page.evaluate(id => openExp(id), ids.spark); await page.waitForTimeout(500);
+    // typing, then the page goes away without the cursor leaving the box
+    const title = page.locator('.exh-title').first(); await title.click(); await page.keyboard.press('End'); await page.keyboard.type(' L50TITLE');
+    await page.reload(); await page.waitForFunction(() => typeof LB !== 'undefined' && LB.data && typeof renderAll === 'function'); await page.waitForTimeout(1200);
+    const kept = await page.evaluate(id => /L50TITLE/.test(LB.data.experiments[id].title || ''), ids.spark);
+    if (!kept) bad('L50', 'a title still being typed when the page was reloaded is gone');
+    await page.evaluate(id => openExp(id), ids.spark); await page.waitForTimeout(500);
+    const code = page.locator('input.exh-code').first(); await code.click(); await code.press('End'); await page.keyboard.type('L50');
+    await page.reload(); await page.waitForFunction(() => typeof LB !== 'undefined' && LB.data && typeof renderAll === 'function'); await page.waitForTimeout(1200);
+    if (!(await page.evaluate(id => /L50/.test(LB.data.experiments[id].code || ''), ids.spark))) bad('L50', 'a code still being typed when the page was reloaded is gone');
+    const r = await page.evaluate(id => {
+      const typed = 'NL-<POI> & HT-<b>bold</b> <img src=x onerror="window.__pwn50=1">';
+      const host = document.createElement('div'); document.body.appendChild(host);
+      const out = {};
+      ['rtxmix', 'spike', 'reagent', 'nbsusp'].forEach(kind => { const inputs = Object.assign({}, calcDefaults(kind), { plasmid: typed, name: typed, ligName: typed, diluent: typed });
+        host.innerHTML = fillCalc('<p>{{c.plasmid}} | {{c.name}} | {{c.ligand}} | {{c.diluent}}</p>', { id: 'x50' + kind, calc: { kind, inputs } }, null); out[kind] = host.textContent; });
+      host.remove();
+      out.parse = plParseValues('12 345\t5 678\t1 234,5', '96'); out.parse2 = plParseValues('1 2 3\n4 5 6', '96');
+      return out; }, ids.spark);
+    await page.waitForTimeout(300);
+    if (await page.evaluate(() => window.__pwn50)) bad('L50', 'a typed <img onerror> in a calculator name ran');
+    for (const k of ['rtxmix', 'spike', 'reagent', 'nbsusp']) if (!r[k].includes('NL-<POI> & HT-<b>bold</b>')) bad('L50', `a name with < in it is not shown as typed in a ${k} step: ${r[k].slice(0, 90)}`);
+    if (!r.parse || r.parse.A1 !== 12345 || r.parse.A2 !== 5678 || r.parse.A3 !== 1234.5) bad('L50', 'space-grouped reader values are not the numbers: ' + JSON.stringify(r.parse));
+    if (!r.parse2 || r.parse2.A1 !== 1 || r.parse2.A3 !== 3) bad('L50', 'a plain space-separated grid changed: ' + JSON.stringify(r.parse2));
+    // Edit setup says a step is ticked; a rename is one undo
+    const d = await page.evaluate(ids => { const id = Object.values(ids).find(i => LB.data.experiments[i] && LB.data.experiments[i].blocks.some(x => x.calc && x.calc.inputs && x.calc.inputs.cellsPerWell != null)); const e = LB.data.experiments[id];
+      e.blocks.forEach((b, i) => { if (i < 2) { b.done = true; b.completedAt = Date.now(); } }); save(); openExp(id); openSetupEditor(id);
+      document.querySelectorAll('#es-fields input[type=number]').forEach(n => { if (n.readOnly) return; n.value = String((+n.value || 1) * 2 + 1); n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); });
+      return document.getElementById('es-diff').innerText; }, ids); await page.waitForTimeout(300);
+    if (!/\(ticked\)/.test(d)) bad('L50', 'Edit setup changes a ticked step without saying it is ticked: ' + d.slice(0, 140));
+    await page.evaluate(() => { document.querySelectorAll('.modal-back.open').forEach(x => x.classList.remove('open')); });
+    const t0 = await page.evaluate(id => LB.data.experiments[id].title, ids.spark);
+    await page.evaluate(id => renameExp(id), ids.spark); await page.waitForSelector('#lb-dialog.open'); await page.fill('#lb-dlg-input', 'L50 renamed'); await page.click('#lb-dlg-ok'); await page.waitForTimeout(300);
+    await page.evaluate(() => lbUndo());
+    if ((await page.evaluate(id => LB.data.experiments[id].title, ids.spark)) !== t0) bad('L50', 'renaming an experiment is not undone by one undo');
+    errs.forEach(x => bad('L50', 'page error: ' + x)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49', 'L50']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

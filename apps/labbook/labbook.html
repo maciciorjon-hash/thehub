@@ -7126,11 +7126,13 @@ function _chainVols(e,run,idx){
   return null; }
 // A suspension with no wells without ligand has nothing to set aside: that line is not drawn.
 function _noAside(html,vals){ return (vals&&vals.nMinus==='0 wells')?String(html).replace(/<li>(?:(?!<\/li>)[\s\S])*\{\{c\.volMinus\}\}(?:(?!<\/li>)[\s\S])*\{\{c\.nMinus\}\}(?:(?!<\/li>)[\s\S])*<\/li>/,''):html; }
+var _CALC_NAME_KEYS={name:1,diluent:1,ligand:1,plasmid:1,cellLine:1}, _CALC_NAME_HTML={spike:1,serial:1,reagent:1,nbsusp:1,rtxmix:1,seed:1};
 function fillCalc(html,b,e){ if(!html||html.indexOf('{{c.')<0) return html||'';
   var vals=calcValuesChained(b,e)||{}; if(html.indexOf('{{c.wait}}')>=0) vals.wait=_waitVal(b,e); html=_noAside(html,vals);
   // A value that has nothing to say ('' — "the untransfected wells…" on a plate that has none) is
   // drawn as nothing; the token stays in the text, so editing the step cannot write it away.
-  return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ var v=vals[k];
+  var _pk=b&&b.calc&&_CALC_NAME_HTML[b.calc.kind];   // the names a person typed are text; these calculators hand them over unescaped
+  return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ var v=vals[k]; if(_pk&&typeof v==='string'&&_CALC_NAME_KEYS[k]) v=esc(v);
     return '<span class="cv'+(v==null?' cv-none':(v===''?' cv-e':(_cvBlock(v)?' cv-blk':'')))+'" contenteditable="false" data-c="'+k+'">'+(v==null?'—':v)+'</span>'; }); }
 function _cvBlock(v){ return /^<(ul|table|img)\b/.test(String(v)); }
 // Plain text of the same, for the Methods paragraph, the index and any text export.
@@ -11633,6 +11635,7 @@ function plParseValues(text,fmt){
   var _decComma=(_sep!==',');
   var grid=lines.map(function(l){ return (_spaced?l.trim():l).split(_sep).map(function(x){
     x=x.trim().replace(/^"(.*)"$/,'$1').replace(/\u2212/g,'-');
+    if(!_spaced&&/^[-+]?\d{1,3}([ \u00a0\u202f]\d{3})+([.,]\d+)?$/.test(x)) x=x.replace(/[ \u00a0\u202f]/g,'');   // 12 345 from a space-grouped export is twelve thousand, not 12
     if(!_decComma) return x;
     /* Grouped digits are copied as displayed (Lumina's lmParseGrid, ported): 12,345,678 and 1,234.5 are thousands, 1.234,5 is European. Left to the
        decimal-comma rule below, 1,234.5 read as 1.234 - a count a thousand times too small with nothing to say so. */
@@ -15582,8 +15585,11 @@ function save(){
   _syncT=setTimeout(function(){ _flushLocal(); _cloudPush(); _verMaybe(); }, 1200);
 }
 // Never lose a pending local write if the tab is hidden/closed before the 150ms flush.
-window.addEventListener('pagehide',function(){ _flushLocal(); _lsEmergency(); _verMaybe(true); });
-document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden'){ _flushLocal(); _lsEmergency(); } });
+// A box saved on change or on blur holds what is typed until the cursor leaves it; closing the tab, reloading or switching away does not leave it, so it is committed here, without moving the focus.
+function _commitFocused(){ try{ var a=document.activeElement; if(!a||a===document.body||!(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||a.isContentEditable)) return;
+  a.dispatchEvent(new Event('change',{bubbles:true})); a.dispatchEvent(new FocusEvent('blur')); }catch(e){} }
+window.addEventListener('pagehide',function(){ _commitFocused(); _flushLocal(); _lsEmergency(); _verMaybe(true); });
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden'){ _commitFocused(); _flushLocal(); _lsEmergency(); } });
 // ── The first read, record by record ──────────────────────────────────────────────────────────
 // Which copy of a record is the newer one used to be one question asked of the whole notebook: the
 // tree with the later `updated` won everything. So a device that had saved anything at all (a tick,
@@ -19591,7 +19597,7 @@ function esDiffHtml(e){
     var oi=(ob.calc&&ob.calc.inputs)||null, ni=(nb.calc&&nb.calc.inputs)||null;
     if(oi&&ni) Object.keys(ni).forEach(function(k){
       if(String(oi[k])===String(ni[k])) return;
-      calc.push('<div class="es-row"><span class="es-k">'+esc(ob.title||'step')+' &middot; '+esc(k)+'</span>'
+      calc.push('<div class="es-row"><span class="es-k">'+esc(ob.title||'step')+(ob.done?' (ticked)':'')+' &middot; '+esc(k)+'</span>'
         +'<span class="es-a">'+esc(String(oi[k]))+'</span><span class="es-ar">\u2192</span><span class="es-b">'+esc(String(ni[k]))+'</span></div>');
     });
     if(ob.html!==nb.html) prose++;
@@ -25382,7 +25388,7 @@ function prioMark(e){ return expPrio(e)==='high'
   ? '<span class="xv-prio" title="High priority">'+tbIco(P_FLAG,12)+'</span>' : ''; }
 function renameExp(id){ var e=LB.data.experiments[id]; if(!e) return;
   lbPrompt('Title', e.title||'').then(function(v){ if(v==null) return;
-    e.title=v.trim(); e.updated=Date.now(); save(); renderAll(); }); }
+    undoMark('Rename',['experiments.'+id]); e.title=v.trim(); e.updated=Date.now(); save(); renderAll(); }); }
 // An experiment could be created into a folder and never leave it. Filing is a thing you get
 // wrong first and fix later, so it has to be one action rather than duplicate-and-delete.
 function moveExpTo(id){
@@ -25534,7 +25540,7 @@ function ctxBlock(ev,id){ var e=_curExp();
   var b=e?(e.blocks||[]).filter(function(x){return x.id===id;})[0]:null;
   var items=[
     // The step card that held an editable title and date is gone; the row's ⋯ is where they are.
-    {label:'Rename step\u2026',fn:function(){ if(!b) return; lbPrompt('Step name',b.title||'',{title:'Rename step'}).then(function(v){ if(v==null) return; setBlock(id,'title',v.trim()); }); }},
+    {label:'Rename step\u2026',fn:function(){ if(!b) return; lbPrompt('Step name',b.title||'',{title:'Rename step'}).then(function(v){ if(v==null) return; var _e=_curExp(); if(_e) undoMark('Rename step',['experiments.'+_e.id]); setBlock(id,'title',v.trim()); }); }},
     {label:'Change the date\u2026',sub:(b&&b.date)?fmtDate(b.date):'',fn:function(){ if(!b) return; lbPrompt('Date',b.date||todayStr(),{title:'Move this step to another day',type:'date'}).then(function(v){ if(!v) return; setBlockDate(id,v); }); }},
     {label:'Duplicate step',fn:function(){dupBlock(id);}},
     {label:'Move up',fn:function(){moveBlock(id,-1);}},
