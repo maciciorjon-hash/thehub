@@ -1603,6 +1603,8 @@ try {
       const e = Object.values(LB.data.experiments).find(x => before.indexOf(x.id) < 0);
       stages.forEach(st => { const b = { id: uid(), date: addDays(todayStr(), 1), dayOffset: 1, title: st.name, proto: { pid: 'turboid', stageId: st.id, v: 12, body: JSON.parse(JSON.stringify(st.body)) }, params: {}, stepNotes: {}, stepDone: {}, html: '', done: false }; refreshProtoHtml(b); e.blocks.push(b); });
       const S = id => e.blocks.find(b => b.proto && b.proto.stageId === id);
+      // an older calculator on the run still holds the digest volume it opened on: it is not what is in the well
+      S('s1').calc = { kind: 'archive', pid: 'turboid', inputs: { 'tk-dig': '259' }, recipe: '' }; S('s1').done = true;
       openExp(e.id); await new Promise(r => setTimeout(r, 400));
       const panel = () => document.getElementById('pd-' + e.id);
       const box = () => panel().querySelector('[data-pdk="tk-dig"]');
