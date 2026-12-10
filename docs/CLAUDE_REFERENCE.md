@@ -9820,3 +9820,9 @@ Four notes typed on L58_PR20261130 s5: the 10% TFA is worked out from what is al
 `acidTotal`); the separate "adjust to 200–800 µL" step (`turboid.s5.3`) is gone, and with it the load volume, the 1% TFA top-up and `tk-load`;
 equilibration and first wash 700 µL (800 is nearly out of the Sep-Pak well); a used KingFisher wash plate serves as the waste plate.
 In the Labbook panel `tk-dig` is blank until typed and follows TEAB + DTT + IAA + trypsin (`PD_DIGEST`). Guard: L46.
+
+## Plate 10 and the "what exactly do I add" audit (2026-12-10, turboid rev 13, L47)
+
+- TurboID: the clean collection plate that receives the digest and 10% TFA is **Plate 10** (Archive `turboid` rev 13, `PD_PLATES`/`PD_ROLES` role `acid`, `--k-acid`). L42 expects 10 plates; L44 checks 9 highlighted wells and that s5.0/s5.1 name Plate 10.
+- Audit of every preset's filled steps and recipes (34 presets dumped with all calculators). Arithmetic of seed, lytic, CTG, lysis mixparts, LDS, spike V/(X−1), serial/rtxmix/nbtx/nbsusp, substrate came out right. Fixed: a `reagent` with `replace:true` (Endurazine, AFC, doxycycline) said "onto the N µL already there, N+x µL per well" although the medium is aspirated — now "in place of the medium" and `finalVol` = the added volume; HB "Compound addition" said "add 1/10 volume" (leaves the dose at 91%) — now 1/9 of the well volume (`_presetV32`). L47 guards both.
+- Left for Jon (real lab decisions, nothing invented): CTG "Compound addition" gives no volume; series spikes say how much 10× goes in a well but not how each tube is made (the `serial` calculator exists); preset NB with 0 wells without ligand still prints "Set 0 µL aside"; NB (384-well, 90 µL/well rising to 136) is not a possible volume; WB seeds 4×96 but treats/lyses 96 wells, denature and antibody boxes empty; D2B lytic reagent for 32 plates vs 16 seeded.

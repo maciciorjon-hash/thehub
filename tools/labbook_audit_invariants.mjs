@@ -1465,7 +1465,7 @@ try {
       return out;
     }, proto.stages);
     const j = JSON.stringify;
-    if (r.panels !== 1 || r.plates !== 9 || !r.above) bad('L42', `panel: ${r.panels} of them, ${r.plates} plates, above the first stage ${r.above}`);
+    if (r.panels !== 1 || r.plates !== 10 || !r.above) bad('L42', `panel: ${r.panels} of them, ${r.plates} plates, above the first stage ${r.above}`);
     if (j(r.first) !== j(['17.6 mL', '52.8 mL', '35.2 mL', '8.8 mL', '1.3 mL'])) bad('L42', 'solutions for 40 samples ×1.1: ' + j(r.first));
     if (r.nums.length !== 2 || j(r.nums[0].col0) !== j([1, 7, 13, 19]) || j(r.nums[1].col0) !== j([25, 29, 33, 37]) || j(r.nums[0].rows[1]) !== j([7, 8, 9, 10, 11, 12])) bad('L42', 'sample numbers: ' + j(r.nums));
     if (!r.stored0) bad('L42', 'opening the run stored a set-up nobody typed');
@@ -1498,6 +1498,8 @@ try {
     if (warns.some(w => /DTT and IAA volumes give/.test(w))) bad('L44', 'the digestion has a warning that only states a number');
     const s41 = proto.stages.find(st => st.id === 's4').body.find(b => b.t === 'steps').items[0].html;
     if (!/LoBind plate \(Plate 9\)/.test(s41)) bad('L44', 'the first step that uses the LoBind plate does not call it Plate 9: ' + s41);
+    const s5 = proto.stages.find(st => st.id === 's5').body.find(b => b.t === 'steps').items;
+    if (!/\(Plate 10\)/.test(s5[0].html) || !/of Plate 10 \(/.test(s5[1].html) || /Plate 9/.test(s5[0].html + s5[1].html)) bad('L44', 'the digest is moved into the plate it is already in: the clean plate is Plate 10, and the TFA goes into it');
     const ctx = await newCtx(); const { page, errs } = await open(ctx);
     const r = await page.evaluate(async stages => {
       const P = LB.data.projects.find(p => (p.sections || []).length), key = 'PR_TURBOID', tpl = LB.data.presets[key];
@@ -1535,10 +1537,10 @@ try {
     }, proto.stages);
     const j = JSON.stringify;
     if (!/LoBind/.test(r.row9) || !r.btn) bad('L44', `Plate 9 in the panel's table: "${r.row9}", button ${r.btn}`);
-    if (r.cards !== 9 || j(r.perCard) !== j([0, 40, 40, 40, 40, 40, 40, 40, 40]) || !r.order) bad('L44', `maps: ${r.cards} cards, samples per card ${j(r.perCard)}, in order ${r.order}`);
+    if (r.cards !== 10 || j(r.perCard) !== j([0, 40, 40, 40, 40, 40, 40, 40, 40, 40]) || !r.order) bad('L44', `maps: ${r.cards} cards, samples per card ${j(r.perCard)}, in order ${r.order}`);
     if (r.w13 !== '13/B') bad('L44', 'sample 13 is not the first well of row B: ' + r.w13);
     if (!r.tipOn || !/Sample 17/.test(r.tip) || !/B5/.test(r.tip) || !/replicate \d of \d/.test(r.tip) || !/Plate 5/.test(r.tip) || !r.tipIn) bad('L44', `the tip of sample 17: on ${r.tipOn}, in the window ${r.tipIn}, "${r.tip}"`);
-    if (r.hl !== 8) bad('L44', 'the sample is ringed in ' + r.hl + ' plates, not the 8 that hold it');
+    if (r.hl !== 9) bad('L44', 'the sample is ringed in ' + r.hl + ' plates, not the 9 that hold it');
     if (!r.fits || !r.tipGone) bad('L44', `Done below the window ${!r.fits}, tip left behind ${!r.tipGone}`);
     if (r.recipe.list !== 'disc' || r.recipe.left !== '0px' || !/rgba\(0, 0, 0, 0\)|transparent/.test(r.recipe.bg) || r.planner !== 2) bad('L44', 'a step recipe in the Planner is drawn unlike the experiment: ' + j(r.recipe) + ' ' + r.planner);
     errs.forEach(m => bad('L44', 'page error: ' + m)); await ctx.close();
@@ -1624,8 +1626,22 @@ try {
     }
     errs.forEach(m => bad('L46', 'page error: ' + m)); await ctx.close();
   }
+  // ── L47 — what a step says to add is what goes in: a replaced medium is not added on top, and a 10× is a ninth of the well ──
+  if (run('L47')) {
+    counts.L47 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(() => {
+      const says = replace => { const b = { id: 'x47', calc: { kind: 'reagent', inputs: { name: 'R', diluent: 'PBS', perWellUL: 50, nWells: 72, excess: 1.1, dilution: 125, wellVolUL: 100, replace } } };
+        return { text: expCalcRecipe(b).replace(/<[^>]+>/g, ' '), final: calcValuesOf(b, null).finalVol }; };
+      return { swap: says(true), add: says(false), tenth: Object.keys(LB.data.presets).filter(k => /add 1\/10 volume/.test(JSON.stringify(LB.data.presets[k].blocks || []))) };
+    });
+    if (/already there/.test(r.swap.text) || !/in place of the medium, 50 µL per well/.test(r.swap.text) || r.swap.final !== '50 µL') bad('L47', `a reagent that replaces the medium leaves ${r.swap.final} in the well and says: ${r.swap.text.slice(-110)}`);
+    if (!/onto the 100 µL already there, 150 µL per well/.test(r.add.text) || r.add.final !== '150 µL') bad('L47', `a reagent added on top: ${r.add.final}, ${r.add.text.slice(-110)}`);
+    if (r.tenth.length) bad('L47', 'a 10× is added as a tenth of the well volume, which leaves the dose at 91%: ' + r.tenth.join(', '));
+    errs.forEach(m => bad('L47', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);
