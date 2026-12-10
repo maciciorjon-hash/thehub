@@ -1583,8 +1583,47 @@ try {
     if (r.undone !== 2) bad('L45', 'one ⌘Z did not bring the notice back: ' + r.undone);
     errs.forEach(m => bad('L45', 'page error: ' + m)); await ctx.close();
   }
+  // ── L46 — the 10% TFA is worked out from what is in the well, and nothing goes into a Sep-Pak well above 700 µL ──
+  if (run('L46')) {
+    counts.L46 = 1;
+    const arc = fs.readFileSync(path.join(ROOT, 'apps/archive/archive.html'), 'utf8');
+    const from = arc.indexOf('var PROTOCOL_DATA = ') + 'var PROTOCOL_DATA = '.length;
+    const proto = JSON.parse(arc.slice(from, arc.indexOf('\n', from)).replace(/;\s*$/, '')).turboid;
+    const items = proto.stages.find(st => st.id === 's5').body.find(b => b.t === 'steps').items;
+    const ps = {}; items.forEach(it => Object.assign(ps, it.params || {}));
+    const over = ['eqVol', 'wash1Vol', 'wash2Vol', 'eluVol', 'acnVol'].filter(k => !ps[k] || ps[k].value > 700);
+    if (over.length) bad('L46', 'a Sep-Pak well is given more than 700 µL: ' + over.map(k => k + ' ' + (ps[k] || {}).value).join(', '));
+    const acid = items.filter(it => /10% TFA/.test(it.html));
+    if (acid.length !== 1 || !/\{\{p\.acidVol\}\}/.test(acid[0].html) || !/\{\{p\.digVol\}\}/.test(acid[0].html)) bad('L46', 'the acidification is not one step that says how much goes into how much (' + acid.length + ' steps name the 10% TFA)');
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async stages => {
+      const P = LB.data.projects.find(p => (p.sections || []).length), key = 'PR_TURBOID', tpl = LB.data.presets[key];
+      const before = Object.keys(LB.data.experiments);
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: todayStr(), type: 'PR', title: 't', code: 'AU_L46', setup: Object.assign(setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup))), plate: true });
+      const e = Object.values(LB.data.experiments).find(x => before.indexOf(x.id) < 0);
+      stages.forEach(st => { const b = { id: uid(), date: addDays(todayStr(), 1), dayOffset: 1, title: st.name, proto: { pid: 'turboid', stageId: st.id, v: 12, body: JSON.parse(JSON.stringify(st.body)) }, params: {}, stepNotes: {}, stepDone: {}, html: '', done: false }; refreshProtoHtml(b); e.blocks.push(b); });
+      const S = id => e.blocks.find(b => b.proto && b.proto.stageId === id);
+      openExp(e.id); await new Promise(r => setTimeout(r, 400));
+      const panel = () => document.getElementById('pd-' + e.id);
+      const box = () => panel().querySelector('[data-pdk="tk-dig"]');
+      const li = () => document.querySelector('#blk-' + S('s5').id + ' [data-step="turboid.s5.1"]');
+      const says = () => ({ typed: Array.from(li().querySelectorAll('input.pchip'), i => i.value).join(), worked: Array.from(li().querySelectorAll('.pparam.derived'), n => n.textContent.replace(/\s+/g, ' ').trim()).join(),
+        box: box() && box().value, make: (panel().querySelector('[data-pdmake]').textContent.match(/([\d.]+) µL into each digest/) || [])[1] });
+      const out = { start: says() };
+      setProtoParam(S('s5').id, 'digVol', 'value', '360'); await new Promise(r => setTimeout(r, 200)); out.step = says();
+      const type = (k, v) => { const i = box().closest('.pdset').querySelector('[data-pdk="' + k + '"]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+      type('tk-dig', '270'); await new Promise(r => setTimeout(r, 200)); out.panel = says();
+      type('tk-dig', ''); type('tk-teab', '300'); await new Promise(r => setTimeout(r, 200)); out.teab = says();
+      return out; }, proto.stages);
+    const want = { start: ['275', '30.6 µL,306 µL', '30.6'], step: ['360', '40 µL,400 µL', '40'], panel: ['270', '30 µL,300 µL', '30'], teab: ['400', '44.4 µL,444 µL', '44.4'] };
+    for (const [k, w] of Object.entries(want)) {
+      const g = r[k];
+      if (g.typed !== w[0] || g.worked !== w[1] || g.box !== w[0] || g.make !== w[2]) bad('L46', `${k}: the step says ${g.typed} in the well → ${g.worked}, the panel box ${g.box}, ${g.make} µL into each digest; expected ${w[0]} → ${w[1]}`);
+    }
+    errs.forEach(m => bad('L46', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

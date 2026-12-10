@@ -9813,3 +9813,10 @@ Long labels (2026-12-09): `fitLabel` in `ck-export.js` makes the label smaller (
 - Jon's L58 pilot ran 7 mM DTT / 14 mM IAA, so that is now the Archive `turboid` default: calculator boxes `tk-dttmm` 7, `tk-iaamm` 14, digest box `tk-dig` 275 (TEAB 200 + DTT 15.1 + IAA 35 + trypsin 25); `protocol_pub.py` mirrors it into the step params (dttVol 15.1, iaaVol 35.0) and the Methods sentence; Labbook `PD_DEF`; `PROTOCOL_REV.turboid` 11. Runs made at rev 10 are offered "Protocol updated"; the pulldown panel's typed 7/14 then match the default and the notice goes.
 - Labbook deviation panel: **Accept** (per row) and **Accept all** now cover protocol parameters as well as calculator inputs (`acceptDeviation`; `expDeviations` rows carry `key`). Accepting writes the override into the step's own protocol snapshot (`_paramKeys(b.proto.body)[k].value`) and drops `b.params[k]`; the value used and the step text are unchanged, one ⌘Z brings the notice back. A step unlocked from the protocol still has nothing to accept.
 - Guard: `labbook_audit_invariants.mjs` L45 (buttons, one/all, snapshot, undo, the defaults); L42 hand values and AR22 moved to 7/14.
+
+## TurboID desalting, Jon's notes on the pilot (2026-12-10, turboid rev 12)
+
+Four notes typed on L58_PR20261130 s5: the 10% TFA is worked out from what is already in the well (`digVol`, an input; `acidVol` = a ninth;
+`acidTotal`); the separate "adjust to 200–800 µL" step (`turboid.s5.3`) is gone, and with it the load volume, the 1% TFA top-up and `tk-load`;
+equilibration and first wash 700 µL (800 is nearly out of the Sep-Pak well); a used KingFisher wash plate serves as the waste plate.
+In the Labbook panel `tk-dig` is blank until typed and follows TEAB + DTT + IAA + trypsin (`PD_DIGEST`). Guard: L46.

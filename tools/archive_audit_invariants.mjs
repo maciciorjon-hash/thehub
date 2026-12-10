@@ -842,7 +842,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   const run22 = await p.evaluate(() => {
     const body = PROTOCOL_DATA.turboid.stages.find(s => s.id === 's3').body, t = body.filter(b => b.t === 'table');
     const v = id => parseFloat(document.getElementById(id).value);
-    return { plates: t[0].rows, bindit: t[1].rows, nrip: v('tk-nrip'), ndf: v('tk-ndf'), teab: v('tk-teab'), dig: v('tk-dig'), load: v('tk-load'),
+    return { plates: t[0].rows, bindit: t[1].rows, nrip: v('tk-nrip'), ndf: v('tk-ndf'), teab: v('tk-teab'), dig: v('tk-dig'),
       adds: Math.round(_tkN().dtt) + Math.round(_tkN().iaa) + v('tk-tryp'), bead: v('tk-beadvol'), ug: v('tk-ug'), maxvol: v('tk-maxvol'),
       mm: [_tkCalc(_tkN()).dttMM, _tkCalc(_tkN()).iaaMM],
       steps: PROTOCOL_DATA.turboid.stages.flatMap(s => s.body).filter(b => b.t === 'steps').flatMap(b => b.items).map(i => i.html).join(' '), rev: ARCHIVE_REV22() };
@@ -856,7 +856,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   const coll = run22.plates.find(r => /collection/.test(r[0]));
   if (!coll || coll[2] !== run22.teab + ' \u00b5L' || run22.teab !== 200) bad('AR22', 'the collection plate says ' + (coll && coll[2]) + ', the box ' + run22.teab); else ok();
   if (run22.dig !== run22.teab + run22.adds) bad('AR22', 'the digest box opens on ' + run22.dig + ' \u00b5L, TEAB + DTT + IAA + trypsin is ' + (run22.teab + run22.adds)); else ok();
-  if (run22.load < run22.dig * 10 / 9) bad('AR22', 'the load volume ' + run22.load + ' is under the acidified digest'); else ok();
+  if (run22.dig * 10 / 9 < 200 || run22.dig * 10 / 9 > 700) bad('AR22', 'the acidified digest (' + run22.dig + ' x 10 / 9) is outside the 200-700 uL a Sep-Pak well is loaded with'); else ok();
   if (!(run22.rev >= 8)) bad('AR22', 'runs made before the change are not told the protocol moved (revision ' + run22.rev + ')'); else ok();
   // a plate renumbered in the plate table is renumbered in the BindIt table and in the steps (the sheet moved the binding to Plate 2 in one table only)
   const plateOf = (rows, re) => { const r = rows.find(x => re.test(x[0])); return r ? (r[0].match(/Plates? (\d+(?:\u2013\d+)?)/) || [])[1] : null; };
@@ -879,7 +879,7 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
     'tk-n2': 24, 'tk-bead': 30, 'tk-nwash': 2, 'tk-washvol': 200, 'tk-ex2': 1.2,
     'tk-n3': 24, 'tk-wellvol': 400, 'tk-nrip': 4, 'tk-ndf': 1, 'tk-teab': 100, 'tk-ex3': 1.2,
     'tk-n4': 24, 'tk-beadvol': 100, 'tk-dttmm': 10, 'tk-iaamm': 20, 'tk-dttmg': 7.7, 'tk-iaamg': 9.3, 'tk-tryp': 5, 'tk-dttstock': 200, 'tk-iaastock': 100, 'tk-vialug': 100, 'tk-trypconc': 0.25, 'tk-ugin': 300, 'tk-ex4': 1.25,
-    'tk-n5': 24, 'tk-dig': 135, 'tk-load': 300, 'tk-acn': 200, 'tk-eq': 800, 'tk-w1': 800, 'tk-w2': 200, 'tk-elu': 400, 'tk-fa': 40, 'tk-ex5': 1.2 });
+    'tk-n5': 24, 'tk-dig': 135, 'tk-acn': 200, 'tk-eq': 800, 'tk-w1': 800, 'tk-w2': 200, 'tk-elu': 400, 'tk-fa': 40, 'tk-ex5': 1.2 });
   // 300 ug in 400 uL is 0.75 ug/uL; 400 + 100 uL kept = 500 uL, 375 ug, so 250 uL of a 1.5 ug/uL lysate
   num('lysate uL (0.75 x 500 / 1.5)', r, 'Lysate per sample', 250, 0.01);
   num('onto the beads uL', r, 'Onto the beads', 400, 0.01);
@@ -913,7 +913,6 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   if (!/1:240 on 300 µg/.test(r['Trypsin per well'] || '')) bad('AR22', 'the trypsin ratio is not 1:240 (300 ug / 1.25 ug): ' + r['Trypsin per well']); else ok();
   num('10% TFA uL (135 / 9)', r, '10% TFA into the digest', 15, 0.01);
   if (!/to 1% in 150 µL/.test(r['10% TFA into the digest'] || '')) bad('AR22', 'the acidified digest is not 135 + 15 = 150 uL: ' + r['10% TFA into the digest']); else ok();
-  num('top-up uL (300 - 150)', r, '1% TFA to bring it to the load volume', 150, 0.01);
   num('acetonitrile mL (200 x 24 x 1.2)', r, '100% acetonitrile to wet', 5.76, 0.006);
   num('0.1% TFA mL (1800 x 24 x 1.2)', r, '0.1% TFA (equilibrate', 51.84, 0.006);
   num('elution mL (400 x 24 x 1.2)', r, '50% acetonitrile / 0.1% TFA to elute', 11.52, 0.006);

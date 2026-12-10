@@ -7706,13 +7706,15 @@ function _wbFromTpl(tpl,setup){ var out=[];
 var PD_DEF={n:'',ex:1.1,'tk-ug':350,'tk-maxvol':350,'tk-inputul':100,'tk-bead':30,'tk-nwash':2,'tk-washvol':200,
   kf3:400,kf4:400,kf5:400,kf6:400,kf7:400,'tk-teab':200,
   'tk-dttmm':7,'tk-dttstock':100,'tk-dttmg':7.7,'tk-iaamm':14,'tk-iaastock':100,'tk-iaamg':9.3,'tk-tryp':25,'tk-vialug':100,'tk-trypconc':0.1,
-  'tk-load':350,'tk-acn':200,'tk-eq':800,'tk-w1':800,'tk-w2':200,'tk-elu':400,'tk-fa':40};
+  'tk-dig':'','tk-acn':200,'tk-eq':700,'tk-w1':700,'tk-w2':200,'tk-elu':400,'tk-fa':40};
+// The boxes the volume in each digestion well is made of: until it is typed (tk-dig), it is their sum.
+var PD_DIGEST=['tk-teab','tk-dttmm','tk-dttstock','tk-iaamm','tk-iaastock','tk-tryp'];
 var PD_GROUPS=[
   ['Lysate',[['tk-ug','Protein per sample (µg)'],['tk-maxvol','Lysate onto the beads (µL)'],['tk-inputul','Kept for western blots (µL)']]],
   ['Streptavidin beads',[['tk-bead','Bead slurry per sample (µL)'],['tk-nwash','Washes before use'],['tk-washvol','Binding/Wash Buffer per wash (µL)']]],
   ['On-bead reduction, alkylation and digestion',[['tk-dttmm','DTT, final (mM)'],['tk-dttstock','DTT stock to make (mM)'],['tk-dttmg','DTT per vial (mg)'],['tk-iaamm','IAA, final (mM)'],['tk-iaastock','IAA stock to make (mM)'],['tk-iaamg','IAA per vial (mg)'],
     ['tk-tryp','Trypsin solution per well (µL)'],['tk-vialug','Trypsin per vial (µg)'],['tk-trypconc','Trypsin stock to make (µg/µL)']]],
-  ['Acidify and desalt on a Sep-Pak tC18 plate',[['tk-acn','Acetonitrile to wet (µL)'],['tk-eq','0.1% TFA to equilibrate (µL)'],['tk-load','Sample to load (µL)'],['tk-w1','First wash (µL)'],['tk-w2','Second wash (µL)'],['tk-elu','Elution (µL)'],['tk-fa','5% formic acid per sample (µL)']]]];
+  ['Acidify and desalt on a Sep-Pak tC18 plate',[['tk-acn','Acetonitrile to wet (µL)'],['tk-dig','Volume in each well before the TFA (µL)'],['tk-eq','0.1% TFA to equilibrate (µL)'],['tk-w1','First wash (µL)'],['tk-w2','Second wash (µL)'],['tk-elu','Elution (µL)'],['tk-fa','5% formic acid per sample (µL)']]]];
 function _pdStages(e){ return (e&&e.blocks||[]).filter(function(b){ return (b.proto&&b.proto.pid==='turboid'); }); }
 function _pdAnchor(e){ var L=_pdStages(e); return L.filter(function(b){ return b.proto.stageId==='s1'; })[0]||L[0]||null; }
 function _pdNum(x){ if(x===''||x==null) return null; var n=+x; return isFinite(n)&&n>=0?n:null; }
@@ -7732,6 +7734,7 @@ function _pdVals(e){
     Object.keys(b.params||{}).forEach(function(k){ var m=/^\{(tk-[a-z0-9]+)\}$/.exec((P[k]||{}).calc||''); if(m&&!b.params[k].pd) take(m[1],b.params[k].value); }); });
   var T=_pdTyped(e); Object.keys(T).forEach(function(k){ v[k]=T[k]; });
   v['tk-beadvol']=v['tk-teab'];
+  if(_pdNum(v['tk-dig'])==null) v['tk-dig']=Math.round(_pdCalc(v).digest);
   var wells=0; expPlates(e).forEach(function(p){ wells+=_pdWells(p).length; });
   v.nAuto=wells||_pdNum((e.setup||{}).nSamples)||0;
   v.n=_pdNum(v.n)!=null&&v.n!==''?+v.n:v.nAuto;
@@ -7750,8 +7753,9 @@ function _pdCalc(v){
   o.dttVials=vials(o.dtt,o.dttVialUL); o.iaaVials=vials(o.iaa,o.iaaVialUL); o.trypVials=vials(v['tk-tryp'],o.trypVialUL);
   o.teab100=o.iaaVials*o.iaaVialUL+o.trypVials*o.trypVialUL;
   o.digest=v['tk-teab']+o.dtt+o.iaa+v['tk-tryp'];
-  o.acid=o.digest/9; o.acidified=o.digest+o.acid; o.topUp=v['tk-load']-o.acidified;
-  o.tfa10=o.acid*k; o.tfa1=Math.max(0,o.topUp)*k;
+  o.inWell=_pdNum(v['tk-dig'])!=null?+v['tk-dig']:o.digest;
+  o.acid=o.inWell/9; o.acidified=o.inWell+o.acid;   // 10% TFA to 1%: a ninth of what is in the well
+  o.tfa10=o.acid*k;
   o.acn=v['tk-acn']*k; o.tfa01=(v['tk-eq']+v['tk-w1']+v['tk-w2'])*k; o.elu=v['tk-elu']*k; o.fa=v['tk-fa']*k;
   o.bind=v['tk-maxvol']+v['tk-bead'];
   return o; }
@@ -7782,7 +7786,8 @@ function _pdMakeHtml(e,v){
   var warn=[];
   if(o.bind>400) warn.push('Plate 2 holds '+nfmt(o.bind)+' µL per well; the Deepwell 96/500 µL plate works to about 400 µL.');
   if(['kf3','kf4','kf5','kf6','kf7'].some(function(k){ return v[k]>400; })) warn.push('A wash plate is above 400 µL per well.');
-  if(o.topUp<-0.5) warn.push('The acidified digest is '+nfmt(Math.round(o.acidified))+' µL, more than the '+nfmt(v['tk-load'])+' µL to load.');
+  if(o.acidified<200||o.acidified>700) warn.push('The acidified digest is '+nfmt(Math.round(o.acidified))+' µL; a Sep-Pak well is loaded with 200 to 700 µL.');
+  if(Math.max(v['tk-eq'],v['tk-w1'],v['tk-w2'])>700) warn.push('A Sep-Pak well takes up to 700 µL.');
   return '<div class="cc-tblwrap"><table class="cc-tbl">'+rows('Pulldown and digestion',[
       ['Binding/Wash Buffer: 50 mM Tris-HCl pH 7.5 + 1% NP-40',_pdV(o.bw),'bead washes'],
       ['50 mM Tris-HCl + 0.5% NP-40',_pdV(o.np40),'Plates 3–5'],
@@ -7794,8 +7799,7 @@ function _pdMakeHtml(e,v){
       ['IAA, '+nfmt(v['tk-iaamg'])+' mg in '+nfmt(Math.round(o.iaaVialUL))+' µL 100 mM TEAB ('+nfmt(v['tk-iaastock'])+' mM)',vial(o.iaaVials),nfmt(Math.round(o.iaa))+' µL per well'],
       ['Trypsin, '+nfmt(v['tk-vialug'])+' µg in '+nfmt(Math.round(o.trypVialUL))+' µL 100 mM TEAB ('+nfmt(v['tk-trypconc'])+' µg/µL)',vial(o.trypVials),nfmt(v['tk-tryp'])+' µL per well']])
     +rows('Desalting',[
-      ['10% TFA',_pdV(o.tfa10),nfmt(Math.round(o.acid))+' µL into each digest'],
-      ['1% TFA',_pdV(o.tfa1),'to '+nfmt(v['tk-load'])+' µL per sample'],
+      ['10% TFA',_pdV(o.tfa10),nfmt(Math.round(o.acid*10)/10)+' µL into each digest'],
       ['100% acetonitrile',_pdV(o.acn),'wetting'],
       ['0.1% TFA',_pdV(o.tfa01),'equilibration and washes'],
       ['50% acetonitrile / 0.1% TFA',_pdV(o.elu),'elution'],
@@ -7915,10 +7919,11 @@ function pdPanelHtml(e){
 function _pdFollow(e){
   var T=_pdTyped(e), V=_pdVals(e), moved=[];
   var has=function(){ return Array.prototype.some.call(arguments,function(k){ return T[k]!=null; }); };
+  if(T['tk-dig']==null&&has.apply(null,PD_DIGEST)) T['tk-dig']=V['tk-dig'];
   _pdStages(e).forEach(function(b){ if(b.done) return;
     var was=_canonJSON([b.params||{},b.proto.body]), P=_paramKeys(b.proto.body), got={}, hit={};
     b.params=b.params||{};
-    Object.keys(P).forEach(function(k){ var q=P[k], expr=q.calc||(k==='loadVol'?'{tk-load}':''); if(!expr) return;
+    Object.keys(P).forEach(function(k){ var q=P[k], expr=q.calc; if(!expr) return;
       var uses=false;
       var x=String(expr).replace(/\{p\.([A-Za-z0-9_]+)\}/g,function(m,r){ if(hit[r]) uses=true; return '('+(got[r]!=null?got[r]:(P[r]||{}).value)+')'; })
         .replace(/\{([a-z0-9-]+)\}/g,function(m,id){ if(T[id]!=null) uses=true; return '('+V[id]+')'; });
@@ -7944,7 +7949,8 @@ function _pdArc(e,key){
   if(key==='n') ['tk-n','tk-n2','tk-n3','tk-n4','tk-n5'].forEach(function(k){ to[k]=V.n; });
   else if(key==='ex') ['tk-ex1','tk-ex2','tk-ex3','tk-ex4','tk-ex5'].forEach(function(k){ to[k]=V.ex; });
   else if(/^kf/.test(key)) to['tk-wellvol']=Math.max(V.kf3,V.kf4,V.kf5,V.kf6,V.kf7);
-  else { to[key]=V[key]; if(key==='tk-teab') to['tk-beadvol']=V[key]; if(key==='tk-ug') to['tk-ugin']=V[key]; }
+  else { to[key]=V[key]; if(key==='tk-teab') to['tk-beadvol']=V[key]; if(key==='tk-ug') to['tk-ugin']=V[key];
+    if(PD_DIGEST.indexOf(key)>=0) to['tk-dig']=V['tk-dig']; }
   return _pdStages(e).filter(function(b){
     if(b.done||!b.calc||b.calc.kind!=='archive'||b.calc.pid!=='turboid') return false;
     var I=b.calc.inputs||(b.calc.inputs={}); Object.keys(to).forEach(function(k){ I[k]=String(to[k]); }); return true; }); }
@@ -7958,7 +7964,7 @@ function pdUpd(eid,key,raw){
     var make=host.querySelector('[data-pdmake]'); if(make) make.innerHTML=_pdMakeHtml(e,v);
     Array.prototype.forEach.call(host.querySelectorAll('[data-pdt]'),function(s){ var k=s.getAttribute('data-pdt');
       s.textContent=k==='bind'?(nfmt(v['tk-maxvol']+v['tk-bead'])+' µL in each well'):k==='dig'?('about '+nfmt(Math.round(_pdCalc(v).digest))+' µL in each well'):_pdPlateTotal(v,k); });
-    Array.prototype.forEach.call(host.querySelectorAll('[data-pdk="'+key+'"]'),function(i){ if(i!==document.activeElement) i.value=v[key]; }); }
+    Array.prototype.forEach.call(host.querySelectorAll('[data-pdk="'+key+'"],[data-pdk="tk-dig"]'),function(i){ if(i!==document.activeElement) i.value=v[i.getAttribute('data-pdk')]; }); }
   steps.forEach(function(b){ var row=el('blk-'+b.id), pb=row&&row.querySelector('.pblk'); if(pb){ pb.outerHTML=protoBlockHtml(b,true); hydrateAtt(row); } });
   arc.forEach(function(b){ var w=document.querySelector('.blk-calc[data-calc="'+b.id+'"]'); if(!w) return;
     Array.prototype.forEach.call(w.querySelectorAll('[data-k]'),function(i){ var k=i.getAttribute('data-k'); if(b.calc.inputs[k]!=null) i.value=b.calc.inputs[k]; });
@@ -17319,7 +17325,7 @@ function setProtoParam(bId,key,field,raw){
   if(isNaN(n)){ delete b.params[key]; }
   else { b.params[key]=b.params[key]||{}; b.params[key][field]=n; }
   if(b.proto.pid==='turboid'&&!b.done&&field==='value'){
-    var q=_paramKeys(b.proto.body)[key]||{}, m=/^\{(tk-[a-z0-9]+)\}$/.exec(q.calc||(key==='loadVol'?'{tk-load}':''));
+    var q=_paramKeys(b.proto.body)[key]||{}, m=/^\{(tk-[a-z0-9]+)\}$/.exec(q.calc||'');
     var box=m?(m[1]==='tk-beadvol'?'tk-teab':m[1]):null;
     if(box&&PD_DEF[box]!==undefined){ _pdStore(f.exp,box,isNaN(n)?'':n); _pdArc(f.exp,box); _pdFollow(f.exp); } }
   refreshProtoHtml(b); f.exp.updated=Date.now(); save(); renderEditor();
