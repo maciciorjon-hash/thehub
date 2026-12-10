@@ -7124,8 +7124,10 @@ function _chainVols(e,run,idx){
     else { v=_chainStart(x,v); if(!VOL_TERMINAL[k]) v+=_blkAdds(x,v); }
     if(n===idx){ var a=VOL_TERMINAL[k]?(before+_blkAdds(x,before)):v; return {before:before,after:a}; } }
   return null; }
+// A suspension with no wells without ligand has nothing to set aside: that line is not drawn.
+function _noAside(html,vals){ return (vals&&vals.nMinus==='0 wells')?String(html).replace(/<li>(?:(?!<\/li>)[\s\S])*\{\{c\.volMinus\}\}(?:(?!<\/li>)[\s\S])*\{\{c\.nMinus\}\}(?:(?!<\/li>)[\s\S])*<\/li>/,''):html; }
 function fillCalc(html,b,e){ if(!html||html.indexOf('{{c.')<0) return html||'';
-  var vals=calcValuesChained(b,e)||{}; if(html.indexOf('{{c.wait}}')>=0) vals.wait=_waitVal(b,e);
+  var vals=calcValuesChained(b,e)||{}; if(html.indexOf('{{c.wait}}')>=0) vals.wait=_waitVal(b,e); html=_noAside(html,vals);
   // A value that has nothing to say ('' — "the untransfected wells…" on a plate that has none) is
   // drawn as nothing; the token stays in the text, so editing the step cannot write it away.
   return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ var v=vals[k];
@@ -7133,7 +7135,7 @@ function fillCalc(html,b,e){ if(!html||html.indexOf('{{c.')<0) return html||'';
 function _cvBlock(v){ return /^<(ul|table|img)\b/.test(String(v)); }
 // Plain text of the same, for the Methods paragraph, the index and any text export.
 function fillCalcText(html,b,e){ if(!html||html.indexOf('{{c.')<0) return html||'';
-  var vals=calcValuesChained(b,e)||{}; if(html.indexOf('{{c.wait}}')>=0) vals.wait=_waitVal(b,e); return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ var v=vals[k]; return v==null?'—':v; }); }
+  var vals=calcValuesChained(b,e)||{}; if(html.indexOf('{{c.wait}}')>=0) vals.wait=_waitVal(b,e); html=_noAside(html,vals); return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ var v=vals[k]; return v==null?'—':v; }); }
 // The same treatment for a {{setupField}}. The Designer showed the calculator's numbers rendered
 // and the setup's answers as raw "{{dmsoMax}}" in the same sentence, which is half a step: the
 // one box where you read the prose to decide whether it is right was the one that did not show
