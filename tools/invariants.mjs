@@ -3377,7 +3377,8 @@ async function suite(opts) {
       if (JSON.stringify(pl[0].wells) !== JSON.stringify(pl[1].wells)) bad('B61', 'same layout', 'the two plates do not carry the same wells');
       // the plate feeds what is made for both plates
       const nw = re => { const b = by(re); return b && b.calc && b.calc.inputs && (b.calc.inputs.nWells || b.calc.inputs.nPlates); };
-      if (nw(/Cell seeding/) !== 192 || nw(/AFC/) !== 192 || nw(/HiBiT Lytic/) !== 2) bad('B61', 'wells', 'seeding ' + nw(/Cell seeding/) + ', AFC ' + nw(/AFC/) + ', lytic plates ' + nw(/HiBiT Lytic/) + ' — expected 192 wells and 2 plates');
+      const lyI = (by(/HiBiT Lytic/) || { calc: { inputs: {} } }).calc.inputs, lyWells = +lyI.nWells > 0 ? +lyI.nWells : 96 * (+lyI.nPlates || 1);   // the read reagent counts the wells the map has (L48)
+      if (nw(/Cell seeding/) !== 192 || nw(/AFC/) !== 192 || lyWells !== 192) bad('B61', 'wells', 'seeding ' + nw(/Cell seeding/) + ', AFC ' + nw(/AFC/) + ', lytic ' + lyWells + ' wells — expected 192 wells in each');
       // a screen drawn the old way is untouched, and the geometry says 6 compounds a plate
       if (compoundsPerPlate({ format: '96', nPoints: 7, nReps: 2, seriesDown: 1 }) !== 6 || compoundsPerPlate({ format: '96', nPoints: 7, nReps: 2 }) !== 4) bad('B61', 'per plate', 'series down holds 12/replicates compounds, the bands 4');
       if (_autoLayout('HB', { format: '96', dosing: 'Manual (serial dilution)', seriesDown: true }).id !== 'drcols' || _autoLayout('HB', { format: '96', dosing: 'Manual (serial dilution)' }).id !== 'drbands') bad('B61', 'auto layout', 'seriesDown must pick drcols, and only it');

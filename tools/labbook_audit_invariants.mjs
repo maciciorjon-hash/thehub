@@ -65,7 +65,7 @@
 //   L7 an import is one undo step  Importing one experiment from a file is undone by one ⌘Z (the bundle had it; the single import did not)
 //   L37 a tick arrives on screen  What another device changes in the open entry is drawn at once (a caret in a text box holds it until it leaves), and a click
 //                                 before the first cloud read does not make this load's own rewording beat it.
-//   L34 the label is honest  Until the cloud notebook has been read, nothing says "Saved ✓": no answer or a refused read reads "Not synced" with a notice, it keeps retrying, and signed out says so.
+//   L34 the label is honest  Until the cloud notebook has been read, nothing says "Saved": no answer or a refused read reads "Not synced" with a notice, it keeps retrying, and signed out says so.
 //   L35 seeded plates      "# plates" typed on the seeding step reaches the readouts made from them there and then (10 seeded, 5 + 5 read; typed 4: 2 + 2),
 //                            key by key without drift; a readout typed by hand or ticked keeps its number; Edit setup afterwards keeps them
 //   L36 readout hours        A CellTiter-Glo readout's words (step, Methods, template) say the hour in its title, the setup's: after Rename step, Edit setup,
@@ -102,6 +102,13 @@
 //                           compound blocks in order and the plates the list needs are added with the same layout; it is stored where the experiment keeps it
 //                           (the setup's own question, else e.cpdList, never both); an older run's list opens prefilled from its plates; Apply on something
 //                           else does not re-place the names
+//   L48 the numbers follow what they come from  A concentration typed in Edit setup is the dilution of the step that makes it (TurboID doxycycline: 100 ng/mL from a 1 mg/mL stock is 1:10,000, not
+//                           the 1:33,333 of 30), a read reagent counts the wells the map has (HiBiT Lytic = the AFC step above it, 72 wells, not 2 plates of 96), a serial dilution takes the setup's
+//                           top concentration, factor and points, a minus sign in a number box is an empty box (no negative recipe), a reagent too small to pipette says how to dilute it, and no step
+//                           states an hour count it worked out itself. (the dox amount ignored its box under text that quoted it; the lytic was made for 192 wells; "-5" drew "-2,112 µL")
+//   L49 what is drawn reads        A search result's title and its second line are two lines (not one run-together word), the plate editor's active plate chip in Tape is legible (ink on ink was a black pill) and
+//                           its count and hint have a gap, a toast or the save pill never types a check mark, the report and the Methods sheet label Methods once, and no message sends the person to a menu
+//                           that is gone (Home, View → Backup). (SW_NB_SPARKNanoBRET…, an empty black chip, "Saved ✓", METHODS twice, "out of Home")
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -416,7 +423,7 @@ try {
     if (r.slow.txt !== 'Not synced' || r.slowEdit.txt !== 'Not synced') bad('L34', `no answer from the cloud: wanted "Not synced", got "${r.slow.txt}", after an edit "${r.slowEdit.txt}"`);
     if (r.denied.txt !== 'Not synced' || r.deniedEdit.txt !== 'Not synced' || !/refused/.test(r.denied.title)) bad('L34', `refused read: "${r.denied.txt}", after an edit "${r.deniedEdit.txt}" / "${r.denied.title}"`);
     if (!/Not synced/.test(r.slowNote) || !/Not synced/.test(r.deniedNote)) bad('L34', 'no notice that this device is not synced');
-    if (r.answered.txt !== 'Saved ✓' || /Not synced/.test(r.answeredNote)) bad('L34', `once the cloud answered: "${r.answered.txt}", notice "${r.answeredNote}"`);
+    if (r.answered.txt !== 'Saved' || /Not synced/.test(r.answeredNote)) bad('L34', `once the cloud answered: "${r.answered.txt}", notice "${r.answeredNote}"`);
     if (!r.retries) bad('L34', 'after many failed reads it stops trying');
     if (r.signedOut.txt !== 'Not signed in') bad('L34', `signed out: "${r.signedOut.txt}"`);
     errs.forEach(m => bad('L34', 'page error: ' + m)); await ctx.close();
@@ -1640,8 +1647,95 @@ try {
     if (r.tenth.length) bad('L47', 'a 10× is added as a tenth of the well volume, which leaves the dose at 91%: ' + r.tenth.join(', '));
     errs.forEach(m => bad('L47', 'page error: ' + m)); await ctx.close();
   }
+  // ── L48 — the numbers follow what they come from ──
+  if (run('L48')) {
+    counts.L48 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(() => {
+      const P = (LB.data.projects || []).find(p => (p.sections || []).length), S = P.sections[0];
+      const mk = (key, code) => { const tpl = LB.data.presets[key]; const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})));
+        const before = {}; Object.keys(LB.data.experiments).forEach(k => before[k] = 1);
+        buildExperimentFrom({ pid: P.id, sid: S.id, key, tpl, startDate: todayStr(), type: presetBase(key), title: tpl.title || key, code, setup: su, plate: true });
+        return Object.values(LB.data.experiments).filter(x => !before[x.id])[0]; };
+      const out = {};
+      // the dox box drives the dilution and the amount
+      const t = mk('PR_TURBOID', 'ZZ_L48A');
+      const dox = e => e.blocks.filter(b => /^Dox medium/.test(b.title)).map(b => ({ line: /bait/.test(b.title) ? 'bait' : 'ctrl', dil: Math.round(b.calc.inputs.dilution), ul: calcValuesOf(b, e).reagentUL }));
+      out.dox0 = dox(t);
+      openSetupEditor(t.id); ES_SETUP.doxNg = 100; ES_SETUP.doxCtrlNg = 50; applySetupEdit();
+      out.dox1 = dox(LB.data.experiments[t.id]);
+      // the read reagent counts the wells the AFC step above it counts
+      const sc = mk('HB_SPARK_SC1', 'ZZ_L48B');
+      const ly = sc.blocks.find(b => b.calc && b.calc.kind === 'lytic'), af = sc.blocks.find(b => b.calc && b.calc.kind === 'reagent' && /AFC/.test(b.title));
+      out.lytic = { wells: calcValuesOf(ly, sc).wells, afc: calcValuesOf(af, sc).nWells, buffer: calcValuesOf(ly, sc).bufferUL };
+      // a serial dilution takes the setup's answers
+      const se = LB.data.experiments[sc.id]; se.blocks.push({ id: 'ser48', title: 'Series', date: se.blocks[0].date, dayOffset: 0, html: '', calc: { kind: 'serial', inputs: calcDefaults('serial') } });
+      se.setup = Object.assign({}, se.setup, { topConc: 500, df: 2, nConc: 8 }); openSetupEditor(se.id); ES_SETUP.topConc = 250; ES_SETUP.df = 4; ES_SETUP.nConc = 6; applySetupEdit();
+      const si = LB.data.experiments[se.id].blocks.find(b => b.id === 'ser48').calc.inputs; out.serial = [si.topFinalNM, si.df, si.nPoints];
+      // a reagent too small to pipette says how to dilute it
+      out.pip = expCalcRecipe({ id: 'x48', calc: { kind: 'reagent', inputs: { name: 'Dox', diluent: 'Medium', perWellUL: 2000, nWells: 1, excess: 1, dilution: 100000 } } }).replace(/<[^>]+>/g, ' ');
+      // a worked-out hour count written into a step
+      out.hours = Object.keys(LB.data.presets).filter(k => /\(\d+ h after the /.test(JSON.stringify(LB.data.presets[k].blocks || [])));
+      return out; });
+    if (!r.dox0.every(d => d.dil === 33333) || !r.dox1.every(d => d.dil === (d.line === 'bait' ? 10000 : 20000))) bad('L48', 'the doxycycline dilution does not follow its concentration box: ' + JSON.stringify(r.dox1));
+    else if (+String(r.dox1[0].ul).replace(/[^\d.]/g, '') <= +String(r.dox0[0].ul).replace(/[^\d.]/g, '')) bad('L48', 'at 100 ng/mL the doxycycline amount is not larger than at 30: ' + r.dox0[0].ul + ' → ' + r.dox1[0].ul);
+    if (r.lytic.wells !== r.lytic.afc || r.lytic.wells !== '72 wells') bad('L48', `the HiBiT Lytic is made for ${r.lytic.wells} while the AFC step above it counts ${r.lytic.afc} (buffer ${r.lytic.buffer})`);
+    if (r.serial.join() !== '250,4,6') bad('L48', 'a serial dilution does not take the setup\'s top concentration, factor and points: ' + r.serial.join());
+    if (!/not a volume to pipette: dilute 1:/.test(r.pip)) bad('L48', 'a reagent of 0.02 µL says nothing about how to pipette it: ' + r.pip.slice(0, 160));
+    if (r.hours.length) bad('L48', 'a step quotes an hour count it worked out itself: ' + r.hours.join(', '));
+    // a minus sign is an empty box
+    const ids = await page.evaluate(() => { const P = (LB.data.projects || []).find(p => (p.sections || []).length), S = P.sections[0]; const key = 'HB_SPARK_SC1', tpl = LB.data.presets[key];
+      const before = {}; Object.keys(LB.data.experiments).forEach(k => before[k] = 1);
+      buildExperimentFrom({ pid: P.id, sid: S.id, key, tpl, startDate: todayStr(), type: presetBase(key), title: 'L48', code: 'ZZ_L48C', setup: Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {}))), plate: true });
+      const e = Object.values(LB.data.experiments).filter(x => !before[x.id])[0]; return { id: e.id, b: e.blocks.find(b => b.calc && b.calc.kind === 'seed').id }; });
+    await page.evaluate(id => openExp(id), ids.id); await page.waitForTimeout(700);
+    const box = page.locator(`.blk-calc[data-calc="${ids.b}"] input[data-k="volPerWell"]`).first();
+    await box.evaluate(n => { n.value = '-5'; n.dispatchEvent(new Event('input', { bubbles: true })); });
+    const m = await page.evaluate(([id, b]) => { const e = LB.data.experiments[id], k = e.blocks.find(x => x.id === b); return { v: k.calc.inputs.volPerWell, text: expCalcRecipe(k, e).replace(/<[^>]+>/g, ' ') }; }, [ids.id, ids.b]);
+    if (m.v !== '' || /-\d/.test(m.text)) bad('L48', `-5 in a volume box is stored as ${JSON.stringify(m.v)} and the recipe reads: ${m.text.slice(0, 120)}`);
+    errs.forEach(x => bad('L48', 'page error: ' + x)); await ctx.close();
+  }
+  // ── L49 — what is drawn reads ──
+  if (run('L49')) {
+    counts.L49 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const ids = await page.evaluate(`${SEED}`);
+    // search: title and second line on their own lines
+    await page.evaluate(() => openSpot()); await page.waitForTimeout(300);
+    await page.fill('#spot-in', 'SPARK'); await page.waitForTimeout(500);
+    const sp = await page.evaluate(() => { const m = document.querySelector('.spot-item .m .b'); if (!m) return null; const a = m.parentElement.querySelector('.a').getBoundingClientRect(), b = m.getBoundingClientRect(); return { aBottom: a.bottom, bTop: b.top, same: Math.abs(a.top - b.top) < 2 }; });
+    if (!sp) bad('L49', 'the search found no result with a second line to measure');
+    else if (sp.same || sp.bTop < sp.aBottom - 1) bad('L49', 'a search result\'s title and its second line run together on one line');
+    await page.evaluate(() => { try { spotClose(); } catch (e) {} document.querySelectorAll('#spot-back.open').forEach(x => x.classList.remove('open')); });
+    // the plate editor in Tape
+    await page.evaluate(() => { document.documentElement.setAttribute('data-skin', 'tape'); });
+    await page.evaluate(id => openPlateEditor('exp:' + id), ids.spark); await page.waitForTimeout(800);
+    const tp = await page.evaluate(() => {
+      const lum = c => { const m = c.match(/[\d.]+/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
+      const on = document.querySelector('.modal-t .pl-pchip.on'); let r = null;
+      if (on) { const cs = getComputedStyle(on), a = lum(cs.color), b = lum(cs.backgroundColor); r = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); }
+      const c = document.getElementById('pl-count'), h = document.querySelector('.modal-t .pl-hint'); let gap = null;
+      if (c && h && h.offsetParent && c.getBoundingClientRect().top < h.getBoundingClientRect().bottom && h.getBoundingClientRect().top < c.getBoundingClientRect().bottom) gap = h.getBoundingClientRect().left - c.getBoundingClientRect().right;
+      return { r, gap, has: !!on }; });
+    if (!tp.has) bad('L49', 'the plate editor has no active plate chip to check');
+    else if (tp.r < 4.5) bad('L49', `in Tape the active plate chip is ${tp.r.toFixed(1)}:1 (text on its own fill)`);
+    if (tp.gap != null && tp.gap < 6) bad('L49', `in Tape the well count and the hint touch (${Math.round(tp.gap)} px)`);
+    await page.evaluate(() => { document.documentElement.removeAttribute('data-skin'); closePlateEditor(); });
+    // the report and the Methods sheet say Methods once; no typed check marks; no pointer to a menu that is gone
+    const rp = await page.evaluate(id => { const e = LB.data.experiments[id], h = _pdExpHtml(e, pdfOpts()), m = buildMethodsDoc(e);
+      const n = (t, re) => (t.match(re) || []).length;
+      return { rep: n(h, />Methods</g), repH: n(h, /pub-h">Methods</g), sheet: n(m, /(?:pd-kicker|pub-h)">Methods</g) }; }, ids.spark);
+    if (rp.rep !== 1 || rp.repH) bad('L49', `the report labels Methods ${rp.rep} time(s) (${rp.repH} inside the paragraph)`);
+    if (rp.sheet !== 1) bad('L49', `the Methods sheet labels Methods ${rp.sheet} times`);
+    const src = await (await page.request.get(base)).text();
+    const ticks = [...src.matchAll(/(?:toast|lbAlert)\([^\n]{0,200}✓|textContent=['"][^'"\n]*✓/g)].map(m => m[0].slice(0, 60));
+    if (ticks.length) bad('L49', 'a message types a check mark: ' + ticks.join(' | '));
+    const gone = [...src.matchAll(/(?:toast|lbAlert)\([^\n]{0,200}(?:out of Home|back in Home|View → (?:Backup|Restore))/g)].map(m => m[0].slice(0, 60));
+    if (gone.length) bad('L49', 'a message sends the person to a place that is gone: ' + gone.join(' | '));
+    errs.forEach(x => bad('L49', 'page error: ' + x)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

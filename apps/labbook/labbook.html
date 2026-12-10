@@ -1208,9 +1208,9 @@ html.lb-loading body > *{visibility:hidden;}
 .spot-item{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:var(--r-2);cursor:pointer;color:var(--text2);}
 .spot-item.sel,.spot-item:hover{background:var(--surface2);color:var(--text);}
 .spot-item .ic{width:22px;height:22px;border-radius:var(--r-1);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:var(--fs-2);color:#fff;font-weight:700;}
-.spot-item .m{flex:1;overflow:hidden;}
-.spot-item .m .a{font-size:var(--fs-4);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.spot-item .m .b{font-size:var(--fs-2);color:var(--text3);}
+.spot-item .m{flex:1;overflow:hidden;min-width:0;}
+.spot-item .m .a{display:block;font-size:var(--fs-4);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.spot-item .m .b{display:block;font-size:var(--fs-2);color:var(--text3);}
 .spot-item .k{font-size:var(--fs-3);color:var(--text3);font-family:var(--sans);}
 #spot-hint{padding:9px 14px;font-size:var(--fs-3);color:var(--text2);border-bottom:1px solid var(--border);background:var(--surface2);}
 .spot-empty{padding:26px;text-align:center;color:var(--text3);font-size:var(--fs-4);}
@@ -4984,6 +4984,8 @@ var PrintKit = (function(){
   padding:2px 14px!important; border:0!important; border-radius:0!important; clip-path:var(--torn); rotate:-.7deg;
 }
 :root[data-skin="tape"] :is(.app-name,.rs-title,.hk-title,.card-hdr,.card h3,.exh-title,.exp-sec-t,.detail-header h2,.result-card-hdr,.ld-title,.hub-title,.chart-half-title,.empty-title,.modal-t,.proto-section) *{color:var(--ink)!important;}
+:root[data-skin="tape"] .modal-t .pl-pchip.on{color:var(--on-accent)!important;}
+:root[data-skin="tape"] .modal-t :is(.pl-count,.pl-hint){margin-left:12px;}
 :root[data-skin="tape"] .hub-title{padding:4px 26px 8px!important;rotate:-1.6deg;}
 :root[data-skin="tape"] .ld-title{padding:2px 20px 5px!important;}
 /* the open tab is a strip of tape */
@@ -5101,7 +5103,7 @@ var PrintKit = (function(){
     <div class="es-main">
       <div class="es-form">
         <div class="es-formhd"><span class="es-ft">Questions</span>
-          <span class="es-fh">Taken out, added or changed here, they change for this run only.</span>
+          <span class="es-fh">Changes here apply to this run only.</span>
           <button type="button" class="lean-tog q-add" onclick="qParamDlg('es')">+ Add a parameter</button></div>
         <div id="es-fields"></div>
       </div>
@@ -5766,8 +5768,8 @@ var EXTRA_PRESET_SEED={
      pub:'At 3 h the PROTAC was added to columns 7&ndash;12 as a series at {{c.fold}} ({{c.addUL}} per well) and the vehicle to columns 1&ndash;6, all made in {{c.diluent}} holding the OA at the concentration of the well so that it was not diluted.',
      html:'<ol><li>At 3 h take the plate out of the reader (keep it warm) and prepare at {{c.fold}} in {{c.diluent}}: the PROTAC series as on the plate map, {{c.seriesText}}</li><li>Make each tube in {{c.diluent}} with OA at the concentration of its wells (high, low or none).</li><li>Add {{c.addUL}} per well: the PROTAC series to columns 7&ndash;12 (DMSO matched in row H) and the same medium with the vehicle only to columns 1&ndash;6 ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li><li>Back into the reader straight away; note how long the plate was out.</li></ol>'},
     {d:2,title:'Kinetic read — after the PROTAC',
-     pub:'The read continued at 37 &deg;C every {{intervalMin}} min to {{runMin}} min in all (15 h after the PROTAC). Traces were normalised to the pre-read and to the vehicle control.',
-     html:'<ol><li>Resume the kinetic read at 37 &deg;C, every {{intervalMin}} min, to {{runMin}} min in all (15 h after the PROTAC).</li></ol>'}]},
+     pub:'The read continued at 37 &deg;C every {{intervalMin}} min to {{runMin}} min in all. Traces were normalised to the pre-read and to the vehicle control.',
+     html:'<ol><li>Resume the kinetic read at 37 &deg;C, every {{intervalMin}} min, to {{runMin}} min in all.</li></ol>'}]},
   // AlphaLISA SureFire Ultra on one 384-well plate, as Jon runs it (Zher Yin's in-house protocol, Archive `alphalisa`,
   // In house tab): cells seeded, compound the next day, lysed and read in the same plate with no lysate transfer. It is
   // written here in the notebook's own shape — one step per thing done, a calculator for every mix, the plate drawn —
@@ -5845,7 +5847,7 @@ function _hbSparkRead(rd){
     pub:'Viability was multiplexed with the HiBiT read: the medium was aspirated and {{c.perWell}} per well of PBS containing the AFC fluorescent reagent at {{afcUM}} &micro;M was added and incubated for 30 min at 37 &deg;C.',
     html:'<ol><li>Make the AFC reagent: {{c.reagentUL}} {{c.name}} ({{c.dilution}}) + {{c.diluentUL}} {{c.diluent}} = {{c.total}} ({{afcUM}} &micro;M; {{c.perWell}} per well for {{c.nWells}}).</li><li>Aspirate the medium from the cells and add {{c.perWell}} per well.</li><li>Incubate 30 min at 37 &deg;C.</li></ol>'},
     {d:rd,title:'HiBiT Lytic + read',w:10,
-    calc:{kind:'lytic',inputs:{format:'96',nPlates:2,cellVolPerWell:50,ratio:1,lgbitDil:100,subDil:50,excess:1.2}},
+    calc:{kind:'lytic',inputs:{format:'96',nPlates:2,nWells:144,cellVolPerWell:50,ratio:1,lgbitDil:100,subDil:50,excess:1.2}},
     pub:'HiBiT-tagged protein levels were quantified with the Nano-Glo HiBiT Lytic assay (Promega): lytic reagent containing LgBiT at {{c.lgbitDil}} and substrate at {{c.substrateDil}} was added on top of the AFC reagent at equal volume, the plates shaken at 300 rpm for 1 min and, after 10 min at room temperature, AFC fluorescence (405 nm excitation, 495&ndash;505 nm emission) and luminescence (0.3 s per well) were read on a GloMax Discover. Luminescence, fluorescence and their ratio were each normalised to the vehicle control and fitted with a four-parameter logistic model to give DC&#8325;&#8320; and D<sub>max</sub>.',
     html:'<ol><li>Make up the reagent: {{c.bufferUL}} Nano-Glo HiBiT Lytic Buffer + {{c.lgbitUL}} LgBiT ({{c.lgbitDil}}) + {{c.substrateUL}} substrate ({{c.substrateDil}}). Mix gently &mdash; do not vortex.</li><li>Add {{c.addPerWell}} per well on top of the AFC reagent, without aspirating ({{c.ratio}} reagent : cells).</li><li>Shake at 300 rpm for 1 min, then 10 min at room temperature.</li><li>Read on the GloMax Discover, protocol HiBiT + FLUO: fluorescence (AFC, 405 nm excitation, 495&ndash;505 nm emission), then luminescence 0.3 s; save the data.</li></ol><p><b>Results</b></p><p></p>'}
   ];
@@ -6068,19 +6070,19 @@ EXTRA_PRESET_SEED.PR_TURBOID={name:'TurboID_Proteomics',baseType:'PR',
      pub:'The {{baitLine}} wells without doxycycline were washed once with PBS and given {{c.perWell}} of {{c.diluent}}.',
      html:'<ol><li>Wash the {{c.wells}} of the bait line without dox once with PBS, as on the plate map.</li><li>Replace the PBS with {{c.perWell}} of {{c.diluent}} ({{c.total}} for {{c.wells}}).</li></ol>'},
     {d:1,title:'Dox medium, bait line, normal DMEM',
-     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'DMEM + tet-free FBS',dilution:33333.333333333336,perWellUL:2000,nWells:12,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true}},
+     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'DMEM + tet-free FBS',dilution:33333.333333333336,perWellUL:2000,nWells:12,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true},setupMap:{dilution:['doxNg',1000000,'inv']}},
      pub:'The {{baitLine}} wells were washed once with PBS and given {{c.perWell}} of {{c.diluent}} containing doxycycline at {{doxNg}} ng/mL.',
      html:'<ol><li>Make the 1&times; doxycycline medium ({{doxNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} of the bait line that take normal medium with dox once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each.</li></ol>'},
     {d:1,title:'Dox medium, bait line, Cys Low DMEM',
-     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'Cys Low DMEM + tet-free FBS (Met and Gln re-supplemented)',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true}},
+     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'Cys Low DMEM + tet-free FBS (Met and Gln re-supplemented)',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true},setupMap:{dilution:['doxNg',1000000,'inv']}},
      pub:'The {{baitLine}} wells in Cys Low medium were washed once with PBS and given {{c.perWell}} of {{c.diluent}} containing doxycycline at {{doxNg}} ng/mL.',
      html:'<ol><li>Make the 1&times; doxycycline medium ({{doxNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} of the bait line in Cys Low medium once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each.</li></ol>'},
     {d:1,title:'Dox medium, control line, normal DMEM',
-     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'DMEM + tet-free FBS',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true}},
+     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'DMEM + tet-free FBS',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true},setupMap:{dilution:['doxCtrlNg',1000000,'inv']}},
      pub:'The {{ctrlLine}} wells were washed once with PBS and given {{c.perWell}} of {{c.diluent}} containing doxycycline at {{doxCtrlNg}} ng/mL.',
      html:'<ol><li>Make the 1&times; doxycycline medium ({{doxCtrlNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} of the control line that take normal medium once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each.</li></ol>'},
     {d:1,title:'Dox medium, control line, Cys Low DMEM',w:900,
-     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'Cys Low DMEM + tet-free FBS (Met and Gln re-supplemented)',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true}},
+     calc:{kind:'reagent',inputs:{name:'doxycycline',diluent:'Cys Low DMEM + tet-free FBS (Met and Gln re-supplemented)',dilution:33333.333333333336,perWellUL:2000,nWells:8,excess:1.1,replace:true,wellVolUL:2000},own:{nWells:true},setupMap:{dilution:['doxCtrlNg',1000000,'inv']}},
      pub:'The {{ctrlLine}} wells in Cys Low medium were washed once with PBS and given {{c.perWell}} of {{c.diluent}} containing doxycycline at {{doxCtrlNg}} ng/mL, and all the plates were incubated overnight (about {{doxH}} h) at 37 &deg;C, 5% CO&#8322;.',
      html:'<ol><li>Make the 1&times; doxycycline medium ({{doxCtrlNg}} ng/mL): add {{c.reagentUL}} of {{c.name}} ({{c.dilution}}) to {{c.diluentUL}} of {{c.diluent}} ({{c.total}}: {{c.perWell}} per well for {{c.nWells}}).</li><li>Wash the {{c.nWells}} of the control line in Cys Low medium once with PBS, as on the plate map, and add {{c.perWell}} of the dox medium to each.</li><li>Incubate overnight, about {{doxH}} h, at 37 &deg;C, 5% CO&#8322;.</li></ol>'},
     {d:2,title:'MLN4924 (DMSO in the other wells)',w:180,
@@ -6562,7 +6564,7 @@ function _applySetupGates(type,setup,blocks,prevSetup,presetKey,anchor){
     var nx=blocks[blocks.indexOf(o)+1]; o.waitSameDay=!!(o.waitMin&&nx&&(+nx.dayOffset||0)===off0);
     sync();
   }); }
-var SETUP_CALC_MAP={lds:{nWells:'nSamples'}, rtxmix:{ngPerWell:'dnaNg',fugeneRatio:'fugeneRatio',nWells:'nWells'}, spike:{nWells:'nSamples'}, mixparts:{nWells:'nSamples'}, seed:{nWells:'nSamples',volPerWell:'volPerWell'}, nbsusp:{volPerWell:'volPerWell'},
+var SETUP_CALC_MAP={serial:{topFinalNM:'topConc',df:'df',nPoints:'nConc',nCompounds:'nCompounds'}, lds:{nWells:'nSamples'}, rtxmix:{ngPerWell:'dnaNg',fugeneRatio:'fugeneRatio',nWells:'nWells'}, spike:{nWells:'nSamples'}, mixparts:{nWells:'nSamples'}, seed:{nWells:'nSamples',volPerWell:'volPerWell'}, nbsusp:{volPerWell:'volPerWell'},
   echo:{nCompounds:'nCompounds',nConc:'nConc',nReps:'nReps',dmsoMax:'dmsoMax',topConc:'topConc',df:'df'}};
 // The read is as many days after the compound as the setup's hours say. "Treatment (h)" planted the wait and nothing else, so a
 // 6 h treatment still read the plate the next day (the preset's own Day 2) and the chip said "6 h → tomorrow" (Jon, 2026-11-18,
@@ -6653,8 +6655,8 @@ function applySetupToBlocks(type,setup,blocks,prevSetup,presetKey,basis){
       if(b.calc.kind==='mixparts'&&I.partsTpl!=null&&!_own2('parts')) I.parts=String(fillSetup(I.partsTpl,setup)).replace(/&micro;/g,'µ');
       // The ISRIB stock is the setup's too (mM there, µM in the calculator).
       // A step can name the setup fields that feed its own boxes ({finalUM:'isribUM', stockUM:['isribStockMM',1000]}: the field, then a factor, mM there and µM here).
-      if(b.calc.setupMap) Object.keys(b.calc.setupMap).forEach(function(ik){ var m=b.calc.setupMap[ik], sv=setup[[].concat(m)[0]], f=Array.isArray(m)?m[1]:1;
-        if(chg([].concat(m)[0])&&sv!=null&&sv!==''&&isFinite(+sv)&&I[ik]!==undefined&&!_own2(ik)) I[ik]=+sv*f; });
+      if(b.calc.setupMap) Object.keys(b.calc.setupMap).forEach(function(ik){ var m=b.calc.setupMap[ik], sv=setup[[].concat(m)[0]], f=Array.isArray(m)?m[1]:1, inv=Array.isArray(m)&&m[2]==='inv';
+        if(chg([].concat(m)[0])&&sv!=null&&sv!==''&&isFinite(+sv)&&(!inv||+sv>0)&&I[ik]!==undefined&&!_own2(ik)) I[ik]=inv?f/+sv:+sv*f; });
       // A run said to be N plates of a format has N × that many wells, until a plate map says otherwise.
       if((chg('nPlates')||chg('format'))&&setup.nPlates!=null&&setup.nSamples==null&&fmt&&PLATE_FED[b.calc.kind]&&I.nWells!=null&&!_own2('nWells')&&(b.calc.kind!=='reagent'||+I.perWellUL>0)) I.nWells=wellsOf(fmt)*(+setup.nPlates||1);
       if(chg('nPlates')&&setup.nPlates!=null&&I.nPlates!=null&&!_own('nPlates')){
@@ -6699,6 +6701,8 @@ function applySetupToBlocks(type,setup,blocks,prevSetup,presetKey,basis){
 // ── Live prep calculators (connected + editable) ──
 var WELLSMAP={'6':6,'12':12,'24':24,'48':48,'96':96,'384':384};
 function wellsOf(f){ return WELLSMAP[String(f)]||96; }
+// The wells a read reagent is made for: the count a step carries (the plate map's, while it follows the map), else the plates of the format.
+function _lyWells(v){ return (+v.nWells>0)?+v.nWells:wellsOf(v.format)*(+v.nPlates||1); }
 var CELL_LINES=[
   // cpw is per well **in cpwFmt**, and it has to say which: on its own it is a number that means
   // three different densities depending on the plate it lands in. See lineCells().
@@ -6780,7 +6784,8 @@ var CALC_KINDS={
     {k:'volPerWell',t:'num',lbl:'Vol / well (µL)'},{k:'format',t:'format',lbl:'Plate',show:function(I){ return !(+I.nWells>0); }},
     {k:'nPlates',t:'num',lbl:'# plates',show:function(I){ return !(+I.nWells>0); }},{k:'nWells',t:'num',lbl:'# wells seeded',show:function(I){ return I.nWells!=null; }},{k:'excess',t:'num',lbl:'Excess ×',step:'0.05'}],
     defaults:{cellLine:'HEK293',cellsPerWell:3000,volPerWell:30,format:'384',nPlates:1,excess:1.5},
-    compute:function(v){ v=_calcEff(v,{nPlates:1,excess:1}); var wells=_seedWells(v); var dens=(+v.cellsPerWell)/(+v.volPerWell)/1000; var totUL=(+v.volPerWell)*wells*v.excess; var cells=dens*(totUL/1000);
+    compute:function(v){ if(!(+v.cellsPerWell>0)||!(+v.volPerWell>0)) return '<b>Cell seeding</b> &mdash; enter the cells per well and the volume per well.';
+      v=_calcEff(v,{nPlates:1,excess:1}); var wells=_seedWells(v); var dens=(+v.cellsPerWell)/(+v.volPerWell)/1000; var totUL=(+v.volPerWell)*wells*v.excess; var cells=dens*(totUL/1000);
       return '<b>Prepare</b> '+nfmt(dens)+' M/mL &mdash; '+mlfmt(totUL)+' total'+_ovxL(v.excess)+' ('+nfmt(cells)+' M cells). <b>Seed</b> '+nfmt(v.volPerWell)+' µL/well → '+nfmt(v.cellsPerWell)+' cells/well &middot; '+(+v.nWells>0?'':nfmt(v.nPlates)+'× '+esc(String(v.format))+'-well ')+'('+wells+' wells).'
         +seedPlausibility(v, _SEED_FIX_CALL)+_subNote(v,{nPlates:'# plates',excess:'Excess ×'}); } },
   // ── NanoBRET reverse transfection, per DNA condition ────────────────────────────────────
@@ -6899,11 +6904,11 @@ var CALC_KINDS={
       wellVolUL:111.1,stockUM:10000,nCompounds:3,diluent:'Opti-MEM'},
     compute:function(v){ return serialRecipe(v); } },
   lytic:{ label:'HiBiT Lytic reagent', fields:[
-    {k:'format',t:'format',lbl:'Plate'},{k:'nPlates',t:'num',lbl:'# plates'},
+    {k:'format',t:'format',lbl:'Plate'},{k:'nPlates',t:'num',lbl:'# plates'},{k:'nWells',t:'num',lbl:'# wells (blank: all plates)'},
     {k:'cellVolPerWell',t:'num',lbl:'Cell vol/well (µL)'},{k:'ratio',t:'num',lbl:'Reagent 1:X cell'},
     {k:'lgbitDil',t:'num',lbl:'LgBiT 1:X'},{k:'subDil',t:'num',lbl:'Substrate 1:X'},{k:'excess',t:'num',lbl:'Excess ×',step:'0.05'}],
     defaults:{format:'384',nPlates:1,cellVolPerWell:30,ratio:2,lgbitDil:100,subDil:50,excess:1.1},
-    compute:function(v){ v=_calcEff(v,{nPlates:1,ratio:2,lgbitDil:100,subDil:50,excess:1}); var wells=wellsOf(v.format)*v.nPlates; var rvol=(+v.cellVolPerWell)/v.ratio; var tot=rvol*wells*v.excess; var lg=tot/v.lgbitDil, su=tot/v.subDil;
+    compute:function(v){ v=_calcEff(v,{nPlates:1,ratio:2,lgbitDil:100,subDil:50,excess:1}); var wells=_lyWells(v); var rvol=(+v.cellVolPerWell)/v.ratio; var tot=rvol*wells*v.excess; var lg=tot/v.lgbitDil, su=tot/v.subDil;
       return '<b>HiBiT Lytic reagent</b> &mdash; Buffer '+nfmt(tot)+' µL'+_ovxL(v.excess)+' + LgBiT (1:'+nfmt(v.lgbitDil)+') '+nfmt(lg)+' µL + Substrate (1:'+nfmt(v.subDil)+') '+nfmt(su)+' µL. Mix gently, do not vortex.<br><b>Add</b> '+nfmt(rvol)+' µL/well (1:'+nfmt(v.ratio)+' reagent:cell) &middot; shake 300 rpm ×1 min &middot; RT 10 min &middot; read.'+_subNote(v,{nPlates:'# plates',ratio:'Reagent 1:X cell',lgbitDil:'LgBiT 1:X',subDil:'Substrate 1:X',excess:'Excess ×'}); } },
   ctg:{ label:'CellTiter-Glo reagent', fields:[
     {k:'format',t:'format',lbl:'Plate'},{k:'nPlates',t:'num',lbl:'# plates'},
@@ -6955,6 +6960,7 @@ var CALC_KINDS={
       return '<b>Prepare '+esc(v.name||'reagent')+'</b> &mdash; '+nfmt(r)+' µL '+esc(v.name||'reagent')+' (1:'+nfmt(dil)+') + '+nfmt(d)+' µL '+esc(v.diluent||'diluent')+' = '+nfmt(tot)+' µL total.'
         +(T.perWell?('<div class="cc-note">'+nfmt(T.perWell)+' µL per well × '+nfmt(T.n)+' well'+(T.n===1?'':'s')+_ovxL(T.ex)
           +(v.replace?(' — in place of the medium, '+nfmt(T.perWell)+' µL per well.'):vw>0?(' — onto the '+nfmt(vw)+' µL already there, '+nfmt(vw+T.perWell)+' µL per well.'):'.')+'</div>'):'')
+        +(function(){ var ph=_pipHint(r,v.minVolUL); return ph?('<div class="cc-warn">'+nfmt(r)+' µL of '+esc(v.name||'reagent')+' is not a volume to pipette: '+ph.txt+'.</div>'):''; })()
         +_subNote(v,{dilution:'Dilution 1:X'}); } },
   // ── A working solution made of several stocks, given as µL of each per mL ─────────────────
   // "Oligomycin 0.8 µL/mL, antimycin A 1.0 µL/mL" is how an OA mix is written down, and it is
@@ -7052,7 +7058,7 @@ var CALC_VALUES={
     var topI=topF*X, T=df>1?keep/(df-1):0, first=keep+T, d1=stockNM>0?(stockNM/topI):0, vs=d1>0?(first/d1):0, wv=+v.wellVolUL||0, addUL=(X>1&&wv>0)?(wv/(X-1)):0;
     var pts=[]; for(var i=0;i<np;i++) pts.push(_fmtConc(topF/Math.pow(df,i)));
     return {name:String(v.name||'compounds'), nPoints:nfmt(np), df:nfmt(df)+'-fold', top:_fmtConc(topF), bottom:pts[np-1], topTube:_fmtConc(topI), fold:nfmt(X)+'×', stockUL:nfmt(vs)+' µL', firstDiluentUL:nfmt(first-vs)+' µL', firstVol:nfmt(first)+' µL', keepUL:nfmt(keep)+' µL', transferUL:nfmt(T)+' µL', diluent:String(v.diluent||'medium'), series:pts.join(' · '), addUL:nfmt(addUL)+' µL', wellVol:nfmt(wv)+' µL', newVol:nfmt(wv+addUL)+' µL', nCompounds:nfmt(nc), stockConc:stockNM>0?_fmtConc(stockNM):'—', dilution:d1>0?('1:'+nfmt(d1)):'—'}; },
-  lytic:function(v){ v=_calcEff(v,{nPlates:1,ratio:2,lgbitDil:100,subDil:50,excess:1}); var wells=wellsOf(v.format)*v.nPlates; var rvol=(+v.cellVolPerWell)/v.ratio; var tot=rvol*wells*v.excess; var lg=tot/v.lgbitDil, su=tot/v.subDil;
+  lytic:function(v){ v=_calcEff(v,{nPlates:1,ratio:2,lgbitDil:100,subDil:50,excess:1}); var wells=_lyWells(v); var rvol=(+v.cellVolPerWell)/v.ratio; var tot=rvol*wells*v.excess; var lg=tot/v.lgbitDil, su=tot/v.subDil;
     return {bufferUL:nfmt(tot)+' µL', lgbitUL:nfmt(lg)+' µL', lgbitDil:'1:'+nfmt(v.lgbitDil), substrateUL:nfmt(su)+' µL', substrateDil:'1:'+nfmt(v.subDil), addPerWell:nfmt(rvol)+' µL', ratio:'1:'+nfmt(v.ratio), wells:nfmt(wells)+' wells', nPlates:nfmt(v.nPlates), format:String(v.format||'')+'-well'}; },
   ctg:function(v){ v=_calcEff(v,{nPlates:1,excess:1}); var wells=wellsOf(v.format)*v.nPlates; var tot=(+v.volPerWell)*wells*v.excess;
     return {addPerWell:nfmt(v.volPerWell)+' µL', total:mlfmt(tot), wells:nfmt(wells)+' wells', nPlates:nfmt(v.nPlates), format:String(v.format||'')+'-well'}; },
@@ -8307,7 +8313,7 @@ function calcUpd(id,key){ var b=_blkById(id); if(!b||!b.calc) return; var wrap=d
   var _compWas=!!b.calc.inputs.compOn;
   var _arcWas=(b.calc.kind==='archive'&&b.calc.pid==='turboid'&&!b.done)?JSON.parse(JSON.stringify(b.calc.inputs)):null;
   wrap.querySelectorAll('[data-k]').forEach(function(n){ var k=n.getAttribute('data-k'); var val=n.value;
-    b.calc.inputs[k]=(n.type==='checkbox')?n.checked:((n.type==='number')?(val===''?'':parseFloat(val)):val); });
+    b.calc.inputs[k]=(n.type==='checkbox')?n.checked:((n.type==='number')?(val===''?'':(parseFloat(val)<0?'':parseFloat(val))):val); });   // every number box is min 0: a minus sign is an empty box, not a negative recipe
   // The competitor's boxes are drawn only while it is on, so switching it on or off redraws the
   // panel; the first time, they start at the values this assay uses rather than empty.
   if(b.calc.kind==='nbtx' && key==='compOn' && _compWas!==!!b.calc.inputs.compOn){
@@ -10657,7 +10663,7 @@ function plateConditionCounts(e){
 // 84 wells" follows the map as you paint it, until you type over the number (b.calc.own) or the step
 // is ticked (what was pipetted is what the step says). The plan moves with it, so following the map
 // is not a deviation from the plan — the map IS the plan.
-var PLATE_FED={spike:['nWells'], rtxmix:['nWells'], reagent:['nWells'], mixparts:['nWells'], seed:['nWells'], lds:['nWells']};
+var PLATE_FED={spike:['nWells'], rtxmix:['nWells'], reagent:['nWells'], mixparts:['nWells'], seed:['nWells'], lds:['nWells'], lytic:['nWells']};
 function plateDosedWells(e,any,line){ var n=0;
   expPlates(e).filter(function(p){ return !line||_sameLine(plateLine(p),line); }).forEach(function(p){ Object.keys(p.wells||{}).forEach(function(k){ var w=p.wells[k]; if(w&&w.typeId&&w.typeId!=='blank'&&(any||w.conc)) n++; }); });
   return n; }
@@ -10676,7 +10682,9 @@ function plateWellsFor(e,b){ var k=b&&b.calc&&b.calc.kind; if(!PLATE_FED[k]||!e)
   // no-reagent control: a read of "no substrate" is a well that never got it.
   else if(k==='reagent'){ if(!(+(b.calc.inputs&&b.calc.inputs.perWellUL)>0)) return null; n=plateReagentWells(e); }
   // A solution counted per well or sample is made for every well that holds something.
-  else if(k==='mixparts'||k==='seed'||k==='lds'){ if(!(+(b.calc.inputs&&b.calc.inputs.nWells)>0)) return null; n=plateDosedWells(e,true,b.line); }   // a seeding counts its wells too, when the step has a count (not N plates of a format)
+  else if(k==='mixparts'||k==='seed'||k==='lds'){ if(!(+(b.calc.inputs&&b.calc.inputs.nWells)>0)) return null; n=plateDosedWells(e,true,b.line); }
+  // A read reagent is made for the wells it is added to; a lytic step that counts plates, not wells, is not the map's to change.
+  else if(k==='lytic'){ if(!(+(b.calc.inputs&&b.calc.inputs.nWells)>0)) return null; n=plateReagentWells(e); }   // a seeding counts its wells too, when the step has a count (not N plates of a format)
   return n>0?n:null; }
 // A number typed over the plan is the number that run used: either the box said so (own) or it no
 // longer equals what the plan last planted (the same test the setup's own values pass).
@@ -13431,9 +13439,10 @@ function _plFeedsHtml(){ var e=_plExp(); if(!e) return '';
   var L=expPlateList(e), wells=0; L.forEach(function(x){ wells+=plateCount(x.p); });
   var rows=[];
   (e.blocks||[]).forEach(function(b){ if(!b.calc||!b.calc.inputs) return; var k=b.calc.kind;
-    if(['nbtx','nbsusp','rtxmix','spike','reagent','mixparts','seed'].indexOf(k)<0) return;
+    if(['nbtx','nbsusp','rtxmix','spike','reagent','mixparts','seed','lytic'].indexOf(k)<0) return;
     if((k==='mixparts'||k==='seed')&&!(+b.calc.inputs.nWells>0)) return;
     if(k==='reagent'&&!(+b.calc.inputs.perWellUL>0)) return;   // a total typed for one plate does not follow the map
+    if(k==='lytic'&&!(+b.calc.inputs.nWells>0)) return;
     var v=calcValuesOf(b,e); if(!v) return;
     var line=(k==='nbtx')?(v.wells+' · '+v.nMixes)
       :(k==='nbsusp')?(v.cellsTotal+' · '+v.volTotal)
@@ -13441,6 +13450,7 @@ function _plFeedsHtml(){ var e=_plExp(); if(!e) return '';
       :(k==='reagent')?(v.nWells+' · '+v.total+' to make')
       :(k==='mixparts')?(v.wells+' · '+v.total+' to make')
       :(k==='seed')?(v.wells+' · '+v.totalVol+' of suspension')
+      :(k==='lytic')?(v.wells+' · '+v.bufferUL+' of buffer')
       :(v.nWells+' · '+v.totalUL+' to make');
     var st='<span class="pl-fd-s ok">follows the map</span>';
     if(PLATE_FED[k]){ var n=plateWellsFor(e,b);
@@ -14307,7 +14317,7 @@ function _seedPresetsInner(){
   // you have changed is left alone. (This upgrade itself is still a blunt refresh — no built-in
   // can have been edited through the new field before the field existed — and it is what stamps
   // the signatures that make every later bump safe.)
-  var upgrade=!LB.data._presetV32;
+  var upgrade=!LB.data._presetV33;
   EXP_TYPES.forEach(function(t){
     var cur=LB.data.presets[t.id];
     var edited = cur && cur._seedSig && !_sigSame(cur._seedSig,_presetSig(cur)) && !_presetWordsUnedited(cur);
@@ -14321,7 +14331,7 @@ function _seedPresetsInner(){
       if(!cur._seedSig) cur._seedSig=_presetSig(cur);   // stamp what is there, whatever it is
     }
   });
-  if(upgrade) LB.data._presetV32=true;
+  if(upgrade) LB.data._presetV33=true;
   // The one-time flag meant a preset added later could never reach an existing notebook. The
   // inner check is what makes this safe to run every load: it only fills in what is missing and
   // never touches a preset you have edited.
@@ -14856,7 +14866,7 @@ function updateStatus(){ var p=el('lb-status'); if(!p) return; var txt=el('lb-st
     p.classList.add('offline'); if(txt) txt.textContent='Saved on this device';
     p.title='Saved to this browser, but the cloud write was rejected — this notebook is not synced right now. Export a backup if it persists.';
   }
-  else if(_synced){ p.classList.add('online'); if(txt) txt.textContent='Saved ✓'; p.title='Saved and synced'; }
+  else if(_synced){ p.classList.add('online'); if(txt) txt.textContent='Saved'; p.title='Saved and synced'; }
   else { p.classList.add('saving'); if(txt) txt.textContent='Saving…'; p.title='Saving changes…'; }
 }
 var _lsT=null,_lsDirty=false;
@@ -16266,7 +16276,7 @@ function setProjectPrefix(id){
   lbPrompt('Code prefix for '+(p.name||'this project'), cur).then(function(v){
     if(v==null) return;
     var px=_normPrefix(v);
-    if(!px){ toast('A prefix is letters and digits — nothing was changed.'); return; }
+    if(!px){ toast('A prefix is letters and digits.'); return; }
     if(px===cur){ return; }
     // Derived prefixes are kept unique (_uniquePrefix); a typed one was not, and two projects
     // sharing one make their codes indistinguishable. It is your call, so it asks.
@@ -16871,7 +16881,7 @@ function setExpArchived(id,on){
   var e=LB.data.experiments[id]; if(!e) return;
   undoMark(on?'Archive':'Unarchive',['experiments.'+id]);
   e.archived=!!on; e.updated=Date.now(); save(); renderAll();
-  toast(on ? 'Archived — out of Home, the planner and the counters. Still in Experiments and in reports.'
+  toast(on ? 'Archived — out of Today, the planner and the counters. Still in Experiments and in reports.'
            : 'Unarchived.');
 }
 // Closing an experiment is a small conversation, because the unticked steps mean something.
@@ -16890,7 +16900,7 @@ function closeExperiment(id){
     undoMark('Close experiment',['experiments.'+id]);
     x.status=it.id; x.statusLocked=true; x.archived=true; x.updated=Date.now();
     save(); renderAll();
-    toast('Closed as '+it.label.toLowerCase()+' — out of Home, the planner and the counters; still in Experiments and in reports. Reopen brings it back.');
+    toast('Closed as '+it.label.toLowerCase()+' — out of Today, the planner and the counters; still in Experiments and in reports. Reopen brings it back.');
     // That question was only ever about the process. This one is about the science, and it is
     // the one nobody can answer six months later from the steps alone.
     setTimeout(function(){ askOutcome(id); },260);
@@ -16907,7 +16917,7 @@ function reopenExperiment(id){
   e.status=(e.blocks||[]).length?'planned':'ongoing';
   syncExpStatus(e);
   e.updated=Date.now(); save(); renderAll();
-  toast('Reopened — back in Home, the planner and the counters. Its status follows the ticks again.');
+  toast('Reopened — back in Today, the planner and the counters. Its status follows the ticks again.');
 }
 // Closed in any way: archived, or a decision (done, on hold, abandoned) you made yourself.
 function expReopenable(e){ return !!(e && isCoded(e) && (expArchived(e) || e.statusLocked)); }
@@ -16992,7 +17002,7 @@ function carryoverForDate(D){
 function dismissCarry(expId,blockId){
   var f=blockFinder(expId,blockId); if(!f) return;
   f.block.carryDismissed=true; f.exp.updated=Date.now(); save(); renderAll();
-  toast('Removed from carry-over — the step itself is unchanged.');
+  toast('Removed from carry-over');
 }
 // Re-date an outstanding block onto day D so it physically moves into that day's notebook.
 function carryBlockToToday(expId,blockId,D){
@@ -19281,12 +19291,12 @@ function expActs(id,o){ var e=LB.data.experiments[id]||{}; o=o||{};
   // Setup is not here while the Setup block under the header shows its own Edit (setupSummaryHtml):
   // two buttons for one dialog. It stays for a setup with no answers to show, where the bar is the only way in.
   var plan=(!setupSummaryHtml(e)?B('','Edit the setup — format, cell line, counts; re-applied to the steps',tbIco(P_SLIDERS,16),'Setup','openSetupEditor(\''+id+'\')'):'')
-    +(e.blocks&&e.blocks.length?B('','Save as a preset — this design (steps, calculators, setup, plate) to start the next experiment from. Nothing about this run comes with it.',tbIco(P_FILE,16),'Save as preset','saveExpAsPreset(\''+id+'\')'):'');
+    +(e.blocks&&e.blocks.length?B('','Save as a preset — the steps, calculators, setup and plate, to start the next experiment from.',tbIco(P_FILE,16),'Save as preset','saveExpAsPreset(\''+id+'\')'):'');
   var nRep=repSiblings(e).reduce(function(m,x){ return Math.max(m,x.repIndex||1); },1)+1;
   var life=(expReopenable(e)?B('','Reopen — back in the planner; its status follows the ticks again',tbIco(P_UNARCHIVE,16),'Reopen','reopenExperiment(\''+id+'\')')
                 :B('','Close — say how it ended; it then stops asking for work',tbIco(P_CHECKC,16),'Close','closeExperiment(\''+id+'\')'))
     +B('','Repeat as replicate '+nRep+' — linked to this run, the same plan on a start date you pick, ticks reset',tbIco(P_REPEAT,16),'Repeat','repeatExperiment(\''+id+'\')')
-    +B('','Duplicate — an independent copy from today, nothing ticked, its own code, not linked to this run',tbIco(P_COPY,16),'Duplicate','dupExperiment(\''+id+'\')');
+    +B('','Duplicate — an independent copy from today with its own code, nothing ticked',tbIco(P_COPY,16),'Duplicate','dupExperiment(\''+id+'\')');
   return '<div class="exh-acts exh-acts-g">'+nav+G(bench)+G(plan)+G(life)+G(del)+'</div>'; }
 // D / A next to each plasmid: which is the NanoLuc donor, which the HaloTag acceptor. Nothing
 // is required — a plasmid with no role is just a plasmid, and the plate simply will not offer
@@ -20347,7 +20357,7 @@ function updateExpTextFromPreset(id){
         r.b.html=r.want;
         if(r.t.pub) r.b.pub=fillSetup(r.t.pub, e.setup||{}); else delete r.b.pub;
         n++; });
-      if(!n){ toast('Nothing was ticked — no step was changed.'); return; }
+      if(!n){ toast('No step was changed'); return; }
       e.updated=Date.now(); save(); renderEditor();
       toast(n+' step'+(n===1?'':'s')+' updated.');
     });
@@ -20660,7 +20670,7 @@ var CALC_NEEDS={
             {k:'reagent', name:v.diluent||'diluent', qty:(+v.volPerPoint||0)*np*nc, unit:'µL'}];
   },
   lytic:function(v){
-    var wells=wellsOf(v.format)*(+v.nPlates||1);
+    var wells=_lyWells(v);
     var tot=((+v.cellVolPerWell||0)/(+v.ratio||2))*wells*(+v.excess||1);
     return [{k:'reagent', name:'HiBiT Lytic buffer', qty:tot, unit:'µL'},
             {k:'reagent', name:'LgBiT', qty:tot/v.lgbitDil, unit:'µL', note:'1:'+nfmt(v.lgbitDil)},
@@ -28841,7 +28851,7 @@ function _pdExpHtml(e,o){ o=o||pdfOpts(); var h='';
   var steps=expPlate+((o.steps&&e.blocks&&e.blocks.length)?('<div class="pd-sec-hd">Protocol — step by step</div>'+printExpByDay(e,o)):'');
   // The record PDF already prints the aim, the steps, the results and the files in full, so the
   // paragraph it carries is the Methods subset — not the whole Report over again.
-  var _pt=(e.pubEdited&&e.pubReady)?e.pubReady:buildPubReadyFromExp(e,{setup:1,methods:1,plate:1}); var pub=(o.methods&&_pt&&_pt.replace(/<[^>]+>/g,'').trim())?('<div class="pd-sec-hd">Methods</div><div class="pd-pub">'+_pt+'</div>'):'';
+  var _pt=(e.pubEdited&&e.pubReady)?e.pubReady:buildPubReadyFromExp(e,{setup:1,methods:1,plate:1}); var pub=(o.methods&&_pt&&_pt.replace(/<[^>]+>/g,'').trim())?('<div class="pd-sec-hd">Methods</div><div class="pd-pub">'+_pt.replace(/^\s*<h4 class="pub-h">Methods<\/h4>/,'')+'</div>'):'';
   // The exported record used to omit both the measured data and how the run departed from the
   // protocol — the two things a reviewer, or you in a year, actually asks for.
   return _pdPost(h+obs+steps+(o.results?pdResults(e):'')+((o.curves&&expHasCurves(e))?pdCurves(e,o):'')+(o.deviations?pdDeviations(e):'')+pub+(o.files?pdFiles(e.files):''), o);
@@ -29722,7 +29732,7 @@ function _expJSONObj(e){
     exported:new Date().toISOString(),
     app:_brand(),
     attachments:{count:att, included:false,
-      note:'File bytes are not in this export. Use View → Backup for a copy that carries them.'},
+      note:'File bytes are not in this export. Use Recover → Backup file for a copy that carries them.'},
     project:(projById(e.projectId)||{}).name||'',
     folder:((projById(e.projectId)||{}).sections||[]).filter(function(x){return x.id===e.sectionId;}).map(function(x){return x.name;})[0]||'',
     experiment:e
@@ -29818,7 +29828,7 @@ function importExpFile(file){
     catch(e){ lbAlert('That file is not valid JSON.',{title:'Could not read the file'}); return; }
     if(parsed && parsed._lbBundle && Array.isArray(parsed.experiments)){ _importBundle(parsed); return; }
     if(!parsed || !parsed._lbExperiment || !parsed.experiment || typeof parsed.experiment!=='object'){
-      lbAlert('That does not look like a Labbook experiment export. Use <b>View → Restore</b> for a whole-notebook backup.',
+      lbAlert('That does not look like a Labbook experiment export. Use <b>Recover → Backup file</b> to restore a whole notebook.',
         {title:'Wrong kind of file'}); return; }
     var src=parsed.experiment;
     var e=_reidExperiment(src);
@@ -29967,7 +29977,7 @@ function buildMethodsDoc(e){
     +'<div class="pd-title">'+esc(e.title||e.code||'Experiment')+'</div>'
     +'<div class="pd-crumb">'+esc(projCrumb(e))+(e.startDate?(' · '+esc(fmtDate(e.startDate))):'')+'</div></div>';
   var body=(e.pubEdited&&e.pubReady)?e.pubReady:buildPubReadyFromExp(e,METHODS_ONLY);
-  h+='<div class="pd-body">'+body+'</div>';
+  h+='<div class="pd-body">'+String(body).replace(/^\s*<h4 class="pub-h">Methods<\/h4>/,'')+'</div>';   // the sheet's own heading says it
   expPlateList(e).forEach(function(x,i){ h+=(i?'':'<div class="pd-sec-hd">Plate layout</div>')+pdPlate(x.p,null,true); });   // Methods say how it was done, not what it read
   (e.blocks||[]).forEach(function(b){ if(b.plate) h+=pdPlate(b.plate,null,true); });
   var res=pdResults(e); if(res) h+=res;
@@ -30321,7 +30331,7 @@ function _doBackupWrite(name,body,manual,info,pb){
       _markBackup('folder'); _bkPill(false);
       if(pb&&pb.writeFile){ try{ window.parent.rotateBackups && window.parent.rotateBackups('labbook-'); }catch(e){} }
       else { _rotateSelfBackups('labbook-'); }
-      if(manual) toast('Backup saved to folder ✓'+note);
+      if(manual) toast('Backup saved to folder'+note);
       return true; })
     .catch(function(){
       // A file dialog you did not ask for is not a backup strategy — it is an interruption, and
@@ -30329,7 +30339,7 @@ function _doBackupWrite(name,body,manual,info,pb){
       // backup you pressed the button for may download; the automatic one keeps a local
       // snapshot instead and says so once.
       if(manual){ _dlBlob(name,body); _markBackup('download');
-        toast('Backup downloaded ✓'+note+' (Recover → Backup file to choose a folder)'); return true; }
+        toast('Backup downloaded'+note+' (Recover → Backup file to choose a folder)'); return true; }
       return _snapshotBackup().then(function(ok){ if(ok) _nudgeBackupFolder(); return false; });
     });
 }
@@ -30486,7 +30496,7 @@ function _bkAllow(){
     if(st!=='granted'){ toast('The folder was not allowed — the backup is still waiting.'); return false; }
     _bkPill(false);
     try{ if(pb&&window.parent.backupJournal) window.parent.backupJournal(false); }catch(e){}
-    return doBackup(false).then(function(ok){ if(ok) toast('Backed up ✓'); return ok; });
+    return doBackup(false).then(function(ok){ if(ok) toast('Backed up'); return ok; });
   }).catch(function(){ toast('The folder was not allowed — the backup is still waiting.'); return false; });
 }
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&typeof _bootSettled!=='undefined'&&_bootSettled) maybeAutoBackup(); });
