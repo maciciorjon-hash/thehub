@@ -83,12 +83,13 @@ check('TH4', b0.accent === d0.accent && b1.accent === d1.accent && b0.tile === d
 const markOf = () => page.evaluate(() => { const l = document.getElementById('hub-logo'), d = l.querySelector('.hl-d'), c = l.querySelector('.hl-curve'), line = l.querySelector('.hl-line');
   const cs = getComputedStyle(l);
   return { d: !!d && getComputedStyle(d).opacity === '1' && d.getBoundingClientRect().width > 0 && d.textContent === 'd', curveHidden: getComputedStyle(c).opacity === '0', dot: !!l.querySelector('.hl-dot'),
+    onTop: (function () { const r = d.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && t === d; })(),
     weight: +(parseFloat(getComputedStyle(line).strokeWidth)).toFixed(2), title: !!document.getElementById('nav-title'), tile: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', torn: cs.clipPath !== 'none', hl: l.dataset.hl }; });
 const logo = await markOf();
-check('TH6', logo.d && logo.curveHidden && logo.dot && logo.weight >= 2.4 && logo.weight <= 3.4 && !logo.title && logo.tile && !logo.torn && logo.hl === 'idle', `Default top bar: d shown ${logo.d}, curve hidden ${logo.curveHidden}, line ${logo.weight}, name beside it ${logo.title}, tile ${logo.tile}, state ${logo.hl}`);
+check('TH6', logo.d && logo.onTop && logo.curveHidden && logo.dot && logo.weight >= 2.4 && logo.weight <= 3.4 && !logo.title && logo.tile && !logo.torn && logo.hl === 'idle', `Default top bar: d shown ${logo.d}, d is what a point on it hits ${logo.onTop} (the hidden curve must not sit over it), curve hidden ${logo.curveHidden}, line ${logo.weight}, name beside it ${logo.title}, tile ${logo.tile}, state ${logo.hl}`);
 await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 const logoT = await markOf();
-check('TH6', logoT.d && logoT.curveHidden && !logoT.title && logoT.tile && logoT.torn, `Tape top bar: d on a torn tile (${logoT.d}/${logoT.torn}), name beside it ${logoT.title}`);
+check('TH6', logoT.d && logoT.onTop && logoT.curveHidden && !logoT.title && logoT.tile && logoT.torn, `Tape top bar: d on a torn tile (${logoT.d}/${logoT.torn}), name beside it ${logoT.title}`);
 await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300);
 // the pass: curve over the d, dot pulses, the d returns; one pass, no infinite loop
 const alive = await page.evaluate(async () => { const l = document.getElementById('hub-logo'); l.classList.add('hl-go');
