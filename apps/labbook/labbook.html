@@ -6083,9 +6083,9 @@ function _nbSparkScreen384(perm){
   tx.acceptorNg=10; tx.ratios='10'; tx.ctrlRatio=10; tx.minVolUL=0.1; tx.excess=1.1; tx.optimemPerWell=4; tx.intoCells=true;
   tx.nPair=120; tx.nPairCtrl=4; tx.nDonor=4; tx.nAcceptor=4; tx.nMock=4; tx.nUntr=0;
   mix.w=15;
-  mix.html='<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per condition, each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 10&ndash;15 min at room temperature.</li></ol>';
+  mix.html='<ol><li>Prepare {{c.nMixes}} as in the table below, one tube per condition, each made to {{c.dispense}} per well: the Opti-MEM in the volume of its row first, then the plasmids and the carrier DNA in theirs ({{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} per well. Mix gently; do not vortex.</li><li>Incubate 5&ndash;15 min at room temperature, and add each mix to its tube of cells (below) within that time.</li></ol>';
   su.cellsPerWell=4000; su.volPerWell=32; su.nPlus=132; su.nMinus=4; su.excess=1.1; su.withMix=true;
-  sus.html='<ol><li>Trypsinize {{c.cellLine}} and prepare {{c.volTotal}} of cell suspension at {{c.density}} in phenol-red-free Opti-MEM + 4% FBS ({{c.cellsTotal}}; {{c.cellsPerWell}} in {{c.volPerWell}} of cells per well, with the {{c.dispense}} of mix added to each well&rsquo;s share).</li><li>Set {{c.volMinus}} aside for the {{c.nMinus}} without ligand (the &minus;ligand controls).</li><li>Add {{c.ligUL}} of {{c.ligand}} ({{c.ligStock}} stock &rarr; {{c.ligFinal}}) to the remaining {{c.volPlus}}; mix gently.</li><li>Split the cells into one tube per transfection mix, as many wells to a tube as the mix table says (the pair mix into + ligand cells and into no-ligand cells for the &minus;ligand wells), and add each mix at {{c.dispense}} per well of its tube. Mix gently.</li></ol>';
+  sus.html='<ol><li>Trypsinize {{c.cellLine}} and prepare {{c.volTotal}} of cell suspension at {{c.density}} in phenol-red-free Opti-MEM + 4% FBS ({{c.cellsTotal}}; {{c.cellsPerWell}} in {{c.volPerWell}} of cells per well, with the {{c.dispense}} of mix added to each well&rsquo;s share).</li><li>Set {{c.volMinus}} aside for the {{c.nMinus}} without ligand (the &minus;ligand controls).</li><li>Add {{c.ligUL}} of {{c.ligand}} ({{c.ligStock}} stock &rarr; {{c.ligFinal}}) to the remaining {{c.volPlus}}; mix gently.</li><li>Divide the cells into {{c.nTubes}} as in the table: the volume of cells of each row into its tube (the + ligand cells for the + rows, the no-ligand cells for the &minus; rows), then the mix of its row at the volume shown. Mix gently.</li></ol>';
   seed.title='Seed the cells with their mix';
   seed.aka=['Seed onto the transfection mix','Seed onto the complexes'];
   seed.pub='Cells were seeded together with their transfection mix ({{c.volAfter}} per well) and incubated at 37 &deg;C, 5% CO&#8322;.';
@@ -6935,7 +6935,7 @@ var CALC_KINDS={
      hint:'The cells are seeded together with their mix (the volume per well above is the cells\' part; the mix adds its own). Off, the cells are seeded onto mix already in the wells.'}],
     defaults:{cellLine:'HeLa',cellsPerWell:20000,volPerWell:90,nPlus:32,nMinus:8,
       ligName:'HaloTag ligand 618',stockUM:100,finalNM:100,excess:1.1},
-    compute:function(v){ return nbsuspRecipe(v); } },
+    compute:function(v,ctx){ return nbsuspRecipe(v,ctx); } },
   // ── Reverse transfection, one master mix ────────────────────────────────────────────────
   // The mix is made *to* the volume you dispense: the DNA and the FuGENE are part of it, so the
   // diluent is the remainder. Making up a full round volume of Opti-MEM and adding the DNA and
@@ -7122,9 +7122,11 @@ var CALC_VALUES={
   nbtx:function(v,ctx){ var cs=_nbtxConditions(v, ctx&&ctx.tidCounts); var ex=+v.excess||1; var ng=_nbtxDnaNg(v), fu=_nbtxFugeneUL(v), om=+v.optimemPerWell||0;
     var mixes=cs.filter(function(c){ return !c.noMix; }); var wells=mixes.reduce(function(a,c){ return a+c.n; },0);
     return {nMixes:nfmt(mixes.length)+' mixes', wells:nfmt(wells)+' wells', ngPerWell:nfmt(ng)+' ng', fugeneUL:nfmt(fu)+' µL', ratio:nfmt(v.fugeneRatio)+':1', optimemUL:nfmt(om)+' µL', dispense:_nbtxDispenseTxt(v), excess:nfmt(ex)+'×'}; },
-  nbsusp:function(v){ var ex=+v.excess||1, vw=+v.volPerWell||0, cpw=+v.cellsPerWell||0, nP=+v.nPlus||0, nM=+v.nMinus||0, vP=nP*vw*ex, vM=nM*vw*ex, stockUM=+v.stockUM||0, finalNM=+v.finalNM||0;
+  nbsusp:function(v,ctx){ var ex=+v.excess||1, vw=+v.volPerWell||0, cpw=+v.cellsPerWell||0, nP=+v.nPlus||0, nM=+v.nMinus||0, vP=nP*vw*ex, vM=nM*vw*ex, stockUM=+v.stockUM||0, finalNM=+v.finalNM||0;
     var ligUL=(stockUM>0)?(vP*(finalNM/1000)/stockUM):0, dens=vw?(cpw/vw*1000):0;
-    return {cellLine:(cellLineLabel(v.cellLine)||'cells').replace(/\s*\(.*\)$/,''), density:nfmt(dens/1e6)+' M cells/mL', volPlus:mlfmt(vP), volMinus:mlfmt(vM), volTotal:mlfmt(vP+vM), cellsTotal:nfmt(cpw*(nP+nM)*ex/1e6)+' M cells', cellsPlus:nfmt(cpw*nP*ex/1e6)+' M cells', cellsMinus:nfmt(cpw*nM*ex/1e6)+' M cells', ligUL:nfmt(ligUL)+' µL', ligStock:nfmt(stockUM)+' µM', ligFinal:nfmt(finalNM)+' nM', ligand:String(v.ligName||'ligand'), volPerWell:nfmt(vw)+' µL', cellsPerWell:nfmt(cpw)+' cells', nPlus:nfmt(nP)+' wells', nMinus:nfmt(nM)+' wells'}; },
+    var _T=null; try{ _T=_nbsuspTubes(v,ctx); }catch(_e){}
+    var nTubes=_T?(_T.tubes.length+' tubes of cells'):'one tube of cells per mix';
+    return {nTubes:nTubes, cellLine:(cellLineLabel(v.cellLine)||'cells').replace(/\s*\(.*\)$/,''), density:nfmt(dens/1e6)+' M cells/mL', volPlus:mlfmt(vP), volMinus:mlfmt(vM), volTotal:mlfmt(vP+vM), cellsTotal:nfmt(cpw*(nP+nM)*ex/1e6)+' M cells', cellsPlus:nfmt(cpw*nP*ex/1e6)+' M cells', cellsMinus:nfmt(cpw*nM*ex/1e6)+' M cells', ligUL:nfmt(ligUL)+' µL', ligStock:nfmt(stockUM)+' µM', ligFinal:nfmt(finalNM)+' nM', ligand:String(v.ligName||'ligand'), volPerWell:nfmt(vw)+' µL', cellsPerWell:nfmt(cpw)+' cells', nPlus:nfmt(nP)+' wells', nMinus:nfmt(nM)+' wells'}; },
   spike:function(v,ctx){ var V=+v.wellVolUL||0, X=+v.foldX||0, fin=+v.finalUM||0, stock=+v.stockUM||0, n=+v.nWells||0, ex=+v.excess||1;
     // The series a dose-response plate carries, read off the wells: how many concentrations, how
     // far apart, from where. The top tube is that, made X-fold stronger.
@@ -7437,17 +7439,20 @@ function _nbtxSeriesHtml(v,cs){
     +'<div class="cc-tblwrap"><table class="cc-tbl cc-mix"><tr><th class="cc-no">#</th><th>Tube</th><th>From</th><th>Carrier DNA</th><th>Opti-MEM</th><th>Total</th></tr>'+rows+'</table></div>'
     +(warn.length?('<div class="cc-warn">'+warn.join('<br>')+'</div>'):'');
 }
-function nbtxRecipe(v,counts,nos){
-  var cs=_nbtxConditions(v,counts);
-  // The row numbers are the plate's where the plate has them, so the number on a well and the
-  // number beside its mix are one number — a condition added later keeps the number the palette
-  // gave it rather than shifting every row below it.
+// The row numbers are the plate's where the plate has them, so the number on a well and the
+// number beside its mix are one number — a condition added later keeps the number the palette
+// gave it rather than shifting every row below it.
+function _nbtxNumber(cs,nos){
   if(nos && cs.some(function(c){ return nos[c.tid]; })){
     cs.forEach(function(c,i){ c.no=nos[c.tid]||null; c._i=i; });
     cs.sort(function(a,b){ return (a.no||99)-(b.no||99) || (a._i-b._i); });
     var nxt=cs.reduce(function(m,c){ return Math.max(m,c.no||0); },0);
     cs.forEach(function(c){ if(!c.no) c.no=++nxt; });
   } else cs.forEach(function(c,i){ c.no=i+1; });
+  return cs;
+}
+function nbtxRecipe(v,counts,nos){
+  var cs=_nbtxNumber(_nbtxConditions(v,counts),nos);
   var fromPlate=cs.filter(function(c){ return c.fromPlate; }).length;
   if(!cs.length) return '<b>Reverse transfection</b> — set how many wells each condition needs.';
   var ex=+v.excess||1, dS=+v.donorStock||0, aS=+v.acceptorStock||0, cS=+v.carrierStock||0;
@@ -7523,14 +7528,50 @@ function nbtxRecipe(v,counts,nos){
       +nfmt(_nbtxFugeneUL(v))+' µL/well</b>. '):('FuGENE HD <b>'+nfmt(_nbtxFugeneUL(v))+' µL/well</b>. '))
     +(+v.nPairCtrl>0?('The '+nfmt(v.nPairCtrl)+' no-ligand / no-substrate control wells per donor are transfected like any pair well and are '
       +'counted into the 1:'+nfmt(+v.ctrlRatio||R)+' pair mix. '):'')
-    +'Each mix is made to <b>'+nfmt(v.optimemPerWell)+' µL per well</b> × wells × overage; Opti-MEM is the remainder after plasmids and FuGENE. Incubate 10–15 min at room temperature, then '
-    +(v.intoCells?('add '+nfmt(v.optimemPerWell)+' µL per well to the tube of cells of its condition, and seed the cells with it.'):('dispense '+nfmt(v.optimemPerWell)+' µL into every well before the cells.'))+'</div>'
+    +'Each mix is made to <b>'+nfmt(v.optimemPerWell)+' µL per well</b> × wells × overage, which puts the DNA at <b>'+nfmt(+(_nbtxDnaNg(v)/(+v.optimemPerWell||1)).toPrecision(3))+' ng/µL</b>; Opti-MEM is the remainder after plasmids and FuGENE. Incubate '+(v.intoCells?'5–15 min':'10–15 min')+' at room temperature, then '
+    +(v.intoCells?('add '+nfmt(v.optimemPerWell)+' µL per well to the tube of cells of its condition (table under the cell suspension), and seed the cells with it.'):('dispense '+nfmt(v.optimemPerWell)+' µL into every well before the cells.'))+'</div>'
     +'<div class="cc-rule"><b>The 10% rule.</b> A condition is topped up with carrier only when what it is short of is more than '
     +'<b>10% of '+nfmt(ngMax)+' ng</b>. Smaller top-ups are too small to pipette accurately '
     +'and add more error than they correct, e.g. the acceptor-only well, short by one donor\'s nanograms, is the '
     +'usual case. Any condition where it was skipped says so in the table.</div>';
 }
-function nbsuspRecipe(v){
+// The tubes of cells a transfection mix is spiked into: one per condition, and two for a condition that also has wells without
+// the ligand (its + ligand cells and its − ligand cells). What each takes is its wells × the volume of cells per well × the
+// overage, and the mix it gets is its own row of the mix table at the volume per well that table is made to.
+function _nbsuspTubes(v,ctx){
+  var e=ctx&&ctx.exp; if(!e||!v.withMix) return null;
+  var tb=(e.blocks||[]).filter(function(b){ return b.calc&&b.calc.kind==='nbtx'; })[0]; if(!tb) return null;
+  var tv=Object.assign({}, CALC_KINDS.nbtx.defaults, tb.calc.inputs||{});
+  var cs=_nbtxNumber(_nbtxConditions(tv, ctx.tidCounts), ctx.tidNos); if(!cs.length) return null;
+  var nl=plateNoLigCounts(e)||{};
+  var ex=+v.excess||1, vw=+v.volPerWell||0, mw=+tv.optimemPerWell||0, exMix=+tv.excess||1;
+  var tubes=[];
+  cs.forEach(function(c){
+    var noL=Math.min(c.n,nl[c.tid]||0), plus=c.n-noL;
+    [[plus,true],[noL,false]].forEach(function(x){ if(x[0]>0) tubes.push({c:c, wells:x[0], lig:x[1],
+      cellsUL:x[0]*vw*ex, mixUL:c.noMix?0:x[0]*mw*ex}); });
+  });
+  tubes.forEach(function(t,i){ t.id=String.fromCharCode(65+i); });
+  return {tubes:tubes, mw:mw, vw:vw, ex:ex, exMix:exMix, cs:cs};
+}
+function _nbsuspTubesHtml(v,ctx){
+  var T=_nbsuspTubes(v,ctx); if(!T||!T.tubes.length) return '';
+  var rows=T.tubes.map(function(t){
+    var c=t.c;
+    return '<tr><td class="cc-no">'+t.id+'</td><td><b>'+esc(c.name)+'</b><br><span class="cc-dim">'+(t.lig?('+ '+esc(v.ligName||'ligand')+' cells'):('− '+esc(v.ligName||'ligand')+' cells'))+' · plate type '+c.no+'</span></td>'
+      +'<td>'+t.wells+' well'+(t.wells===1?'':'s')+'<br><span class="cc-dim">× '+nfmt(T.ex)+' overage</span></td>'
+      +'<td>'+_amt(t.cellsUL, nfmt(t.wells*T.ex*(+v.cellsPerWell||0)/1e6)+' M cells')+'</td>'
+      +'<td>'+(t.mixUL>0?_amt(t.mixUL,'mix '+c.no+' · '+nfmt(T.mw)+' µL × '+nfmt(t.wells*T.ex)):'<span class="cc-dim">no mix</span>')+'</td>'
+      +'<td><b class="cc-amt">'+_volTxt(t.cellsUL+t.mixUL)+'</b><br><span class="cc-dim">'+nfmt(T.vw+T.mw)+' µL per well</span></td></tr>'; }).join('');
+  // What a mix is asked for across its tubes must be inside what the mix table makes of it.
+  var warn=[];
+  T.cs.forEach(function(c){ var take=0; T.tubes.forEach(function(t){ if(t.c===c) take+=t.mixUL; });
+    var made=c.n*T.exMix*T.mw; if(take>made+1e-9) warn.push('Mix '+c.no+' is asked for '+nfmt(take)+' µL by its tubes and the mix table makes '+nfmt(made)+' µL.'); });
+  return '<b>Tubes of cells — '+T.tubes.length+' tube'+(T.tubes.length===1?'':'s')+', each with its own mix</b>'
+    +'<div class="cc-tblwrap"><table class="cc-tbl cc-mix"><tr><th class="cc-no">Tube</th><th>Condition</th><th>Wells</th><th>Cells</th><th>Add mix</th><th>Total</th></tr>'+rows+'</table></div>'
+    +(warn.length?('<div class="cc-warn">'+warn.join('<br>')+'</div>'):'');
+}
+function nbsuspRecipe(v,ctx){
   var ex=+v.excess||1, vw=+v.volPerWell||0, cpw=+v.cellsPerWell||0;
   var nP=+v.nPlus||0, nM=+v.nMinus||0;
   var vP=nP*vw*ex, vM=nM*vw*ex;
@@ -7552,8 +7593,9 @@ function nbsuspRecipe(v){
   return '<b>'+esc(line)+' suspension at '+nfmt(dens/1e6)+' M/mL</b> ('+nfmt(cpw)+' cells in '+nfmt(vw)+' µL/well)'
     +'<div class="cc-tblwrap"><table class="cc-tbl"><tr><th>Suspension</th><th>Volume</th><th>Cells</th><th>Ligand</th></tr>'+rows+'</table></div>'
     +'<div class="cc-note">Two separate suspensions: the ligand goes in the medium, not into each well, so every + well gets the same concentration. '
-    +(v.withMix?('Each is then split into one tube per transfection mix and the mix added to it; the '+nfmt(vw)+' µL per well is the cells\' part, and the mix goes on top of it.')
-                :('Seed '+nfmt(vw)+' µL on top of the transfection mix.'))+'</div>';
+    +(v.withMix?('Each is then divided into one tube per transfection mix and the mix added to it; the '+nfmt(vw)+' µL per well is the cells\' part, and the mix goes on top of it.')
+                :('Seed '+nfmt(vw)+' µL on top of the transfection mix.'))+'</div>'
+    +_nbsuspTubesHtml(v,ctx);
 }
 // The overage suffix, so a per-unit sum printed next to a total that includes the overage says
 // which of the two you are looking at. (Archive's calculators established this idiom.)
@@ -10702,6 +10744,16 @@ function plateTidNos(e){
   var m={}, any=false;
   p.types.forEach(function(t){ if(t.id!=='blank' && t.no!=null){ m[t.id]=t.no; any=true; } });
   return any?m:null;
+}
+// The wells without the HaloTag ligand, by the condition they belong to: the same transfection as the wells beside
+// them, in cells that never had the ligand.
+function plateNoLigCounts(e){
+  var c={}, any=false;
+  expPlates(e).forEach(function(p){ if(!p.wells) return;
+    Object.keys(p.wells).forEach(function(k){ var w=p.wells[k];
+      if(!w||!w.typeId||w.typeId==='blank'||!w.noLig) return;
+      c[w.typeId]=(c[w.typeId]||0)+1; any=true; }); });
+  return any?c:null;
 }
 function plateTidCounts(e){
   var c={}, any=false;

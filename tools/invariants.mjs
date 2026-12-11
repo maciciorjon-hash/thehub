@@ -197,6 +197,7 @@
 //                            made of plasmids has Plate · Plasmids (· Compounds): naming wells and blocks is a fold under the selection, not a step.
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
+//   B72 spike tubes       A transfection mix spiked into the cells names the tubes of cells to make (one per condition, two where the condition also has no-ligand wells): the plate's wells, the cells each takes, the ligand state of those cells and the mix of its row at the volume the mix table makes it to; the step quotes the count; a mix asked for more than its table makes is flagged
 //   B71 the D2B plan        The D2B 384 map shows the plan from the setup's inputs (top concentration, dilution factor, points, replicates): the title follows them, a series that does not fit down the rows is a block per compound across the columns (compounds down the left half first, DMSO closing each half), the Echo step says the series, and an Echo transfer file never writes over the plan, by any road (drop, editor Import, a run built from a picklist), and a stored map the Echo had written over gets the plan back when it is opened (what was dispensed stays with the run).
 //   B70 manual addition   No shipped design (PRESET_SEED, EXTRA_PRESET_SEED) adds a compound with the serial-dilution calculator: every compound addition is the manual addition block (spike).
 //   B60 spark ns oa        Six presets (HB_SPARK_SC1..6): DELE1-HiBiT by hand, 96-well, two plates of three compounds in duplicate with rows A and H empty and the DMSO in column 12; the
@@ -3930,6 +3931,38 @@ async function suite(opts) {
       if (!cb || +cb.calc.inputs.wellVolUL !== 40 || !/Add 4\.44 µL of the 10×/.test(txt(eb, /Compound addition/)) || +cb.waitMin !== 60 || +cb.dayOffset !== 1 || +rb.dayOffset !== 1)
         bad('B69', 'perm compounds', 'compound well ' + (cb && cb.calc.inputs.wellVolUL) + ' µL, wait ' + (cb && cb.waitMin) + ', days ' + (cb && cb.dayOffset) + '/' + rb.dayOffset);
       if (da && +da.calc.inputs.nWells !== 136) bad('B69', 'perm digitonin wells', 'the digitonin counts ' + da.calc.inputs.nWells + ' wells, not the 136 in use');
+    });
+
+    // B72 — a mix spiked into the cells says which tubes of cells to make: one per condition, two where the condition also has wells
+    // without the ligand, each with the volume of cells it takes, the ligand state of those cells and the mix of its row at the volume
+    // the mix table makes it to. The wells of the tubes are the plate's wells, their cells add up to the two suspensions, and no mix is
+    // asked for more than its table makes.
+    if (run('B72')) await guard('B72', 'spike tubes', async () => {
+      const P = (LB.data.projects || []).find(p => (p.sections || []).length);
+      const key = 'NB_SPARK_SCREEN384', tpl = LB.data.presets[key];
+      if (!tpl) { bad('B72', key, 'the preset is not in the notebook'); return; }
+      const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})));
+      const before = new Set(Object.keys(LB.data.experiments));
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: '2026-12-11', type: 'NB', title: 'INV tubes', code: 'INV_B72', setup: su, plate: true });
+      const e = Object.values(LB.data.experiments).find(x => !before.has(x.id)); if (!e) return; clean.push(e); tick('B72');
+      const sb = e.blocks.find(b => b.calc && b.calc.kind === 'nbsusp'), v = Object.assign({}, CALC_KINDS.nbsusp.defaults, sb.calc.inputs);
+      const ctx = { exp: e, block: sb, tidCounts: plateTidCounts(e), tidNos: plateTidNos(e) };
+      const T = _nbsuspTubes(v, ctx);
+      if (!T) { bad('B72', 'tubes', 'a suspension with the mix spiked in lists no tubes'); return; }
+      const wells = T.tubes.reduce((a, t) => a + t.wells, 0), plus = T.tubes.filter(t => t.lig).reduce((a, t) => a + t.wells, 0), minus = wells - plus;
+      if (wells !== +v.nPlus + +v.nMinus || plus !== +v.nPlus || minus !== +v.nMinus) bad('B72', 'wells', 'tubes hold ' + plus + ' + / ' + minus + ' - ligand wells, the suspension says ' + v.nPlus + ' / ' + v.nMinus);
+      if (T.tubes.length !== 5) bad('B72', 'tube count', T.tubes.length + ' tubes (' + T.tubes.map(t => t.c.name + (t.lig ? ' +' : ' -')).join('; ') + '), expected pair + / pair - / donor / acceptor / mock');
+      const cellsUL = T.tubes.reduce((a, t) => a + t.cellsUL, 0), want = (+v.nPlus + +v.nMinus) * +v.volPerWell * (+v.excess || 1);
+      if (Math.abs(cellsUL - want) > 1e-6) bad('B72', 'cells', 'tubes take ' + cellsUL + ' µL of cells, the suspensions make ' + want);
+      const html = expCalcRecipe(sb, e).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      if (!/Tubes of cells — 5 tubes/.test(html) || !/Add mix/.test(html) || /is asked for/.test(html)) bad('B72', 'table', 'the recipe says: ' + html.slice(0, 260));
+      const step = fillCalcText(sb.html, sb, e).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      if (!/5 tubes of cells as in the table/.test(step) || /Split the cells/.test(step)) bad('B72', 'step', 'the step says: ' + step.slice(0, 300));
+      // a mix asked for more than its table makes is said
+      const tb = e.blocks.find(b => b.calc && b.calc.kind === 'nbtx'), ex0 = tb.calc.inputs.excess; tb.calc.inputs.excess = 1;
+      const low = expCalcRecipe(sb, e).replace(/<[^>]+>/g, ' ');
+      tb.calc.inputs.excess = ex0;
+      if (!/is asked for/.test(low)) bad('B72', 'overdrawn', 'tubes that ask a mix for more than its table makes are not flagged');
     });
 
     // B54 — words round the plate: what a column or a row is, written beside it.

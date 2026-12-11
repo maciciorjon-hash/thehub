@@ -9856,3 +9856,7 @@ The user disliked the logo colours, mostly the orange dot: three unrelated hues 
 - Logo: `--logo-bg #0c3b41` and its own `--logo-dot #6fe3c4` (`--dc50` light is too dark for the tile); favicon the same tile. Tape keeps the orange dot: it sets `--dc50` itself.
 - Home-screen icons (`tools/make_icons.py`, same day): Labbook on `#0c3b41`, Archive on `#0b6e75`, one part of each glyph mint; manifest `theme_color` to match. An iPhone keeps the old icon until the web app is added again.
 - Not changed: the orange hot-spot ramp in Ribbon (data).
+
+## NanoBRET spike: the tubes of cells (2026-12-11)
+
+When the transfection mix is spiked into the cells (`nbtx.intoCells`, `nbsusp.withMix`) the cell-suspension step lists the tubes to make (`_nbsuspTubes`, B72): one per condition, two where the condition also has no-ligand wells (`plateNoLigCounts`), each with its wells from the plate, the cells it takes (wells × volume per well × overage, + ligand cells or − ligand cells), and the mix of its row at the mix table's volume per well; a mix asked for more than its table makes is flagged. The step quotes the count with `{{c.nTubes}}`; mix numbers and plate type numbers are the same (`_nbtxNumber`). Mix volume per well: Promega's FuGENE HD manual (TM328) forms the complex at 2 µg DNA in 100 µL (20 ng/µL), 3:1, 5–15 min (efficiency drops after 30 min), 2–10 µL of complex per 100 µL of cells; 10 µL/well at 50 ng is 5 ng/µL, so the 96-well live and permeabilised runs of 2026-12-11 use 2.5 µL/well (cells 87.5 µL + mix 2.5 µL = 90 µL).
