@@ -1,0 +1,202 @@
+name: Tests
+
+# The invariants, the audits and the phone/desktop sweeps, run beside deploy.yml on every push.
+# Red here means the site is published and something in it needs fixing.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  # Independent suites in parallel. Each starts its own server on a free port, so they share nothing.
+  # Every command goes through tools/ci_retry.sh: a CDN that does not answer or one slow frame gets a
+  # second attempt, a real failure fails both.
+  suites:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A newer push makes the older run's verdict moot; don't spend runner minutes on it.
+    concurrency:
+      group: tests-${{ github.ref }}-${{ matrix.name }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The bug classes found by hand in the Designer, the quick window, the Report and the exports,
+          # checked over every preset and every library module. Run against the standalone build too:
+          # only that one embeds Archive, so only there do the protocol cases run.
+          - name: Labbook invariants
+            run: |
+              python embed.py --profile=labbook
+              tools/ci_retry.sh node tools/invariants.mjs
+              tools/ci_retry.sh node tools/labbook_style_invariants.mjs
+              tools/ci_retry.sh node tools/plate_png_invariants.mjs
+              tools/ci_retry.sh node tools/cellcheck_invariants.mjs
+              tools/ci_retry.sh node tools/labbook_audit_invariants.mjs
+              tools/ci_retry.sh node tools/journal_invariants.mjs
+              tools/ci_retry.sh node tools/spellkit_invariants.mjs
+              tools/ci_retry.sh node tools/meetings_invariants.mjs
+              python -m pip install --quiet pymupdf   # reads the real PDF the preview is compared with
+              tools/ci_retry.sh node tools/pdf_preview_invariants.mjs
+              tools/ci_retry.sh node tools/print_preview_apps_invariants.mjs
+              tools/ci_retry.sh node tools/labbook_header_invariants.mjs
+              tools/ci_retry.sh node tools/archive_audit_invariants.mjs
+              node tools/media_invariants.mjs
+
+          # Blueprint and Ribbon: the 2026-09-28 beta-test classes, then Ribbon's own (a viewer that is
+          # never inert, framing, one colour function, files, AlphaFold, ligands, measure, interface,
+          # compare, values, scripts, panels). RCSB is stubbed; 3Dmol comes from its CDN and the viewer
+          # checks are reported as skipped if it cannot load.
+          # Ribbon's file is sharded three ways (a single pass took 40 minutes on a 2-vCPU runner, so a retry
+          # could not fit in the hour); a shard is every third RB suite.
+          - name: Blueprint invariants and Ribbon 1 of 3
+            run: |
+              tools/ci_retry.sh node tools/design_invariants.mjs
+              tools/ci_retry.sh node tools/ribbon_invariants.mjs --shard=1/3
+          - name: Ribbon invariants 2 of 3
+            run: tools/ci_retry.sh node tools/ribbon_invariants.mjs --shard=2/3
+          - name: Ribbon invariants 3 of 3
+            run: tools/ci_retry.sh node tools/ribbon_invariants.mjs --shard=3/3
+
+          # Echo Dose Response (curve figures, vector PDFs, fits, normalisation, History), Lumina (plates,
+          # units, keys, Plot) and the Labbook <-> Echo/Lumina transfer (results with their curves, Edit in
+          # the app, Update in Labbook). CalcKit: the bench arithmetic behind the search box (dilutions, serial
+          # dilutions, molarity, master mix, units), checked against numbers worked out by hand. Paste a protocol:
+          # text becomes steps, and the durations in it are offered as waits, never invented.
+          - name: Echo, Lumina and transfer invariants
+            run: |
+              tools/ci_retry.sh node tools/echo_invariants.mjs
+              tools/ci_retry.sh node tools/patterns_invariants.mjs
+              tools/ci_retry.sh node tools/edgekit_invariants.mjs
+              tools/ci_retry.sh node tools/chemkit_invariants.mjs
+              tools/ci_retry.sh node tools/lumina_invariants.mjs
+              tools/ci_retry.sh node tools/transfer_invariants.mjs
+              tools/ci_retry.sh node tools/chartkit_invariants.mjs
+              tools/ci_retry.sh node tools/calckit_invariants.mjs
+              tools/ci_retry.sh node tools/pasteproto_invariants.mjs
+
+          # Hit Finder (what a hit is, why a compound is not one, a missing number stays missing) and Tempo
+          # (readers, normalisation, known-answer fits, Michaelis-Menten rules). The real ProNect files are
+          # local only, so CI runs on the synthetic plates.
+          - name: Hit Finder and Tempo invariants
+            run: |
+              tools/ci_retry.sh node tools/hitfinder_invariants.mjs
+              tools/ci_retry.sh node tools/tempo_invariants.mjs
+              tools/ci_retry.sh node tools/history_invariants.mjs
+              tools/ci_retry.sh node tools/newanalysis_invariants.mjs
+              tools/ci_retry.sh node tools/data_apps_ledger.mjs
+              tools/ci_retry.sh node tools/stats_invariants.mjs
+              tools/ci_retry.sh node tools/data_apps_frame_invariants.mjs
+              tools/ci_retry.sh node tools/controls_invariants.mjs
+              tools/ci_retry.sh node tools/graph_invariants.mjs
+              tools/ci_retry.sh node tools/menu_invariants.mjs
+              tools/ci_retry.sh node tools/platekit_invariants.mjs
+              tools/ci_retry.sh node tools/views_invariants.mjs
+
+          # BCA, Dora and Beacon (a blank well is not 0, a bound is not a value), then a monkey that puts
+          # hostile values in every box of the Data Analysis apps, a box-legibility audit, and a motion audit.
+          - name: Data Analysis apps — hostile input, boxes, motion
+            run: |
+              python3 -m http.server 8791 > /dev/null 2>&1 &
+              sleep 2
+              tools/ci_retry.sh node tools/analysis_invariants.mjs
+              tools/ci_retry.sh node tools/readerkit_invariants.mjs
+              tools/ci_retry.sh node tools/beacon_audit_invariants.mjs
+              tools/ci_retry.sh node tools/beacon_layout_invariants.mjs
+              tools/ci_retry.sh node tools/dora_invariants.mjs
+              tools/ci_retry.sh node tools/rdkit_embed_invariants.mjs
+              tools/ci_retry.sh node tools/audit3_invariants.mjs
+              tools/ci_retry.sh node tools/helix_audit_invariants.mjs
+              tools/ci_retry.sh node tools/bca_audit_invariants.mjs
+              tools/ci_retry.sh node tools/protein_tools_audit_invariants.mjs
+              tools/ci_retry.sh node tools/monkey.mjs
+              tools/ci_retry.sh node tools/inputs_audit.mjs
+              tools/ci_retry.sh node tools/motion_audit.mjs
+
+          # The Freezer: nothing lost on load and save, Firebase-shaped states, stable colours, find, move,
+          # discard, fill, thaw logged through the Hub, views kept local, the old inventory set aside first.
+          # Cuppa: the ledger is the state, a toggle undoes, viewers do not write, months cross the year, no
+          # emoji in the interface, and every screen in its box at three widths in both themes.
+          # Blot: pictures out of localStorage, labels that are text, undo, densitometry on a gel of known ratios,
+          # kDa markers placed on the blot, image adjustments, saved figures that travel, the Labbook round trip,
+          # annotations (data, safe, drawn and exported the same), the ribbon, lane series and drop-anywhere.
+          - name: Freezer, Cuppa, Blot and Cell Archive invariants
+            run: |
+              python embed.py
+              tools/ci_retry.sh node tools/iceberg_invariants.mjs
+              tools/ci_retry.sh node tools/cuppa_invariants.mjs
+              tools/ci_retry.sh node tools/blot_invariants.mjs
+              tools/ci_retry.sh node tools/cellarchive_invariants.mjs
+              tools/ci_retry.sh node tools/cellarchive_audit_invariants.mjs
+              tools/ci_retry.sh node tools/incubator_audit_invariants.mjs
+              tools/ci_retry.sh node tools/cells_form_invariants.mjs
+          # The Labbook phone app (mobile/): opens with no network, carries the cells, loses nothing written offline.
+          - name: Phone app invariants
+            run: |
+              python embed.py --profile=labbook-app
+              tools/ci_retry.sh node tools/phone_app_invariants.mjs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tests
+      - name: ${{ matrix.name }}
+        shell: bash
+        run: |
+          chmod +x tools/ci_retry.sh
+          ${{ matrix.run }}
+
+  # The built Hub, in a browser: the help assistant's notes, and the shell plus all 17 apps in their real
+  # frames — an emulated iPhone upright and sideways, then a laptop and a tablet with a mouse. Fails on text
+  # that overlaps text, anything cut by an overflow with nothing to scroll it back, anything that leaves the
+  # box drawn around it, a page that scrolls sideways, text under 11px on a phone, and a 384-well plate drawn
+  # in portrait instead of the "turn your phone" note.
+  hub:
+    name: The Hub in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: tests-${{ github.ref }}-hub
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tests
+
+      - name: Build dHUB
+        run: python embed.py dist/index.html
+
+      - name: Assistant invariants
+        run: tools/ci_retry.sh node tools/assist_invariants.mjs
+
+      - name: Shell invariants
+        run: tools/ci_retry.sh node tools/hub_invariants.mjs
+      - name: Theme invariants (Default and Tape)
+        run: tools/ci_retry.sh node tools/theme_invariants.mjs
+      - name: Backup retention (30 daily + one a week, one text in the shell and Labbook)
+        run: node tools/backup_retention_invariants.mjs
+      - name: Shell audit invariants (modals, landmarks, blocked storage, sync, backup, contrast)
+        run: tools/ci_retry.sh node tools/hub_audit_invariants.mjs --shell=dist/index.html
+
+      - name: Serve the build
+        run: |
+          python3 -m http.server 8899 --directory dist > /dev/null 2>&1 &
+          sleep 2
+          curl -fsS -o /dev/null http://127.0.0.1:8899/index.html
+
+      - name: On a phone (upright and sideways)
+        run: tools/ci_retry.sh node tools/mobile_hub_sweep.mjs --url=http://127.0.0.1:8899/index.html --sizes=390x844,844x390 --themes=light --escape
+
+      - name: On a laptop, with a mouse
+        run: tools/ci_retry.sh node tools/mobile_hub_sweep.mjs --url=http://127.0.0.1:8899/index.html --desktop --escape --sizes=1440x900 --themes=light
+
+      - name: On a tablet, dark theme
+        run: tools/ci_retry.sh node tools/mobile_hub_sweep.mjs --url=http://127.0.0.1:8899/index.html --desktop --escape --sizes=1024x768 --themes=dark
+
+      - name: Labbook on a laptop (every screen and dialog, three window sizes, both themes)
+        run: tools/ci_retry.sh node tools/labbook_desktop_sweep.mjs --url=http://127.0.0.1:8899/index.html
