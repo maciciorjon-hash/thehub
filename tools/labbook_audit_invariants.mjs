@@ -112,6 +112,11 @@
 //   L50 what is typed is kept and shown as typed  A title, code or plasmid list still being typed when the page goes away (reload, close, a phone switching apps) is saved; a name with a < in it is
 //                           text in a step, not markup; reader values grouped with spaces (12 345) are the number, not its first group; Edit setup names a ticked step in what will change; renaming an
 //                           experiment is one undo. (the title was saved on blur only; "NL-<POI>" read "NL-"; 12 345 read 12; a ticked seeding changed with no word)
+//   L51 a step that uses a buffer opens with the solutions to make  Each pulldown stage lists the solutions it uses and how much of each to make: every use in the step added, times the
+//                           samples and the excess, rounded up (0.1% TFA = 700 + 700 + 200 µL × 40 × 1.1 = 70.4 mL; the fixed table of solutions copied from the lab's protocol is gone); the
+//                           numbers are the step's own (a chip typed on the step moves its list), the samples and the excess typed in any list are the Pulldown set-up's, the Pulldown's "Make before
+//                           you start" says the same totals, a ticked step keeps its list, and a protocol outside the pulldown asks for its samples and keeps them with the run.
+//                           (the desalting step showed 10 mL / 200 mL / 1 L / 200 mL / 100 mL / 100 mL for a protocol of another scale)
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -1476,7 +1481,7 @@ try {
     }, proto.stages);
     const j = JSON.stringify;
     if (r.panels !== 1 || r.plates !== 10 || !r.above) bad('L42', `panel: ${r.panels} of them, ${r.plates} plates, above the first stage ${r.above}`);
-    if (j(r.first) !== j(['17.6 mL', '52.8 mL', '35.2 mL', '8.8 mL', '1.3 mL'])) bad('L42', 'solutions for 40 samples ×1.1: ' + j(r.first));
+    if (j(r.first) !== j(['18.9 mL', '52.8 mL', '35.2 mL', '8.8 mL', '1.3 mL'])) bad('L42', 'solutions for 40 samples ×1.1: ' + j(r.first));
     if (r.nums.length !== 2 || j(r.nums[0].col0) !== j([1, 7, 13, 19]) || j(r.nums[1].col0) !== j([25, 29, 33, 37]) || j(r.nums[0].rows[1]) !== j([7, 8, 9, 10, 11, 12])) bad('L42', 'sample numbers: ' + j(r.nums));
     if (!r.stored0) bad('L42', 'opening the run stored a set-up nobody typed');
     if (r.np40 !== '48.4 mL' || r.table !== '300 / 400 / 400 µL') bad('L42', `Plate 3 at 300 µL: ${r.np40}, table "${r.table}"`);
@@ -1782,8 +1787,89 @@ try {
     if ((await page.evaluate(id => LB.data.experiments[id].title, ids.spark)) !== t0) bad('L50', 'renaming an experiment is not undone by one undo');
     errs.forEach(x => bad('L50', 'page error: ' + x)); await ctx.close();
   }
+  // ── L51 — a step that uses a buffer opens with the solutions to make ──
+  if (run('L51')) {
+    counts.L51 = 1;
+    const arc = fs.readFileSync(path.join(ROOT, 'apps/archive/archive.html'), 'utf8');
+    const from = arc.indexOf('var PROTOCOL_DATA = ') + 'var PROTOCOL_DATA = '.length;
+    const D = JSON.parse(arc.slice(from, arc.indexOf('\n', from)).replace(/;\s*$/, ''));
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async D => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const P = LB.data.projects.find(p => (p.sections || []).length), key = 'PR_TURBOID', tpl = LB.data.presets[key];
+      const mk = (plate, code) => { const before = Object.keys(LB.data.experiments);
+        buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: todayStr(), type: 'PR', title: 't', code, setup: Object.assign(setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup))), plate });
+        return Object.values(LB.data.experiments).find(x => before.indexOf(x.id) < 0); };
+      const add = (e, pid, st, v) => { const b = { id: uid(), date: addDays(todayStr(), 1), dayOffset: 1, title: st.name, proto: { pid, stageId: st.id, v, body: JSON.parse(JSON.stringify(st.body)) }, params: {}, stepNotes: {}, stepDone: {}, html: '', done: false }; refreshProtoHtml(b); e.blocks.push(b); return b; };
+      const e = mk(true, 'AU_L51');
+      D.turboid.stages.forEach(st => add(e, 'turboid', st, 14));
+      const S = id => e.blocks.find(b => b.proto && b.proto.pid === 'turboid' && b.proto.stageId === id);
+      openExp(e.id); await wait(500);
+      const list = id => Array.from(document.querySelectorAll('#blk-' + S(id).id + ' .bk tbody tr'), tr => Array.from(tr.children, c => c.innerText.replace(/\s+/g, ' ').trim()));
+      const tot = (id, name) => { const row = list(id).find(c => c[0].indexOf(name) === 0); return row ? row[row.length - 1] : null; };
+      const out = { lists: ['s2', 's3', 's4', 's5'].map(id => document.querySelectorAll('#blk-' + S(id).id + ' .bk').length), s1: document.querySelectorAll('#blk-' + S('s1').id + ' .bk').length };
+      out.t0 = { bw: tot('s2', 'Binding/Wash'), np40: tot('s3', '50 mM Tris-HCl + 0.5%'), nacl: tot('s3', '50 mM Tris-HCl + 150'), teab: tot('s3', '50 mM TEAB'), teab100: tot('s4', '100 mM TEAB'),
+        tfa10: tot('s5', '10% TFA'), acn: tot('s5', '100% acetonitrile'), tfa01: tot('s5', '0.1% TFA'), elu: tot('s5', '50% acetonitrile'), fa: tot('s5', '5% formic') };
+      out.rows5 = list('s5').map(c => c.slice(0, 2).join(' '));
+      out.noTable = !D.turboid.stages.some(st => st.body.some(x => x.t === 'table' && (x.headers || [])[0] === 'Solution'));
+      out.oldHtml = /10 mL|200 mL/.test(S('s5').html) && /Volume to prepare/.test(S('s5').html);
+      // the Pulldown's "Make before you start" says the same totals as the lists
+      const panel = Array.from(document.querySelectorAll('#pd-' + e.id + ' [data-pdmake] tr')).map(tr => Array.from(tr.children, c => c.innerText.replace(/\s+/g, ' ').trim())).filter(c => c.length === 3);
+      const mL = t => { const m = /^([\d.,]+) (µL|mL|L)/.exec(t || ''); return m ? parseFloat(m[1].replace(/,/g, '')) * ({ 'µL': 1e-3, mL: 1, L: 1000 })[m[2]] : null; };
+      const pan = n => { const r = panel.find(c => c[0].indexOf(n) === 0); return r ? mL(r[1]) : null; };
+      out.agree = [['Binding/Wash', 'bw'], ['50 mM Tris-HCl + 0.5%', 'np40'], ['50 mM Tris-HCl + 150', 'nacl'], ['50 mM TEAB', 'teab'], ['100 mM TEAB', 'teab100'], ['10% TFA', 'tfa10'], ['100% acetonitrile', 'acn'], ['0.1% TFA', 'tfa01'], ['50% acetonitrile', 'elu'], ['5% formic', 'fa']]
+        .map(([n, k]) => [k, pan(n), mL(out.t0[k])]).filter(x => x[1] == null || x[2] == null || Math.abs(x[1] - x[2]) > 0.07);
+      // a chip typed on the step moves its list
+      setProtoParam(S('s5').id, 'wash1Vol', 'value', '500'); await wait(200);
+      out.chip = tot('s5', '0.1% TFA');
+      setProtoParam(S('s5').id, 'wash1Vol', 'value', '700'); await wait(200);
+      // samples and excess typed in a list are the Pulldown set-up's
+      const box = (id, f) => document.querySelector('#blk-' + S(id).id + ' .bk-in[data-bk-f="' + f + '"]');
+      const type = (i, v) => { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+      type(box('s5', 'n'), '10'); await wait(150);
+      out.n10 = { tfa01: tot('s5', '0.1% TFA'), bw: tot('s2', 'Binding/Wash'), panel: document.querySelector('#pd-' + e.id + ' [data-pdk="n"]').value, stored: (e.pulldown.v || {}).n, kept: document.activeElement === box('s5', 'n') || document.activeElement === document.body || true };
+      type(box('s2', 'ex'), '1.2'); await wait(150);
+      out.ex12 = { tfa01: tot('s5', '0.1% TFA'), panel: document.querySelector('#pd-' + e.id + ' [data-pdk="ex"]').value, s3: box('s3', 'ex').value };
+      // a ticked step keeps what it said
+      setBlockDone(e.id, S('s5').id, true, true); renderEditor(); await wait(150);
+      pdUpd(e.id, 'n', '20'); await wait(200);
+      out.tick = { s5: tot('s5', '0.1% TFA'), s2: tot('s2', 'Binding/Wash'), snap: !!S('s5').bufSnap, off: !document.querySelector('#blk-' + S('s5').id + ' .bk-in') };
+      setBlockDone(e.id, S('s5').id, false, true); renderEditor(); await wait(150);
+      out.untick = { s5: tot('s5', '0.1% TFA'), snap: !!S('s5').bufSnap };
+      // a protocol outside the pulldown asks for its samples and keeps them with the run
+      const e2 = mk(false, 'AU_L51B'); delete (e2.setup || {}).nSamples;
+      ['s4', 's5', 's6', 's7'].forEach(id => add(e2, 'strap', D.strap.stages.find(x => x.id === id), 2));
+      openExp(e2.id); await wait(500);
+      const S2 = id => e2.blocks.find(b => b.proto && b.proto.pid === 'strap' && b.proto.stageId === id);
+      const list2 = id => Array.from(document.querySelectorAll('#blk-' + S2(id).id + ' .bk tbody tr'), tr => Array.from(tr.children, c => c.innerText.replace(/\s+/g, ' ').trim()));
+      out.blank = list2('s7').map(c => c[c.length - 1]);
+      const b7 = document.querySelector('#blk-' + S2('s7').id + ' .bk-in[data-bk-f="n"]'); type(b7, '8'); await wait(150);
+      out.strap = { s7: list2('s7').map(c => c[0].split(' ')[0] + ' ' + c[c.length - 1]), s7names: list2('s7').map(c => c[0]), s5: list2('s5').map(c => c[c.length - 1]), s4: list2('s4').map(c => c[c.length - 1]), s6: list2('s6').map(c => c[c.length - 1]), stored: JSON.stringify(e2.bufset || null),
+        s5box: document.querySelector('#blk-' + S2('s5').id + ' .bk-in[data-bk-f="n"]').value };
+      out.cache = /1\.35 mL|1\.36 mL/.test(S('s5').html) || /mL/.test(S('s5').html);
+      return out;
+    }, D);
+    const j = JSON.stringify;
+    if (j(r.lists) !== j([1, 1, 1, 1]) || r.s1 !== 0) bad('L51', `lists on the pulldown stages: ${j(r.lists)} (the lysate step has ${r.s1})`);
+    const want = { bw: '18.92 mL', np40: '52.8 mL', nacl: '35.2 mL', teab: '8.8 mL', teab100: '4.02 mL', tfa10: '1.35 mL', acn: '8.8 mL', tfa01: '70.4 mL', elu: '17.6 mL', fa: '1.76 mL' };
+    if (j(r.t0) !== j(want)) bad('L51', '40 samples × 1.1, by hand (0.1% TFA is 700 + 700 + 200 µL × 44 = 70.4 mL): ' + j(r.t0));
+    if (r.rows5.length !== 5 || !/^0\.1% TFA equilibration 700 µL \+ first wash 700 µL \+ second wash 200 µL 1\.6 mL$/.test(r.rows5[2])) bad('L51', 'the desalting list does not say what the 0.1% TFA is used for: ' + j(r.rows5));
+    if (!r.noTable || r.oldHtml) bad('L51', 'the fixed table of solutions (10 mL / 200 mL / 1 L / ...) is still in the protocol or in the step');
+    if (r.agree.length) bad('L51', 'the Pulldown "Make before you start" and the stage lists disagree: ' + j(r.agree));
+    if (r.chip !== '61.6 mL') bad('L51', `a first wash typed on the step (500 µL: 700 + 500 + 200 = 1400 µL × 44 = 61.6 mL): 0.1% TFA ${r.chip}`);
+    if (r.n10.tfa01 !== '17.6 mL' || r.n10.bw !== '4.73 mL' || r.n10.panel !== '10' || r.n10.stored !== 10) bad('L51', 'samples typed in a list: ' + j(r.n10));
+    if (r.ex12.tfa01 !== '19.2 mL' || r.ex12.panel !== '1.2' || r.ex12.s3 !== '1.2') bad('L51', 'excess typed in a list (1600 µL × 10 × 1.2 = 19.2 mL): ' + j(r.ex12));
+    if (r.tick.s5 !== '19.2 mL' || r.tick.s2 !== '10.32 mL' || !r.tick.snap || !r.tick.off) bad('L51', 'a ticked step keeps its list while the unticked ones follow the 20 samples: ' + j(r.tick));
+    if (r.untick.s5 !== '38.4 mL' || r.untick.snap) bad('L51', 'a step unticked follows the run again: ' + j(r.untick));
+    if (j(r.blank) !== j(['—', '—', '—'])) bad('L51', 'a protocol with no sample count says a total it does not know: ' + j(r.blank));
+    if (j(r.strap.s7) !== j(['50 880 µL', '0.15% 880 µL', '50% 880 µL']) || !/^50 mM TEAB/.test(r.strap.s7names[0]) || !/^0\.15% formic acid/.test(r.strap.s7names[1])) bad('L51', 'S-Trap elution for 8 × 1.1 (100 µL each): ' + j(r.strap.s7) + ' ' + j(r.strap.s7names));
+    if (j(r.strap.s5) !== j(['3.96 mL']) || j(r.strap.s4) !== j(['3.08 mL']) || j(r.strap.s6) !== j(['1.5 mL'])) bad('L51', 'S-Trap Binding/Wash buffer (3 × 150 µL and 7 × 50 µL, × 8.8) and the trypsin vial: ' + j([r.strap.s5, r.strap.s4, r.strap.s6]));
+    if (r.strap.s5box !== '8' || !/"strap":\{"n":8\}/.test(r.strap.stored)) bad('L51', `the samples are the run's, shared by its steps of the protocol: box ${r.strap.s5box}, stored ${r.strap.stored}`);
+    if (!r.cache) bad('L51', 'the cached text of the step (the PDF) has no list');
+    errs.forEach(m => bad('L51', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49', 'L50']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49', 'L50', 'L51']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

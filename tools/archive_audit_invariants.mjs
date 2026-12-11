@@ -32,6 +32,7 @@
 //   AR21 stored notes            a stored sticky-notes record missing half of its shape (only `steps`, only `floating`, an array, a string) does not stop Archive starting: it still publishes
 //                                its 36-protocol index and ARCHIVE_PROTOCOL('alphalisa') to the page that hosts it (Labbook), with no page error
 //   AR22 turboid                 the TurboID / BioID pulldown protocol: its five calculators against hand arithmetic (lysate = ug / conc, every buffer = volume x wells x overage, 10% TFA = V / 9, trypsin ratio from the vial), the sheet's own 4 uL read as 1:300, a lysate too dilute for the well warned about, five stages with the desalting the day after, plate numbers the same in both tables and in the steps, DTT and IAA opening at 10 mM, five boxes, no agarose preclear before the magnetic beads
+//   AR23 buffer lists            a step that uses a buffer opens with "Solutions to make": every buffer of the step, summed over all its uses x samples x excess, from the step's own values and the stage's boxes; hand arithmetic (TurboID desalting at 44, strap at 8 samples), every named value and box exists, no typed solutions table beside it, samples and excess typed in a list redraw the totals
 //   AR11 offline                 the installable build, after one visit, reloads with the network gone and still lists 36 protocols
 //
 //   node tools/archive_audit_invariants.mjs [--only=AR3] [--url=http://127.0.0.1:8807]      exit 1 on any finding
@@ -943,6 +944,56 @@ if (run('AR22')) await guard('AR22', 'turboid', async () => {
   // the capture is on magnetic beads: no agarose preclear in the protocol, its Methods, the boxes or the recipe
   const matrix = await p.evaluate(() => [JSON.stringify(PROTOCOL_DATA.turboid), document.getElementById('detail-turboid').textContent, JSON.stringify(generateTurboidSteps())].join(' ').match(/agarose|pre-?clear/gi));
   if (matrix) bad('AR22', 'a magnetic bead pulldown still names ' + [...new Set(matrix)].join(', ')); else ok();
+  await p.context().close();
+});
+
+// ═════════ AR23 — "Solutions to make": every step that uses a buffer lists it with the total to prepare ═════════
+if (run('AR23')) await guard('AR23', 'buffer lists', async () => {
+  const p = await open();
+  const all = await p.evaluate(() => { const r = [];
+    Object.keys(PROTOCOL_DATA).forEach(pid => (PROTOCOL_DATA[pid].stages || []).forEach(st => st.body.forEach(b => { if (b.t !== 'buffers') return;
+      const keys = new Set(), boxes = new Set(); JSON.stringify(b).replace(/\{p\.([A-Za-z0-9_]+)\}/g, (m, k) => keys.add(k)).replace(/\{((?:tk|kf)[A-Za-z0-9_-]*)\}/g, (m, k) => boxes.add(k));
+      if (b.nBox) boxes.add(b.nBox); if (b.exBox) boxes.add(b.exBox);
+      const have = new Set(); st.body.forEach(x => (x.items || []).forEach(it => Object.keys(it.params || {}).forEach(k => have.add(k))));
+      const c = _bufArcCtx(b, pid, st);
+      r.push({ pid, sid: st.id, nRows: c.rows.length, nItems: b.items.length, missingKeys: [...keys].filter(k => !have.has(k)), missingBoxes: [...boxes].filter(i => !/^kf\d/.test(i) && !document.getElementById(i)),
+        nulls: c.rows.filter(x => !(x.total > 0)).map(x => x.name), tables: st.body.filter(x => x.t === 'table' && /solution|buffer/i.test(JSON.stringify(x.head || x.header || []))).length, id: pid + ':' + st.id, rev: PROTOCOL_REV[pid] || 0 }); })));
+    return r; });
+  if (all.length < 17) bad('AR23', 'only ' + all.length + ' stages carry a buffer list'); else ok();
+  for (const a of all) {
+    if (a.nRows !== a.nItems) bad('AR23', a.id + ': ' + a.nItems + ' buffers listed, ' + a.nRows + ' drawn'); else ok();
+    if (a.missingKeys.length) bad('AR23', a.id + ': names a step value that is not in the stage: ' + a.missingKeys.join()); else ok();
+    if (a.missingBoxes.length) bad('AR23', a.id + ': names a box that is not on the page: ' + a.missingBoxes.join()); else ok();
+    if (a.nulls.length) bad('AR23', a.id + ': no total for ' + a.nulls.join()); else ok();
+    if (a.tables) bad('AR23', a.id + ': a typed table of solutions stands next to the list'); else ok();
+    if (a.rev < 2) bad('AR23', a.id + ': runs made before the lists are not told the protocol moved'); else ok();
+  }
+  // hand arithmetic, TurboID desalting at 40 samples x 1.1 (44): 10% TFA 30.6 uL, ACN 200, 0.1% TFA 700 + 700 + 200, elution 400, formic acid 40
+  const tot = (pid, sid) => p.evaluate(([pid, sid]) => { const st = PROTOCOL_DATA[pid].stages.find(s => s.id === sid), b = st.body.find(x => x.t === 'buffers'), o = {};
+    _bufArcCtx(b, pid, st).rows.forEach(r => { o[r.name] = r.total; }); return o; }, [pid, sid]);
+  const near = (what, got, want) => { if (got == null || Math.abs(got - want) > Math.max(0.01, want * 0.002)) bad('AR23', what + ': the list says ' + got + ' uL, the arithmetic gives ' + want); else ok(); };
+  let t = await tot('turboid', 's5');
+  near('0.1% TFA (700 + 700 + 200) x 44', t['0.1% TFA'], 1600 * 44);
+  near('100% acetonitrile 200 x 44', t['100% acetonitrile'], 200 * 44);
+  near('elution 400 x 44', t['50% acetonitrile / 0.1% TFA'], 400 * 44);
+  near('5% formic acid 40 x 44', t['5% formic acid'], 40 * 44);
+  near('10% TFA 30.6 x 44', t['10% TFA'], 30.6 * 44);
+  // samples and excess typed in a list move every total of that protocol, and the tables are redrawn
+  await p.evaluate(() => { openProtocol('strap'); });
+  await p.waitForTimeout(200);
+  t = await tot('strap', 's4'); near('strap binding/wash at 1 sample x 1.1 (350 uL)', t['Binding/Wash buffer'], 385);
+  await p.evaluate(() => bufArcSet('strap', 'n', '8'));
+  t = await tot('strap', 's4'); near('strap binding/wash at 8 samples x 1.1', t['Binding/Wash buffer'], 350 * 8 * 1.1);
+  const shown = await p.evaluate(() => [...document.querySelectorAll('.bk[data-bk="strap:s4"] .bk-tb')].map(e => e.textContent.replace(/\s+/g, ' ')).join('|'));
+  if (!/3\.08 mL/.test(shown)) bad('AR23', 'the drawn list does not follow the 8 samples: ' + shown.slice(0, 160)); else ok();
+  await p.evaluate(() => bufArcSet('strap', 'ex', '1.2'));
+  t = await tot('strap', 's4'); near('strap binding/wash at 8 samples x 1.2', t['Binding/Wash buffer'], 350 * 8 * 1.2);
+  // the TurboID lists follow the calculator box of their stage
+  await p.evaluate(() => { const e = document.getElementById('tk-n5'); e.value = 10; });
+  t = await tot('turboid', 's5'); near('0.1% TFA at 10 samples x 1.1 (box of the stage)', t['0.1% TFA'], 1600 * 11);
+  // the Methods prose never carries the list
+  const pub = await p.evaluate(() => /Solutions to make|bk-tbl/.test(JSON.stringify(PROTOCOL_DATA.turboid.stages.map(s => (s.body || []).filter(b => b.t !== 'buffers')))));
+  if (pub) bad('AR23', 'a list leaked into another block of the stage'); else ok();
   await p.context().close();
 });
 
