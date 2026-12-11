@@ -3947,6 +3947,11 @@ async function suite(opts) {
       const e = Object.values(LB.data.experiments).find(x => !before.has(x.id)); if (!e) return; clean.push(e); tick('B72');
       const sb = e.blocks.find(b => b.calc && b.calc.kind === 'nbsusp'), v = Object.assign({}, CALC_KINDS.nbsusp.defaults, sb.calc.inputs);
       const ctx = { exp: e, block: sb, tidCounts: plateTidCounts(e), tidNos: plateTidNos(e) };
+      // the mix step names the DNA a well really holds: the pair is acceptor + donor, not the acceptor's amount alone
+      { const nb = e.blocks.find(b => b.calc && b.calc.kind === 'nbtx'), nv = Object.assign({}, CALC_KINDS.nbtx.defaults, nb.calc.inputs);
+        const dn = CALC_VALUES.nbtx(nv, { exp: e, block: nb, tidCounts: plateTidCounts(e), tidNos: plateTidNos(e) }).dnaPerWell;
+        const want = nv.acceptorNg * (1 + 1 / +String(nv.ratios).split(/[ ,]+/)[0]);
+        if (!new RegExp('DNA per well: ' + want + ' ng in the pair').test(dn)) bad('B72', 'DNA per well', 'the mix step says "' + dn + '", the pair holds ' + want + ' ng'); }
       const T = _nbsuspTubes(v, ctx);
       if (!T) { bad('B72', 'tubes', 'a suspension with the mix spiked in lists no tubes'); return; }
       const wells = T.tubes.reduce((a, t) => a + t.wells, 0), plus = T.tubes.filter(t => t.lig).reduce((a, t) => a + t.wells, 0), minus = wells - plus;
@@ -3975,7 +3980,7 @@ async function suite(opts) {
         const all = H.tubes.reduce((a, t) => a + t.wells, 0); if (all !== +v.nPlus + +v.nMinus) bad('B72', 'hybrid wells', 'tubes hold ' + all + ' wells, the suspension says ' + (+v.nPlus + +v.nMinus));
       }
       const hh = expCalcRecipe(sb, e).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-      if (!/Tubes of cells — 3 tubes/.test(hh) || !/Mix into the wells first/.test(hh) || /is asked for/.test(hh)) bad('B72', 'hybrid table', 'the recipe says: ' + hh.slice(0, 260));
+      if (!/Tubes of cells — 3 tubes/.test(hh) || /Mix into the wells first/.test(hh) || /is asked for/.test(hh)) bad('B72', 'hybrid table', 'the recipe says: ' + hh.slice(0, 260));
     });
 
     // B54 — words round the plate: what a column or a row is, written beside it.
