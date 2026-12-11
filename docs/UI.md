@@ -11,6 +11,10 @@ in the app.
 
 ## Tokens
 
+**On screen the Default theme replaces the colours below with Petróleo**, one teal family set once in `tools/themekit/theme.css`:
+accent `#0b6e75` (dark `#4fb4ba`), signal `--dc50` `#0e9384` (dark `#6fe3c4`), greys leaning teal, logo tile `#0c3b41` with a
+`#6fe3c4` dot (`shell/hub-shell.html`). The apps' own values stay as the fallback.
+
 Every app declares the same names. Two scales, no loose values.
 
 ```css

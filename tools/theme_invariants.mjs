@@ -166,6 +166,25 @@ for (const w of [390, 320]) {
   await c.close();
 }
 
+// TH9 — Default is one teal family (Petróleo): the mark's tile and dot, the signal, accent text and the greys, in the shell and in an app, both light and dark; Tape keeps its orange dot
+await page.goto('file://' + SHELL); await page.waitForTimeout(2500);
+await page.evaluate(() => { isAdmin = true; _authResolved = true; onAdminStateChanged(); }); await page.waitForTimeout(500);
+await open('lumina');
+const pal = (skin, theme) => page.evaluate(([skin, theme]) => { hubSetSkin(skin);
+  const docs = [document, document.getElementById('frame-lumina').contentDocument];
+  docs.forEach(d => d.documentElement.setAttribute('data-theme', theme));
+  const l = document.getElementById('hub-logo');
+  return { tile: getComputedStyle(l).backgroundColor, dot: getComputedStyle(l.querySelector('.hl-dot')).fill,
+    docs: docs.map(d => { const cs = d.defaultView.getComputedStyle(d.documentElement); return ['--dc50', '--accent-ink', '--bg', '--text'].map(k => cs.getPropertyValue(k).trim().toLowerCase()).join(' '); }) }; }, [skin, theme]);
+for (const [theme, want] of [['light', '#0e9384 #095a60 #f3f6f6 #10222a'], ['dark', '#6fe3c4 #7fd0d4 #0b1113 #e6efef']]) {
+  const v = await pal('default', theme);
+  check('TH9', v.tile === 'rgb(12, 59, 65)' && v.dot === 'rgb(111, 227, 196)', `${theme}: logo tile ${v.tile}, dot ${v.dot}`);
+  check('TH9', v.docs.every(x => x === want), `${theme}: shell / lumina ${v.docs.join(' | ')} (want ${want})`);
+}
+const tp = await pal('tape', 'light');
+check('TH9', tp.dot === 'rgb(255, 122, 26)' && tp.docs.every(x => x.startsWith('#ff7a1a ')), `Tape: logo dot ${tp.dot}, ${tp.docs.join(' | ')}`);
+await page.evaluate(() => hubSetSkin('default'));
+
 check('TH0', !errors.length, 'page errors: ' + errors.slice(0, 3).join(' | '));
 await br.close();
 findings.forEach(f => console.log(f));

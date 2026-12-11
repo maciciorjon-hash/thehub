@@ -9847,3 +9847,11 @@ Jon on L58_PR20261130: the desalting stage showed a fixed table (10% TFA 10 mL, 
 - **Archive**: `_bufArcCtx` reads the stage's values, the stage's boxes (`nBox`/`exBox`, `kf3..kf7` → `tk-wellvol`) or defaults 1 sample × 1.1; samples/excess typed in a list (`bufArcSet`) redraw only the tables. **Labbook**: `bufCtx` takes the run's values (`b.params`), samples from the plates (`_bufAutoN`) or the pulldown panel; typed samples/excess live in `e.bufset[pid]`; ticking a step freezes its list (`bufSnap`), unticking releases it; the pulldown panel's "Make before you start" and the stage lists are one calculation (`_pdCalc` counts the bead washes and the 30 µL resuspension in Binding/Wash).
 - **Guards**: L51 (hand arithmetic at 40 × 1.1, panel = lists, chips, typed samples/excess, freeze/unfreeze, a strap run at 8 samples) and AR23 (every list resolves, every `{p.x}` and box exists, no typed solutions table beside a list, typed n/excess redraw). Proven by putting the bugs back (no freeze, a use zeroed, a dangling name, a dropped use).
 - **Left out on purpose**: kit buffers (not made by the person); steps whose protocol gives no volume (westernblot s1/s4/s5, ip s3 RIPA top-up, turboid s1 top-up): nothing is invented, the list omits them; native preset steps with PBS washes and no volume.
+
+## Default theme palette: Petróleo, one teal family (2026-12-11, TH9)
+
+The user disliked the logo colours, mostly the orange dot: three unrelated hues (indigo tile, teal accent, orange dot), orange read as a warning, and it was 2.6:1 on white. Chosen from a study of six (https://claude.ai/artifact/AJuFQaMK8xUNLkTDTQ5H81).
+
+- `tools/themekit/theme.css`: `--accent` unchanged; `--dc50` teal; `--accent-ink` now teal (links had stayed the old blue); greys (`--bg`, `--surface*`, `--border*`, `--text*`) lean teal, screen only.
+- Logo: `--logo-bg #0c3b41` and its own `--logo-dot #6fe3c4` (`--dc50` light is too dark for the tile); favicon the same tile. Tape keeps the orange dot: it sets `--dc50` itself.
+- Not changed: the Labbook and Archive PWA / iPhone icons, and the orange hot-spot ramp in Ribbon (data).
