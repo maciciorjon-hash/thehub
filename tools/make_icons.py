@@ -20,9 +20,11 @@ if APP not in ('archive', 'labbook'):
     sys.stderr.write('unknown app %r (archive|labbook)\n' % APP)
     sys.exit(1)
 
-ACCENTS = {'archive': (165, 105, 131, 255),   # #a56983
-           'labbook': (63, 111, 168, 255)}    # #3f6fa8, Labbook's own --brand
+# Petróleo, the Hub's family: Labbook on the logo's tile, Archive on the accent teal, one part of each glyph in the logo's mint.
+ACCENTS = {'archive': (11, 110, 117, 255),    # #0b6e75
+           'labbook': (12, 59, 65, 255)}      # #0c3b41
 ACCENT = ACCENTS[APP]
+MINT = (111, 227, 196, 255)                   # #6fe3c4
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'apps', APP, 'icons')
 
@@ -71,11 +73,11 @@ def render(size, glyph_frac=0.56, ss=4, flat=False):
     xf = lambda p: (off + p[0] * scale, off + p[1] * scale)
     ink = (255, 255, 255, 255)
 
-    def cap(pts):
+    def cap(pts, col=ink):
         # round the stroke ends the way the SVG's stroke-linecap:round does
         for p in pts:
             x, y = xf(p)
-            d.ellipse([x - w/2, y - w/2, x + w/2, y + w/2], fill=ink)
+            d.ellipse([x - w/2, y - w/2, x + w/2, y + w/2], fill=col)
 
     if APP == 'labbook':
         x0, y0 = xf((NB_BOX[0], NB_BOX[1]))
@@ -85,9 +87,10 @@ def render(size, glyph_frac=0.56, ss=4, flat=False):
             d.line([xf(p) for p in seg], fill=ink, width=w)
             cap(seg)
     else:
-        d.line([xf(p) for p in COVER], fill=ink, width=w, joint='curve')
-        d.line([xf(p) for p in SPINE], fill=ink, width=w)
-        cap(SPINE)
+        d.line([xf(p) for p in COVER], fill=ink, width=w)
+        cap(COVER)   # a round joint at every point: Pillow's own curve joint leaves a toothed edge
+        d.line([xf(p) for p in SPINE], fill=MINT, width=w)
+        cap(SPINE, MINT)
     out = img.resize((size, size), Image.LANCZOS)
     return out.convert('RGB') if flat else out
 
@@ -113,7 +116,7 @@ def labbook_icon(size, rounded, sc=1.0, ss=4):
     d.rectangle([X(sx), X(y0 + t - 2), X(sx + t), X(y1 - t + 2)], fill='white')
     lx0, lx1 = sx + t + 40, x1 - t - 40
     for yy in (y0 + t + 112, y0 + t + 112 + 92):
-        d.rounded_rectangle([X(lx0), X(yy), X(lx1), X(yy + t - 2)], radius=L(22), fill='white')
+        d.rounded_rectangle([X(lx0), X(yy), X(lx1), X(yy + t - 2)], radius=L(22), fill=MINT[:3])
     out = img.resize((size, size), Image.LANCZOS)
     if rounded:
         mk = Image.new('L', (size * 4, size * 4), 0)
@@ -135,12 +138,12 @@ if APP == 'labbook':
         im.save(p, 'PNG', optimize=True)
         print(p, os.path.getsize(p), 'bytes')
 else:
-    for name, size, frac in [('icon-192.png', 192, 0.56),
-                             ('icon-512.png', 512, 0.56),
-                             ('apple-touch-icon.png', 180, 0.56),
-                             ('icon-maskable-512.png', 512, 0.40)]:
+    for name, size, frac, flat in [('icon-192.png', 192, 0.56, False),
+                                   ('icon-512.png', 512, 0.56, False),
+                                   ('apple-touch-icon.png', 180, 0.56, True),
+                                   ('icon-maskable-512.png', 512, 0.40, True)]:
         p = os.path.join(OUT, name)
-        render(size, frac).save(p, 'PNG', optimize=True)
+        render(size, frac, flat=flat).save(p, 'PNG', optimize=True)
         print(p, os.path.getsize(p), 'bytes')
 
 # The iOS app (mobile/, Capacitor): the 1024 px icon Xcode's asset catalog asks for.

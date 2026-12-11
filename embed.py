@@ -238,7 +238,7 @@ if profile in ('labbook', 'labbook-pwa', 'labbook-app'):
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#13161e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#111a1d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -272,8 +272,8 @@ if ('serviceWorker' in navigator) {
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
-  "background_color": "#f4f5f8",
-  "theme_color": "#3f6fa8",
+  "background_color": "#f3f6f6",
+  "theme_color": "#0c3b41",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
@@ -368,7 +368,7 @@ if profile == 'archive':
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#13161e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#111a1d" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -405,8 +405,8 @@ if ('serviceWorker' in navigator) {
   "scope": ".",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f4f5f8",
-  "theme_color": "#a56983",
+  "background_color": "#f3f6f6",
+  "theme_color": "#0b6e75",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

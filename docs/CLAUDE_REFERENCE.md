@@ -9854,4 +9854,5 @@ The user disliked the logo colours, mostly the orange dot: three unrelated hues 
 
 - `tools/themekit/theme.css`: `--accent` unchanged; `--dc50` teal; `--accent-ink` now teal (links had stayed the old blue); greys (`--bg`, `--surface*`, `--border*`, `--text*`) lean teal, screen only.
 - Logo: `--logo-bg #0c3b41` and its own `--logo-dot #6fe3c4` (`--dc50` light is too dark for the tile); favicon the same tile. Tape keeps the orange dot: it sets `--dc50` itself.
-- Not changed: the Labbook and Archive PWA / iPhone icons, and the orange hot-spot ramp in Ribbon (data).
+- Home-screen icons (`tools/make_icons.py`, same day): Labbook on `#0c3b41`, Archive on `#0b6e75`, one part of each glyph mint; manifest `theme_color` to match. An iPhone keeps the old icon until the web app is added again.
+- Not changed: the orange hot-spot ramp in Ribbon (data).
