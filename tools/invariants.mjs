@@ -197,6 +197,7 @@
 //                            made of plasmids has Plate · Plasmids (· Compounds): naming wells and blocks is a fold under the selection, not a step.
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
+//   B73 table words      No shipped step says "the table below" (the calculator table is drawn above the step text), and no calculator names its reagent with a strength ("Digitonin 500 µg/mL" read as the final concentration).
 //   B72 spike tubes       A transfection mix spiked into the cells names the tubes of cells to make (one per condition, two where the condition also has no-ligand wells): the plate's wells, the cells each takes, the ligand state of those cells and the mix of its row at the volume the mix table makes it to; the step quotes the count; a mix asked for more than its table makes is flagged
 //   B71 the D2B plan        The D2B 384 map shows the plan from the setup's inputs (top concentration, dilution factor, points, replicates): the title follows them, a series that does not fit down the rows is a block per compound across the columns (compounds down the left half first, DMSO closing each half), the Echo step says the series, and an Echo transfer file never writes over the plan, by any road (drop, editor Import, a run built from a picklist), and a stored map the Echo had written over gets the plan back when it is opened (what was dispensed stays with the run).
 //   B70 manual addition   No shipped design (PRESET_SEED, EXTRA_PRESET_SEED) adds a compound with the serial-dilution calculator: every compound addition is the manual addition block (spike).
@@ -3308,6 +3309,16 @@ async function suite(opts) {
       const seeds = Object.assign({}, PRESET_SEED, EXTRA_PRESET_SEED);
       Object.keys(seeds).forEach(k => ((seeds[k] || {}).blocks || []).forEach(b => { tick('B70');
         if (b.calc && b.calc.kind === 'serial') bad('B70', k, '"' + b.title + '" uses the serial-dilution calculator'); }));
+    });
+
+    // B73 — a step's words say where its table is without a direction (the calculator's table is drawn ABOVE the step text, so "the table below"
+    // sent the reader the wrong way), and a reagent's calculator name is the reagent: its 10x strength goes in the step, never in the name,
+    // which the heading repeats as if it were the final concentration ("at 40 µM Digitonin 500 µg/mL").
+    if (run('B73')) await guard('B73', 'table words', async () => {
+      const seeds = Object.assign({}, PRESET_SEED, EXTRA_PRESET_SEED);
+      Object.keys(seeds).forEach(k => ((seeds[k] || {}).blocks || []).forEach(b => { tick('B73');
+        if (/in the table below/i.test(b.html || '')) bad('B73', k, '"' + b.title + '" says "the table below"; the table is above the step text');
+        if (b.calc && b.calc.inputs && /\d\s*µg\/mL/.test(String(b.calc.inputs.name || ''))) bad('B73', k, '"' + b.title + '" names its reagent "' + b.calc.inputs.name + '": the strength belongs in the step text'); }));
     });
 
     // B61 — SC3 + ISRIB: the same screen with the series running down the rows, two plates carrying the same compounds, ISRIB on one of them.
