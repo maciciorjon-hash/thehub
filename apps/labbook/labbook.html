@@ -6905,6 +6905,8 @@ var CALC_KINDS={
      hint:'Volume of mix into every well. Opti-MEM is the remainder after plasmids and FuGENE HD; tube total = this × wells × overage.'},
     {k:'intoCells',t:'check',lbl:'Mix is added to the cell suspension (not to the wells)',
      hint:'Reverse transfection by spiking: each mix goes into a tube of cells in assay medium (one per condition), which is then seeded.'},
+    {k:'ctlInWell',t:'check',lbl:'Only the pair mix goes to the cells; the controls get theirs in the well',
+     hint:'With the mix added to the cells: the pair mix goes into its tube of cells, and every other well (controls, no-ligand wells) gets its own mix in the well first, then cells without mix. Every well ends at the same volume.'},
     {k:'nPair',t:'num',lbl:'Wells: pair (each donor × ratio)'},{k:'nDonor',t:'num',lbl:'Wells: donor only (each)'},
     {k:'nAcceptor',t:'num',lbl:'Wells: acceptor only (total)'},
     {k:'nMock',t:'num',lbl:'Wells: mock (total)',
@@ -7529,7 +7531,8 @@ function nbtxRecipe(v,counts,nos){
     +(+v.nPairCtrl>0?('The '+nfmt(v.nPairCtrl)+' no-ligand / no-substrate control wells per donor are transfected like any pair well and are '
       +'counted into the 1:'+nfmt(+v.ctrlRatio||R)+' pair mix. '):'')
     +'Each mix is made to <b>'+nfmt(v.optimemPerWell)+' µL per well</b> × wells × overage, which puts the DNA at <b>'+nfmt(+(_nbtxDnaNg(v)/(+v.optimemPerWell||1)).toPrecision(3))+' ng/µL</b>; Opti-MEM is the remainder after plasmids and FuGENE. Incubate '+(v.intoCells?'5–15 min':'10–15 min')+' at room temperature, then '
-    +(v.intoCells?('add '+nfmt(v.optimemPerWell)+' µL per well to the tube of cells of its condition (table under the cell suspension), and seed the cells with it.'):('dispense '+nfmt(v.optimemPerWell)+' µL into every well before the cells.'))+'</div>'
+    +(v.intoCells?(v.ctlInWell?('add '+nfmt(v.optimemPerWell)+' µL per well of the pair mix to its tube of cells (table under the cell suspension); every other well — the controls and the wells without ligand — gets '+nfmt(v.optimemPerWell)+' µL of its own mix in the well, before the cells.')
+  :('add '+nfmt(v.optimemPerWell)+' µL per well to the tube of cells of its condition (table under the cell suspension), and seed the cells with it.')):('dispense '+nfmt(v.optimemPerWell)+' µL into every well before the cells.'))+'</div>'
     +'<div class="cc-rule"><b>The 10% rule.</b> A condition is topped up with carrier only when what it is short of is more than '
     +'<b>10% of '+nfmt(ngMax)+' ng</b>. Smaller top-ups are too small to pipette accurately '
     +'and add more error than they correct, e.g. the acceptor-only well, short by one donor\'s nanograms, is the '
@@ -7545,31 +7548,52 @@ function _nbsuspTubes(v,ctx){
   var cs=_nbtxNumber(_nbtxConditions(tv, ctx.tidCounts), ctx.tidNos); if(!cs.length) return null;
   var nl=plateNoLigCounts(e)||{};
   var ex=+v.excess||1, vw=+v.volPerWell||0, mw=+tv.optimemPerWell||0, exMix=+tv.excess||1;
-  var tubes=[];
-  cs.forEach(function(c){
-    var noL=Math.min(c.n,nl[c.tid]||0), plus=c.n-noL;
-    [[plus,true],[noL,false]].forEach(function(x){ if(x[0]>0) tubes.push({c:c, wells:x[0], lig:x[1],
-      cellsUL:x[0]*vw*ex, mixUL:c.noMix?0:x[0]*mw*ex}); });
-  });
+  var tubes=[], inwell=[];
+  if(tv.ctlInWell){
+    // The pair mix is spiked into the cells; every other well holds 10% of its volume as its own mix before the cells go on.
+    var plain=[0,0], plainConds=[[],[]];
+    cs.forEach(function(c){
+      var noL=Math.min(c.n,nl[c.tid]||0), plus=c.n-noL, spiked=(c.key==='pair'||c.key==='comp');
+      if(spiked&&plus>0) tubes.push({c:c, wells:plus, lig:true, spike:true, cellsUL:plus*vw*ex, mixUL:plus*mw*ex});
+      var inW=spiked?noL:c.n; if(inW>0&&!c.noMix) inwell.push({c:c, wells:inW, mixUL:inW*mw*ex});
+      if(!spiked&&plus>0){ plain[0]+=plus; plainConds[0].push(c); }
+      if(noL>0){ plain[1]+=noL; plainConds[1].push(c); }
+    });
+    [[0,true],[1,false]].forEach(function(x){ var n=plain[x[0]]; if(n>0) tubes.push({c:plainConds[x[0]][0], conds:plainConds[x[0]], wells:n, lig:x[1], spike:false, cellsUL:n*vw*ex, mixUL:0}); });
+  } else {
+    cs.forEach(function(c){
+      var noL=Math.min(c.n,nl[c.tid]||0), plus=c.n-noL;
+      [[plus,true],[noL,false]].forEach(function(x){ if(x[0]>0) tubes.push({c:c, wells:x[0], lig:x[1], spike:true,
+        cellsUL:x[0]*vw*ex, mixUL:c.noMix?0:x[0]*mw*ex}); });
+    });
+  }
   tubes.forEach(function(t,i){ t.id=String.fromCharCode(65+i); });
-  return {tubes:tubes, mw:mw, vw:vw, ex:ex, exMix:exMix, cs:cs};
+  return {tubes:tubes, inwell:inwell, ctl:!!tv.ctlInWell, mw:mw, vw:vw, ex:ex, exMix:exMix, cs:cs};
 }
 function _nbsuspTubesHtml(v,ctx){
   var T=_nbsuspTubes(v,ctx); if(!T||!T.tubes.length) return '';
+  var lg=esc(v.ligName||'ligand');
   var rows=T.tubes.map(function(t){
-    var c=t.c;
-    return '<tr><td class="cc-no">'+t.id+'</td><td><b>'+esc(c.name)+'</b><br><span class="cc-dim">'+(t.lig?('+ '+esc(v.ligName||'ligand')+' cells'):('− '+esc(v.ligName||'ligand')+' cells'))+' · plate type '+c.no+'</span></td>'
+    var c=t.c, cond=t.spike?esc(c.name):(t.conds||[c]).map(function(x){ return esc(x.name.replace(/\s*\(carrier only\)/,'')); }).join(', ');
+    var mixCell=t.mixUL>0?_amt(t.mixUL,'mix '+c.no+' · '+nfmt(T.mw)+' µL × '+nfmt(t.wells*T.ex)):'<span class="cc-dim">'+(T.ctl?'none — the mix is in the wells':'no mix')+'</span>';
+    return '<tr><td class="cc-no">'+t.id+'</td><td><b>'+cond+'</b><br><span class="cc-dim">'+(t.lig?('+ '+lg+' cells'):('− '+lg+' cells'))+(t.spike?(' · plate type '+c.no):'')+'</span></td>'
       +'<td>'+t.wells+' well'+(t.wells===1?'':'s')+'<br><span class="cc-dim">× '+nfmt(T.ex)+' overage</span></td>'
       +'<td>'+_amt(t.cellsUL, nfmt(t.wells*T.ex*(+v.cellsPerWell||0)/1e6)+' M cells')+'</td>'
-      +'<td>'+(t.mixUL>0?_amt(t.mixUL,'mix '+c.no+' · '+nfmt(T.mw)+' µL × '+nfmt(t.wells*T.ex)):'<span class="cc-dim">no mix</span>')+'</td>'
-      +'<td><b class="cc-amt">'+_volTxt(t.cellsUL+t.mixUL)+'</b><br><span class="cc-dim">'+nfmt(T.vw+T.mw)+' µL per well</span></td></tr>'; }).join('');
-  // What a mix is asked for across its tubes must be inside what the mix table makes of it.
-  var warn=[];
-  T.cs.forEach(function(c){ var take=0; T.tubes.forEach(function(t){ if(t.c===c) take+=t.mixUL; });
-    var made=c.n*T.exMix*T.mw; if(take>made+1e-9) warn.push('Mix '+c.no+' is asked for '+nfmt(take)+' µL by its tubes and the mix table makes '+nfmt(made)+' µL.'); });
-  return '<b>Tubes of cells — '+T.tubes.length+' tube'+(T.tubes.length===1?'':'s')+', each with its own mix</b>'
-    +'<div class="cc-tblwrap"><table class="cc-tbl cc-mix"><tr><th class="cc-no">Tube</th><th>Condition</th><th>Wells</th><th>Cells</th><th>Add mix</th><th>Total</th></tr>'+rows+'</table></div>'
-    +(warn.length?('<div class="cc-warn">'+warn.join('<br>')+'</div>'):'');
+      +'<td>'+mixCell+'</td>'
+      +'<td><b class="cc-amt">'+_volTxt(t.cellsUL+t.mixUL)+'</b><br><span class="cc-dim">'+nfmt(t.mixUL>0?T.vw+T.mw:T.vw)+' µL per well</span></td></tr>'; }).join('');
+  var warn=[], take={};
+  T.tubes.forEach(function(t){ if(t.mixUL>0) take[t.c.tid]=(take[t.c.tid]||0)+t.mixUL; });
+  T.inwell.forEach(function(w){ take[w.c.tid]=(take[w.c.tid]||0)+w.mixUL; });
+  T.cs.forEach(function(c){ var made=c.n*T.exMix*T.mw; if((take[c.tid]||0)>made+1e-9) warn.push('Mix '+c.no+' is asked for '+nfmt(take[c.tid])+' µL and the mix table makes '+nfmt(made)+' µL.'); });
+  var out='<b>Tubes of cells — '+T.tubes.length+' tube'+(T.tubes.length===1?'':'s')+(T.ctl?'':', each with its own mix')+'</b>'
+    +'<div class="cc-tblwrap"><table class="cc-tbl cc-mix"><tr><th class="cc-no">Tube</th><th>Cells for</th><th>Wells</th><th>Cells</th><th>Add mix</th><th>Total</th></tr>'+rows+'</table></div>';
+  if(T.ctl&&T.inwell.length){
+    var iw=T.inwell.map(function(w){ return '<tr><td class="cc-no">'+w.c.no+'</td><td><b>'+esc(w.c.name)+'</b></td><td>'+w.wells+' well'+(w.wells===1?'':'s')+'</td>'
+      +'<td>'+_amt(T.mw)+'</td><td>'+_amt(w.mixUL,'mix '+w.c.no+' · '+nfmt(T.mw)+' µL × '+nfmt(w.wells*T.ex))+'</td></tr>'; }).join('');
+    out+='<b>Mix into the wells first — before the cells</b>'
+      +'<div class="cc-tblwrap"><table class="cc-tbl cc-mix"><tr><th class="cc-no">Mix</th><th>Wells of</th><th>Wells</th><th>Per well</th><th>From the mix</th></tr>'+iw+'</table></div>';
+  }
+  return out+(warn.length?('<div class="cc-warn">'+warn.join('<br>')+'</div>'):'');
 }
 function nbsuspRecipe(v,ctx){
   var ex=+v.excess||1, vw=+v.volPerWell||0, cpw=+v.cellsPerWell||0;

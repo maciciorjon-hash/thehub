@@ -3963,6 +3963,19 @@ async function suite(opts) {
       const low = expCalcRecipe(sb, e).replace(/<[^>]+>/g, ' ');
       tb.calc.inputs.excess = ex0;
       if (!/is asked for/.test(low)) bad('B72', 'overdrawn', 'tubes that ask a mix for more than its table makes are not flagged');
+      // only the pair mix to the cells, the controls and the no-ligand wells with their mix in the well first (the 10% rule: mix 10, cells 90)
+      tb.calc.inputs.ctlInWell = true;
+      const H = _nbsuspTubes(v, ctx);
+      if (!H || H.tubes.length !== 3) bad('B72', 'hybrid tubes', 'with the controls in the wells there are ' + (H && H.tubes.length) + ' tubes, expected the pair + the + ligand cells + the − ligand cells');
+      else {
+        const sp = H.tubes.filter(t => t.spike), pl = H.tubes.filter(t => !t.spike);
+        if (sp.length !== 1 || sp[0].wells !== 120 || !(sp[0].mixUL > 0)) bad('B72', 'hybrid pair', 'the spiked tube holds ' + (sp[0] && sp[0].wells) + ' wells (expected 120)');
+        if (pl.some(t => t.mixUL !== 0) || pl.filter(t => t.lig).reduce((a, t) => a + t.wells, 0) !== 12 || pl.filter(t => !t.lig).reduce((a, t) => a + t.wells, 0) !== 4) bad('B72', 'hybrid plain', 'plain tubes: ' + JSON.stringify(pl.map(t => [t.lig, t.wells, t.mixUL])));
+        const iw = H.inwell.reduce((a, w) => a + w.wells, 0); if (iw !== 16) bad('B72', 'hybrid in the wells', iw + ' wells get their mix in the well, expected 16 (4 no-ligand pair, donor, acceptor, mock)');
+        const all = H.tubes.reduce((a, t) => a + t.wells, 0); if (all !== +v.nPlus + +v.nMinus) bad('B72', 'hybrid wells', 'tubes hold ' + all + ' wells, the suspension says ' + (+v.nPlus + +v.nMinus));
+      }
+      const hh = expCalcRecipe(sb, e).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      if (!/Tubes of cells — 3 tubes/.test(hh) || !/Mix into the wells first/.test(hh) || /is asked for/.test(hh)) bad('B72', 'hybrid table', 'the recipe says: ' + hh.slice(0, 260));
     });
 
     // B54 — words round the plate: what a column or a row is, written beside it.
