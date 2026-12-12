@@ -144,23 +144,24 @@ if (run('S4')) {
     isAdmin = true; _preloadDone = {}; _preloadApps(); const adm = (window._preloadList || []).slice();
     const t0 = performance.now();
     while (adm.some(id => !loaded[id]) && performance.now() - t0 < 20000) await new Promise(r => setTimeout(r, 100));
-    // Hit Finder and Tempo each open only with their own suite word (tryUnlock), never with the Data Analysis word or
-    // any per-app word, and the word draws the card on the visitor's grid: access without a card is no way in.
-    isAdmin = false; _unlockedApps.clear(); Object.keys(APP_UNLOCK_WORDS).forEach(id => _unlockedApps.add(id));
-    tryUnlock(SUITE_UNLOCK_WORDS.analysis.word);
+    // Hit Finder and Tempo each open only with their own word (tryUnlock), never with the Data Analysis word or
+    // any other per-app word, and the word draws the card on the visitor's grid: access without a card is no way in.
+    // A suite is a group, so neither is listed as one.
     const own = ['hitfinder', 'tempo'];
-    let said = ''; const toast = window.hubToast; window.hubToast = m => { said = String(m); };
+    isAdmin = false; _unlockedApps.clear(); Object.keys(APP_UNLOCK_WORDS).filter(id => !own.includes(id)).forEach(id => tryUnlock(APP_UNLOCK_WORDS[id]));
+    tryUnlock(SUITE_UNLOCK_WORDS.analysis.word);
     const adminLeak = own.filter(id => _isAppAccessible(id));
+    const lone = Object.keys(SUITE_UNLOCK_WORDS).filter(k => SUITE_UNLOCK_WORDS[k].apps.length < 2);
     const ownBad = own.filter(id => {
-      _unlockedApps.clear(); said = ''; const s = SUITE_UNLOCK_WORDS[id]; if (!s || !tryUnlock(s.word)) return true;
+      _unlockedApps.clear(); if (!APP_UNLOCK_WORDS[id] || !tryUnlock(APP_UNLOCK_WORDS[id])) return true;
       _renderVisitorGrid();
-      if (!/ 1 tool$/.test(said)) return true;
       const cards = own.filter(o => document.querySelector('#hub-suites .card[data-app-id="' + o + '"]'));
       return own.filter(o => _isAppAccessible(o)).join() !== id || cards.join() !== id;
     });
-    window.hubToast = toast; _unlockedApps.clear(); isAdmin = true;
-    return { adminLeak, ownBad, vis, adm, loaded: adm.filter(id => loaded[id]), five: ['protocols', 'echo', 'hitfinder', 'lumina', 'tempo'].filter(id => loaded[id]), admOnly: Object.keys(ADMIN_ONLY_APPS) };
+    _unlockedApps.clear(); isAdmin = true;
+    return { adminLeak, lone, ownBad, vis, adm, loaded: adm.filter(id => loaded[id]), five: ['protocols', 'echo', 'hitfinder', 'lumina', 'tempo'].filter(id => loaded[id]), admOnly: Object.keys(ADMIN_ONLY_APPS) };
   });
+  if (r.lone.length) bad('S4', 'a single app listed as a suite: ' + r.lone.join(', ')); else ok();
   if (r.adminLeak.length) bad('S4', 'a visitor with every public code can open ' + r.adminLeak.join(', ')); else ok();
   if (r.ownBad.length) bad('S4', 'its own code does not open it with its card, or opens the other one too: ' + r.ownBad.join(', ')); else ok();
   if (r.vis.some(id => r.admOnly.includes(id))) bad('S4', 'a visitor preloads an admin app: ' + r.vis.join(', ')); else ok();
