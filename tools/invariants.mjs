@@ -197,6 +197,7 @@
 //                            made of plasmids has Plate · Plasmids (· Compounds): naming wells and blocks is a fold under the selection, not a step.
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
+//   B74 no why-notes     A calculator's recipe is its table and its warnings: no paragraph explaining the arithmetic (.cc-note, .cc-rule) and no "Why these numbers" fold, on any calculator, in any mode (Jon, 2026-12-12: not needed).
 //   B73 table words      No shipped step says "the table below" (the calculator table is drawn above the step text), and no calculator names its reagent with a strength ("Digitonin 500 µg/mL" read as the final concentration).
 //   B72 spike tubes       A transfection mix spiked into the cells names the tubes of cells to make (one per condition, two where the condition also has no-ligand wells): the plate's wells, the cells each takes, the ligand state of those cells and the mix of its row at the volume the mix table makes it to; the step quotes the count; a mix asked for more than its table makes is flagged
 //   B71 the D2B plan        The D2B 384 map shows the plan from the setup's inputs (top concentration, dilution factor, points, replicates): the title follows them, a series that does not fit down the rows is a block per compound across the columns (compounds down the left half first, DMSO closing each half), the Echo step says the series, and an Echo transfer file never writes over the plan, by any road (drop, editor Import, a run built from a picklist), and a stored map the Echo had written over gets the plan back when it is opened (what was dispensed stays with the run).
@@ -3319,6 +3320,22 @@ async function suite(opts) {
       Object.keys(seeds).forEach(k => ((seeds[k] || {}).blocks || []).forEach(b => { tick('B73');
         if (/in the table below/i.test(b.html || '')) bad('B73', k, '"' + b.title + '" says "the table below"; the table is above the step text');
         if (b.calc && b.calc.inputs && /\d\s*µg\/mL/.test(String(b.calc.inputs.name || ''))) bad('B73', k, '"' + b.title + '" names its reagent "' + b.calc.inputs.name + '": the strength belongs in the step text'); }));
+    });
+
+    // B74 — the explanatory paragraphs under a recipe ("Why these numbers") are gone: every calculator, in each mode that used to write one,
+    // gives its table and its warnings only.
+    if (run('B74')) await guard('B74', 'no why-notes', async () => {
+      const BAD = /cc-note|cc-rule|cc-fold|cc-why|Why these numbers/;
+      const one = (where, kind, over) => { tick('B74'); let h = ''; try { h = CALC_KINDS[kind].compute(Object.assign(calcDefaults(kind), over || {}), {}) || ''; } catch (e) { bad('B74', where, 'compute threw: ' + e.message); return; }
+        if (BAD.test(h)) bad('B74', where, 'the recipe still carries an explanatory note'); };
+      Object.keys(CALC_KINDS).forEach(k => one(k, k));
+      one('spike series', 'spike', { wellVolUL: 100, foldX: 10, finalUM: 1, stockUM: 10000, nWells: 24, series: true });
+      one('spike straight to the wells', 'spike', { wellVolUL: 100, foldX: 10, finalUM: 1, stockUM: 10, nWells: 24 });
+      one('serial', 'serial', { topFinalNM: 1000, foldX: 10, df: 3, nPoints: 8, volPerPoint: 100, stockUM: 10000, nCompounds: 2, wellVolUL: 90 });
+      one('nbtx into the cells', 'nbtx', { intoCells: true, ctlInWell: true });
+      one('nbtx', 'nbtx', {});
+      one('dilution per well', 'reagent', { perWellUL: 25, nWells: 24, excess: 1.1, wellVolUL: 75 });
+      if (/cc-note|cc-rule|cc-why|cc-fold/.test(document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ''))) bad('B74', 'page', 'a note, rule or fold is on the page');
     });
 
     // B61 — SC3 + ISRIB: the same screen with the series running down the rows, two plates carrying the same compounds, ISRIB on one of them.

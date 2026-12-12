@@ -235,7 +235,7 @@ only where the text is a code (a project prefix, `DD_NB20260920`, a well id, a u
 
 **Controls appear when you reach for them.** Under `@media (hover:hover)` the tools on a row
 or an object (a step's grip · camera · ⋯, a plate card's Edit · ⋯, a calculator's Inputs ·
-×, "Why these numbers", a file's actions) sit at `opacity:0` and come up on `:hover` or
+×, a file's actions) sit at `opacity:0` and come up on `:hover` or
 `:focus-within` — `opacity`, never `display:none`, so they stay laid out for the keyboard and
 the audits. Under `(hover:none)` nothing is hidden: hover would hide them on exactly the
 devices that cannot hover. The experiment banner's actions are always visible on purpose.
