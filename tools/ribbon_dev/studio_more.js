@@ -21,12 +21,19 @@ function undoApply(snap){
     applyPendingDesign(); state.overlay=ov; _if=null; if(typeof analyseReset==='function'){ _inter=null; _lys=null; }
     syncControlsToState(); $('topColor').value=state.color;
     applyBackground(); applyProjection(); buildGeometry(); updateAll(); renderLabelTags(); if(SEQ.on) seqRender();
+    if(typeof renderSite==='function'){ _site=null; renderSite(); interFill(); renderInter(); lysFill(); renderLys(); }
     if(view){ try{ viewer.setView(view); viewer.render(); }catch(e){} }
   } finally { _undo.busy=false; }
   _undo.last=snap; undoButtons();
 }
 function undo(){ undoFlush(); if(!_undo.stack.length){ showToast('Nothing to undo.'); return false; } _undo.redo.push(_undo.last); undoApply(_undo.stack.pop()); showToast('Undone.'); return true; }
 function redo(){ undoFlush(); if(!_undo.redo.length){ showToast('Nothing to redo.'); return false; } _undo.stack.push(_undo.last); undoApply(_undo.redo.pop()); showToast('Redone.'); return true; }
+// Something chosen by the app, not the person, is made part of every step: undoing past it would otherwise take it away, and the app would put it back as a new edit.
+function undoAbsorb(keys){
+  clearTimeout(_undo.t);
+  var add=function(s){ var o=JSON.parse(s); if(keys.every(function(k){ return o[k]==null; })) keys.forEach(function(k){ o[k]=state[k]; }); return JSON.stringify(o); };
+  _undo.stack=_undo.stack.map(add); _undo.redo=_undo.redo.map(add); _undo.last=undoSnap(); undoButtons();
+}
 function undoButtons(){ var u=$('undoBtn'), r=$('redoBtn'); if(u) u.disabled=!_undo.stack.length; if(r) r.disabled=!_undo.redo.length; }
 
 // ── What a click on the structure does ──────────────────────────────────────────────────────
@@ -263,6 +270,8 @@ function figTargetWidthPx(dpi){ var f=FIG_SIZES.filter(function(x){ return x.id=
 
 function moreWire(){
   $('undoBtn').addEventListener('click',undo); $('redoBtn').addEventListener('click',redo);
+  // not every edit recolours (the outline, a label dragged, perspective): any touch of a control is looked at once things settle
+  ['change','input','click','pointerup'].forEach(function(ev){ document.addEventListener(ev,function(){ undoNote(); },true); });
   $('pickBtn').addEventListener('click',function(){ setMouseMode('pick'); });
   $('selBtn').addEventListener('click',function(){ setMouseMode(_selMode?'pick':'select'); });
   boxSelectWire();

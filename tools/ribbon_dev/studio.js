@@ -75,7 +75,8 @@ function selLabel(){
 // One row per chain, letters coloured as the structure is, secondary structure as a band on top, a number every ten.
 // Click a letter to select it, drag for a range, Shift to extend, ⌘/Ctrl to add; double-click zooms. What is selected
 // in the structure is selected here, and the residue under the pointer in either is marked in the other.
-var NUC1={DA:'A',DC:'C',DG:'G',DT:'T',DU:'U',DI:'I',A:'A',C:'C',G:'G',U:'U',T:'T',I:'I'};
+var NUC1={DA:'A',DC:'C',DG:'G',DT:'T',DU:'U',DI:'I',A:'A',C:'C',G:'G',U:'U',T:'T',I:'I',
+  PSU:'U',H2U:'U','5MU':'U','4SU':'U','5MC':'C',OMC:'C',OMG:'G','1MG':'G','2MG':'G',M2G:'G','7MG':'G',YYG:'G','1MA':'A','6MZ':'A',MIA:'A'};   // modified bases read as their parent
 var SEQ={chains:{},order:[],show:null,on:false,cols:{}}, _seqHoverShape=null, _seqDrag=null;
 function seqLetter(resn){ return AA3[resn]||NUC1[resn]||'X'; }
 function seqBuild(){

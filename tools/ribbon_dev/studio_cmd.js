@@ -51,6 +51,8 @@ function specParse(text){
     if(t==null) return fail('Something is missing after “'+(T[i-1]||'')+'”.');
     if(t==='('){ i++; var e=orE(); if(T[i]!==')') return fail('A “(” is never closed.'); i++; return e; }
     var w=word(t), m;
+    if(w==='ligand'&&word(T[i+1])==='pocket'){ t=T[++i]; w='pocket'; }   // "label ligand pocket" is the pocket, not the empty overlap of the two
+    if(t.indexOf(',')>0&&!w&&t.split(',').every(function(c){ return chainList.indexOf(c)>=0; })){ i++; var cl=t.split(','); return function(a){ return cl.indexOf(a.chain||'')>=0; }; }
     if(/^[A-Z0-9]{2,3}$/.test(t)&&ligResn[t]){ i++; return function(a){ return a.resn.toUpperCase()===t&&isLigand(a); }; }   // a ligand code typed as it is written (LIG) beats a word it happens to spell
     // ChimeraX / our own forms first
     if((m=/^\/([A-Za-z0-9]{1,4}(?:,[A-Za-z0-9]{1,4})*)(?::(.+?))?(?:@([A-Za-z0-9*',]+))?$/.exec(t))){ i++; var cs=m[1].split(','), R=m[2]&&_isRangeTok(m[2])?_rangesOf(m[2]):null, rn=m[2]&&!R?m[2].toUpperCase().split(','):null, nm=m[3]?m[3].toUpperCase().split(','):null;
@@ -166,7 +168,8 @@ function splitLast(args,pred){   // "chain A and lys red" → {spec:'chain A and
   return {spec:args.trim(),last:null};
 }
 function needModel(){ if(!currentModel) return _err('Open a structure first: open 5T35'); return null; }
-function applyResidueSpec(args,fn){ var n=needModel(); if(n) return n; var r=specResidues(args); if(r.err) return _err(r.err); if(!r.keys.length) return _err('Nothing matches “'+args.trim()+'”.'); return fn(r); }
+function noMatch(a){ return _err(!_selN&&/(^|\s)(sel|selection|selected|sele)(\s|$)/i.test(a)?'Nothing is selected yet.':'Nothing matches “'+a.trim()+'”.'); }
+function applyResidueSpec(args,fn){ var n=needModel(); if(n) return n; var r=specResidues(args); if(r.err) return _err(r.err); if(!r.keys.length) return noMatch(args); return fn(r); }
 function addRep(keys,rep){
   state.reps=(state.reps||[]).filter(function(x){ return x.rep!==rep||x.sel!==keysRangesText(keys); });
   state.reps.push({id:'r'+Date.now().toString(36)+state.reps.length,sel:keysRangesText(keys),rep:rep});
@@ -188,8 +191,8 @@ var RB_CMDS=[
   {n:['color','colour','col','c'],d:'Colour residues, or the whole structure by a scheme',f:'color ligand yellow · color chain B #5e87c5 · color bychain · color rainbow · color sel salmon',
    run:function(a){ var n=needModel(); if(n) return n; a=a.trim(); if(!a) return _err('Colour what, and how? e.g. color chain A red');
      var lw=a.toLowerCase();
-     if(COLOR_SCHEMES[lw]){ state.color=COLOR_SCHEMES[lw]; $('topColor').value=state.color; updateColorOrOpacity(); return _ok('Coloured '+(COLOR_NAMES[state.color]||state.color).toLowerCase()+'.'); }
-     if(colorOf(lw)){ state.color='uniform'; state.uniformColor=colorOf(lw); $('topColor').value='uniform'; buildSwatches(); updateColorOrOpacity(); return _ok('Everything '+lw+'.'); }
+     if(COLOR_SCHEMES[lw]){ if(COLOR_SCHEMES[lw]==='values'&&!state.values) return _err('No values yet: give them under Colour → Values.'); var c1=clearOwnColours(); state.color=COLOR_SCHEMES[lw]; $('topColor').value=state.color; updateColorOrOpacity(); return _ok('Coloured '+(COLOR_NAMES[state.color]||state.color).toLowerCase()+c1+'.'); }
+     if(colorOf(lw)){ var c2=clearOwnColours(); state.color='uniform'; state.uniformColor=colorOf(lw); $('topColor').value='uniform'; buildSwatches(); updateColorOrOpacity(); return _ok('Everything '+lw+c2+'.'); }
      var sp=splitLast(a,function(x){ return !!colorOf(x)||!!COLOR_SCHEMES[x.toLowerCase()]; });
      if(!sp.last) return _err('Which colour? End with a colour: color '+a+' red');
      if(COLOR_SCHEMES[sp.last.toLowerCase()]) return _err('A scheme colours the whole structure: color '+sp.last+'. For part of it, give a colour: color '+sp.spec+' red');
@@ -218,13 +221,13 @@ var RB_CMDS=[
    run:function(a){ var n=needModel(); if(n) return n; a=a.trim(); if(/^(clear|none|off|remove)$/i.test(a)){ state.residueLabels=[]; state.chainLabels={}; renderLabelTags(); renderResLblList(); renderChainList(); return _ok('Labels cleared.'); }
      var q=/^(.*?)\s+["'](.+)["']$/.exec(a);
      if(q){ return applyResidueSpec(q[1],function(r){ var cs=chainsOf(r.keys); if(cs.length!==1||wholeChains(r.keys).length!==1){ return _err('A text label goes on one chain: label chain A "'+q[2]+'"'); } state.chainLabels[cs[0]]=q[2]; delete state.off.labels; renderLabelTags(); renderChainList(); return _ok(chainTitle(cs[0])+' is labelled “'+q[2]+'”.'); }); }
-     return applyResidueSpec(a,function(r){ var k0=Object.assign({},_sel); _sel={}; r.keys.forEach(function(k){ _sel[k]=1; }); _selN=r.keys.length; var before=state.residueLabels.length; selLabel(); _sel=k0; _selN=Object.keys(_sel).length; recolorStructure(); return _ok((state.residueLabels.length-before)+' labels added.'); }); }},
+     return applyResidueSpec(a,function(r){ if(r.keys.length>40) return _err('That is '+r.keys.length+' residues. Label up to 40 at a time.'); var k0=Object.assign({},_sel); _sel={}; r.keys.forEach(function(k){ _sel[k]=1; }); _selN=r.keys.length; var before=state.residueLabels.length; selLabel(); _sel=k0; _selN=Object.keys(_sel).length; recolorStructure(); return _ok((state.residueLabels.length-before)+' labels added.'); }); }},
   {n:['unlabel'],d:'Take labels off residues',f:'unlabel all · unlabel A:45',
    run:function(a){ var n=needModel(); if(n) return n; if(/^(all|everything)?$/i.test(a.trim())){ state.residueLabels=[]; renderLabelTags(); renderResLblList(); return _ok('Residue labels cleared.'); }
      return applyResidueSpec(a,function(r){ var b=state.residueLabels.length; state.residueLabels=state.residueLabels.filter(function(x){ return r.keys.indexOf(rKey(x.chain,x.resi))<0; }); renderLabelTags(); renderResLblList(); return _ok((b-state.residueLabels.length)+' labels removed.'); }); }},
   {n:['zoom','focus','z','center','show me'],d:'Bring something into view; alone, fit everything',f:'zoom ligand · zoom A:45-60 · zoom sel · zoom',
    run:function(a){ var n=needModel(); if(n) return n; if(!a.trim()||/^(all|everything)$/i.test(a.trim())){ fitToView(); return _ok('Fitted.'); }
-     var r=specAtoms(a); if(r.err) return _err(r.err); if(!r.atoms.length) return _err('Nothing matches “'+a.trim()+'”.');
+     var r=specAtoms(a); if(r.err) return _err(r.err); if(!r.atoms.length) return noMatch(a);
      var idx=r.atoms.map(function(x){ return x.index; }); _userMoved=true; fitView({focus:{index:idx},animate:true,margin:0.16}); return _ok('Zoomed to '+r.atoms.length+' atoms.'); }},
   {n:['fit','reset'],d:'Fit the structure to the view (F)',f:'fit',run:function(){ fitToView(); return _ok('Fitted.'); }},
   {n:['turn','rotate','rot'],d:'Turn the structure about an axis of the screen',f:'turn y 90 · turn x -30',
@@ -261,19 +264,33 @@ var RB_CMDS=[
   {n:['highlight','hl','emphasise','emphasize'],d:'Colour residues and draw them as sticks',f:'highlight A:45-60 · highlight pocket orange',
    run:function(a){ var sp=splitLast(a,function(x){ return !!colorOf(x); }); return applyResidueSpec(sp.spec,function(r){ state.highlights.push({id:'h'+Date.now().toString(36),sel:keysRangesText(r.keys),color:sp.last?colorOf(sp.last):HL_COLORS[state.highlights.length%HL_COLORS.length],sticks:true}); delete state.off.hl; recolorStructure(); renderHlList(); updateSummaries(); return _ok(r.keys.length+' residues highlighted.'); }); }},
   {n:['sequence','seq'],d:'Show or hide the sequence (Q)',f:'sequence · sequence off · sequence B',
-   run:function(a){ var l=a.trim(); if(/^(off|hide|no)$/i.test(l)){ seqToggle(false); return _ok('Sequence hidden.'); } if(l&&SEQ.chains[l]){ SEQ.show=l; } else if(/^all$/i.test(l)) SEQ.show='*'; seqToggle(true); return _ok('Sequence shown.'); }},
+   run:function(a){ var l=a.trim(); if(/^(off|hide|no)$/i.test(l)){ seqToggle(false); return _ok('Sequence hidden.'); } if(l&&SEQ.chains[l]){ SEQ.show=l; } else if(/^all$/i.test(l)) SEQ.show='*'; else if(l&&!/^(on|show)$/i.test(l)) return _err('There is no chain “'+l+'” here (chains: '+chainList.join(', ')+').'); seqToggle(true); return _ok('Sequence shown.'); }},
   {n:['panel','tab','go'],d:'Open a tab of the panel',f:'panel colour · panel analyse',
    run:function(a){ var l=a.trim().toLowerCase(), m={open:'open',structure:'open',models:'models',model:'models',chains:'models',colour:'colour',color:'colour',colours:'colour',analyse:'analyse',analyze:'analyse',analysis:'analyse',figure:'figure',labels:'figure',export:'figure',designs:'designs',design:'designs'}[l]; if(!m) return _err('panel open · models · colour · analyse · figure · designs'); rbTab(m,{reveal:true}); return _ok('The '+m+' tab.'); }},
   {n:['save'],d:'Save what is on screen as a design',f:'save my figure',
    run:function(a){ var n=needModel(); if(n) return n; $('designName').value=a.trim(); saveDesign(); return _ok('Saved.'); }},
   {n:['export','png','image','snapshot'],d:'Export the picture; with a format and a resolution, straight to a file',f:'export · export png 600 · export jpeg 300',
    run:function(a){ var n=needModel(); if(n) return n; var w=a.trim().toLowerCase().split(/\s+/).filter(Boolean); if(!w.length){ openExport(); return _ok('Export…'); }
-     var fmt=w.indexOf('jpeg')>=0||w.indexOf('jpg')>=0?'jpeg':'png', res=(w.filter(function(x){ return /^(300|600|1200)$/.test(x); })[0])||'600'; _exOpts.fmt=fmt; _exOpts.res=res; doExport(); return _ok('Exported '+fmt.toUpperCase()+' at '+res+' dpi.'); }},
+     var bad=w.filter(function(x){ return !/^(png|jpe?g|300|600|1200|dpi)$/.test(x); }); if(bad.length) return _err('export png or jpeg, at 300, 600 or 1200 dpi.'); var fmt=w.indexOf('jpeg')>=0||w.indexOf('jpg')>=0?'jpeg':'png', res=(w.filter(function(x){ return /^(300|600|1200)$/.test(x); })[0])||'600'; _exOpts.fmt=fmt; _exOpts.res=res; doExport(); return _ok('Exported '+fmt.toUpperCase()+' at '+res+' dpi.'); }},
   {n:['pymol'],d:'Download a PyMOL script that rebuilds this figure',f:'pymol',run:function(){ var n=needModel(); if(n) return n; exportScript('pymol'); return _ok('PyMOL script downloaded.'); }},
   {n:['chimerax','chimera'],d:'Download a ChimeraX script that rebuilds this figure',f:'chimerax',run:function(){ var n=needModel(); if(n) return n; exportScript('chimerax'); return _ok('ChimeraX script downloaded.'); }},
   {n:['help','?','commands','h?'],d:'What the commands are',f:'help · help color',
    run:function(a){ var c=cmdFind(a.trim().split(/\s+/)[0]); if(c) return _ok(c.n[0]+' — '+c.d+'. e.g. '+c.f.split(' · ')[0]); cmdHelp(); return _ok('The commands are listed above. Tab completes; ↑ brings back the last one.'); }}
 ];
+// "color red" and "color rainbow" colour everything: chain colours and highlights on top would leave parts as they were. Side chains a highlight drew stay, as sticks.
+function clearOwnColours(){
+  var n=Object.keys(state.chainColors).length+state.highlights.length; if(!n) return '';
+  state.highlights.forEach(function(h){ if(h.sticks) state.reps.push({id:'r'+h.id,sel:h.sel,rep:'stick'}); });
+  state.chainColors={}; state.highlights=[]; renderHlList(); updateSummaries();
+  return ' (chain colours and highlights cleared; Undo brings them back)';
+}
+// Residues hidden by number are taken out of the hidden set, whatever range hid them.
+function unhide(keys){
+  if(!(state.hide||[]).length) return;
+  var gone={}; state.hide.forEach(function(t){ var p=parseResidues(t); if(!p.ranges) return; currentModel.selectedAtoms({}).forEach(function(a){ var c=a.chain||''; if(p.ranges.some(function(g){ return (g.chain==='*'||g.chain===c)&&a.resi>=g.lo&&a.resi<=g.hi; })) gone[rKeyOf(a)]=1; }); });
+  keys.forEach(function(k){ delete gone[k]; });
+  var left=Object.keys(gone); state.hide=left.length?[keysRangesText(left)]:[];
+}
 function showHide(a,on){
   var n=needModel(); if(n) return n; a=a.trim(); var l=a.toLowerCase();
   if(!a) return _err(on?'Show what? e.g. show waters':'Hide what? e.g. hide waters');
@@ -299,7 +316,7 @@ function showHide(a,on){
     var whole=wholeChains(r.keys), cs=chainsOf(r.keys);
     if(!rep){
       if(whole.length===cs.length){ cs.forEach(function(c){ if(on) delete state.hiddenChains[c]; else state.hiddenChains[c]=true; }); state.hide=(state.hide||[]).filter(function(x){ return !cs.some(function(c){ return x.indexOf(c+':')===0; }); }); chainsChanged(); return _ok((on?'Showing ':'Hiding ')+cs.map(chainTitle).join(', ')+'.'); }
-      if(on){ var t=keysRangesText(r.keys); state.hide=(state.hide||[]).filter(function(x){ return x!==t; }); cs.forEach(function(c){ delete state.hiddenChains[c]; }); recolorStructure(); return _ok('Shown.'); }
+      if(on){ unhide(r.keys); if(cs.some(function(c){ return state.hiddenChains[c]; })){ cs.forEach(function(c){ delete state.hiddenChains[c]; }); chainsChanged(); } else recolorStructure(); return _ok('Shown.'); }
       state.hide=(state.hide||[]).concat([keysRangesText(r.keys)]); recolorStructure(); return _ok(r.keys.length+' residues hidden.');
     }
     if(rep==='cartoon'||rep==='surface'){ if(!on) return _err('To hide part of the cartoon: hide '+spec); cs.forEach(function(c){ delete state.hiddenChains[c]; }); chainsChanged(); return _ok('Shown.'); }
@@ -336,12 +353,25 @@ function runCommand(line,opts){
       if(!guess&&currentModel){ var asSpec=specResidues(p); if(!asSpec.err&&asSpec.keys.length){ selSet(asSpec.keys); last=_ok(asSpec.keys.length+' residues selected (“'+p+'” read as a selection).'); } }
       break;
     }
+    var was=_cur;
     try{ last=c.run(m[2]||'')||_ok('Done.'); }catch(e){ console.error(e); last=_err('That did not work: '+(e&&e.message||e)); }
     if(last.err) break;
+    if(c.n[0]==='open'&&i<parts.length-1){ cmdAfterLoad(was,parts.slice(i+1).join(';')); last=_ok(last.ok+' then '+parts.slice(i+1).join('; ')); break; }
   }
+  if(typeof undoNote==='function') undoNote();   // a command that only restyles (the outline, a view) touches no control
   if(!opts.quiet) cmdSay(last);
   if(!opts.noHistory) cmdRemember(line,!!(last&&last.ok));
   return last;
+}
+// The rest of a line waits for the structure the line opens; if nothing opens, it is not run on the one that was there.
+var _cmdWaitT=0;
+function cmdAfterLoad(was,rest){
+  var t0=Date.now(); clearTimeout(_cmdWaitT);
+  (function wait(){
+    if(_cur!==was&&!$('fetchBtn').disabled) return void runCommand(rest,{noHistory:true});
+    if(Date.now()-t0>30000||(Date.now()-t0>600&&!$('fetchBtn').disabled)) return cmdSay(_err('Nothing opened, so “'+rest+'” was not run.'));
+    _cmdWaitT=setTimeout(wait,100);
+  })();
 }
 function cmdGuess(w){ var best=null, bd=3; RB_CMDS.forEach(function(c){ c.n.forEach(function(x){ if(x.length<2) return; var d=_dl(w,x); if(d<bd&&d<=Math.max(1,Math.floor(w.length/3))){ bd=d; best='“'+c.n[0]+'”'; } }); }); return best; }
 

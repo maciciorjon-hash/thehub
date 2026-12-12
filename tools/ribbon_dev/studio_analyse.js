@@ -267,7 +267,8 @@ function siteSet(key){
 }
 function siteAuto(){   // the first time Analyse is opened for a structure: the ligand is chosen, the interactions are read
   if(!currentModel||!viewer||_siteAuto[currentPdbId]||state.inter||state.site) return;
-  _siteAuto[currentPdbId]=1; var l=sitePrimary(); if(l) siteSet(l.key);
+  _siteAuto[currentPdbId]=1; var l=sitePrimary(); if(!l) return;
+  undoFlush(); siteSet(l.key); undoAbsorb(['inter','site']);   // chosen by the pane, not by the person: not a step to undo
 }
 function siteFocus(on){
   var f=state.site; if(!f) return; f.focus=on; var l=ligands.filter(function(x){ return x.key===f.key; })[0]; if(!l) return;
@@ -477,7 +478,7 @@ function siteDiagram(){   // → {svg, w, h, boxes, atoms, bonds, lines, more} f
       var tx=P[0]-dx/d*stop, ty=P[1]-dy/d*stop, hy=l.type==='hydro';
       lines.push({k:b.k,type:l.type,d:l.d,x1:e[0],y1:e[1],x2:tx,y2:ty});
       lnSvg.push('<g class="dg-ln" data-k="'+escapeHtml(b.k)+'" data-t="'+l.type+'"><line x1="'+X(e[0])+'" y1="'+Y(e[1])+'" x2="'+X(tx)+'" y2="'+Y(ty)+'" stroke="'+t.c+'" stroke-width="'+(hy?1.2:1.9)+'" stroke-dasharray="'+(hy?'2 4':'6 4')+'" stroke-linecap="round"/>'
-        +(hy?'':'<text x="'+X((e[0]+tx)/2)+'" y="'+Y((e[1]+ty)/2)+'" font-size="10" text-anchor="middle" dominant-baseline="central" fill="'+ink2+'" stroke="#ffffff" stroke-width="3.2" paint-order="stroke">'+l.d.toFixed(1)+'</text>')+'</g>'); }); });
+        +(hy?'':'<rect x="'+X((e[0]+tx)/2-10)+'" y="'+Y((e[1]+ty)/2-7)+'" width="20" height="14" rx="3" fill="#ffffff"/><text x="'+X((e[0]+tx)/2)+'" y="'+Y((e[1]+ty)/2)+'" font-size="10" text-anchor="middle" dominant-baseline="central" fill="'+ink2+'">'+l.d.toFixed(1)+'</text>')+'</g>'); }); });
   o.push('<g class="dg-links">'+lnSvg.join('')+'</g>');
   // the hetero atoms
   var atSvg=[]; L.forEach(function(a,q){ if(!lab[q]) return; var el=lab[q], c=DG_ELEM[el]||'#5a5f7a', t=el.charAt(0)+el.slice(1).toLowerCase();
@@ -825,7 +826,7 @@ function rbStudioStyles(ef){
   var f=state.lys; if(f&&f.show){ var lr=lysNow(); if(lr&&!state.hiddenChains[f.target]){ var rs=lr.rows.filter(function(x){ return x.exp>=0.1&&x.dE3<=f.cut; }).map(function(x){ return x.resi; }); if(rs.length) viewer.addStyle({chain:f.target,resi:rs,resn:'LYS'},{stick:{radius:0.17,colorfunc:ef}}); } }
 }
 function rbStudioShapes(){ interDraw(); clashDraw(); pocketDraw(); }
-function analyseReset(){ _site=null; _allGrid=null; _inter=null; _lys=null; _clash=null; _pockets=null; _pae=null; _elec=null; _interShapes=[]; _clashShapes=[]; _pocketShapes=[]; }   // the viewer was cleared: the shapes went with it
+function analyseReset(){ _siteAuto={}; _site=null; _allGrid=null; _inter=null; _lys=null; _clash=null; _pockets=null; _pae=null; _elec=null; _interShapes=[]; _clashShapes=[]; _pocketShapes=[]; }   // the viewer was cleared: the shapes went with it
 function analyseOnModel(){ document.body.classList.toggle('rb-af',isAF()); renderSite(); interFill(); lysFill(); clashFill(); renderInter(); renderLys(); renderClash(); renderPockets(); paeLoad(); }
 function analyseWire(){
   siteWire(); diagWire();
@@ -880,7 +881,7 @@ RB_CMDS.push(
    args:function(){ return chainList.map(function(c){ return _cand(c,'chain',''); }).concat(ligands.map(function(l){ return _cand(l.resn,'lig',''); })); },
    run:function(a){ var n=needModel(); if(n) return n; var w=a.trim().split(/\s+/).filter(Boolean);
      function sp(t){ if(!t) return null; if(chainList.indexOf(t)>=0) return 'chain:'+t; var l=ligands.filter(function(q){ return q.resn.toUpperCase()===t.toUpperCase(); })[0]; if(l) return 'lig:'+l.key; if(/^sel/i.test(t)) return 'sel'; return null; }
-     var A=sp(w[0]), B=sp(w[1]); if(!A||!B) return _err('clashes <chain|ligand|sel> <chain|ligand|sel>');
+     var A=sp(w[0]), B=sp(w[1]); if(!w.length&&sitePrimary()){ A='lig:'+sitePrimary().key; B='protein'; } if(!A||!B) return _err('clashes <chain|ligand|sel> <chain|ligand|sel>');
      _clash=clashCompute(A,B); _clash.show=true; clashDraw(); viewer.render(); clashFill(); renderClash(); rbOpenSec('clashes'); return _ok(_clash.clashes.length+' clashes, '+_clash.contacts+' contacts.'); }},
   {n:['cavities','pockets','cavity'],d:'Find buried cavities a small molecule could sit in',f:'cavities',
    run:function(){ var n=needModel(); if(n) return n; rbOpenSec('pockets'); pocketsRun(); return _ok('Looking for cavities…'); }},

@@ -81,6 +81,11 @@
 //                           measurement and Analyse read it; an empty or wrong file is refused with the formats named and the structure on screen kept.
 //   RB47 a long render says so  Export says Rendering… and is disabled the moment it is pressed; a double press makes one file; the button is itself again afterwards.
 //   RB48 text on a chosen colour  A tag's ink is 4.5:1 on any background colour (WCAG luminance, black or white), on screen and in the export; sequence letters are 4.5:1 on their tint in both themes.
+//   RB49 undo walks back    Undo reaches the start and Redo comes back, with Analyse open or not; what the app picks by itself is not a step; analyses switch off again.
+//   RB50 designs in the cloud  One JSON string (any name, any chain id), nothing written before the first read, merged per design, deletions kept.
+//   RB51 the line is honest  Colouring everything colours everything; show after hide shows; every help example is read; errors say why; `open x; …` waits.
+//   RB52 what is what        Modified bases are polymer, a free nucleotide is a ligand; NaN atoms refused; no carried-over confidence colouring or second structure.
+//   RB53 small things        Diagram distances on white boxes; a design of the open structure needs no network; menu entries are distinct.
 //
 // 3Dmol comes from its CDN (pinned); every other network call is stubbed. If the CDN is unreachable the
 // checks that need the viewer are reported as skipped, not passed.
@@ -3040,7 +3045,151 @@ async function rb48() {
   await ctx.close();
 }
 
-const SUITES = [['RB1', rb1], ['RB2', rb2], ['RB3', rb3], ['RB4', rb4], ['RB5', rb5], ['RB6', rb6], ['RB7', rb7], ['RB8', rb8], ['RB9', rb9], ['RB10', rb10], ['RB11', rb11], ['RB12', rb12], ['RB13', rb13], ['RB14', rb14], ['RB15', rb15], ['RB16', rb16], ['RB17', rb17], ['RB18', rb18], ['RB19', rb19], ['RB20', rb20], ['RB21', rb21], ['RB22', rb22], ['RB23', rb23], ['RB24', rb24], ['RB25', rb25], ['RB26', rb26], ['RB27', rb27], ['RB28', rb28], ['RB29', rb29], ['RB30', rb30], ['RB31', rb31], ['RB32', rb32], ['RB33', rb33], ['RB34', rb34], ['RB35', rb35], ['RB36', rb36], ['RB37', rb37], ['RB38', rb38], ['RB39', rb39], ['RB40', rb40], ['RB41', rb41], ['RB42', rb42], ['RB43', rb43], ['RB44', rb44], ['RB45', rb45], ['RB46', rb46], ['RB47', rb47], ['RB48', rb48]];
+// ── RB49–RB53: the 2026-12-12 beta test ─────────────────────────────────────────────────────
+async function openText(E, text, name) { await E(([t, n]) => openFile(new File([t], n)), [text, name]); await sleep(900); }
+async function rb49() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB49 ' });
+  if (!(await has3d(pg))) { skipped.push('RB49 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('4LIG'); await sleep(300);
+  const step = async l => { await E(l => runCommand(l, { noHistory: true }), l); await sleep(520); };
+  const snap = () => E(() => ({ color: state.color, bg: state.bg, inter: !!state.inter, u: _undo.stack.length, r: _undo.redo.length }));
+  await step('outline thick');
+  check('RB49', 'an edit that does not recolour (the outline) enables Undo', await E(() => !document.getElementById('undoBtn').disabled));
+  await step('color rainbow');
+  await E(() => rbTab('analyse')); await sleep(800);
+  const auto = await E(() => ({ site: !!state.site, inter: !!state.inter, u: _undo.stack.length }));
+  check('RB49', 'the ligand Analyse picks by itself is not an undo step', auto.site && auto.inter && auto.u === 2, auto);
+  await step('bg white');
+  const end = await snap();
+  for (let i = 0; i < 8; i++) { await E(() => undo()); await sleep(520); }
+  const bottom = await snap();
+  check('RB49', 'Undo walks back to the start and stops there', bottom.u === 0 && bottom.r === 3 && bottom.color === 'uniform', bottom);
+  for (let i = 0; i < 8; i++) { await E(() => redo()); await sleep(520); }
+  const top = await snap();
+  check('RB49', 'Redo brings every step back', top.r === 0 && top.u === end.u && top.color === end.color && top.bg === end.bg, { end, top });
+  await ctx.close();
+}
+async function rb49b() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB49 ' });
+  if (!(await has3d(pg))) { await ctx.close(); return; }
+  await go('4LIG'); await sleep(300);
+  await E(() => runCommand('color rainbow', { noHistory: true })); await sleep(520);
+  await E(() => runCommand('interactions', { noHistory: true })); await sleep(700);
+  const on = await E(() => !!state.inter);
+  await E(() => undo()); await sleep(600);
+  const off = await E(() => ({ inter: !!state.inter, color: state.color }));
+  check('RB49', 'interactions switched on are switched off again by Undo', on && !off.inter && off.color === 'spectrum', { on, off });
+  // a structure opened again is read again
+  await go('1XYZ'); await go('4LIG'); await E(() => { rbTab('models'); rbTab('analyse'); }); await sleep(700);
+  check('RB49', 'opened again, Analyse picks the ligand again', await E(() => !!state.site));
+  await ctx.close();
+}
+async function rb50() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB50 ' });
+  if (!(await has3d(pg))) { skipped.push('RB50 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('1XYZ'); await sleep(300);
+  // a cloud that behaves like Firebase: refuses the keys Firebase refuses, answers a write with a value event
+  await E(() => {
+    const C = window.__cloud = { val: null, writes: 0, cb: null, refused: 0 };
+    const bad = o => o && typeof o === 'object' && Object.keys(o).some(k => k === '' || /[.#$/\[\]]/.test(k) || bad(o[k]));
+    const ref = { on: (e, cb) => { C.cb = cb; }, off: () => {}, set: v => { if (bad(v)) { C.refused++; throw new Error('invalid key'); } C.val = JSON.parse(JSON.stringify(v)); C.writes++; setTimeout(() => C.cb({ val: () => C.val }), 10); return Promise.resolve(); } };
+    window.firebase = { database: () => ({ ref: () => ref }) };
+    C.deliver = () => C.cb({ val: () => C.val });
+  });
+  const save = async n => { await E(n => { document.getElementById('designName').value = n; saveDesign(); }, n); await sleep(250); };
+  await E(() => rbnInitSync());
+  await save('v1.2 / early'); await sleep(1300);
+  check('RB50', 'nothing is written before the cloud has been read', await E(() => __cloud.writes === 0));
+  await E(() => { __cloud.val = { designs: { other: { pdbId: '1XYZ', ts: 5, state: {} } }, updated: 9 }; __cloud.deliver(); }); await sleep(1400);
+  const m = await E(() => ({ local: Object.keys(getDesigns()).sort(), cloud: Object.keys(JSON.parse(__cloud.val.json || '{}')).sort(), refused: __cloud.refused }));
+  check('RB50', 'the first read merges: neither side loses a design, and names with . and / travel', m.refused === 0 && m.local.join() === 'other,v1.2 / early' && m.cloud.join() === m.local.join(), m);
+  await E(() => { state.chainColors[''] = '#ff0000'; }); await save('blank.chain'); await sleep(1400);
+  check('RB50', 'a chain with no letter does not stop the sync', await E(() => __cloud.refused === 0 && 'blank.chain' in JSON.parse(__cloud.val.json)));
+  // deleted on the other device: gone here, not sent back
+  await E(() => { const d = JSON.parse(__cloud.val.json); delete d.other; __cloud.val = { json: JSON.stringify(d), updated: Date.now() }; __cloud.deliver(); }); await sleep(1400);
+  check('RB50', 'a design deleted elsewhere stays deleted', await E(() => !('other' in getDesigns()) && !('other' in JSON.parse(__cloud.val.json))));
+  // deleted here before the cloud answered (offline, then reload)
+  await E(() => { _rbnReady = false; deleteDesign('blank.chain'); __cloud.deliver(); }); await sleep(1400);
+  check('RB50', 'a design deleted here while the cloud was away stays deleted', await E(() => !('blank.chain' in getDesigns()) && !('blank.chain' in JSON.parse(__cloud.val.json))));
+  await ctx.close();
+}
+async function rb51() {
+  const { ctx, pg, E, go, idle } = await open({ tag: 'RB51 ' });
+  if (!(await has3d(pg))) { skipped.push('RB51 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('4LIG'); await sleep(300);
+  const cmd = l => E(l => { const r = runCommand(l, { noHistory: true }); return r.ok || ('ERR ' + r.err); }, l);
+  const col = () => E(() => { const f = makeColorFn({ noDim: true }); return ['A', 'B'].map(c => { const a = currentModel.selectedAtoms({ chain: c, atom: 'CA' }); return f(a[0]) + f(a[4]); }).join(); });
+  await cmd('color chain B blue'); await cmd('color A:1-3 green'); await cmd('color red');
+  const red = (await col()).match(/#[0-9a-f]{6}/g);
+  check('RB51', '"color red" colours everything, chain colours and highlights included', new Set(red).size === 1, red);
+  await cmd('color chain B blue'); await cmd('color rainbow');
+  check('RB51', 'a scheme colours everything too', await E(() => !Object.keys(state.chainColors).length && !state.highlights.length && state.color === 'spectrum'));
+  await cmd('hide A:1-9'); await cmd('show A:4-6');
+  const hid = await E(() => state.hide.join());
+  check('RB51', 'showing part of a hidden range shows that part', hid === 'A:1-3, A:7-9', hid);
+  await cmd('show all');
+  // every example the help prints is read
+  const bad = await E(() => {
+    const out = [];
+    RB_CMDS.forEach(c => c.f.split(' · ').forEach(l => {
+      if (/^(open|align|export|pymol|chimerax|save)/.test(l)) return;
+      l = l.replace(/MZ1/g, 'LIG').replace(/A:(45|50)-60/g, 'A:2-6').replace(/A:45\b/g, 'A:4').replace(/B:30/g, 'B:5').replace(/A:1(\d)\b/g, 'A:$1').replace('and lys', 'and ala');
+      const r = runCommand(l, { noHistory: true, quiet: true });
+      if (r.err && /do not know|Nothing matches (?!“sel)|There is no command/.test(r.err)) out.push(l + ' → ' + r.err);
+      selClear();
+    }));
+    return out;
+  });
+  check('RB51', 'every example in help is a sentence the command line reads', bad.length === 0, bad);
+  for (const [l, re] of [['export 900', /300, 600 or 1200/], ['sequence zz', /no chain/], ['color values', /No values/], ['zoom sel', /Nothing is selected/]]) {
+    await E(() => { selClear(); state.values = null; });
+    const r = await cmd(l); check('RB51', `"${l}" says why instead of claiming it worked`, /^ERR/.test(r) && re.test(r), r);
+  }
+  await cmd('open 1XYZ; color chain A blue'); await sleep(60); await idle(); await sleep(700);
+  const o = await E(() => [currentPdbId, state.chainColors.A]);
+  check('RB51', 'the rest of a line waits for the structure it opens', o[0] === '1XYZ' && o[1] === '#1e66d0', o);
+  await cmd('open 9ZZZ; color chain A red'); await sleep(60); await idle(); await sleep(1200);
+  const n = await E(() => [currentPdbId, state.chainColors.A]);
+  check('RB51', 'and is not run on the old one when nothing opens', n[0] === '1XYZ' && n[1] === '#1e66d0', n);
+  await ctx.close();
+}
+async function rb52() {
+  const { ctx, pg, E, go, st } = await open({ tag: 'RB52 ' });
+  if (!(await has3d(pg))) { skipped.push('RB52 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  // a strand with two modified bases in a row, and a nucleotide (numbered next, not bonded) that is a ligand
+  const L = []; let n = 1;
+  const nt = (rec, resn, i, x, y) => ['P', "C5'", "C4'", "C3'", "C2'", "C1'", "O3'"].forEach((nm, k) => L.push(atomLine(rec, n++, nm, resn, 'A', i, x + (k === 6 ? 4.6 : k * 0.7), y + (k && k < 6 ? 1 : 0), 0, 20, nm[0])));
+  nt('ATOM', 'G', 1, 0, 0); nt('ATOM', 'C', 2, 6, 0); nt('HETATM', '1MA', 3, 12, 0); nt('HETATM', '2MG', 4, 18, 0); nt('ATOM', 'U', 5, 24, 0); nt('HETATM', 'ADP', 6, 10, 30);
+  await openText(E, L.join('\n') + '\nEND\n', 'trna.pdb');
+  const r = await E(() => ({ lig: ligands.map(l => l.resn).join(), seq: (SEQ.chains.A || []).map(e => e.l).join('') }));
+  check('RB52', 'modified bases are part of their strand; a free nucleotide beside it is a ligand', r.lig === 'ADP' && r.seq === 'GCAGU', r);
+  await openText(E, 'ATOM      1  N   MET A   1         nan     nan     nan  1.00  0.00           N\n', 'nan.pdb');
+  const nan = await E(() => [currentPdbId, document.getElementById('errText').textContent]);
+  check('RB52', 'atoms without coordinates are refused and the structure stays', nan[0] === 'trna.pdb' && /not look like/.test(nan[1]), nan);
+  await go('P12345'); await go('1XYZ');
+  check('RB52', 'confidence colouring does not follow an AlphaFold model to a crystal', await E(() => state.color === 'uniform'));
+  await E(() => { addOverlay('4LIG'); openFile(new File([_cur.text], 'other.pdb')); }); await sleep(1500);
+  const ov = await E(() => [currentPdbId, !!state.overlay, document.getElementById('ovGo').disabled]);
+  check('RB52', 'a second structure asked for over one structure is not laid on the next', ov[0] === 'other.pdb' && !ov[1] && !ov[2], ov);
+  await ctx.close();
+}
+async function rb53() {
+  const { ctx, pg, E, go, st } = await open({ tag: 'RB53 ' });
+  if (!(await has3d(pg))) { skipped.push('RB53 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('9DGM'); await sleep(300);
+  await E(() => rbTab('analyse')); await sleep(800);
+  const d = await E(() => { const s = siteDiagram(); if (!s) return null; const box = document.createElement('div'); box.innerHTML = s.svg; const t = [...box.querySelectorAll('text')].filter(x => /^\d+\.\d$/.test(x.textContent)); return { n: t.length, backed: t.filter(x => x.previousElementSibling && x.previousElementSibling.tagName === 'rect' && x.previousElementSibling.getAttribute('fill') === '#ffffff').length }; });
+  check('RB53', 'every distance on the diagram sits on its own white box (a dashed line through the decimal point read as a colon)', d && d.n > 0 && d.n === d.backed, d);
+  await E(() => { document.getElementById('designName').value = 'here'; saveDesign(); state.color = 'spectrum'; }); await sleep(300);
+  const before = st.requests.length;
+  await E(() => loadDesign('here')); await sleep(900);
+  check('RB53', 'a design of the structure on screen is applied without fetching it again', st.requests.length === before && await E(() => state.color === 'uniform'), st.requests.slice(before));
+  const menu = await E(() => { const a = currentModel.selectedAtoms({ atom: 'CA' })[0]; _hoverAtom = a; _hoverAt = { x: 5, y: 5 }; return rbCtxItems({ clientX: 5, clientY: 5, target: document.getElementById('viewport') }).map(i => (i.label || '').replace(/…$/, '')).filter(Boolean); });
+  check('RB53', 'no two entries of the right-click menu read the same', new Set(menu).size === menu.length, menu);
+  await ctx.close();
+}
+
+const SUITES = [['RB1', rb1], ['RB2', rb2], ['RB3', rb3], ['RB4', rb4], ['RB5', rb5], ['RB6', rb6], ['RB7', rb7], ['RB8', rb8], ['RB9', rb9], ['RB10', rb10], ['RB11', rb11], ['RB12', rb12], ['RB13', rb13], ['RB14', rb14], ['RB15', rb15], ['RB16', rb16], ['RB17', rb17], ['RB18', rb18], ['RB19', rb19], ['RB20', rb20], ['RB21', rb21], ['RB22', rb22], ['RB23', rb23], ['RB24', rb24], ['RB25', rb25], ['RB26', rb26], ['RB27', rb27], ['RB28', rb28], ['RB29', rb29], ['RB30', rb30], ['RB31', rb31], ['RB32', rb32], ['RB33', rb33], ['RB34', rb34], ['RB35', rb35], ['RB36', rb36], ['RB37', rb37], ['RB38', rb38], ['RB39', rb39], ['RB40', rb40], ['RB41', rb41], ['RB42', rb42], ['RB43', rb43], ['RB44', rb44], ['RB45', rb45], ['RB46', rb46], ['RB47', rb47], ['RB48', rb48], ['RB49', async () => { await rb49(); await rb49b(); }], ['RB50', rb50], ['RB51', rb51], ['RB52', rb52], ['RB53', rb53]];
 const port = await freePort();
 const srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
 base = `http://127.0.0.1:${port}/`;

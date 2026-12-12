@@ -9881,3 +9881,15 @@ B46 fix (same day): the Digitonin step of the 384 permeabilized preset had typed
 ## "Why these numbers" notes removed (2026-12-12)
 
 Jon: the notes behind "Why these numbers" in Labbook are not needed. A calculator's recipe is now its table and its warnings: every `.cc-note` / `.cc-rule` paragraph (dilution per well, NanoBRET mix incl. the 10% rule, cell suspension, master mix remainder, spike V/(X-1), serial "series in the well") is gone from `labbook.html`, with the `.cc-fold` wrapper in `expCalcRecipe`, the `.cc-why` button, their CSS, the print CSS and the bench-sheet strip. They were hidden by default, so nothing visible changed except the button; every instruction in them is also in the step text and every warning (DMSO > 0.5 %, unpipettable volumes) is a separate `.cc-warn`. The PDF option "Rationale" now means only the footnotes under steps. Guard: B74 (every calculator kind and mode, plus the page). `labbook-standalone.html` is generated and ignored: `python3 embed.py --profile=labbook` before running invariants or B74 reads the old file.
+
+## Ribbon beta test: top to bottom, against ChimeraX, PyMOL and Maestro (2026-12-12, RB49–RB53)
+Driven headless with real entries (5T35, 1BNA, 1EHZ, 2K39, 6VXX, P04637) plus odd files. Fixed:
+- **Undo** stuck after Analyse (nulls in `inter/lys/site` were never restored; the auto-picked ligand counted as a step, now `undoAbsorb`). A command that only restyles (`outline`) calls `undoNote`.
+- **Cloud designs**: a name with `.` `/` or a blank chain id broke the whole sync (Firebase keys), a save before the first read could wipe the cloud. Now one JSON string, merged per design against `ribbon_designs_base`, nothing written until the cloud is read.
+- **Command line**: `color red|scheme` clears chain colours and highlights; `show` after a partial `hide`; `ligand pocket`, `only A,B` parse; `open X; …` waits for X; commands that did nothing now say why.
+- **What is what**: modified nucleotides/amino acids bonded into a chain are polymer (1EHZ listed 14 "ligands"); NaN files refused; overlay or AF confidence colour no longer lands on the next structure; reopening picks the ligand again.
+- Small: 2D diagram distances on white boxes (dashed line made 3.0 read 3:0); design of the open structure applies without a fetch; duplicate right-click entry.
+Proposals given to Jon (not built): docking poses (SDF over a receptor, step through), biological assembly, RDKit 2D ligand, density maps, exit-vector distance.
+
+## Reagent recipe says where the reagent goes again (2026-12-12, L47)
+Removing the "Why these numbers" notes took the one sentence that told how much goes into each well. It is now part of the recipe line itself ("Add 50 µL per well onto the 100 µL already there…" / "Add in place of the medium, …"), with no `.cc-note`, so B74 and L47 both hold.
