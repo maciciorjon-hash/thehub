@@ -197,6 +197,7 @@
 //                            made of plasmids has Plate · Plasmids (· Compounds): naming wells and blocks is a fold under the selection, not a step.
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
+//   B75 added from 10x   A compound addition never says how the 10x is made ("Prepare each concentration ... one tube per concentration", tube recipes, "the 10x tubes start at"): the compounds are added from the 10x in the assay medium, the series being the lab's own in DMSO (Jon, 2026-12-12). Old steps still to be done take the new words on load; a ticked step, a finished run and the person's own text keep theirs.
 //   B74 no why-notes     A calculator's recipe is its table and its warnings: no paragraph explaining the arithmetic (.cc-note, .cc-rule) and no "Why these numbers" fold, on any calculator, in any mode (Jon, 2026-12-12: not needed).
 //   B73 table words      No shipped step says "the table below" (the calculator table is drawn above the step text), and no calculator names its reagent with a strength ("Digitonin 500 µg/mL" read as the final concentration).
 //   B72 spike tubes       A transfection mix spiked into the cells names the tubes of cells to make (one per condition, two where the condition also has no-ligand wells): the plate's wells, the cells each takes, the ligand state of those cells and the mix of its row at the volume the mix table makes it to; the step quotes the count; a mix asked for more than its table makes is flagged
@@ -3336,6 +3337,37 @@ async function suite(opts) {
       one('nbtx', 'nbtx', {});
       one('dilution per well', 'reagent', { perWellUL: 25, nWells: 24, excess: 1.1, wellVolUL: 75 });
       if (/cc-note|cc-rule|cc-why|cc-fold/.test(document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ''))) bad('B74', 'page', 'a note, rule or fold is on the page');
+    });
+
+    // B75 — a compound addition says the compounds are added from the 10x in the assay medium, and nothing about the tubes: Jon makes the
+    // series in DMSO and the 10x from it himself (2026-12-12, after a NanoBRET step told him to make three tubes from the stock).
+    if (run('B75')) await guard('B75', 'added from 10x', async () => {
+      const TUBES = /Prepare each (?:concentration|condition|compound)|one tube per (?:compound|concentration)|\{\{c\.seriesText\}\}|10.? ?tubes|\btube [123]\b|3-fold each|DMSO medium/i;
+      const plain = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&micro;/g, 'µ').replace(/&[a-z0-9#]+;/gi, ' ').replace(/\s+/g, ' ');
+      let n = 0;
+      Object.keys(LB.data.presets).forEach(k => { const p = LB.data.presets[k];
+        (p.blocks || []).forEach(b => { if (!b.calc || b.calc.kind !== 'spike') return; n++; tick('B75');
+          const m = String(b.html || '').match(TUBES); if (m) bad('B75', p.name + ' / ' + b.title, 'says how to make the 10x ("' + m[0] + '"): ' + plain(b.html).slice(Math.max(0, plain(b.html).indexOf(m[0]) - 20), 140));
+          if (b.calc.inputs && b.calc.inputs.series && !(String(b.html || '').match(/<li>[\s\S]*?<\/li>/g) || []).some(li => /\{\{c\.addUL\}\}/.test(li) && /\{\{c\.fold\}\}/.test(li) && /\{\{c\.diluent\}\}/.test(li)))
+            bad('B75', p.name + ' / ' + b.title, 'a series step does not say the compounds are added at {{c.fold}} in {{c.diluent}}: ' + plain(b.html).slice(0, 160)); }); });
+      if (n < 10) bad('B75', 'scan', 'only ' + n + ' spike steps were looked at');
+      // runs already made: the old words of each shape become the new ones, in a step still to be done, and only there
+      const OLD = [
+        '<ol><li>Prepare each concentration at {{c.fold}} in {{c.diluent}}, one tube per concentration, as on the plate map. {{c.seriesText}}</li><li>Add {{c.addUL}} of the {{c.fold}} to each treated well ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li></ol>',
+        '<ol><li>Prepare each concentration at {{c.fold}} in {{c.diluent}}, as on the plate map. {{c.seriesText}}</li><li>Pre-read the plate (normalisation).</li><li>Add {{c.addUL}} of the {{c.fold}} to each well ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li></ol>',
+        '<ol><li>Prepare each concentration at {{c.fold}} in {{c.diluent}}: 8 concentrations, 3-fold from 10 &micro;M, one tube per compound and concentration, as on the plate map.</li><li>Add {{c.addUL}} of the {{c.fold}} to each compound well ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li></ol>',
+        '<ol><li>Serially dilute the compounds as {{c.stockFold}} stocks in DMSO.</li><li>Dilute each stock {{c.preDil}} in {{c.diluent}} to make the {{c.fold}}.</li><li>Add {{c.addUL}} of the {{c.fold}} to each of the {{c.nWells}} ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li></ol>',
+        '<ol><li>Prepare each compound (G4, G7) at each final concentration (20, 10, 1 &micro;M) at {{c.fold}} in {{c.diluent}}, one tube per compound and concentration, as on the plate map.</li><li>Add {{c.addUL}} of the {{c.fold}} to each compound well ({{c.wellVol}} already in the well &rarr; {{c.newVol}}); do not aspirate.</li></ol>'];
+      const mk = (html, over) => Object.assign({ id: 'x' + Math.random(), title: 'Compound addition', html, tpl: { title: 'Compound addition', html, pub: '' }, calc: { kind: 'spike', inputs: { series: true } } }, over || {});
+      const e = { id: 'inv_b75', status: 'planned', setup: {}, blocks: [].concat(OLD.map(h => mk(h)), [mk(OLD[0], { stepDone: { 0: true } }), mk(OLD[0], { done: true }), mk(OLD[0], { tpl: { title: 'Compound addition', html: OLD[0], pub: '', own: true } })]) };
+      LB.data.experiments.inv_b75 = e;
+      try { _cmpdWords();
+        e.blocks.slice(0, 5).forEach((b, i) => { tick('B75');
+          if (/Prepare each|one tube|Serially dilute/.test(b.html) || /Prepare each|one tube|Serially dilute/.test(b.tpl.html)) bad('B75', 'old words ' + i, 'the step still says how to make the 10x: ' + plain(b.html));
+          if (!/Add \{\{c\.addUL\}\} of the \{\{c\.fold\}\} compounds \([^)]*\{\{c\.diluent\}\}\) to each/.test(b.html)) bad('B75', 'new words ' + i, 'the step does not say the compounds come at {{c.fold}} in {{c.diluent}}: ' + b.html); });
+        if (!/\(G4, G7 at 20, 10, 1 µM, in \{\{c\.diluent\}\}\)|\(G4, G7 at 20, 10, 1 &micro;M, in \{\{c\.diluent\}\}\)/.test(e.blocks[4].html)) bad('B75', 'pair step', 'the compounds and concentrations were lost: ' + e.blocks[4].html);
+        e.blocks.slice(5).forEach((b, i) => { tick('B75'); if (b.html !== OLD[0]) bad('B75', 'kept ' + ['ticked', 'done', 'own'][i], 'a ' + ['ticked step', 'done step', 'step the person wrote'][i] + ' was reworded'); });
+      } finally { delete LB.data.experiments.inv_b75; }
     });
 
     // B61 — SC3 + ISRIB: the same screen with the series running down the rows, two plates carrying the same compounds, ISRIB on one of them.
