@@ -158,10 +158,23 @@ if (run('S4')) {
       const cards = own.filter(o => document.querySelector('#hub-suites .card[data-app-id="' + o + '"]'));
       return own.filter(o => _isAppAccessible(o)).join() !== id || cards.join() !== id;
     });
+    // Every suite word opens exactly the apps its suite lists, each with its card on the visitor's grid, and no other app;
+    // no word is another's start (the code box matches as you type), and no word is a per-app word.
+    const suiteBad = Object.keys(SUITE_UNLOCK_WORDS).filter(k => {
+      const su = SUITE_UNLOCK_WORDS[k]; _unlockedApps.clear(); if (!tryUnlock(su.word)) return true;
+      _renderVisitorGrid();
+      const open = PUBLIC_APPS.filter(id => _isAppAccessible(id)).sort().join(), want = su.apps.slice().sort().join();
+      const cards = su.apps.filter(id => document.querySelector('#hub-suites .card[data-app-id="' + id + '"]')).sort().join();
+      return open !== want || cards !== want;
+    });
+    const words = Object.values(APP_UNLOCK_WORDS).concat(Object.keys(SUITE_UNLOCK_WORDS).map(k => SUITE_UNLOCK_WORDS[k].word));
+    const wordClash = words.filter((w, i) => words.some((x, j) => i !== j && x.indexOf(w) === 0));
     _unlockedApps.clear(); isAdmin = true;
-    return { adminLeak, lone, ownBad, vis, adm, loaded: adm.filter(id => loaded[id]), five: ['protocols', 'echo', 'hitfinder', 'lumina', 'tempo'].filter(id => loaded[id]), admOnly: Object.keys(ADMIN_ONLY_APPS) };
+    return { adminLeak, lone, ownBad, suiteBad, wordClash, vis, adm, loaded: adm.filter(id => loaded[id]), five: ['protocols', 'echo', 'hitfinder', 'lumina', 'tempo'].filter(id => loaded[id]), admOnly: Object.keys(ADMIN_ONLY_APPS) };
   });
   if (r.lone.length) bad('S4', 'a single app listed as a suite: ' + r.lone.join(', ')); else ok();
+  if (r.suiteBad.length) bad('S4', 'a suite word does not open exactly its apps with their cards: ' + r.suiteBad.join(', ')); else ok();
+  if (r.wordClash.length) bad('S4', 'a code word is the start of another (or repeated): ' + r.wordClash.join(', ')); else ok();
   if (r.adminLeak.length) bad('S4', 'a visitor with every public code can open ' + r.adminLeak.join(', ')); else ok();
   if (r.ownBad.length) bad('S4', 'its own code does not open it with its card, or opens the other one too: ' + r.ownBad.join(', ')); else ok();
   if (r.vis.some(id => r.admOnly.includes(id))) bad('S4', 'a visitor preloads an admin app: ' + r.vis.join(', ')); else ok();

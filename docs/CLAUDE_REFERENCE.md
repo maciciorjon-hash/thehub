@@ -9871,3 +9871,9 @@ When the transfection mix is spiked into the cells (`nbtx.intoCells`, `nbsusp.wi
 ## Hit Finder and Tempo are not suites (2026-12-12)
 
 Jon: *"tempo y hit finder no son suites, van solos."* Their words (`kestrel`, `juniper`) are per-app words in `APP_UNLOCK_WORDS`, shown on each app's own row in Settings → Lab; `SUITE_UNLOCK_WORDS` holds Data Analysis only. Both stay in `ADMIN_ONLY_APPS`: `_wordGrants` (was `_suiteGrants`) lets a visitor in once the app's own word has been typed. S4 fails if a suite lists one app.
+
+## Design suite code (2026-12-12)
+
+Jon: *"haz codigo de suite de design con blueprint, blot y ribbon."* `SUITE_UNLOCK_WORDS.design` = word `atelier`, name *Design & Presentation*, apps `pd`, `blot`, `ribbon` (the same three as the admin group `EXTRA_GROUPS.design`). The per-app words (`lantern`, `meringue`, `thistle`) still work; the suite word opens the three at once, like `pinnacle` for Data Analysis, and shows on its own row under Settings → Lab → Suite codes. S4 now checks every suite: its word opens exactly its apps with their cards, and no code word starts another.
+
+B46 fix (same day): the Digitonin step of the 384 permeabilized preset had typed strengths (B73 round, d8dab7b) and Tests went red. It now reads them from the calculator (`{{c.interConc}}` 400 µM, `{{c.finalConc}}` 40 µM); the µg/mL equivalents are gone from the step because B46 forbids typed amounts (the spike calculator has no mass token). Open, for Jon: a mass token if the µg/mL should come back.
