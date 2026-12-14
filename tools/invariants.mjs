@@ -198,6 +198,7 @@
 //   B43 plates side by side  The plate cards of a run are ~34 px a well at most and sit in ONE row of equal cards (.xp-track), never wrapped: a fifth plate
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
 //   B75 added from 10x   A compound addition never says how the 10x is made ("Prepare each concentration ... one tube per concentration", tube recipes, "the 10x tubes start at"): the compounds are added from the 10x in the assay medium, the series being the lab's own in DMSO (Jon, 2026-12-12). Old steps still to be done take the new words on load; a ticked step, a finished run and the person's own text keep theirs.
+//   B76 FuGENE one wording   Adding FuGENE HD says "straight into the liquid" in every transfection step and never "not down/onto the tube wall" (Jon, 2026-12-14). Presets and the Archive protocols lose the clause; a run still to be done is reworded on load, a ticked step, a finished run and the person's own text keep theirs.
 //   B74 no why-notes     A calculator's recipe is its table and its warnings: no paragraph explaining the arithmetic (.cc-note, .cc-rule) and no "Why these numbers" fold, on any calculator, in any mode (Jon, 2026-12-12: not needed).
 //   B73 table words      No shipped step says "the table below" (the calculator table is drawn above the step text), and no calculator names its reagent with a strength ("Digitonin 500 µg/mL" read as the final concentration).
 //   B72 spike tubes       A transfection mix spiked into the cells names the tubes of cells to make (one per condition, two where the condition also has no-ligand wells): the plate's wells, the cells each takes, the ligand state of those cells and the mix of its row at the volume the mix table makes it to; the step quotes the count; a mix asked for more than its table makes is flagged
@@ -3368,6 +3369,28 @@ async function suite(opts) {
         if (!/\(G4, G7 at 20, 10, 1 µM, in \{\{c\.diluent\}\}\)|\(G4, G7 at 20, 10, 1 &micro;M, in \{\{c\.diluent\}\}\)/.test(e.blocks[4].html)) bad('B75', 'pair step', 'the compounds and concentrations were lost: ' + e.blocks[4].html);
         e.blocks.slice(5).forEach((b, i) => { tick('B75'); if (b.html !== OLD[0]) bad('B75', 'kept ' + ['ticked', 'done', 'own'][i], 'a ' + ['ticked step', 'done step', 'step the person wrote'][i] + ' was reworded'); });
       } finally { delete LB.data.experiments.inv_b75; }
+    });
+
+    // B76 — the FuGENE HD step says "straight into the liquid" and nothing about the tube wall, in every preset and every run still to be done.
+    if (run('B76')) await guard('B76', 'fugene one wording', async () => {
+      const WALL = /tube wall/i;
+      let n = 0;
+      Object.keys(LB.data.presets).forEach(k => { const p = LB.data.presets[k];
+        (p.blocks || []).forEach(b => { if (!/FuGENE HD/.test(String(b.html || ''))) return; n++; tick('B76');
+          if (WALL.test(b.html)) bad('B76', p.name + ' / ' + b.title, 'still says "tube wall": ' + String(b.html).replace(/<[^>]+>/g, ' ').slice(0, 200)); }); });
+      if (n < 5) bad('B76', 'scan', 'only ' + n + ' FuGENE steps were looked at');
+      const OLD = '<ol><li>Add the FuGENE HD straight into the liquid, not down the tube wall &mdash; 3:1 on the DNA, 25.74 &micro;L in all. Mix gently; do not vortex.</li></ol>';
+      const NEW = '<ol><li>Add the FuGENE HD straight into the liquid &mdash; 3:1 on the DNA, 25.74 &micro;L in all. Mix gently; do not vortex.</li></ol>';
+      const mk = (over) => Object.assign({ id: 'x' + Math.random(), title: 'Transfection mix', html: OLD, tpl: { title: 'Transfection mix', html: OLD, pub: '' } }, over || {});
+      const e = { id: 'inv_b76', status: 'planned', setup: {}, blocks: [mk(), mk({ stepDone: { 0: true } }), mk({ done: true }), mk({ tpl: { title: 'Transfection mix', html: OLD, pub: '', own: true } })] };
+      const fin = { id: 'inv_b76_done', status: 'done', setup: {}, blocks: [mk()] };
+      LB.data.experiments.inv_b76 = e; LB.data.experiments.inv_b76_done = fin;
+      try { _fugeneWords(); tick('B76');
+        if (e.blocks[0].html !== NEW || e.blocks[0].tpl.html !== NEW) bad('B76', 'to do', 'a step still to be done kept the clause: ' + e.blocks[0].html);
+        ['ticked', 'done', 'own'].forEach((w, i) => { tick('B76'); if (e.blocks[i + 1].html !== OLD) bad('B76', 'kept ' + w, 'a ' + w + ' step was reworded'); });
+        if (fin.blocks[0].html !== OLD) bad('B76', 'kept finished run', 'a finished run was reworded');
+        _fugeneWords(); if (e.blocks[0].html !== NEW) bad('B76', 'idempotent', 'a second pass changed the step');
+      } finally { delete LB.data.experiments.inv_b76; delete LB.data.experiments.inv_b76_done; }
     });
 
     // B61 — SC3 + ISRIB: the same screen with the series running down the rows, two plates carrying the same compounds, ISRIB on one of them.
