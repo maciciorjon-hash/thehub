@@ -3432,7 +3432,7 @@ async function suite(opts) {
       const nu = plateConditionCounts(e).untr; if (!(nu > 0)) bad('B77', 'plate', 'the plate has no untransfected wells');
       const plain = b => String(fillCalcText(b.html, b, e)); const V = calcValuesChained(susB, e), W = calcValuesChained(seedB, e);
       [mixB, susB, seedB].forEach(b => { tick('B77'); const t = plain(b); if (/\{\{|—/.test(t)) bad('B77', b.title, 'a number did not resolve: ' + t.replace(/<[^>]+>/g, ' ').slice(0, 200)); });
-      if (!/^500 µL/.test(V.untrUL)) bad('B77', 'untransfected cells', 'set aside ' + V.untrUL + ', expected 500 µL');
+      if (!/^750 µL/.test(V.untrUL)) bad('B77', 'untransfected cells', 'set aside ' + V.untrUL + ', expected 750 µL');
       const num = s => +String(s).replace(/[^\d.]/g, ' ').trim().split(/\s+/)[0].replace(/,/g, '');
       const mi = mixB.calc.inputs, si = susB.calc.inputs;
       const mix = (+mi.dispenseUL) * (+mi.nWells) * (+mi.excess), cellsT = (+mi.nWells) * (+si.volPerWell) * (+si.excess);
