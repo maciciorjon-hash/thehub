@@ -20,6 +20,9 @@
 //   BA11 the ratio is the literature's  Raw mBRET = acceptor ÷ donor × 1000 per well; the baseline is the mean of the plate's own no-ligand ratios (donor-only wells stand in when it has none —
 //                                Promega NanoBRET, Pfleger & Eidne net BRET), corrected = raw − baseline; the Donor / Acceptor chips and buttons show each channel's own counts on the plate (they used
 //                                only aimed ⌘V), and a plate whose acceptor outshines its donor is flagged as channels the wrong way round.
+//   BA12 every compound is in the figure  Selecting a compound with no curve ("n.d.") used to leave the Results figure showing only the compounds that had one, so the first good curve read as
+//                                the selected compound's. Now every compound is drawn: a curve where there is one, a dashed tentative curve (no potency) where the optimiser can make one, its readings
+//                                where it cannot; the selected one in colour and named on the figure, the others grey.
 //   BA7  a reload is not a loss  An empty plate after a reload says which analysis it was on and opens it in one click.
 //
 // Usage (repo root, serve it first: python3 -m http.server 8791):  node tools/beacon_audit_invariants.mjs [--only=BA1,BA2] [--file=path] [--verbose]
@@ -335,6 +338,39 @@ if (run('BA11')) await guard('BA11', async () => {
     return { lp: one(row('460-80 (LUM)', '610 (LUM) LP')), flipped: one(row('610 (LUM) LP', '460-80 (LUM)')), noLP: one(row('620 (LUM)', '460 (LUM)')), demo: _buildTestRows('gain', 0)[0].slice(2) };
   })()`));
   check('BA11', 'a table header says which column is which: long-pass or 6xx nm = acceptor, 460 = donor, whichever order; the demo is written 460 / 610 LP', h.lp && h.lp[0] === 5000 && h.lp[1] === 400 && h.flipped && h.flipped[0] === 400 && h.flipped[1] === 5000 && h.noLP && h.noLP[0] === 400 && h.noLP[1] === 5000 && h.demo.join('|') === '460-80 (LUM)|610 (LUM) LP', h);
+  await ctx.close();
+});
+
+if (run('BA12')) await guard('BA12', async () => {
+  const { ctx, pg } = await open();
+  const r = await pg.evaluate(W(`(() => {
+    __reset(); state.assayMode = 'displacement';
+    const pl = state.plates[0], vals = { A: c => 50 + 900 / (1 + Math.pow(10, (Math.log10(10000 / Math.pow(3, c - 2)) - 2.5))), B: () => 600 + (((c) => (c * 37) % 11)(1)) , C: c => 700 - 20 * c };
+    __fill(pl, (r, c) => { const k = r < 1 ? 'A' : r < 2 ? 'B' : r < 3 ? 'C' : null; return [1000, c < 1 ? 500 : c < 2 ? 1500 : 500 + (k ? Math.round(k === 'B' ? 600 + ((c * 7) % 3) : vals[k](c)) : 0)]; });
+    for (let r = 0; r < 8; r++) { pl.map[bPos(r, 0)] = { k: 'noLigand' }; pl.map[bPos(r, 1)] = { k: 'veh' }; }
+    const ids = {}; ['A', 'B', 'C'].forEach((n, i) => { const s = bNewSeries(n); ids[n] = s.id; for (let c = 2; c < 12; c++) { if (n === 'C' && c > 4) continue; pl.map[bPos(i, c)] = { k: 'cpd', s: s.id, c: 10000 / Math.pow(3, c - 2) }; } });
+    bAfterChange();
+    const fits = bFits(), by = {}; fits.forEach(f => { by[f.name] = f; });
+    const o = { A: !!by.A.fit, B: { fit: !!by.B.fit, flat: by.B.flat, loose: !!by.B.loose }, C: { fit: !!by.C.fit, loose: !!by.C.loose, n: by.C.pts.length } };
+    const cv = document.createElement('canvas'); cv.style.cssText = 'width:600px;height:340px;position:fixed;left:0;top:0'; document.body.appendChild(cv);
+    function draw(name){
+      RS_SEL = by[name].key; const calls = [], P = CanvasRenderingContext2D.prototype, keep = { stroke: P.stroke, fill: P.fill, setLineDash: P.setLineDash, arc: P.arc, fillText: P.fillText };
+      let dash = [], arcs = 0, texts = [], strokes = [];
+      P.setLineDash = function(d){ dash = d.slice(); return keep.setLineDash.call(this, d); };
+      P.stroke = function(){ strokes.push({ dash: dash.length, color: String(this.strokeStyle), w: this.lineWidth }); return keep.stroke.apply(this, arguments); };
+      P.arc = function(){ arcs++; return keep.arc.apply(this, arguments); };
+      P.fillText = function(t){ texts.push(String(t)); return keep.fillText.apply(this, arguments); };
+      try { bDrawCurves(cv); } finally { Object.assign(P, keep); }
+      const tc = document.createElement('canvas').getContext('2d'); tc.strokeStyle = 'rgb(' + bColor(by[name].sid).join(',') + ')'; const col = String(tc.strokeStyle);   // the canvas's own spelling of the colour
+      return { dashedInColour: strokes.filter(s => s.dash && s.color === col).length, solidInColour: strokes.filter(s => !s.dash && s.color === col && s.w > 2).length, greySolid: strokes.filter(s => !s.dash && /^rgba\\(128, 136, 156/.test(s.color)).length, arcs, texts };
+    }
+    o.dB = draw('B'); o.dC = draw('C'); o.dA = draw('A');
+    return o;
+  })()`));
+  check('BA12', 'the fixture: A has a curve, B (flat) has none and a tentative curve, C (two doses) has neither', r.A && !r.B.fit && r.B.flat && r.B.loose && !r.C.fit && !r.C.loose && r.C.n === 3, r);
+  check('BA12', 'a flat compound selected: its own dashed curve in colour, the readings, the label, and the good compound only in grey (not a solid curve in the selected colour)', r.dB.dashedInColour === 1 && r.dB.solidInColour === 0 && r.dB.greySolid >= 1 && r.dB.arcs >= 10 && r.dB.texts.some(t => /Tentative curve/.test(t)), r.dB);
+  check('BA12', 'a compound with too few doses selected: its readings in colour, no curve at all in colour, the label says readings only', r.dC.dashedInColour === 0 && r.dC.solidInColour === 0 && r.dC.arcs >= 3 && r.dC.texts.some(t => /Readings only/.test(t)), r.dC);
+  check('BA12', 'a compound with a curve selected: solid curve in colour, no label', r.dA.solidInColour === 1 && !r.dA.texts.some(t => /Tentative|Readings only/.test(t)), r.dA);
   await ctx.close();
 });
 

@@ -5042,6 +5042,17 @@ function bPotencyName(){ return state.assayMode === 'displacement' ? 'IC50' : 'E
 function bValFn(){ return state.assayMode === 'gain' ? _4plVal4_gain : _4plVal4; }
 function bJacFn(){ return state.assayMode === 'gain' ? _4plJac4_gain : _4plJac4; }
 
+// The figure draws every compound: one with no curve that is worth a potency still gets the best 4PL the optimiser can make through its means, drawn dashed
+// and reported nowhere (null when there are fewer than four concentrations or the optimiser has nothing finite to give).
+function bLooseFit(pts){
+  if (pts.length < 4) return null;
+  try {
+    var xArr = pts.map(function(p){ return p.logConc; }), yArr = pts.map(function(p){ return p.y; });
+    var yMin = Math.min.apply(null, yArr), yMax = Math.max.apply(null, yArr), xMin = Math.min.apply(null, xArr), xMax = Math.max.apply(null, xArr), pad = (yMax - yMin) * 0.25;
+    var fit = _fitBest(xArr, yArr, [yMin, (xMin + xMax) / 2, 1, yMax], [yMin - pad, xMin - 2, 0.1, yMax], [yMax, xMax + 2, 5, yMax + pad], bValFn(), bJacFn(), 1000);
+    return fit && fit.params && fit.params.every(isFinite) ? fit : null;
+  } catch (e) { return null; }
+}
 // mean ± SD per concentration, then the 4PL on the means (the fitter is Echo's, byte for byte)
 function bFitPoints(raw){
   var by = {};
@@ -5050,17 +5061,17 @@ function bFitPoints(raw){
   if (pts.length < 4) return { pts: pts, fit: null };
   // A flat series has no midpoint: whatever the optimiser lands on is a number nobody measured. Its whole range is no larger than the scatter of its own replicates (or than a thousandth of its own level, for data with no scatter at all).
   var yLo = Math.min.apply(null, pts.map(function(p){ return p.y; })), yHi = Math.max.apply(null, pts.map(function(p){ return p.y; })), sdAvg = meanOf(pts.map(function(p){ return p.sd; }));
-  if (yHi - yLo <= Math.max(3 * sdAvg, 1e-3 * Math.max(Math.abs(yHi), Math.abs(yLo)), 1e-9)) return { pts: pts, fit: null, flat: true };
+  if (yHi - yLo <= Math.max(3 * sdAvg, 1e-3 * Math.max(Math.abs(yHi), Math.abs(yLo)), 1e-9)) return { pts: pts, fit: null, flat: true, loose: bLooseFit(pts) };
   var xArr = pts.map(function(p){ return p.logConc; }), yArr = pts.map(function(p){ return p.y; });
   var yMin = Math.min.apply(null, yArr), yMax = Math.max.apply(null, yArr), xMin = Math.min.apply(null, xArr), xMax = Math.max.apply(null, xArr);
   // A plateau can sit a little beyond the readings (noise), not far beyond them: a quarter of their own range. The old limits let the top reach three times the highest reading.
   var pad = (yMax - yMin) * 0.25;
   var lo = [yMin - pad, xMin - 2, 0.1, yMax], hi = [yMax, xMax + 2, 5, yMax + pad];
   var fit = _fitBest(xArr, yArr, [yMin, (xMin + xMax) / 2, 1, yMax], lo, hi, bValFn(), bJacFn(), 1000);
-  if (!fit || !isFinite(fit.r2) || !fit.params.every(isFinite)) return { pts: pts, fit: null, failed: true };
+  if (!fit || !isFinite(fit.r2) || !fit.params.every(isFinite)) return { pts: pts, fit: null, failed: true, loose: null };
   // The 4PL returns a sigmoid for anything. Is it better than a horizontal line through the same points? (F test, p < 0.05; see _curveVsFlat.)
   var cv = _curveVsFlat(fit);
-  if (cv && cv.p >= 0.05) return { pts: pts, fit: null, flat: true };
+  if (cv && cv.p >= 0.05) return { pts: pts, fit: null, flat: true, loose: fit };
   // A plateau that came to rest on its limit is the data asking for more than the readings allow: the series does not reach it, so the midpoint is not inside the doses.
   // Falling curve: the bottom at its floor means the midpoint is past the top dose; the top at its ceiling, before the lowest. A rising (gain) curve is the other way round.
   var capLo = Math.abs(fit.params[0] - lo[0]) < 1e-6 * (1 + Math.abs(lo[0])), capHi = Math.abs(fit.params[3] - hi[3]) < 1e-6 * (1 + Math.abs(hi[3])), gainC = state.assayMode === 'gain';
@@ -5105,7 +5116,7 @@ function bFits(){
           else if (m.k === 'veh') { v = bVal(pl, p, true); if (v !== null) veh.push(v); }
         });
       });
-      var r = bFitPoints(raw), f = r.fit, o = { key: s.id + (RS_PER ? '@' + state.plates.indexOf(g[0]) : ''), sid: s.id, name: s.name, plates: g.map(function(pl){ return state.plates.indexOf(pl); }), pts: r.pts, fit: f, reps: reps, unc: unc.map(function(pl){ return state.plates.indexOf(pl); }), nW: nW, failed: !!r.failed, flat: !!r.flat,
+      var r = bFitPoints(raw), f = r.fit, o = { key: s.id + (RS_PER ? '@' + state.plates.indexOf(g[0]) : ''), sid: s.id, name: s.name, plates: g.map(function(pl){ return state.plates.indexOf(pl); }), pts: r.pts, fit: f, reps: reps, unc: unc.map(function(pl){ return state.plates.indexOf(pl); }), nW: nW, failed: !!r.failed, flat: !!r.flat, loose: r.loose || null,
         veh: veh.length ? { y: meanOf(veh), sd: veh.length > 1 ? sdOf(veh) : 0, n: veh.length } : null };
       if (f) {
         var xs = r.pts.map(function(p){ return p.logConc; }), xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs), lg = f.params[1];
@@ -5573,7 +5584,7 @@ function renderResults(){
     });
     cD += '</tbody></table></div><div class="rs-keys"><kbd>↑</kbd><kbd>↓</kbd> compound <span class="dot"></span><kbd>C</kbd> curve <span class="dot"></span><kbd>D</kbd> data' + (P > 1 ? ' <span class="dot"></span><kbd>←</kbd><kbd>→</kbd> plate under Controls' : '') + ' <span class="dot"></span><kbd>[</kbd><kbd>]</kbd> tab</div>' +
       '<p class="rs-foot">' + pn + ' is the midpoint of a 4-parameter curve fitted to the mean of each concentration (Levenberg–Marquardt, multi-start). Points × wells per concentration.' + (disp ? ' Ki = IC50 / (1 + [T]/Kd), from the tracer titration below.' : '') + '</p></div>';
-    cV = '<div class="card rs-card"><div class="rs-sub"><div class="card-hdr" style="margin:0"><span id="rs-curve-t" class="rs-curve-t">' + rsCurveTitle(sel, pn) + '</span></div><div class="seg" id="rs-view" role="tablist" aria-label="Curve or data"><button role="tab" data-v="curve" class="' + (RS_VIEW === 'curve' ? 'active' : '') + '" aria-selected="' + (RS_VIEW === 'curve') + '" onclick="rsSetView(\'curve\')">Curve</button><button role="tab" data-v="data" class="' + (RS_VIEW === 'data' ? 'active' : '') + '" aria-selected="' + (RS_VIEW === 'data') + '" onclick="rsSetView(\'data\')" title="Every reading of the selected compound in a table, the way Prism lays it out — leave single readings out of the fit">Data</button></div></div><div class="rs-curve"><canvas id="rs-curve" class="rs-canvas" style="height:' + (RS_VIEW === 'data' ? 260 : 340) + 'px"></canvas><div class="cv-hint">The selected compound in colour, the others grey. Bars are the SD across replicate wells; the grey dot is the vehicle, not in the fit; a grey cross is a reading left out.</div></div><div id="rs-data">' + (RS_VIEW === 'data' ? bDataHtml(sel) : '') + '</div></div>';
+    cV = '<div class="card rs-card"><div class="rs-sub"><div class="card-hdr" style="margin:0"><span id="rs-curve-t" class="rs-curve-t">' + rsCurveTitle(sel, pn) + '</span></div><div class="seg" id="rs-view" role="tablist" aria-label="Curve or data"><button role="tab" data-v="curve" class="' + (RS_VIEW === 'curve' ? 'active' : '') + '" aria-selected="' + (RS_VIEW === 'curve') + '" onclick="rsSetView(\'curve\')">Curve</button><button role="tab" data-v="data" class="' + (RS_VIEW === 'data' ? 'active' : '') + '" aria-selected="' + (RS_VIEW === 'data') + '" onclick="rsSetView(\'data\')" title="Every reading of the selected compound in a table, the way Prism lays it out — leave single readings out of the fit">Data</button></div></div><div class="rs-curve"><canvas id="rs-curve" class="rs-canvas" style="height:' + (RS_VIEW === 'data' ? 260 : 340) + 'px"></canvas><div class="cv-hint">The selected compound in colour, the others grey. Bars are the SD across replicate wells; a dashed curve is tentative and has no potency; the grey dot is the vehicle, not in the fit; a grey cross is a reading left out.</div></div><div id="rs-data">' + (RS_VIEW === 'data' ? bDataHtml(sel) : '') + '</div></div>';
   } else {
     cD = '<div class="card rs-card"><div class="card-hdr">Dose–response</div><p class="empty-note">Mark a dose series on the Plate tab — every compound then gets its curve and its ' + bPotencyName() + ' here. <button class="lm-link" style="min-height:0;display:inline" onclick="bGoCompounds()">Mark compounds</button></p></div>';
   }
@@ -5787,11 +5798,14 @@ function bNiceTicks(lo, hi, n){
 }
 function bDrawCurves(canvas){
   if (!canvas) return;
-  var fits = bFits().filter(function(f){ return f.fit; }); if (!fits.length) { var c0 = bCanvas(canvas, 340); c0.ctx.fillStyle = c0.text3; c0.ctx.font = '12px IBM Plex Sans, sans-serif'; c0.ctx.textAlign = 'center'; c0.ctx.fillText('No compound has 4 concentrations yet', c0.w / 2, c0.h / 2); return; }
+  // Every compound is in the figure. With a curve: the curve. Without one: the best curve the optimiser can make through its means, dashed (no potency is reported for it);
+  // and where it cannot make one, the readings alone. The selected compound is in colour, the others grey, so a compound with no curve is never mistaken for its neighbour's.
+  var all = bFits(), fits = all.filter(function(f){ return f.pts.length; }); if (!fits.length) { var c0 = bCanvas(canvas, 340); c0.ctx.fillStyle = c0.text3; c0.ctx.font = '12px IBM Plex Sans, sans-serif'; c0.ctx.textAlign = 'center'; c0.ctx.fillText('No readings to draw yet', c0.w / 2, c0.h / 2); return; }
   var C = bCanvas(canvas, 340), ctx = C.ctx, w = C.w, h = C.h, padL = 62, padR = 18, padT = 14, padB = 46;
-  var sel = fits.filter(function(f){ return f.key === RS_SEL; })[0] || fits[0];
+  var sel = all.filter(function(f){ return f.key === RS_SEL; })[0] || fits[0];
   var xs = [], ys = [];
   fits.forEach(function(f){ f.pts.forEach(function(p){ xs.push(p.logConc); }); });
+  if (!xs.length) return;
   sel.pts.forEach(function(p){ ys.push(p.y, p.y + p.sd, p.y - p.sd); });
   fits.forEach(function(f){ f.pts.forEach(function(p){ ys.push(p.y); }); });
   if (sel.veh) ys.push(sel.veh.y);
@@ -5811,14 +5825,24 @@ function bDrawCurves(canvas){
   var anyUnc = bReadyPlates().some(function(pl){ return !bBase(pl); });
   ctx.fillText(anyUnc ? 'mBU (corrected where a baseline is marked)' : 'Corrected mBU', 0, 0); ctx.restore();
   function curve(f, style, lw){
-    ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.beginPath();
+    var P = (f.fit || f.loose || {}).params; if (!P || !f.pts.length) return;
+    ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.beginPath(); ctx.setLineDash(f.fit ? [] : [6, 4]);
     var lo = Math.min.apply(null, f.pts.map(function(p){ return p.logConc; })), hi = Math.max.apply(null, f.pts.map(function(p){ return p.logConc; }));
-    for (var i = 0; i <= 160; i++) { var x = lo + (hi - lo) * i / 160, y = bValFn()(x, f.fit.params[0], f.fit.params[1], f.fit.params[2], f.fit.params[3]), q = px(x, y); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
-    ctx.stroke();
+    for (var i = 0; i <= 160; i++) { var x = lo + (hi - lo) * i / 160, y = bValFn()(x, P[0], P[1], P[2], P[3]), q = px(x, y); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+    ctx.stroke(); ctx.setLineDash([]);
   }
-  fits.forEach(function(f){ if (f !== sel) curve(f, 'rgba(128,136,156,.5)', 1.5); });
+  var grey = 'rgba(128,136,156,.5)';
+  fits.forEach(function(f){
+    if (f === sel) return;
+    if (f.fit || f.loose) curve(f, grey, 1.5);
+    else { ctx.fillStyle = grey; f.pts.forEach(function(p){ var q = px(p.logConc, p.y); ctx.beginPath(); ctx.arc(q[0], q[1], 2.5, 0, 2 * Math.PI); ctx.fill(); }); }
+  });
   var col = 'rgb(' + bColor(sel.sid).join(',') + ')';
   curve(sel, col, 2.4);
+  if (!sel.fit) {
+    ctx.fillStyle = C.text2; ctx.font = '11px IBM Plex Sans, sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(!sel.pts.length ? 'No readings' : sel.loose ? 'Tentative curve, no ' + bPotencyName() + ' reported' : 'Readings only, no curve', w - padR - 4, padT + 12);
+  }
   sel.pts.forEach(function(p){
     var q = px(p.logConc, p.y);
     if (p.sd > 0) { var a = px(p.logConc, p.y + p.sd), b = px(p.logConc, p.y - p.sd); ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(q[0], a[1]); ctx.lineTo(q[0], b[1]); ctx.moveTo(q[0] - 4, a[1]); ctx.lineTo(q[0] + 4, a[1]); ctx.moveTo(q[0] - 4, b[1]); ctx.lineTo(q[0] + 4, b[1]); ctx.stroke(); }

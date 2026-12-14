@@ -1304,6 +1304,31 @@ try {
   check('L47 counts show the multiplied outer well, the stored readings are untouched, one drag is one ⌘Z step; hidden while the edge is corrected from the controls', r.steps === 1 && r.same && /110/.test(r.raw[0]) && r.raw[0] === r.raw[1] && /80/.test(r.low) && r.back.join() === 'off,1,1' && r.corr === 0, JSON.stringify([r.steps, r.same, r.raw, r.low, r.back, r.corr]));
 } catch (err) { check('L47 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
+// L48 — every compound is in the curve figure (2026-12-14). A compound with no curve worth a potency ("n.d.") is drawn as the best curve the optimiser can make, dashed and
+// said to be tentative, where it is selected and where it is one of the grey ones; it used to be a flat line at its mean, so it looked like a measured "no effect".
+try {
+  const r = await ev(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    loadLuminaTestData(); await wait(300);
+    const pl = state.plates[0], Z = state.layout.zones;
+    Z[1].forEach((pos, i) => { pl.signal[pos] = 100 + ((i * 7) % 5 - 2) * 2; });   // Ref-A: noise around the control
+    state.ctrlWells.forEach(pos => { pl.signal[pos] = 100; });
+    lmAfterChange(); _lmEnsureFit(true); await wait(500);
+    const by = id => state.fitResults.find(x => x.sampleId === id), o = { nd: !!by('Ref-A').noCurve, p: by('Ref-A').looseP };
+    state.selectedSample = 'Ref-A'; drawCurve('Ref-A');
+    const L = curveChart.data.datasets.filter(d => d.type === 'line'), sel = L.find(d => d.label === 'Tentative fit');
+    o.lines = L.length; o.cpds = state.fitResults.length; o.sel = sel ? { dash: sel.borderDash.length, span: Math.max(...sel.data.map(p => p.y)) - Math.min(...sel.data.map(p => p.y)) } : null;
+    o.stats = document.getElementById('curve-stats').textContent;
+    state.selectedSample = 'Cpd-42'; drawCurve('Cpd-42');
+    const L2 = curveChart.data.datasets.filter(d => d.type === 'line');
+    o.grey = L2.filter(d => d.label === 'Ref-A').map(d => d.borderDash.length); o.fitOnly = L2.filter(d => d.label === '4PL fit').length; o.tentative = L2.filter(d => d.label === 'Tentative fit').length;
+    return o;
+  });
+  check('L48 a compound with no curve keeps the optimiser\'s own curve for the figure (and none for the table)', r.nd && Array.isArray(r.p) && r.p.every(isFinite), JSON.stringify(r));
+  check('L48 selected, it is a dashed curve from the optimiser (not a constant), the stats say no potency is reported; every compound has a line in the figure', r.sel && r.sel.dash === 2 && r.sel.span > 0.5 && /tentative/.test(r.stats) && r.lines === r.cpds, JSON.stringify(r));
+  check('L48 another compound selected: the no-curve one is a dashed grey curve, the selected one a solid fit with no tentative note', r.grey.length === 1 && r.grey[0] === 2 && r.fitOnly === 1 && !r.tentative, JSON.stringify(r));
+} catch (err) { check('L48 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
+
 check('no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 await browser.close();
 if (findings.length) { console.log(findings.join('\n')); console.log(`\n${findings.length} finding(s), ${passed} checks passed.`); process.exit(1); }
