@@ -560,6 +560,8 @@ img.wb-map{display:block;max-width:100%;max-height:340px;margin:6px 0;border-rad
 .ci-f .wb-btn span{font-size:inherit;}
 /* a calculator value that is a sentence (the series, the parts, the untransfected note) wraps; a number stays on one line. Keyed on the token, never a class on the span: the unfill regexes match class="cv" exactly. */
 .cv[data-c=seriesText],.cv[data-c=partsText],.cv[data-c=untrNote]{white-space:normal;}
+/* A value that is a whole sentence (the series, the untransfected note) is the step's own text, not a number to read off: no box, no weight. Keyed on the token like the rule above. */
+.cv[data-c=seriesText],.cv[data-c=untrNote]{background:none;padding:0;font-weight:400;display:inline;}
 .cv.cv-e{display:none;}
 .rt li{margin:2px 0;}
 /* A list inside a numbered step is lettered, so two levels never both read 1, 2. */
@@ -6107,6 +6109,26 @@ function _nbSparkScreen384(perm){
 }
 EXTRA_PRESET_SEED.NB_SPARK_SCREEN384=_nbSparkScreen384(false);
 EXTRA_PRESET_SEED.NB_SPARK_SCREEN384_PERM=_nbSparkScreen384(true);
+// The biosensor with the master mix spiked into the cells (Jon, 2026-12-14, NB20261214): same plasmid, Opti-MEM and FuGENE per well, but the
+// mix goes into the transfected cells, not into the wells. A volume of cells stays without mix for the untransfected wells; the no-ligand wells
+// are seeded first, the ligand goes into what is left, then the untransfected and every other transfected well.
+function _nbBioCells96(){
+  var b=JSON.parse(JSON.stringify(EXTRA_PRESET_SEED.NB_BIO_RTX96));
+  var mix=b.blocks[0], sus=b.blocks[1], seed=b.blocks[2];
+  mix.calc.inputs.intoCells=true;
+  mix.html='<ol><li>Make the master mix for {{c.nWells}} ({{c.total}} in all), each well getting {{c.dispense}}: {{c.diluentUL}} of {{c.diluent}} first, then {{c.dnaUL}} of {{c.plasmid}} ({{c.dnaUg}} at {{c.stock}}; {{c.ngPerWell}} of DNA per well).</li><li>Add the FuGENE HD straight into the liquid &mdash; {{c.ratio}} on the DNA, {{c.fugeneUL}} in all. Mix gently; do not vortex.</li><li>Incubate 5&ndash;15 min at room temperature, and add the mix to the cells (next step) within that time.</li></ol>';
+  sus.title='Cell suspension + transfection mix'; sus.aka=['Cell suspension ± HaloTag ligand'];
+  sus.calc.inputs.withMix=true; sus.calc.inputs.untrUL=500;
+  sus.pub='A suspension of {{c.cellLine}} cells was prepared in phenol red-free Opti-MEM with 4% FBS; a part was set aside for the untransfected wells and the transfection mix was added to the rest.';
+  sus.html='<ol><li>Trypsinize {{c.cellLine}} and prepare {{c.volTotal}} of cell suspension at {{c.density}} in phenol-red-free Opti-MEM + 4% FBS ({{c.cellsTotal}}; {{c.cellsPerWell}} in {{c.volPerWell}} of cells per well).</li><li>Set {{c.untrUL}} aside in a tube for the {{c.nUntr}}; add {{c.untrTop}} of {{c.diluent}} to it.</li><li>Add the {{c.mixUL}} of transfection mix to the remaining {{c.cellsT}} of cells; mix gently.</li></ol>';
+  seed.title='Seed the cells with their mix'; seed.aka=['Seed onto the transfection mix','Seed onto the complexes'];
+  seed.pub='Cells were seeded together with their transfection mix ({{c.volAfter}} per well), {{c.ligand}} being added to all of them but the &minus;ligand controls, and incubated overnight at 37 &deg;C, 5% CO&#8322;.';
+  seed.html='<ol><li>Seed {{c.volWell}} per well of the cells with the mix into the {{c.nMinus}} without ligand (the &minus;ligand controls), following the plate map.</li><li>Add {{c.ligUL}} of {{c.ligand}} ({{c.ligStock}} stock &rarr; {{c.ligFinal}}) to the {{c.volPlus}} of cells with the mix that are left, and {{c.ligUntr}} to the untransfected cells; mix gently.</li><li>Seed {{c.volWell}} per well of the untransfected cells into the {{c.nUntr}}, and of the cells with the mix into every other well, following the plate map.</li><li>Rock gently to distribute.</li><li>Incubate overnight at 37 &deg;C, 5% CO&#8322;.</li></ol>';
+  b.name='NanoBRET_biosensor_Spike_96';
+  b.title='NanoBRET BET biosensor — mix spiked into the cells (96-well)';
+  return b;
+}
+EXTRA_PRESET_SEED.NB_BIO_CELLS96=_nbBioCells96();
 // TurboID proteomics, the cells half (Jon, 2026-11-24, LRRC58): a bait line and a control line, each in biological replicates (one flask a
 // replicate), seeded in normal DMEM; at T0 the medium is swapped for normal or Cys Low DMEM (tet-free FBS, Met and Gln put back in the
 // Cys Low) with dox; the next day MLN4924 (DMSO in the other wells) 4 h before a 60 min biotin pulse, then lysis, all arms at the same time
@@ -6924,9 +6946,11 @@ var CALC_KINDS={
     {k:'ligName',t:'txt',lbl:'Ligand'},{k:'stockUM',t:'num',lbl:'Ligand stock (µM)'},
     {k:'finalNM',t:'num',lbl:'Ligand final (nM)'},{k:'excess',t:'num',lbl:'Excess ×',step:'0.05'},
     {k:'withMix',t:'check',lbl:'Transfection mix goes into this suspension',
-     hint:'The cells are seeded together with their mix (the volume per well above is the cells\' part; the mix adds its own). Off, the cells are seeded onto mix already in the wells.'}],
+     hint:'The cells are seeded together with their mix (the volume per well above is the cells\' part; the mix adds its own). Off, the cells are seeded onto mix already in the wells.'},
+    {k:'untrUL',t:'num',lbl:'Cells set aside for the untransfected wells (µL)',show:function(I){ return !!I.withMix; },
+     hint:'With a single master mix added to the cells: this volume of cells stays without mix, made up with plain medium to the volume a well holds, and is seeded into the untransfected wells.'}],
     defaults:{cellLine:'HeLa',cellsPerWell:20000,volPerWell:90,nPlus:32,nMinus:8,
-      ligName:'HaloTag ligand 618',stockUM:100,finalNM:100,excess:1.1},
+      ligName:'HaloTag ligand 618',stockUM:100,finalNM:100,excess:1.1,untrUL:500},
     compute:function(v,ctx){ return nbsuspRecipe(v,ctx); } },
   // ── Reverse transfection, one master mix ────────────────────────────────────────────────
   // The mix is made *to* the volume you dispense: the DNA and the FuGENE are part of it, so the
@@ -6939,7 +6963,9 @@ var CALC_KINDS={
     {k:'fugeneRatio',t:'num',lbl:'FuGENE HD : DNA (µL:µg)',step:'0.5'},
     {k:'dispenseUL',t:'num',lbl:'Complex / well (µL)'},
     {k:'nWells',t:'num',lbl:'# wells'},{k:'excess',t:'num',lbl:'Excess ×',step:'0.05'},
-    {k:'diluent',t:'txt',lbl:'Diluent'}],
+    {k:'diluent',t:'txt',lbl:'Diluent'},
+    {k:'intoCells',t:'check',lbl:'Mix is added to the cell suspension (not to the wells)',
+     hint:'The mix goes into the tube of transfected cells, which is then seeded; the volume per well is the same.'}],
     defaults:{plasmid:'NanoBRET biosensor',ngPerWell:80,stockNgUl:1000,fugeneRatio:3,
       dispenseUL:10,nWells:80,excess:1.1,diluent:'Opti-MEM'},
     compute:function(v){ return rtxMixRecipe(v); } },
@@ -7124,7 +7150,8 @@ var CALC_VALUES={
     var ligUL=(stockUM>0)?(vP*(finalNM/1000)/stockUM):0, dens=vw?(cpw/vw*1000):0;
     var _T=null; try{ _T=_nbsuspTubes(v,ctx); }catch(_e){}
     var nTubes=_T?(_T.tubes.length+' tubes of cells'):'one tube of cells per mix';
-    return {nTubes:nTubes, cellLine:(cellLineLabel(v.cellLine)||'cells').replace(/\s*\(.*\)$/,''), density:nfmt(dens/1e6)+' M cells/mL', volPlus:mlfmt(vP), volMinus:mlfmt(vM), volTotal:mlfmt(vP+vM), cellsTotal:nfmt(cpw*(nP+nM)*ex/1e6)+' M cells', cellsPlus:nfmt(cpw*nP*ex/1e6)+' M cells', cellsMinus:nfmt(cpw*nM*ex/1e6)+' M cells', ligUL:nfmt(ligUL)+' µL', ligStock:nfmt(stockUM)+' µM', ligFinal:nfmt(finalNM)+' nM', ligand:String(v.ligName||'ligand'), volPerWell:nfmt(vw)+' µL', cellsPerWell:nfmt(cpw)+' cells', nPlus:nfmt(nP)+' wells', nMinus:nfmt(nM)+' wells'}; },
+    var _R={nTubes:nTubes, cellLine:(cellLineLabel(v.cellLine)||'cells').replace(/\s*\(.*\)$/,''), density:nfmt(dens/1e6)+' M cells/mL', volPlus:mlfmt(vP), volMinus:mlfmt(vM), volTotal:mlfmt(vP+vM), cellsTotal:nfmt(cpw*(nP+nM)*ex/1e6)+' M cells', cellsPlus:nfmt(cpw*nP*ex/1e6)+' M cells', cellsMinus:nfmt(cpw*nM*ex/1e6)+' M cells', ligUL:nfmt(ligUL)+' µL', ligStock:nfmt(stockUM)+' µM', ligFinal:nfmt(finalNM)+' nM', ligand:String(v.ligName||'ligand'), volPerWell:nfmt(vw)+' µL', cellsPerWell:nfmt(cpw)+' cells', nPlus:nfmt(nP)+' wells', nMinus:nfmt(nM)+' wells'};
+    var _X=_nbsuspRtx(v,ctx); return _X?Object.assign(_R,_X.vals):_R; },
   spike:function(v,ctx){ var V=+v.wellVolUL||0, X=+v.foldX||0, fin=+v.finalUM||0, stock=+v.stockUM||0, n=+v.nWells||0, ex=+v.excess||1;
     // The series a dose-response plate carries, read off the wells: how many concentrations, how
     // far apart, from where. The top tube is that, made X-fold stronger.
@@ -7547,6 +7574,26 @@ function _nbsuspTubes(v,ctx){
   tubes.forEach(function(t,i){ t.id=String.fromCharCode(65+i); });
   return {tubes:tubes, inwell:inwell, ctl:!!tv.ctlInWell, mw:mw, vw:vw, ex:ex, exMix:exMix, cs:cs};
 }
+// One master mix spiked into the cells (rtxmix.intoCells + this suspension's withMix): the transfected cells and the mix make one
+// tube; a volume of cells (untrUL) stays without mix, made up with plain medium to what a well holds, for the untransfected wells.
+// The no-ligand wells are seeded from the tube first, the ligand goes into what is left, and then every other well is seeded.
+function _nbsuspRtx(v,ctx){
+  var e=ctx&&ctx.exp; if(!e||!v.withMix) return null;
+  var blks=e.blocks||[]; if(blks.some(function(b){ return b.calc&&b.calc.kind==='nbtx'; })) return null;
+  var tb=blks.filter(function(b){ return b.calc&&b.calc.kind==='rtxmix'; })[0]; if(!tb) return null;
+  var tv=Object.assign({}, CALC_KINDS.rtxmix.defaults, tb.calc.inputs||{}); if(!tv.intoCells) return null;
+  var disp=+tv.dispenseUL||0, wT=+tv.nWells||0, exMix=+tv.excess||1;
+  var vw=+v.volPerWell||0, ex=+v.excess||1, cpw=+v.cellsPerWell||0, nM=+v.nMinus||0;
+  var pc=plateConditionCounts(e), nU=pc?pc.untr:0;
+  var untr=nU>0?(+v.untrUL||0):0, top=vw>0?untr*disp/vw:0;
+  var cellsT=wT*vw*ex, mix=disp*wT*exMix, tubeT=cellsT+mix, vWell=vw+disp;
+  var seedM=Math.min(tubeT,nM*vWell), plus=tubeT-seedM;
+  var perUL=(+v.stockUM>0)?((+v.finalNM||0)/1000/(+v.stockUM)):0;
+  var total=cellsT+untr, ligT=plus*perUL, ligU=(untr+top)*perUL;
+  return {untr:untr, top:top, cellsT:cellsT, mix:mix, tubeT:tubeT, vWell:vWell, seedM:seedM, plus:plus, ligT:ligT, ligU:ligU, nU:nU, nM:nM, wT:wT, vw:vw, cpw:cpw, ex:ex, disp:disp, total:total,
+    vals:{volTotal:mlfmt(total), cellsTotal:nfmt(vw?cpw/vw*total/1e6:0)+' M cells', untrUL:_volTxt(untr), untrTop:_volTxt(top), nUntr:nfmt(nU)+' untransfected well'+(nU===1?'':'s'), mixUL:_volTxt(mix), cellsT:_volTxt(cellsT),
+      volWell:nfmt(vWell)+' µL', volPlus:_volTxt(plus), ligUL:nfmt(ligT)+' µL', ligUntr:nfmt(ligU)+' µL'}};
+}
 function _nbsuspTubesHtml(v,ctx){
   var T=_nbsuspTubes(v,ctx); if(!T||!T.tubes.length) return '';
   var lg=esc(v.ligName||'ligand');
@@ -7568,7 +7615,25 @@ function _nbsuspTubesHtml(v,ctx){
   // they take from each mix is checked here (warn above).
   return out+(warn.length?('<div class="cc-warn">'+warn.join('<br>')+'</div>'):'');
 }
+function _nbsuspRtxHtml(v,X){
+  var lg=esc(v.ligName||'ligand'), dens=X.vw?(X.cpw/X.vw*1000):0;
+  var line=(cellLineLabel(v.cellLine)||'Cells').replace(/\s*\(.*\)$/,'');
+  var cap=X.nU*X.vWell, have=X.untr+X.top;
+  var rows='<tr><td><b>Transfected cells</b><br><span class="cc-dim">'+nfmt(X.wT)+' wells × '+nfmt(X.ex)+'</span></td>'
+    +'<td>'+_amt(X.cellsT,nfmt(X.cpw*X.wT*X.ex/1e6)+' M cells')+'</td>'
+    +'<td>'+_amt(X.mix,'transfection mix')+'</td>'
+    +'<td><b class="cc-amt">'+_volTxt(X.tubeT)+'</b><br><span class="cc-dim">'+nfmt(X.vWell)+' µL per well</span></td>'
+    +'<td>'+_amt(X.ligT,nfmt(+v.stockUM)+' µM stock → '+nfmt(+v.finalNM)+' nM, into the '+_volTxt(X.plus)+' left after the − ligand wells')+'</td></tr>';
+  if(X.nU>0) rows+='<tr><td><b>Untransfected cells</b><br><span class="cc-dim">'+nfmt(X.nU)+' wells</span></td>'
+    +'<td>'+_amt(X.untr,nfmt(X.cpw/X.vw*X.untr/1e6)+' M cells')+'</td>'
+    +'<td>'+_amt(X.top,'plain medium instead of the mix')+'</td>'
+    +'<td><b class="cc-amt">'+_volTxt(have)+'</b><br><span class="cc-dim">'+(have<cap-1e-9?('<span class="cc-warn-in">short by '+_volTxt(cap-have)+' for '+nfmt(X.nU)+' wells</span>'):nfmt(X.vWell)+' µL per well')+'</span></td>'
+    +'<td>'+_amt(X.ligU,nfmt(+v.stockUM)+' µM stock → '+nfmt(+v.finalNM)+' nM')+'</td></tr>';
+  return '<b>'+esc(line)+' suspension at '+nfmt(dens/1e6)+' M/mL</b> ('+nfmt(X.cpw)+' cells in '+nfmt(X.vw)+' µL/well), '+_volTxt(X.total)+' in all'
+    +'<div class="cc-tblwrap"><table class="cc-tbl"><tr><th>Tube</th><th>Cells</th><th>Add</th><th>Total</th><th>'+lg+'</th></tr>'+rows+'</table></div>';
+}
 function nbsuspRecipe(v,ctx){
+  var _X=_nbsuspRtx(v,ctx); if(_X) return _nbsuspRtxHtml(v,_X);
   var ex=+v.excess||1, vw=+v.volPerWell||0, cpw=+v.cellsPerWell||0;
   var nP=+v.nPlus||0, nM=+v.nMinus||0;
   var vP=nP*vw*ex, vM=nM*vw*ex;
@@ -28659,7 +28724,7 @@ var PRINT_CSS='<style>@page{size:A4;margin:16mm 15mm 17mm}'
  +'#print-root h1{font-size:15pt}#print-root h2{font-size:12.5pt}#print-root h3{font-size:11pt}'
  +'#print-root .lb-note{border-left:2pt solid #666;background:#f3f3f3!important;padding:4px 9px;margin:6px 0}'
  +'#print-root .lb-note-warn{border-left:2.5pt solid #000}'
- +'#print-root .lb-check{list-style:none;padding-left:0}#print-root .cv{font-weight:600;padding:0;background:none!important}#print-root .cv.cv-blk{display:block;font-weight:400}#print-root .wb-tbl{border-collapse:collapse;margin:3px 0}#print-root .wb-tbl th,#print-root .wb-tbl td{border:.5pt solid #999;padding:1px 7px;text-align:left}#print-root .wb-abs{margin:2px 0 2px 16px}#print-root img.wb-map{max-width:100%;max-height:90mm}#print-root .cc-why{display:none}#print-root .cc-fold .cc-note,#print-root .cc-fold .cc-rule{display:block}'
+ +'#print-root .lb-check{list-style:none;padding-left:0}#print-root .cv{font-weight:600;padding:0;background:none!important}#print-root .cv[data-c=seriesText],#print-root .cv[data-c=untrNote]{font-weight:400}#print-root .cv.cv-blk{display:block;font-weight:400}#print-root .wb-tbl{border-collapse:collapse;margin:3px 0}#print-root .wb-tbl th,#print-root .wb-tbl td{border:.5pt solid #999;padding:1px 7px;text-align:left}#print-root .wb-abs{margin:2px 0 2px 16px}#print-root img.wb-map{max-width:100%;max-height:90mm}#print-root .cc-why{display:none}#print-root .cc-fold .cc-note,#print-root .cc-fold .cc-rule{display:block}'
  +'#print-root .pk-p{break-inside:auto;margin:6px 0 10px}#print-root .pk-g{break-inside:avoid}'
  +'#print-root .pk-g th{background:#f0f0f0!important;font-size:7pt;padding:2px 0}'
  +'#print-root .pk-g td{font-size:7pt;height:17px;padding:1px 2px}'

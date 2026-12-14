@@ -199,6 +199,7 @@
 //                            used to take the whole free row and come out twice the size of the others; the step text (13 px) and the tick (20 px) are in T15.
 //   B75 added from 10x   A compound addition never says how the 10x is made ("Prepare each concentration ... one tube per concentration", tube recipes, "the 10x tubes start at"): the compounds are added from the 10x in the assay medium, the series being the lab's own in DMSO (Jon, 2026-12-12). Old steps still to be done take the new words on load; a ticked step, a finished run and the person's own text keep theirs.
 //   B76 FuGENE one wording   Adding FuGENE HD says "straight into the liquid" in every transfection step and never "not down/onto the tube wall" (Jon, 2026-12-14). Presets and the Archive protocols lose the clause; a run still to be done is reworded on load, a ticked step, a finished run and the person's own text keep theirs.
+//   B77 mix in the cells  A calculator value that is a whole sentence (the series, the untransfected note) is drawn as text, never as an input chip (NB20261214 showed "Give the 8 untransfected wells…" in a box); and the biosensor with the mix spiked into the cells (NB_BIO_CELLS96) writes every number from its calculators: cells for the transfected wells + the mix = one tube, 500 µL of cells without mix for the untransfected, the no-ligand wells seeded before the ligand (Jon, 2026-12-14).
 //   B74 no why-notes     A calculator's recipe is its table and its warnings: no paragraph explaining the arithmetic (.cc-note, .cc-rule) and no "Why these numbers" fold, on any calculator, in any mode (Jon, 2026-12-12: not needed).
 //   B73 table words      No shipped step says "the table below" (the calculator table is drawn above the step text), and no calculator names its reagent with a strength ("Digitonin 500 µg/mL" read as the final concentration).
 //   B72 spike tubes       A transfection mix spiked into the cells names the tubes of cells to make (one per condition, two where the condition also has no-ligand wells): the plate's wells, the cells each takes, the ligand state of those cells and the mix of its row at the volume the mix table makes it to; the step quotes the count; a mix asked for more than its table makes is flagged
@@ -3391,6 +3392,63 @@ async function suite(opts) {
         if (fin.blocks[0].html !== OLD) bad('B76', 'kept finished run', 'a finished run was reworded');
         _fugeneWords(); if (e.blocks[0].html !== NEW) bad('B76', 'idempotent', 'a second pass changed the step');
       } finally { delete LB.data.experiments.inv_b76; delete LB.data.experiments.inv_b76_done; }
+    });
+
+    // B77 — a sentence is text, not a chip; and the biosensor with the mix spiked into the cells reads every number off its calculators.
+    if (run('B77')) await guard('B77', 'mix in the cells', async () => {
+      const P = (LB.data.projects || []).find(p => (p.sections || []).length);
+      // 1. a value that is a whole sentence is drawn without the chip's box and weight; a number keeps both
+      const holder = document.createElement('div'); holder.className = 'rt'; document.body.appendChild(holder);
+      const probe = k => { holder.innerHTML = '<span class="cv" contenteditable="false" data-c="' + k + '">x</span>'; const cs = getComputedStyle(holder.firstChild); return { bg: cs.backgroundColor, fw: +cs.fontWeight }; };
+      const clear = bg => bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent';
+      try {
+        tick('B77'); const num = probe('dnaUL');
+        if (clear(num.bg) || num.fw < 600) bad('B77', 'a number', 'a number is no longer a chip: ' + JSON.stringify(num));
+        // every sentence a calculator hands over, over every preset the notebook has
+        const sentences = {}; let built = 0;
+        for (const key of Object.keys(LB.data.presets)) { const tpl = LB.data.presets[key]; if (!tpl || !(tpl.blocks || []).some(b => b.calc)) continue;
+          const before = new Set(Object.keys(LB.data.experiments));
+          try { const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})));
+            buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: '2026-10-01', type: presetBase(key), title: 'INV b77', code: 'INV_B77', setup: su, plate: true }); } catch (e) { continue; }
+          const e = Object.values(LB.data.experiments).find(x => !before.has(x.id)); if (!e) continue; clean.push(e); built++;
+          (e.blocks || []).forEach(b => { const v = b.calc && calcValuesOf(b, e); if (!v) return;
+            Object.keys(v).forEach(k => { const t = String(v[k] == null ? '' : v[k]).replace(/<[^>]*>/g, ' ').trim(); if (t.split(/\s+/).length >= 6 && /[.]$/.test(t) && !/^<(ul|table|img)/.test(String(v[k]))) sentences[k] = t.slice(0, 70); }); }); }
+        if (built < 10) bad('B77', 'scan', 'only ' + built + ' presets were built');
+        Object.keys(sentences).forEach(k => { tick('B77'); const c = probe(k); if (!clear(c.bg) || c.fw >= 600) bad('B77', 'sentence ' + k, '"' + sentences[k] + '" is drawn as a chip: ' + JSON.stringify(c)); });
+        if (!sentences.untrNote) bad('B77', 'scan', 'the untransfected note was not found among the sentences');
+      } finally { holder.remove(); }
+      // 2. the biosensor with the mix in the cells
+      const key = 'NB_BIO_CELLS96', tpl = LB.data.presets[key];
+      if (!tpl) { bad('B77', key, 'the preset is not in the notebook'); return; }
+      const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})));
+      const before = new Set(Object.keys(LB.data.experiments));
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: '2026-12-14', type: 'NB', title: 'INV cells', code: 'INV_B77B', setup: su, plate: true });
+      const e = Object.values(LB.data.experiments).find(x => !before.has(x.id)); if (!e) { bad('B77', key, 'no experiment was made'); return; }
+      clean.push(e); tick('B77');
+      const mixB = e.blocks.find(b => b.calc && b.calc.kind === 'rtxmix'), susB = e.blocks.find(b => b.calc && b.calc.kind === 'nbsusp'), seedB = e.blocks.find(b => /^Seed/.test(b.title));
+      if (!mixB || !susB || !seedB) { bad('B77', 'steps', e.blocks.map(b => b.title).join(' | ')); return; }
+      if (e.blocks.indexOf(mixB) > e.blocks.indexOf(susB) || e.blocks.indexOf(susB) > e.blocks.indexOf(seedB)) bad('B77', 'order', 'mix, suspension, seeding: ' + e.blocks.map(b => b.title).join(' | '));
+      if (!mixB.calc.inputs.intoCells || !susB.calc.inputs.withMix) bad('B77', 'flags', 'the mix is not spiked into the cells');
+      const nu = plateConditionCounts(e).untr; if (!(nu > 0)) bad('B77', 'plate', 'the plate has no untransfected wells');
+      const plain = b => String(fillCalcText(b.html, b, e)); const V = calcValuesChained(susB, e), W = calcValuesChained(seedB, e);
+      [mixB, susB, seedB].forEach(b => { tick('B77'); const t = plain(b); if (/\{\{|—/.test(t)) bad('B77', b.title, 'a number did not resolve: ' + t.replace(/<[^>]+>/g, ' ').slice(0, 200)); });
+      if (!/^500 µL/.test(V.untrUL)) bad('B77', 'untransfected cells', 'set aside ' + V.untrUL + ', expected 500 µL');
+      const num = s => +String(s).replace(/[^\d.]/g, ' ').trim().split(/\s+/)[0].replace(/,/g, '');
+      const mi = mixB.calc.inputs, si = susB.calc.inputs;
+      const mix = (+mi.dispenseUL) * (+mi.nWells) * (+mi.excess), cellsT = (+mi.nWells) * (+si.volPerWell) * (+si.excess);
+      if (Math.abs(num(V.mixUL.replace(/,/g, '')) - mix) > 0.5) bad('B77', 'mix', 'the mix added is ' + V.mixUL + ', the master mix is ' + mix + ' µL');
+      if (Math.abs(num(V.cellsT.replace(/,/g, '')) - cellsT) > 0.5) bad('B77', 'cells', 'the cells for the mix are ' + V.cellsT + ', expected ' + cellsT + ' µL');
+      const perWell = (+mi.dispenseUL) + (+si.volPerWell);
+      const plus = mix + cellsT - (+si.nMinus) * perWell, lig = plus * (+si.finalNM / 1000) / (+si.stockUM);
+      if (Math.abs(num(V.volPlus.replace(/,/g, '')) - plus) > 0.5 && !/mL/.test(V.volPlus)) bad('B77', 'cells left', 'after the − ligand wells ' + V.volPlus + ' is left, expected ' + plus + ' µL');
+      if (Math.abs(num(V.ligUL) - lig) > 0.01) bad('B77', 'ligand', 'ligand ' + V.ligUL + ', expected ' + lig.toFixed(2) + ' µL');
+      if (!/^\d+ µL/.test(V.volWell) || num(V.volWell) !== perWell) bad('B77', 'per well', 'a well gets ' + V.volWell + ', expected ' + perWell + ' µL');
+      // the no-ligand wells are seeded before the ligand goes in, and the untransfected after
+      const st = plain(seedB).replace(/<[^>]+>/g, ' '), iM = st.search(/without ligand/), iL = st.search(/ligand \(/), iU = st.search(/untransfected cells into/);
+      if (!(iM >= 0 && iL > iM && iU > iL)) bad('B77', 'order of seeding', 'the −ligand wells, then the ligand, then the untransfected: ' + st.slice(0, 300));
+      // a tube too small for the untransfected wells says so in the recipe
+      const rc = String(CALC_KINDS.nbsusp.compute(Object.assign({}, CALC_KINDS.nbsusp.defaults, si, { untrUL: 100 }), { exp: e, block: susB }));
+      if (!/short by/.test(rc)) bad('B77', 'short tube', 'a tube of 100 µL for ' + nu + ' wells is not flagged');
     });
 
     // B61 — SC3 + ISRIB: the same screen with the series running down the rows, two plates carrying the same compounds, ISRIB on one of them.
