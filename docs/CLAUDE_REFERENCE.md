@@ -9897,3 +9897,21 @@ Proposals given to Jon (not built): docking poses (SDF over a receptor, step thr
 
 ## Reagent recipe says where the reagent goes again (2026-12-12, L47)
 Removing the "Why these numbers" notes took the one sentence that told how much goes into each well. It is now part of the recipe line itself ("Add 50 µL per well onto the 100 µL already there…" / "Add in place of the medium, …"), with no `.cc-note`, so B74 and L47 both hold.
+
+## Ribbon: fewer things, one place for looks, and five additions (2026-12-12, RB54–RB59)
+
+Jon's answer to the beta-test proposals ("cambios sí 1, 2, 3, 4; elimina esas cosas; implementa 7, 3, 4, 1").
+
+**Changed.** More than one chain opens coloured by chain (`buildModel`, only when the colour is still *uniform* and no design is pending). A double-click on the structure centres and zooms on the atom under it, on nothing it frames everything (not in Select/Measure/Label mode: `moreWire`). The binding-site card shows the ligand's full name (`#siteName`, from the entry's chem_comp). Looks, views and designs are one list: a design row has **Style** (colours, light, depth, background onto whatever is open: `designPart(name,'style')`) and **Angle** (the camera, only for the same structure), a style kept on its own is a design with `kind:'style'`. `designsMigrate()` (flag `ribbon_designs_v2`) turns each old view of a design into a design `"<name> · <view>"` and each old saved look (`ribbon_looks`) into a style design, once. `design list | <name> | style <name> | angle <name>` replaces `view`.
+
+**Removed.** Hue/Saturation/Lightness (`state.hsl` is gone; Pastel is the one tuning), six of the twelve styles (left: paper, ternary, site, surface, night, confidence), the Cavities finder (`pocketsFind…`), films (GIF/video, Preview), conservation by alignment (values are Variants or a Table now), Save look, the Views section. Commands `movie`, `cavities`, `view` gone. Old designs that carry `hsl` or `views` still load (the fields are ignored / migrated).
+
+**Added.**
+- `color byelement|byhetero|cpk` (Colour list too); **Save session file** (`session` command, Designs tab): one `.ribbon.json` with the design plus the structure text (≤ 8 MB), opened by the file picker or a drop (`isSessionName` → `sessionImport`), works offline.
+- The 2D ligand diagram is drawn by RDKit (`tools/ribbon_dev/studio_analyse.js › The ligand drawn by RDKit`): small-molecule files from their own bonds (a molblock built from the model), PDB ligands from the chemical component's SMILES (RCSB `core/chemcomp/<id>`, `rcsb_chem_comp_descriptor.smiles`) matched to the structure's atoms by a backtracking subgraph match (`_chemMatch`, element + bonds, a missing atom is allowed). Until RDKit answers, or when there is no SMILES/no match, the old flattened-coordinates drawing stays. The RDKIT LOADER block is now synced into Ribbon too (`tools/sync_screen_engine.py`, `embed.py _RDKIT_APPS`). Gotcha found by the test: molfile fields are 3 wide, `(' '+n).slice(-3)` is 2.
+- **Analyse › Exit vectors**: the exit of a ligand = its most exposed atom (fewest protein atoms within 6 Å, ≤ 2 neighbours, farthest from the buried core), vector = away from its neighbours; distance and angles between two ligands (this structure's and the Compare structure's), drawn in 3D, `linker A B | off`.
+- **Analyse › Docking poses**: an `.sdf`/`.mol2` of poses opens as one model with a frame per pose in the receptor's frame (nothing is aligned), step with arrows/slider/`pose 3|next|prev|off`; contacts per pose from `interactions(…, idxOv)`; a score field of the SDF (minimizedAffinity, docking_score, …) is shown; a table of every pose; Copy table.
+
+**Invariants.** RB54 (defaults, removals, double-click, ligand name), RB55 (designs, migration), RB56 (element colours, session file), RB57 (RDKit diagram: SMILES route, SDF route, no SMILES, wrong SMILES), RB58 (exit vectors), RB59 (poses). Each was proven by putting the bug back. The harness now serves RDKit from `vendor/` (same bytes, same SRI) and answers `chemcomp/<id>` from `st.ccd`. RB5/RB6/RB20/RB21/RB29/RB30/RB31/RB37/RB41 were rewritten for what is gone; RB39 (films) is deleted.
+
+**Not built (not asked).** Biological assembly, density maps, superposing on a site's residues.

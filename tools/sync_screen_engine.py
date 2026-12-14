@@ -7,8 +7,8 @@ Two blocks, both canonical in apps/echo/echo.html:
                  a curve, a potency as an interval, and the Screen-export record (`scrRecord`). Echo writes the
                  Screen export with it and Hit Finder reads the same numbers back from History, so the two
                  cannot disagree about what a hook is.
-  RDKIT LOADER   the version-pinned, integrity-checked RDKit loader (`loadRDKitPinned`). Echo, Dora and Hit
-                 Finder draw structures; one copy of the URL and of the hashes means one place to update.
+  RDKIT LOADER   the version-pinned, integrity-checked RDKit loader (`loadRDKitPinned`). Echo, Dora, Hit
+                 Finder and Ribbon (the ligand's flat diagram) draw structures; one copy of the URL and of the hashes means one place to update.
 
 There is no module system here, so the code is copied on purpose, exactly as the 4PL fitter and the plate
 engine are. Edit a block in Echo only, then:
@@ -25,7 +25,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CANON = 'apps/echo/echo.html'
 BLOCKS = [
     ('SCREEN ENGINE', '// ═══ SCREEN ENGINE — BEGIN', '// ═══ SCREEN ENGINE — END', ['apps/hitfinder/hitfinder.html', 'apps/dora/dora.html', 'apps/tempo/tempo.html']),
-    ('RDKIT LOADER',  '// ═══ RDKIT LOADER — BEGIN',  '// ═══ RDKIT LOADER — END',  ['apps/dora/dora.html', 'apps/hitfinder/hitfinder.html']),
+    ('RDKIT LOADER',  '// ═══ RDKIT LOADER — BEGIN',  '// ═══ RDKIT LOADER — END',  ['apps/dora/dora.html', 'apps/hitfinder/hitfinder.html', 'apps/ribbon/ribbon.html']),
 ]
 
 

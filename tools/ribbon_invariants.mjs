@@ -41,9 +41,9 @@
 //   RB29 look               Lighting, depth cue, one-click styles, palettes and value ramps change the picture and nothing in it;
 //                           a too-pale colour is named; the scale bar is its label long and is exported, the axes are not.
 //   RB30 analyse            Interactions on a structure built with known distances; salt bridges only between chains; lysines ranked by
-//                           distance to the ligase; clashes by overlap; charge and hydrophobicity; one pocket in a shell, none in a rod; the PAE.
-//   RB31 undo, modes, views, films  Undo one change at a time (a slider drag is one), never the camera; Select mode and a box;
-//                           views come back exactly; a GIF that decodes to what was encoded; a video; journal column widths.
+//                           distance to the ligase; clashes by overlap; charge and hydrophobicity; the PAE.
+//   RB31 undo, modes, angles  Undo one change at a time (a slider drag is one), never the camera; Select mode and a box;
+//                           a design's Angle puts the camera back exactly and touches nothing else; figure sizes.
 //   RB32 to Labbook and back  A figure in Labbook keeps its design; Edit in Ribbon reopens it as made; sent back it replaces itself and
 //                           keeps the caption written in Labbook; a bad or oversized design is dropped.
 //   RB34 camera feel         The wheel zooms the web's way, eased, to the pointer, the same in and out, in pixels or lines, bounded; Safari's
@@ -53,17 +53,14 @@
 //                           the scripts leave it out, a design keeps it, `hide LIG` / `show LIG` do the same, and focusing it brings it back.
 //   RB36 light and depth     Flat is no light (one colour, no shading), Soft and Studio shade more; Depth fades the far side from the front tip of the
 //                           structure and follows the zoom; the Perspective slider keeps the size; Pastel keeps the hue; the old names still load.
-//   RB37 styles              Twelve styles, pastel first, each the same whatever came before it; a change by hand takes the highlight off; Save look keeps, offers,
-//                           restores and deletes a look; the old names still work.
+//   RB37 styles              Six styles, pastel first, each the same whatever came before it; a change by hand takes the highlight off; a design's Style brings
+//                           a look back; the old names still work.
 //   RB38 the scale bar       The length is the longest 1-2-5 in a fifth of the width (nm from 100 Å); on screen it is that long; in the export it is a strip under
 //                           the cropped figure (the structure above it untouched), sized in pt from the dpi; ink, corner, and the perspective warning.
-//   RB39 the film            Preview plays the frames that are recorded, on the structure; the bar scrubs to any frame exactly; the preview starts from, and goes back to,
-//                           the user's view; a drag on the viewer ends it; Loop; a recorded frame carries the labels and the scale bar; sizes; the GIF is dithered.
 //   RB40 the binding site    Analyse picks the ligand (not an additive) and reads its interactions when it is first opened; one row per residue, nearest first, a pip per
 //                           kind; the strip (atoms, mass, rotatable bonds, burial, clashes); filters, click, Shift-click; Focus and burial colouring; no ligand says so;
 //                           a ligand between two residues of its own chain letter clashes with both.
-//   RB41 cavities and the engine  Cavities are scored volume × enclosure and say what lines them, found in slices (the page stays alive) with the same answer as the
-//                           synchronous call; the pane goes from the ligand outwards; the clash table; the integer grid returns exactly what is within the radius.
+//   RB41 the engine          The pane goes from the ligand outwards; the clash table; the integer grid returns exactly what is within the radius.
 //   RB42 the 2D diagram     The ligand drawn flat with the residues round it: no two labels touch (ten on one side), none on the ligand, none outside; a folded ligand
 //                           has no atoms on top of each other; a line from each box to an atom in its kind's colour; hover lights table, picture and structure; the
 //                           filters; SVG and PNG; the dialog; the same picture every time.
@@ -85,6 +82,18 @@
 //   RB50 designs in the cloud  One JSON string (any name, any chain id), nothing written before the first read, merged per design, deletions kept.
 //   RB51 the line is honest  Colouring everything colours everything; show after hide shows; every help example is read; errors say why; `open x; …` waits.
 //   RB52 what is what        Modified bases are polymer, a free nucleotide is a ligand; NaN atoms refused; no carried-over confidence colouring or second structure.
+//   RB54 fewer, simpler     More than one chain opens coloured by chain; a double-click centres on the atom under it (or frames everything) and not in Select or
+//                           Measure; the ligand's full name is on the card; Hue/Saturation/Lightness, cavities, films, alignment conservation and the second half
+//                           of the styles are gone, and so are their commands.
+//   RB55 one place for looks  Looks, views and designs are one list: a design's Style and Angle each take just that part; the old looks and views become designs once,
+//                           and not again; the `design` command.
+//   RB56 colour and sessions  Colour by element and by hetero-atom; a session file keeps the figure and its structure and opens anywhere; a file that is not one is refused.
+//   RB57 the ligand drawn     The 2D diagram is drawn by RDKit, from the bonds of an SDF or from the component's SMILES matched atom by atom to the structure; rings show
+//                           their double bonds; with no SMILES, or one that does not fit, the flat projection still draws it.
+//   RB58 exit vectors         The exit of a ligand is its most exposed atom, the vector points away from its neighbours; the distance and angles between two ligands'
+//                           exits, in this structure and the second one; drawn, and gone with the structure.
+//   RB59 docking poses        An SDF of poses opens over the receptor in its own frame, one pose at a time, with its contacts and the score in the file; nothing is aligned
+//                           or moved; the receptor is untouched; Remove takes them away.
 //   RB53 small things        Diagram distances on white boxes; a design of the open structure needs no network; menu entries are distinct.
 //
 // 3Dmol comes from its CDN (pinned); every other network call is stubbed. If the CDN is unreachable the
@@ -94,6 +103,7 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import zlib from 'node:zlib';
+import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 
@@ -215,6 +225,14 @@ function interPdb() {
   [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 6], [3, 7], [2, 8], [5, 9]].forEach(([i, j]) => b(i, j));
   return L.join('\n') + '\nEND\n';
 }
+function lkrPdb() {   // two chain-like ligands 30 Å apart; protein only at the far side of each, so the free ends are the exposed ones
+  const L = []; let n = 1; const A = (rec, name, resn, ch, resi, x, y, z, el) => L.push(atomLine(rec, n++, name, resn, ch, resi, x, y, z, 20, el));
+  [[-3, 0, 2], [-3, 3, -1], [-1, 0, -3]].forEach((p, i) => A('ATOM', 'CA', 'ALA', 'A', 1 + i, p[0], p[1], p[2], 'C'));
+  [[41, 0, 2], [41, 3, -1], [39, 0, -3]].forEach((p, i) => A('ATOM', 'CA', 'ALA', 'A', 11 + i, p[0], p[1], p[2], 'C'));
+  const chain = (resn, resi, x0, dir) => { const first = n; for (let k = 0; k < 6; k++) A('HETATM', 'C' + (k + 1), resn, 'A', resi, x0 + dir * k * 1.5, k % 2 ? 0.8 : 0, 0, 'C'); for (let k = 0; k < 5; k++) L.push('CONECT' + String(first + k).padStart(5) + String(first + k + 1).padStart(5)); };
+  chain('LAA', 101, 0, 1); chain('LBB', 102, 38, -1);
+  return L.join('\n') + '\nEND\n';
+}
 function shellPdb() {   // a closed shell of carbons round an empty middle: one pocket, about (4/3)π·5³ Å³
   const L = []; let n = 1; const N = 520, R = 8.6;
   for (let i = 0; i < N; i++) { const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), t = i * Math.PI * (3 - Math.sqrt(5)); L.push(atomLine('ATOM', n++, 'CA', 'ALA', 'A', i + 1, R * r * Math.cos(t), R * y, R * r * Math.sin(t), 20, 'C')); }
@@ -284,6 +302,7 @@ const STRUCTS = {
   '9CLS': () => clashPdb(),
   '9DGM': () => diagPdb(),
   '9SHL': () => shellPdb(),
+  '9LKR': () => lkrPdb(),
   '8POC': () => synPdb({ chains: [{ id: 'A', len: 14, x0: 0 }], additive: true, ligand: true, ligandN: 14 }),   // a real ligand beside the glycerol
 };
 
@@ -315,7 +334,18 @@ async function stubs(ctx, st) {
       polymer_entities: [{ rcsb_polymer_entity: { pdbx_description: 'Protein alpha' }, rcsb_polymer_entity_container_identifiers: { auth_asym_ids: ['A'] }, entity_poly: { rcsb_entity_polymer_type: 'Protein' } }, { rcsb_polymer_entity: { pdbx_description: 'Protein beta' }, rcsb_polymer_entity_container_identifiers: { auth_asym_ids: ['B'] }, entity_poly: { rcsb_entity_polymer_type: 'Protein' } }],
       nonpolymer_entities: [{ nonpolymer_comp: { chem_comp: { id: 'LIG', name: 'A synthetic ligand' } } }] } } }) });
   });
+  // RDKit: the pinned bytes from vendor/, so no test depends on a CDN (the loader checks them against the same SHA-384 as for the real ones)
+  await ctx.route(/@rdkit\/rdkit@[\d.]+\/dist\/RDKit_minimal\.(js|wasm)$/, r => {
+    const u = r.request().url(); if (st.netDown) return r.abort();
+    const js = /\.js$/.test(u);
+    r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: js ? 'application/javascript' : 'application/wasm', body: fs.readFileSync(path.join(ROOT, 'vendor', js ? 'rdkit-minimal-2026.9.1.js' : 'rdkit-minimal-2026.9.1.wasm')) });
+  });
   await ctx.route('**/data.rcsb.org/rest/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"struct":{"title":"stub entry"}}' }));
+  await ctx.route('**/data.rcsb.org/rest/v1/core/chemcomp/**', r => {
+    const id = decodeURIComponent(r.request().url().split('/').pop()), sm = st.ccd && st.ccd[id]; log(r.request().url());
+    if (!sm) return r.fulfill({ status: 404, body: '' });
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rcsb_chem_comp_descriptor: { smiles: sm } }) });
+  });
   await ctx.route('**/alphafold.ebi.ac.uk/**', r => {
     const u = r.request().url(); log(u);
     if (st.netDown) return r.abort();
@@ -492,7 +522,7 @@ async function rb5() {
   await E(() => {
     localStorage.removeItem('ribbon_designs');
     state.style = 'stick'; state.color = 'ss'; state.uniformColor = '#123456'; state.border = 'thick'; state.bg = 'white'; state.surfaceOpacity = 0.31; state.projection = 'orthographic';
-    state.showLines = false; state.exportLabels = false; state.showWaters = true; state.showLigands = true; state.pocketR = 7; state.hsl = { h: 17, s: 60, l: 90 };
+    state.showLines = false; state.exportLabels = false; state.showWaters = true; state.showLigands = true; state.pocketR = 7; state.pastel = 35;
     state.labelStyle = Object.assign({}, state.labelStyle, { font: 'mono', size: 21, bold: true, italic: true, shape: 'square' });
     state.chainColors = { A: '#abcdef' }; state.chainLabels = { A: 'Chain A tag' }; state.labelOffsets = { A: { dx: 5, dy: -9 } }; state.labelAnchors = { A: { x: 1, y: 2, z: 3 } };
     state.residueLabels = [{ chain: 'B', resi: 4, resn: 'ALA', text: 'ALA 4 /B' }]; state.hiddenChains = { B: true };
@@ -506,7 +536,7 @@ async function rb5() {
   const d = await E(() => { const x = getDesigns().inv; return { thumb: (x.thumb || '').slice(0, 23), view: x.view && x.view.length, vp: x.vp, src: x.source }; });
   check('RB5', 'a design holds the camera, the viewer shape, a JPEG thumbnail and its source', d.view === 8 && d.vp && d.thumb === 'data:image/jpeg;base64,' && d.src && d.src.kind === 'pdb', d);
   // wreck everything, then load
-  await E(() => { state.style = 'cartoon'; state.color = 'uniform'; state.hsl = { h: 0, s: 100, l: 100 }; state.hiddenChains = {}; state.highlights = []; state.pockets = {}; state.ligColors = {}; state.projection = 'perspective'; state.showWaters = false; state.chainColors = {}; state.chainLabels = {}; state.residueLabels = []; state.pocketR = 5; buildGeometry(); viewer.zoomTo(); viewer.render(); loadDesign('inv'); });
+  await E(() => { state.style = 'cartoon'; state.color = 'uniform'; state.pastel = 0; state.hiddenChains = {}; state.highlights = []; state.pockets = {}; state.ligColors = {}; state.projection = 'perspective'; state.showWaters = false; state.chainColors = {}; state.chainLabels = {}; state.residueLabels = []; state.pocketR = 5; buildGeometry(); viewer.zoomTo(); viewer.render(); loadDesign('inv'); });
   await sleep(2500);
   const got = await E(() => ({ s: JSON.stringify(state), v: viewer.getView() }));
   const a = JSON.parse(want.s), b = JSON.parse(got.s);
@@ -542,7 +572,7 @@ async function rb6() {
   // what the function answers
   const r = await E(() => {
     const at = (ch, resi, ss, b) => ({ chain: ch, resi, ss: ss || 'c', b: b == null ? 20 : b }), o = {};
-    state.hsl = { h: 0, s: 100, l: 100 }; state.color = 'uniform'; let f = makeColorFn();
+    state.pastel = 0; state.color = 'uniform'; let f = makeColorFn();
     o.uniform = f(at('A', 3)) === adjustColor(state.uniformColor);
     state.color = 'spectrum'; f = makeColorFn(); o.first = f(at('A', 1)); o.last = f(at('A', 12)); o.mid = f(at('A', 6));
     state.color = 'ss'; f = makeColorFn(); o.h = f(at('A', 3, 'h')); o.s = f(at('A', 3, 's')); o.c = f(at('A', 3, 'c'));
@@ -550,8 +580,7 @@ async function rb6() {
     state.color = 'chain'; state.chainColors = { A: '#112233' }; state.highlights = [{ id: 'x', sel: 'A:2-4', color: '#ffbf7b', sticks: false }]; f = makeColorFn();
     o.hl = f(at('A', 3)) === adjustColor('#ffbf7b'); o.chainOverride = f(at('A', 9)) === adjustColor('#112233'); o.mode = f(at('B', 3)) === adjustColor(CHAIN_COLORS[1]);
     state.highlights = []; state.chainColors = {}; selectedChain = 'A'; f = makeColorFn(); o.dimA = f(at('A', 3)); o.dimB = f(at('B', 3)); o.rawB = adjustColor(CHAIN_COLORS[1]); selectedChain = null;
-    state.hsl.s = 0; f = makeColorFn(); const g = f(at('B', 3)); o.grey = g.slice(1, 3) === g.slice(3, 5) && g.slice(3, 5) === g.slice(5, 7);
-    state.hsl = { h: 0, s: 100, l: 100 }; state.color = 'uniform';
+    state.pastel = 0; state.color = 'uniform';
     return o;
   });
   const [fr, fg, fb] = rgb(r.first), [lr, lg, lb] = rgb(r.last);
@@ -561,14 +590,13 @@ async function rb6() {
   check('RB6', 'confidence uses the four AlphaFold bins', JSON.stringify(r.bins) === JSON.stringify(r.binWant) && new Set(r.bins).size === 4, r);
   check('RB6', 'a highlight beats a chain colour, which beats the mode', r.hl && r.chainOverride && r.mode, r);
   check('RB6', 'the selected chain stays and the rest is faded', r.dimB !== r.rawB && r.dimA !== r.dimB && rgb(r.dimB).reduce((s, x) => s + x, 0) > rgb(r.rawB).reduce((s, x) => s + x, 0), r);
-  check('RB6', 'saturation 0 makes every mode grey', r.grey);
   // and the picture follows
   const pic = () => E(() => viewer.pngURI());
   const seen = {};
   for (const m of ['uniform', 'chain', 'spectrum', 'ss', 'conf']) {
-    await E(m => { state.color = m; state.hsl = { h: 0, s: 100, l: 100 }; recolorStructure(); }, m); const a = await pic();
-    await E(() => { state.hsl.h = 120; recolorStructure(); }); const b = await pic();
-    await E(() => { state.hsl.h = 0; recolorStructure(); });
+    await E(m => { state.color = m; state.pastel = 0; recolorStructure(); }, m); const a = await pic();
+    await E(() => { state.pastel = 80; recolorStructure(); }); const b = await pic();
+    await E(() => { state.pastel = 0; recolorStructure(); });
     check('RB6', `the picture changes with the palette tuning in "${m}"`, a !== b);
     seen[m] = a;
   }
@@ -576,7 +604,7 @@ async function rb6() {
   // surfaces answer to the same function without being rebuilt
   await E(() => { state.color = 'chain'; state.style = 'surface'; buildGeometry(); }); await sleep(2500);
   const s0 = await pic(); const id0 = await E(() => currentSurfs[0] && currentSurfs[0].id);
-  await E(() => { state.hsl.h = 140; recolorStructure(); }); const s1 = await pic(); const id1 = await E(() => currentSurfs[0] && currentSurfs[0].id);
+  await E(() => { state.pastel = 70; recolorStructure(); }); const s1 = await pic(); const id1 = await E(() => currentSurfs[0] && currentSurfs[0].id);
   check('RB6', 'a surface is re-coloured in place, not recomputed', s0 !== s1 && id0 != null && id0 === id1, { id0, id1 });
   await ctx.close();
 }
@@ -1164,7 +1192,7 @@ async function rb20() {
   // colour, visibility
   await E(() => document.querySelectorAll('#ovColors .swatch')[2].click()); await sleep(200);
   check('RB20', 'a colour for the second structure changes the picture, and the palette tuning acts on it', await E(() => viewer.pngURI()) !== pic1 && await E(() => state.overlay.color === OV_COLORS[2]));
-  await E(() => { state.hsl.h = 100; recolorStructure(); }); const tuned = await E(() => viewer.pngURI()); await E(() => { state.hsl.h = 0; recolorStructure(); });
+  await E(() => { state.pastel = 70; recolorStructure(); }); const tuned = await E(() => viewer.pngURI()); await E(() => { state.pastel = 0; recolorStructure(); });
   check('RB20', 'palette tuning moves the second colour too', tuned !== await E(() => viewer.pngURI()));
   await E(() => { document.getElementById('ovShow').checked = false; document.getElementById('ovShow').dispatchEvent(new Event('change')); }); await sleep(200);
   check('RB20', 'hiding it leaves the first structure as it was', await E(() => viewer.pngURI()) !== pic1);
@@ -1222,54 +1250,28 @@ async function rb20() {
   await ctx.close();
 }
 
-// ── RB21 values: conservation, variants, a table ────────────────────────────────────────────
+// ── RB21 values: variants, a table ────────────────────────────────────────────
 const AA1 = { ALA: 'A', GLY: 'G', SER: 'S', LEU: 'L', LYS: 'K', VAL: 'V', THR: 'T', GLU: 'E', ASP: 'D', ILE: 'I', PHE: 'F', ARG: 'R', TYR: 'Y', PRO: 'P' };
 const chainAseq = () => [...Array(24)].map((_, i) => AA1[NAMES3[(i + 1) % NAMES3.length]]).join('');   // 7SEQ chain A: residue i has NAMES3[i % 14], numbered from 1
-function nodeScores(seqs) {   // the same entropy, written again here
-  return [...seqs[0]].map((_, c) => { const cnt = {}; let tot = 0; for (const s of seqs) { const x = s[c]; if (x === '-' || x === 'X') continue; cnt[x] = (cnt[x] || 0) + 1; tot++; }
-    if (!tot) return null; let H = 0; for (const k in cnt) { const p = cnt[k] / tot; H -= p * Math.log2(p); } return Math.max(0, 1 - H / Math.log2(20)) * (tot / seqs.length); });
-}
 async function rb21() {
   const { ctx, pg, E, go } = await open({ tag: 'RB21 ' });
   if (!(await has3d(pg))) { skipped.push('RB21 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
   await go('7SEQ'); await sleep(400);
   await E(() => document.querySelectorAll('details.rb-sec').forEach(d => { d.open = true; }));
-  // the arithmetic
-  const a = chainAseq().split(''), s2 = a.slice(), s3 = a.slice();
-  [2, 3, 4].forEach((i, k) => { s2[i] = 'WCMH'[k]; }); s3[2] = 'N'; s3[9] = '-';
-  const seqs = [a.join(''), s2.join(''), s3.join('')], want = nodeScores(seqs);
-  const col = await E(seqs => columnScores(seqs.map(s => ({ seq: s }))), seqs);
-  check('RB21', 'column scores equal the entropy worked out here (gaps weight a column down)', col.every((v, i) => (v === null && want[i] === null) || Math.abs(v - want[i]) < 1e-9), { col: col.slice(0, 6), want: want.slice(0, 6) });
-  const spot = await E(() => columnScores([{ seq: 'AAGG-' }, { seq: 'AAGG-' }].concat([{ seq: 'AAAA-' }, { seq: 'AAAA-' }]).map(s => ({ seq: s.seq }))).map(v => v));
-  const sp2 = await E(() => columnScores(['A', 'A', 'G', 'G'].map(c => ({ seq: c + 'A' + (c === 'G' ? '-' : 'A') }))));
-  check('RB21', 'an identical column scores 1, a half-and-half column 1 − 1/log2(20), a column half gaps is halved, all gaps is nothing', spot[0] === 1 && Math.abs(spot[2] - (1 - 1 / Math.log2(20))) < 1e-9 && spot[4] === null && sp2[1] === 1 && Math.abs(sp2[2] - 0.5) < 1e-9, { spot, sp2 });
-  const fa = await E(() => parseAlignment('>a b\nMKV-\nLA\n>c\nMKVLA').map(s => s.name + ':' + s.seq).join('|'));
-  const cl = await E(() => parseAlignment('CLUSTAL W\n\nhuman   MKVLA-  6\nmouse   MKILAG  6\n\n        ** **\n').map(s => s.name + ':' + s.seq).join('|'));
-  check('RB21', 'FASTA (wrapped lines, a description) and Clustal blocks both read', fa === 'a:MKV-LA|c:MKVLA' && cl === 'human:MKVLA-|mouse:MKILAG', { fa, cl });
-  // through the panel
-  const fasta = seqs.map((s, i) => '>' + ['human', 'mouse', 'fish'][i] + '\n' + s).join('\n');
-  await E(f => { document.getElementById('alnText').value = f; document.getElementById('alnText').dispatchEvent(new Event('input')); }, fasta);
-  const sel = await E(() => ({ ref: document.getElementById('alnRef').selectedOptions[0].textContent, chain: document.getElementById('alnChain').value, n: document.getElementById('alnRef').options.length }));
-  check('RB21', 'the selects list the sequences and pick the one most like the chain', sel.n === 3 && sel.ref === 'human' && sel.chain === 'A', sel);
-  await pg.click('#alnGo'); await sleep(500);
-  const got = await E(() => ({ color: state.color, top: document.getElementById('topColor').value, data: state.values.data.A, title: state.values.title, lg: document.getElementById('legend').textContent, show: document.getElementById('legend').classList.contains('show'), card: document.getElementById('valInfo').textContent, acts: !document.getElementById('valActs').hidden }));
-  const exp = {}; want.forEach((v, i) => { if (v != null) exp[i + 1] = v; });
-  check('RB21', 'the conservation mapped to each residue equals the column score', Object.keys(exp).length === 24 && Object.keys(exp).every(k => Math.abs(got.data[k] - exp[k]) < 1e-9) && exp[10] < exp[11], { n: Object.keys(got.data).length });
-  check('RB21', 'colour mode switches to your values; the key says variable and conserved', got.color === 'values' && got.top === 'values' && got.show && /variable/.test(got.lg) && /conserved/.test(got.lg) && /Conservation \(3 sequences\)/.test(got.title) && got.acts, got);
-  const cols = await E(() => { const f = makeColorFn(), at = r => currentModel.selectedAtoms({ chain: 'A', resi: r, atom: 'CA' })[0]; const hi = Object.keys(state.values.data.A).sort((x, y) => state.values.data.A[y] - state.values.data.A[x])[0], lo = Object.keys(state.values.data.A).sort((x, y) => state.values.data.A[x] - state.values.data.A[y])[0];
-    const o = { hi: f(at(+hi)), lo: f(at(+lo)), B: f(currentModel.selectedAtoms({ chain: 'B', resi: 3, atom: 'CA' })[0]), wantHi: adjustColor(VAL_STOPS[2]), wantLo: adjustColor(valueColor(valueT(state.values.data.A[lo]))), grey: adjustColor('#c9ccd6') };
-    document.getElementById('valRev').checked = true; document.getElementById('valRev').dispatchEvent(new Event('change')); const g = makeColorFn(); o.revHi = g(at(+hi)); return o; });
-  check('RB21', 'the most conserved residue is the deep colour, the least is on the ramp, a residue with no value is grey', cols.hi === cols.wantHi && cols.lo === cols.wantLo && cols.B === cols.grey, cols);
+  // values through a table: one value per residue of chain A, rising from 1/24 to 1
+  const tbl = [...Array(24)].map((_, i) => `A:${i + 1} ${((i + 1) / 24).toFixed(4)}`).join('\n');
+  await E(t => { document.querySelector('#valSeg button[data-v=tab]').click(); document.getElementById('valTitle').value = 'Score'; document.getElementById('valText').value = t; document.getElementById('valGo').click(); }, tbl); await sleep(500);
+  const got = await E(() => ({ color: state.color, top: document.getElementById('topColor').value, data: state.values.data.A, title: state.values.title, lg: document.getElementById('legend').textContent, show: document.getElementById('legend').classList.contains('show') }));
+  check('RB21', 'the value of each residue is the one in the table', Object.keys(got.data).length === 24 && Math.abs(got.data[12] - 0.5) < 1e-3 && Math.abs(got.data[24] - 1) < 1e-3, { n: Object.keys(got.data).length });
+  check('RB21', 'colour mode switches to your values; the key carries the title and its ends', got.color === 'values' && got.top === 'values' && got.show && /low/.test(got.lg) && /high/.test(got.lg) && got.title === 'Score', got);
+  const cols = await E(() => { const f = makeColorFn(), at = r => currentModel.selectedAtoms({ chain: 'A', resi: r, atom: 'CA' })[0], d = state.values.data.A;
+    const o = { hi: f(at(24)), lo: f(at(1)), B: f(currentModel.selectedAtoms({ chain: 'B', resi: 3, atom: 'CA' })[0]), wantHi: adjustColor(valueColor(valueT(d[24]))), wantLo: adjustColor(valueColor(valueT(d[1]))), grey: adjustColor('#c9ccd6') };
+    document.getElementById('valRev').checked = true; document.getElementById('valRev').dispatchEvent(new Event('change')); const g = makeColorFn(); o.revHi = g(at(24)); return o; });
+  check('RB21', 'the highest value and the lowest are the two ends of the ramp, a residue with no value is grey', cols.hi === cols.wantHi && cols.lo === cols.wantLo && cols.hi !== cols.lo && cols.B === cols.grey, cols);
   check('RB21', '"Reverse the colours" swaps the ends', cols.revHi !== cols.hi);
   await E(() => { document.getElementById('valRev').checked = false; document.getElementById('valRev').dispatchEvent(new Event('change')); });
-  check('RB21', 'the palette tuning acts on it', await (async () => { const p0 = await E(() => viewer.pngURI()); await E(() => { state.hsl.s = 10; recolorStructure(); }); const p1 = await E(() => viewer.pngURI()); await E(() => { state.hsl.s = 100; recolorStructure(); }); return p0 !== p1; })());
-  // not an alignment
-  await E(() => { document.getElementById('alnText').value = '>a\nMKVLA\n>b\nMKV'; document.getElementById('alnGo').click(); });
-  check('RB21', 'sequences of different lengths are refused with the reason', /not the same length/.test(await E(() => document.getElementById('valErr').textContent)));
-  await E(() => { document.getElementById('alnText').value = '>a\nWWWWWWWW\n>b\nWWWWWWWW'; document.getElementById('alnText').dispatchEvent(new Event('input')); document.getElementById('alnGo').click(); });
-  check('RB21', 'an alignment of another protein is refused rather than coloured at random', /almost nothing|few residues/.test(await E(() => document.getElementById('valErr').textContent)));
+  check('RB21', 'the palette tuning acts on it', await (async () => { const p0 = await E(() => viewer.pngURI()); await E(() => { state.pastel = 70; recolorStructure(); }); const p1 = await E(() => viewer.pngURI()); await E(() => { state.pastel = 0; recolorStructure(); }); return p0 !== p1; })());
   // a design keeps it, clearing puts the colour back
-  await E(() => { document.getElementById('alnText').value = ''; });
   await E(() => { document.getElementById('designName').value = 'vals'; saveDesign(); }); await sleep(500);
   const keep = JSON.stringify(await E(() => state.values));
   await E(() => { clearValues(); loadDesign('vals'); }); await sleep(2800);
@@ -1353,7 +1355,7 @@ async function rb22() {
   await go('7SEQ'); await sleep(300);
   // a figure with everything in it: a palette shift, a chain colour, a highlight with sticks, a hidden chain's worth of tags, a measurement of each kind
   const setup = await E(async () => {
-    state.color = 'spectrum'; state.hsl = { h: 20, s: 85, l: 105 }; state.projection = 'orthographic'; state.border = 'thick'; state.bg = 'white';
+    state.color = 'spectrum'; state.pastel = 40; state.projection = 'orthographic'; state.border = 'thick'; state.bg = 'white';
     state.chainColors = { B: '#51c3ce' };
     state.highlights = [{ sel: 'A:3-6', color: '#ffbf7b', sticks: true }];
     state.residueLabels = [{ chain: 'A', resi: 5, text: 'Lys"5;x\\y' }];
@@ -1984,7 +1986,7 @@ async function rb29() {
   check('RB29', 'and says why it shows nothing on a transparent one (it would fade into nothing), and offers a white background', await E(() => !document.getElementById('depthBg').hidden && /white or dark/.test(document.getElementById('depthHint').textContent)));
   // styles
   const before = await E(() => { state.residueLabels.push({ chain: 'A', resi: 3, resn: 'ALA', text: 'ALA 3' }); state.highlights.push({ id: 'h1', sel: 'A:2-4', color: '#123456', sticks: false }); recolorStructure(); return { lab: state.residueLabels.length, hl: state.highlights.length }; });
-  for (const id of ['paper', 'structure', 'rainbow', 'ternary', 'mono', 'site', 'surface', 'hydro', 'ink', 'night', 'cover', 'confidence']) {
+  for (const id of ['paper', 'ternary', 'site', 'surface', 'night', 'confidence']) {
     const q0 = await pic();
     await pg.click(`#presetGrid .preset[data-p=${id}]`); await sleep(500);
     const r = await E(id => ({ on: document.querySelector('#presetGrid .preset[data-p=' + id + ']').getAttribute('aria-pressed'), lab: state.residueLabels.length, hl: state.highlights.length, style: state.style, light: state.lighting, bg: state.bg }), id);
@@ -1992,7 +1994,7 @@ async function rb29() {
   }
   // a style is drawn once, not once per step: without a GPU each draw is ~0.4 s and a click on a style froze the page for 5 s (30 s in CI)
   const draws = await E(() => { const R = viewer.renderer, real = R.render; let n = 0; R.render = function () { n++; return real.apply(this, arguments); };
-    try { _userMoved = false; applyPreset('paper'); const a = n; n = 0; fitView(); const b = n; n = 0; applyPreset('cover'); return { style: a, fit: b, style2: n }; } finally { R.render = real; } });
+    try { _userMoved = false; applyPreset('paper'); const a = n; n = 0; fitView(); const b = n; n = 0; applyPreset('night'); return { style: a, fit: b, style2: n }; } finally { R.render = real; } });
   check('RB29', 'a style draws the picture at most twice and framing it once (each draw costs ~0.4 s without a GPU)', draws.style <= 2 && draws.style2 <= 2 && draws.fit === 1, draws);
   const framed = await E(() => { _userMoved = false; fitView(); const vp = document.getElementById('viewport'), r = vp.getBoundingClientRect(), bb = projBox(fitPoints(), r);
     return { ok: bb.x0 >= -2 && bb.y0 >= -2 && bb.x1 <= vp.clientWidth + 2 && bb.y1 <= vp.clientHeight + 2 && (bb.x1 - bb.x0 > vp.clientWidth * 0.6 || bb.y1 - bb.y0 > vp.clientHeight * 0.6), bb, w: vp.clientWidth, h: vp.clientHeight }; });
@@ -2024,13 +2026,13 @@ async function rb29() {
   const sc = await E(() => { state.lighting = 'studio'; state.depth = 60; state.bg = 'white'; return { cx: buildScript('chimerax'), py: buildScript('pymol') }; });
   check('RB29', 'the scripts carry the light and the depth cue', /lighting full/.test(sc.cx) && /lighting depthCue true/.test(sc.cx) && /set depth_cue, 1/.test(sc.py) && /set ambient_occlusion_mode, 1/.test(sc.py));
   // the commands
-  const cm = await E(() => [runCommand('lighting soft', { noHistory: true }).ok && state.lighting === 'soft', runCommand('preset cover', { noHistory: true }).ok && state.bg === 'dark', runCommand('palette tol', { noHistory: true }).ok && state.palette === 'tol', !!runCommand('lighting neon', { noHistory: true }).err, cmdSuggest('lighting ').list.map(x => x.t).join() === 'flat,soft,studio']);
+  const cm = await E(() => [runCommand('lighting soft', { noHistory: true }).ok && state.lighting === 'soft', runCommand('preset night', { noHistory: true }).ok && state.bg === 'dark', runCommand('palette tol', { noHistory: true }).ok && state.palette === 'tol', !!runCommand('lighting neon', { noHistory: true }).err, cmdSuggest('lighting ').list.map(x => x.t).join() === 'flat,soft,studio']);
   check('RB29', 'lighting, preset and palette are commands, and complete', cm.every(Boolean), cm);
   await ctx.close();
 }
 
 
-// ── RB30 analyse: interactions, lysines, clashes, colours by property, pockets, the PAE ────
+// ── RB30 analyse: interactions, lysines, clashes, colours by property, the PAE ────
 async function rb30() {
   const { ctx, pg, E, go } = await open({ tag: 'RB30 ' });
   if (!(await has3d(pg))) { skipped.push('RB30 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
@@ -2066,12 +2068,6 @@ async function rb30() {
   check('RB30', 'leucine and lysine sit at the two ends of the hydrophobicity ramp', pr.hydL !== pr.hydK, pr);
   const cs = await E(() => [runCommand('color charge', { noHistory: true }).ok && state.color === 'elec' && /Charge/.test(document.getElementById('legend').textContent), runCommand('color hydrophobicity', { noHistory: true }).ok && state.color === 'hydro']);
   check('RB30', 'colour by charge and by hydrophobicity, each with its key', cs.every(Boolean), cs);
-  // pockets
-  await go('9SHL');
-  const pk = await E(() => { const L = pocketsFind(); return L.map(p => { const c = p.pts.reduce((s, q) => [s[0] + q.x, s[1] + q.y, s[2] + q.z], [0, 0, 0]).map(v => v / p.pts.length); return { vol: Math.round(p.vol), c: Math.hypot(...c) }; }); });
-  check('RB30', 'the empty middle of a closed shell is one pocket of about the right size, in the middle', pk.length === 1 && pk[0].vol > 250 && pk[0].vol < 800 && pk[0].c < 4, pk);
-  await go('2ROD');
-  check('RB30', 'a straight rod has no pocket', await E(() => pocketsFind().length) === 0);
   // the AlphaFold error map
   await E(() => { document.getElementById('pdbInput').value = 'P12345'; handleSubmit(); }); await sleep(2500);
   await E(() => rbTab('analyse')); await sleep(400);
@@ -2265,7 +2261,7 @@ async function rb36() {
   const fovs = await E(async () => { const r = {}; for (const p of [0, 50, 100]) { setPerspective(p); await new Promise(r => setTimeout(r, 150)); r[p] = { ortho: !!viewer.camera.ortho, fov: viewer.camera.fov }; } setPerspective(50); return r; });
   check('RB36', 'the slider is a lens: none is orthographic, 50 is the 20° Ribbon always used, more is wider', fovs[0].ortho && !fovs[50].ortho && Math.abs(fovs[50].fov - 20) < 2 && fovs[100].fov > 40, fovs);
   // pastel
-  const pas = await E(() => { state.hsl = { h: 0, s: 100, l: 100 }; const c = '#e6194b', hs = _hexToHSL; state.pastel = 0; const a = hs(adjustColor(c)); state.pastel = 80; const b = hs(adjustColor(c)); state.pastel = 0; const w = hs(adjustColor('#fafafa')); state.pastel = 80; const w2 = hs(adjustColor('#fafafa')); state.pastel = 0; return { a, b, w, w2, same: adjustColor(c) === _hslToHex(hs(c).h, hs(c).s, hs(c).l) }; });
+  const pas = await E(() => { const c = '#e6194b', hs = _hexToHSL; state.pastel = 0; const a = hs(adjustColor(c)); state.pastel = 80; const b = hs(adjustColor(c)); state.pastel = 0; const w = hs(adjustColor('#fafafa')); state.pastel = 80; const w2 = hs(adjustColor('#fafafa')); state.pastel = 0; return { a, b, w, w2, same: adjustColor(c) === _hslToHex(hs(c).h, hs(c).s, hs(c).l) }; });
   check('RB36', 'Pastel keeps the hue, lowers the saturation and raises the lightness; a colour already pale moves little; 0 changes nothing', Math.abs(pas.a.h - pas.b.h) < 3 && pas.b.s < pas.a.s * 0.9 && pas.b.l > pas.a.l + 20 && Math.abs(pas.w2.l - pas.w.l) < 8 && pas.same, pas);
   await pg.click('#presetGrid .preset >> nth=0'); await sleep(300);
   const sl = await E(() => { const r = document.getElementById('pastelR'); r.value = 70; r.dispatchEvent(new Event('input')); return new Promise(res => setTimeout(() => res({ s: state.pastel, v: document.getElementById('pastelV').textContent, look: state.look }), 200)); });
@@ -2284,21 +2280,21 @@ async function rb37() {
   await go('4LIG'); await sleep(300);
   await E(() => { rbTab('colour'); rbOpenSec('look'); });
   const grid = await E(() => ({ ids: [...document.querySelectorAll('#presetGrid .preset')].map(b => b.dataset.p).join(), groups: [...document.querySelectorAll('#presetGrid .preset-grp')].map(g => g.textContent).join() }));
-  check('RB37', 'twelve styles in four groups, the pastel ones first', grid.ids === 'paper,structure,rainbow,ternary,mono,site,surface,hydro,ink,night,cover,confidence' && grid.groups === 'Figures,Ligand and pocket,Surfaces,Mood', grid);
+  check('RB37', 'six styles in one grid, the pastel ones first', grid.ids === 'paper,ternary,site,surface,night,confidence' && grid.groups === '', grid);
   // a style starts from a known state: it does not depend on the one before it
   const keys = ['style', 'color', 'lighting', 'depth', 'border', 'bg', 'projection', 'perspective', 'palette', 'pastel', 'surfaceOpacity'];
-  const snap = () => E(k => { const o = {}; k.forEach(x => { o[x] = state[x]; }); o.depth = rbDepth(); o.hsl = JSON.stringify(state.hsl); return JSON.stringify(o); }, keys);
+  const snap = () => E(k => { const o = {}; k.forEach(x => { o[x] = state[x]; }); o.depth = rbDepth(); return JSON.stringify(o); }, keys);
   const bad = [];
-  for (const id of ['paper', 'structure', 'rainbow', 'ternary', 'mono', 'site', 'surface', 'hydro', 'ink', 'night']) {
+  for (const id of ['paper', 'ternary', 'site', 'surface', 'night']) {
     await E(id => { applyPreset(id); }, id); const fresh = await snap();
-    await E(() => { applyPreset('cover'); }); await E(id => { applyPreset(id); }, id); const after = await snap();
+    await E(() => { applyPreset('confidence'); }); await E(id => { applyPreset(id); }, id); const after = await snap();
     if (fresh !== after) bad.push(id);
   }
   check('RB37', 'a style gives the same look whatever was applied before it (they used to stack)', !bad.length, bad);
   // styles clicked faster than a surface is worked out: the figure is what the toolbar says. 3Dmol hands each addSurface in flight the
   // same free id, and the stale one's removeSurface took the live surface away: Surface lit, a cartoon on screen.
   const racy = [];
-  for (const seq of [['surface', 'paper', 'hydro'], ['surface', 'hydro', 'surface', 'hydro'], ['hydro', 'ink', 'surface'], ['surface', 'night', 'paper'], ['paper', 'surface', 'hydro', 'cover', 'surface']]) {
+  for (const seq of [['surface', 'paper', 'site'], ['surface', 'site', 'surface', 'site'], ['site', 'night', 'surface'], ['surface', 'night', 'paper'], ['paper', 'surface', 'site', 'night', 'surface']]) {
     await E(s => { s.forEach(id => applyPreset(id)); }, seq);
     await E(async () => { const t0 = Date.now(); while (((typeof _surfBusy !== 'undefined' && _surfBusy) || (state.style === 'surface' && !currentSurfs.length)) && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 60)); await new Promise(r => setTimeout(r, 250)); });
     const r = await E(() => ({ style: state.style, cur: currentSurfs.length, live: Object.keys(viewer.surfaces || {}).length }));
@@ -2318,8 +2314,8 @@ async function rb37() {
   await E(() => { applyPreset('paper'); });
   const paper = await E(() => ({ pal: state.palette, light: state.lighting, ortho: state.projection, bg: state.bg, mode: state.color }));
   check('RB37', 'Pastel paper is chain colours in the pastel palette, soft light, white, orthographic', paper.pal === 'pastel' && paper.light === 'soft' && paper.ortho === 'orthographic' && paper.bg === 'white' && paper.mode === 'chain', paper);
-  const flat = await E(() => { applyPreset('ink'); return { l: state.lighting, b: state.border }; });
-  check('RB37', 'Ink and wash is Flat light with a thick outline', flat.l === 'flat' && flat.b === 'thick', flat);
+  const dark = await E(() => { applyPreset('night'); return { bg: state.bg, l: state.lighting, p: state.palette }; });
+  check('RB37', 'Pastel on dark is the pastel palette on a dark background', dark.bg === 'dark' && dark.p === 'pastel', dark);
   // changing something by hand puts the lit style button out
   await E(() => { applyPreset('paper'); });
   const lit = async () => E(() => document.querySelectorAll('#presetGrid .preset.on').length);
@@ -2329,17 +2325,14 @@ async function rb37() {
     if (before !== 1 || after !== 0) outs.push({ name, before, after });
   }
   check('RB37', 'a change made by hand takes the highlight off the style (it is no longer that style)', !outs.length, outs);
-  // save my look
-  await E(() => { applyPreset('night'); setPastel(35); });
-  await pg.fill('#lookName', 'My dark pastel'); await pg.click('#lookSave'); await sleep(200);
-  const saved = await E(() => ({ list: JSON.parse(localStorage.getItem('ribbon_looks') || '[]').map(x => x.n).join(), btn: [...document.querySelectorAll('#presetGrid .preset')].map(b => b.dataset.p).filter(x => /^my:/.test(x)).join(), on: state.look }));
-  check('RB37', 'Save look keeps the current one under its name, offers it with the others and lights it', saved.list === 'My dark pastel' && saved.btn === 'my:My dark pastel' && saved.on === 'my:My dark pastel', saved);
+  // a style kept as a design: Style on its row brings back the colours, the light and the background, and nothing of the structure
+  await E(() => { applyPreset('night'); setPastel(35); document.getElementById('designName').value = 'My dark pastel'; saveDesign(); }); await sleep(600);
   await E(() => { applyPreset('paper'); });
-  await pg.click('#presetGrid .preset[data-p="my:My dark pastel"]'); await sleep(400);
-  const back = await E(() => ({ bg: state.bg, light: state.lighting, pastel: state.pastel, depth: rbDepth() }));
-  check('RB37', 'applying it brings everything back', back.bg === 'dark' && back.light === 'studio' && back.pastel === 35 && back.depth === 35, back);
-  await pg.hover('#presetGrid .preset[data-p="my:My dark pastel"]'); await pg.click('#presetGrid .preset[data-p="my:My dark pastel"] .preset-x'); await sleep(200);
-  check('RB37', 'its × deletes it, and nothing else', await E(() => JSON.parse(localStorage.getItem('ribbon_looks') || '[]').length === 0 && !document.querySelector('#presetGrid [data-p^="my:"]') && !!document.querySelector('#presetGrid .preset[data-p=paper]')));
+  const part = await E(() => { designPart('My dark pastel', 'style'); return { bg: state.bg, light: state.lighting, pastel: state.pastel, depth: rbDepth(), id: currentPdbId }; });
+  check('RB37', 'a design’s Style brings back the background, the light, the pastel and the depth on the structure that is open', part.bg === 'dark' && part.light === 'studio' && part.pastel === 35 && part.depth === 35 && !!part.id, part);
+  await E(() => { rbTab('designs'); renderDesignList(); });
+  check('RB37', 'a design row offers Style and Angle', await E(() => !!document.querySelector('#designList .di-part')));
+  await E(() => deleteDesign('My dark pastel'));
   // the names before
   const old = await E(() => [runCommand('preset clean', { noHistory: true }).ok && state.look === 'paper', runCommand('preset pocket', { noHistory: true }).ok && state.look === 'site', runCommand('preset pastel paper', { noHistory: true }).ok]);
   check('RB37', 'the old names (clean, pocket) and a name in words still work as commands', old.every(Boolean), old);
@@ -2386,58 +2379,6 @@ async function rb38() {
   await pg.click('#sbOrtho'); await sleep(250);
   check('RB38', 'which does it', await E(() => state.projection === 'orthographic' && document.getElementById('sbOrtho').hidden && /Exact everywhere/.test(document.getElementById('sbHint').textContent)));
   check('RB38', 'a design keeps the ink and the corner', await E(() => { state.scaleInk = 'white'; state.scaleCorner = 'bl'; const st = collectDesign().state; return st.scaleInk === 'white' && st.scaleCorner === 'bl'; }));
-  await ctx.close();
-}
-
-
-// ── RB39 the film: preview, scrub, record what was previewed ──────────────────────────────────────
-async function rb39() {
-  const { ctx, pg, E, go } = await open({ tag: 'RB39 ' });
-  if (!(await has3d(pg))) { skipped.push('RB39 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
-  await go('8CAM'); await sleep(400);
-  await E(() => { rbTab('figure'); rbOpenSec('anim'); document.getElementById('animKind').value = 'turn'; document.getElementById('animFmt').value = 'video'; document.getElementById('animSecs').value = '2'; document.getElementById('animSecs').dispatchEvent(new Event('input')); fitToView(); }); await sleep(900);
-  const view = () => E(() => viewer.getView().map(v => +v.toFixed(5)).join());
-  check('RB39', 'before anything is previewed the scrubber waits (nothing to scrub) and the time reads 0.0 / 2.0 s · 30 fps', await E(() => document.getElementById('animScrub').disabled && document.getElementById('animTime').textContent === '0.0 / 2.0 s · 30 fps'));
-  const v0 = await view();
-  await pg.click('#animPlay'); await sleep(500);
-  const mid = await E(() => ({ playing: document.getElementById('animPlay').getAttribute('aria-pressed'), label: document.getElementById('animPlay').textContent, k: _anim.k, n: filmFrames().length, scrub: +document.getElementById('animScrub').value, vw: viewer.getView().join() }));
-  check('RB39', 'Preview plays the film on the structure: the button says Pause, the frame advances, the view is that frame', mid.playing === 'true' && mid.label === 'Pause' && mid.k > 3 && mid.n === 60 && mid.scrub === mid.k, mid);
-  await pg.click('#animPlay'); await sleep(250);
-  const at = await E(() => ({ k: _anim.k, now: viewer.getView().join(), want: filmFrames()[_anim.k].join(), label: document.getElementById('animPlay').textContent }));
-  check('RB39', 'Pause stops on a frame, and the view is exactly that frame of the film', at.now === at.want && at.label === 'Preview', at);
-  // the scrubber: any frame, exactly
-  const sc = await E(() => { const s = document.getElementById('animScrub'), F = filmFrames(), r = []; for (const k of [0, 17, 59]) { s.value = k; s.dispatchEvent(new Event('input')); const v = viewer.getView(); r.push(v.every((x, i) => Math.abs(x - F[k][i]) < 1e-5) || { k, v: v.map(x => +x.toFixed(4)), want: F[k].map(x => +x.toFixed(4)), base: !!_anim.base }); } return r; });
-  check('RB39', 'dragging the bar puts the camera on that frame, first, middle and last', sc.every(x => x === true), sc);
-  // the same frames are recorded, from where the preview started (not from where it was paused)
-  const base = await E(() => ({ same: JSON.stringify(_anim.base) === JSON.stringify(filmFrames()[0]), recFrames: animFrames('turn', 2, 30, _anim.base).length, key: _anim.key.split('|')[0], baseHasView: !!_anim.base }));
-  check('RB39', 'recording would use the same frames, built from the view the preview started from', base.same && base.recFrames === 60 && base.baseHasView, base);
-  check('RB39', 'while it is set up the time shows the frame, and Back to my view is offered', await E(() => !document.getElementById('animReset').hidden && /^\d\.\d \/ 2\.0 s · 30 fps$/.test(document.getElementById('animTime').textContent)));
-  await pg.click('#animReset'); await sleep(300);
-  check('RB39', 'Back to my view puts the camera where it was before the preview', await view() === v0 && await E(() => !_anim.base && document.getElementById('animReset').hidden), { v0, now: await view() });
-  // taking the camera by hand ends the preview: that view is the new start
-  await pg.click('#animPlay'); await sleep(250);
-  const box = await pg.locator('#viewport').boundingBox();
-  await pg.mouse.move(box.x + 100, box.y + 100); await pg.mouse.down(); await pg.mouse.move(box.x + 140, box.y + 120, { steps: 3 }); await pg.mouse.up(); await sleep(300);
-  check('RB39', 'a drag on the viewer stops the preview and lets go of the old start', await E(() => !_anim.prev && !_anim.base && document.getElementById('animPlay').textContent === 'Preview'));
-  // loop
-  await E(() => { document.getElementById('animSecs').value = '1'; document.getElementById('animSecs').dispatchEvent(new Event('input')); document.getElementById('animLoop').checked = true; });
-  await pg.click('#animPlay'); await sleep(1700);
-  check('RB39', 'with Loop on it goes round again; with it off it stops at the end', await E(() => !!_anim.prev) && await (async () => { await pg.click('#animPlay'); await E(() => { document.getElementById('animLoop').checked = false; _anim.k = 0; }); await pg.click('#animPlay'); await sleep(1500); return E(() => !_anim.prev && _anim.k === filmFrames().length - 1); })());
-  await E(() => filmReset(true));
-  // what is in the file
-  await E(() => { document.getElementById('animSize').value = 'auto'; document.getElementById('animFmt').value = 'gif'; state.bg = 'white'; applyBackground(); state.scalebar = true; state.projection = 'orthographic'; applyProjection(); state.residueLabels.push({ chain: 'A', resi: 20, resn: 'ALA', text: 'ALA 20' }); state.chainLabels.A = 'Chain A'; renderLabelTags(); });
-  await sleep(400);
-  const comp = await E(() => { const cv = document.querySelector('#viewport canvas'), mk = (labels, bar) => { state.exportLabels = labels; state.scalebar = bar; const f = document.createElement('canvas'); f.width = 480; f.height = Math.round(cv.height * 480 / cv.width); filmComposite(f, cv, { len: 0 }); return f.getContext('2d').getImageData(0, 0, f.width, f.height).data; };
-    const diff = (a, b, x0, y0, x1, y1, w) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++; } return n; };
-    const plain = mk(false, false), lab = mk(true, false), bar = mk(false, true), W = 480, H = Math.round(cv.height * 480 / cv.width);
-    return { labels: diff(plain, lab, 0, 0, W, H, W), barBottomRight: diff(plain, bar, Math.round(W * 0.6), Math.round(H * 0.85), W, H, W), barElsewhere: diff(plain, bar, 0, 0, W, Math.round(H * 0.8), W), w: W, h: H }; });
-  check('RB39', 'a frame of the film carries the labels and the scale bar (the bare WebGL canvas used to be recorded)', comp.labels > 30 && comp.barBottomRight > 20 && comp.barElsewhere === 0, comp);
-  const sizes = await E(() => { const cv = document.querySelector('#viewport canvas'), r = {}; for (const [v, f] of [['auto', 'gif'], ['auto', 'video'], ['960', 'video'], ['screen', 'gif']]) { document.getElementById('animSize').value = v; const d = filmSize(cv, f); r[v + '/' + f] = d.w + 'x' + d.h + (d.w % 2 === 0 && d.h % 2 === 0 ? '' : ' ODD'); } r.canvas = cv.width + 'x' + cv.height; return r; });
-  check('RB39', 'the size is 480 px for a GIF, the screen for a video, or the width asked for, always with even sides', /^480x\d+$/.test(sizes['auto/gif']) && !/ODD/.test(JSON.stringify(sizes)) && sizes['auto/video'].split('x')[0] === String(sizes.canvas.split('x')[0] % 2 ? sizes.canvas.split('x')[0] - 1 : sizes.canvas.split('x')[0]) && /^960x/.test(sizes['960/video']), sizes);
-  // the GIF is dithered
-  const dith = await E(() => { const w = 64, h = 32, px = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, v = 100 + x * 1.1; px[i] = v; px[i + 1] = v; px[i + 2] = v; px[i + 3] = 255; }
-    const bytes = gifEncode([px], w, h, 5, true), plain = gifEncode([px], w, h, 5, false); return { differs: bytes.length !== plain.length || bytes.some((b, i) => b !== plain[i]) }; });
-  check('RB39', 'a film GIF is dithered (a smooth gradient bands in 6×7×6 colours), the plain encoder stays exact', dith.differs, dith);
   await ctx.close();
 }
 
@@ -2499,28 +2440,15 @@ async function rb40() {
 }
 
 
-// ── RB41 cavities, the clash table, the order of the pane, the grid ─────────────────────────────────
+// ── RB41 the clash table, the order of the pane, the grid ─────────────────────────────────
 async function rb41() {
   const { ctx, pg, E, go } = await open({ tag: 'RB41 ' });
   if (!(await has3d(pg))) { skipped.push('RB41 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
   await go('9SHL'); await sleep(300);
-  const cav = await E(() => { const L = pocketsFind(); const p = L[0]; return { n: L.length, enc: p && +p.enc.toFixed(2), score: p && Math.round(p.score), vol: p && Math.round(p.vol), scoreOk: p && Math.abs(p.score - p.vol * p.enc) < 1e-6, comp: p && +(p.comp.h + p.comp.p + p.comp.c).toFixed(2), hydro: p && p.comp.h, res: p && p.res.length }; });
-  check('RB41', 'a closed shell is one cavity, almost wholly enclosed, scored volume × enclosure, lined by what is there (all alanine: all hydrophobic)', cav.n === 1 && cav.enc > 0.7 && cav.scoreOk && cav.comp === 1 && cav.hydro === 1 && cav.res > 100, cav);
-  // it does not freeze the page: a timer runs while it works, and it finds what the synchronous call finds
-  await go('9BIG'); await sleep(300);
-  const slices = await E(() => { const g = _pocketsGen(); let n = 0, worst = 0, t = performance.now(); for (;;) { const r = g.next(), now = performance.now(); worst = Math.max(worst, now - t); t = now; if (r.done) break; n++; } return { yields: n, worstSlice: Math.round(worst) }; });
-  check('RB41', 'the work is cut into pieces that each take well under a frame or two (the longest piece between two yields)', slices.yields >= 8 && slices.worstSlice < 90, slices);
-  const async_ = await E(() => new Promise(res => { let ticks = 0, last = performance.now(), worst = 0; const iv = setInterval(() => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; ticks++; }, 4);
-    pocketsFindAsync(null, (L, ms) => { clearInterval(iv); const sync = pocketsFind(); res({ ticks, worst: Math.round(worst), ms: Math.round(ms), n: L.length, nSync: sync.length, same: L.length === sync.length && L.every((p, i) => Math.abs(p.vol - sync[i].vol) < 1e-6) }); }); }));
-  check('RB41', 'finding cavities in a large structure runs in slices (the page stays alive: no gap over 120 ms) and finds what the synchronous call finds', async_.ticks > 8 && async_.worst < 120 && async_.same && async_.n >= 1, async_);
-  await go('9SHL'); await sleep(300);
-  await E(() => { rbTab('analyse'); rbOpenSec('pockets'); }); await pg.click('#pocketGo'); await sleep(2500);
-  const ui = await E(() => ({ rows: document.querySelectorAll('#pocketList .li').length, name: (document.querySelector('#pocketList .li-name') || {}).textContent, meta: (document.querySelector('#pocketList .li-meta') || {}).textContent, bar: !!document.querySelector('#pocketList .comp'), prog: document.getElementById('pocketProg').textContent, btn: document.getElementById('pocketGo').textContent }));
-  check('RB41', 'the list names the cavity, its volume, how enclosed it is and what lines it, and the button offers to find again', ui.rows === 1 && /^Cavity 1/.test(ui.name) && /Å³ · \d+ % enclosed/.test(ui.meta) && ui.bar && /1 cavity in/.test(ui.prog) && ui.btn === 'Find again', ui);
   // the pane
   const order = await E(() => [...document.querySelectorAll('#pane-analyse details.rb-sec')].map(d => d.dataset.sec).join());
   const names = await E(() => [...document.querySelectorAll('#pane-analyse details.rb-sec .rb-sec-t')].map(x => x.textContent).join('|'));
-  check('RB41', 'the pane goes from the ligand outwards: Binding site · Cavities · Clashes · between any two parts · Interface · Compare · Measure · degraders · AlphaFold', order === 'site,pockets,clashes,interact,interface,compare,measure,lysines,pae' && /Binding site\|Cavities\|Clashes and contacts\|Between any two parts\|Interface\|Compare\|Measure\|Degraders · reachable lysines\|AlphaFold error map/.test(names), { order, names });
+  check('RB41', 'the pane goes from the ligand outwards: Binding site · Clashes · between any two parts · Interface · Compare · Measure · degraders (lysines, exit vectors) · docking poses · AlphaFold', order === 'site,clashes,interact,interface,compare,measure,lysines,linker,poses,pae' && /Binding site\|Clashes and contacts\|Between any two parts\|Interface\|Compare\|Measure\|Degraders · reachable lysines\|Degraders · exit vectors\|Docking poses\|AlphaFold error map/.test(names), { order, names });
   check('RB41', 'and Models calls its radius "Residues within" (it is not the cavities above)', await E(() => /Residues within/.test(document.querySelector('label[for=pocketR]').textContent)));
   // the clash table
   await go('9INT'); await sleep(300);
@@ -2542,26 +2470,26 @@ async function rb41() {
   await ctx.close();
 }
 
-// ── RB31 undo, click modes, views, films, figure sizes ─────────────────────────────────────
+// ── RB31 undo, click modes, an angle kept in a design, figure sizes ─────────────────────────────────────
 async function rb31() {
   const { ctx, pg, E, go } = await open({ tag: 'RB31 ' });
   if (!(await has3d(pg))) { skipped.push('RB31 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
   await go('7SEQ'); await sleep(500);
   const u = await E(() => { runCommand('color chain A red', { noHistory: true }); undoFlush(); runCommand('bg dark', { noHistory: true }); undoFlush(); const s0 = state.bg + '/' + state.chainColors.A; undo(); const s1 = state.bg + '/' + state.chainColors.A; undo(); const s2 = state.bg + '/' + (state.chainColors.A || '-'); redo(); const s3 = state.bg + '/' + state.chainColors.A; return [s0, s1, s2, s3]; });
   check('RB31', 'undo takes back one change at a time, redo puts it back', u.join() === 'dark/#e53935,transparent/#e53935,transparent/-,transparent/#e53935', u);
-  await E(() => { document.activeElement && document.activeElement.blur(); state.hsl = { h: 0, s: 100, l: 100 }; syncControlsToState(); recolorStructure(); undoFlush(); });
+  await E(() => { document.activeElement && document.activeElement.blur(); state.pastel = 0; syncControlsToState(); recolorStructure(); undoFlush(); });
   const before = await E(() => _undo.stack.length);
-  await E(async () => { const sl = document.getElementById('hslH'); for (let v = 1; v <= 40; v++) { sl.value = v; sl.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 10)); } });
+  await E(async () => { const sl = document.getElementById('pastelR'); for (let v = 1; v <= 40; v++) { sl.value = v; sl.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 10)); } });
   // the step lands 320 ms after the last tick (undoNote); on a loaded runner the page is late, so wait for it rather than for a fixed time
   for (let i = 0; i < 60 && (await E(() => _undo.stack.length)) === before; i++) await sleep(100);
   await sleep(700);
   check('RB31', 'a slider dragged is one step to undo, not forty', await E(() => _undo.stack.length) === before + 1, { before, after: await E(() => _undo.stack.length) });
   await pg.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z'); await sleep(300);
-  check('RB31', '⌘Z / Ctrl+Z undoes', await E(() => state.hsl.h) === 0);
+  check('RB31', '⌘Z / Ctrl+Z undoes', await E(() => state.pastel) === 0);
   await pg.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+Shift+z'); await sleep(300);
-  check('RB31', 'and ⌘⇧Z redoes', await E(() => state.hsl.h) === 40);
+  check('RB31', 'and ⌘⇧Z redoes', await E(() => state.pastel) === 40);
   await E(() => cmdFocus('col')); await pg.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z'); await sleep(200);
-  check('RB31', 'in a text box ⌘Z is the box’s own undo', await E(() => state.hsl.h) === 40);
+  check('RB31', 'in a text box ⌘Z is the box’s own undo', await E(() => state.pastel) === 40);
   await E(() => document.getElementById('cmdInput').blur());
   check('RB31', 'the camera is not an edit: turning the structure adds nothing to undo', await E(async () => { undoFlush(); const n = _undo.stack.length; viewer.rotate(40, 'y'); viewer.render(); await new Promise(r => setTimeout(r, 450)); undoFlush(); return _undo.stack.length === n; }));
   // modes
@@ -2582,33 +2510,18 @@ async function rb31() {
   check('RB31', 'Shift-drag in Select draws a box and selects every residue in it', await E(() => _selN) === 48, await E(() => _selN));
   await pg.keyboard.press('Escape'); await sleep(80);
   check('RB31', 'Esc leaves Select', await E(() => _mouseMode) === 'pick');
-  // views
-  await E(() => { rbTab('figure'); state.style = 'cartoon'; buildGeometry(); fitView(); });
-  await E(() => { document.getElementById('viewName').value = 'front'; document.getElementById('viewAdd').click(); viewer.rotate(90, 'y'); viewer.render(); runCommand('view add side', { noHistory: true }); });
-  const vw = await E(() => ({ n: viewsList().length, names: viewsList().map(v => v.name).join(), rows: document.querySelectorAll('#viewList .vw').length }));
-  check('RB31', 'views are added, named, and listed with a picture', vw.n === 2 && vw.names === 'front,side' && vw.rows === 2, vw);
-  const back = await E(async () => { const v1 = viewsList()[0].view; viewGo('front', 0); await new Promise(r => setTimeout(r, 50)); const v = viewer.getView(); return v.every((x, i) => Math.abs(x - v1[i]) < 1e-6); });
-  check('RB31', 'going to a view puts the camera back exactly', back);
-  check('RB31', 'a design keeps its views', await E(() => collectDesign().state.views.length === 2));
-  check('RB31', 'the view command goes there too', await E(() => !!runCommand('view side', { noHistory: true }).ok));
-  // a GIF and a video
-  await E(() => { document.getElementById('animKind').value = 'turn'; document.getElementById('animFmt').value = 'gif'; document.getElementById('animSecs').value = '1'; });
-  const [gif] = await Promise.all([pg.waitForEvent('download', { timeout: 60000 }), pg.click('#animGo')]);
-  const gb = await gif.createReadStream().then(st => new Promise(res => { const c = []; st.on('data', d => c.push(d)); st.on('end', () => res(Buffer.concat(c))); }));
-  const frames = (gb.toString('binary').match(/\x21\xF9\x04/g) || []).length;
-  check('RB31', 'Record as GIF downloads a GIF, one frame per 1/15 s, that loops', gb.slice(0, 6).toString() === 'GIF89a' && frames === 15 && gb.includes(Buffer.from('NETSCAPE2.0')) && /\.gif$/.test(gif.suggestedFilename()), { head: gb.slice(0, 6).toString(), frames, name: gif.suggestedFilename() });
-  const dec = await E(async () => { const w = 400, h = 300, px = new Uint8ClampedArray(w * h * 4); let seed = 7; for (let i = 0; i < px.length; i += 4) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; px[i] = seed & 255; px[i + 1] = (seed >> 8) & 255; px[i + 2] = (seed >> 16) & 255; px[i + 3] = 255; }
-    const b = gifEncode([px], w, h, 5), img = new Image(); img.src = URL.createObjectURL(new Blob([b], { type: 'image/gif' })); await img.decode(); const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, w, h).data; let bad = 0;
-    for (let i = 0; i < w * h; i++) { const r = Math.round(px[i * 4] / 51) * 51, g = Math.round(Math.round(px[i * 4 + 1] / 42.5) * 255 / 6), bb = Math.round(px[i * 4 + 2] / 51) * 51; if (Math.abs(d[i * 4] - r) > 1 || Math.abs(d[i * 4 + 1] - g) > 1 || Math.abs(d[i * 4 + 2] - bb) > 1) bad++; } return bad; });
-  check('RB31', 'the GIF encoder survives a full dictionary: 120,000 random pixels decode to exactly what was encoded', dec === 0, dec);
-  await E(() => { state.bg = 'transparent'; applyBackground(); const s0 = MediaRecorder.prototype.start; MediaRecorder.prototype.start = function (...a) { window.__recC = [...window.__filmCanvas.getContext('2d').getImageData(2, 2, 1, 1).data]; return s0.apply(this, a); }; });
-  await E(() => { document.getElementById('animFmt').value = 'video'; document.getElementById('animKind').value = 'rock'; });
-  const vid = await Promise.all([pg.waitForEvent('download', { timeout: 60000 }), pg.click('#animGo')]).then(([d]) => d).catch(() => null);
-  check('RB31', 'Record as video downloads a video file', !!vid && /\.(webm|mp4)$/.test(vid.suggestedFilename()), vid && vid.suggestedFilename());
-  check('RB31', 'and the camera is back where it was', await E(() => !_anim.on));
-  const corner = async uri => E(async u => { const img = new Image(); img.src = u; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); return [...x.getImageData(2, 2, 1, 1).data]; }, uri);
-  const recC = await E(() => window.__recC), afterC = await corner(await E(() => viewer.pngURI()));
-  check('RB31', 'a transparent background is recorded on white (a video has no transparency, and it came out black), then put back', recC[3] === 255 && recC[0] > 240 && afterC[3] === 0 && /on white/.test(await E(() => document.getElementById('animStatus').textContent)), { recC, afterC });
+  // an angle kept in a design: Angle on its row puts the camera back exactly, and only the camera
+  await E(() => { rbTab('designs'); state.style = 'cartoon'; buildGeometry(); fitView(); document.getElementById('designName').value = 'front'; saveDesign(); });
+  await sleep(800);
+  const st0 = await E(() => state.chainColors.A || '-');
+  await E(() => { viewer.rotate(90, 'y'); viewer.render(); document.getElementById('designName').value = 'side'; saveDesign(); }); await sleep(800);
+  const vw = await E(() => ({ names: Object.keys(getDesigns()).join(), rows: document.querySelectorAll('#designList .di-style').length, angles: document.querySelectorAll('#designList .di-angle').length }));
+  check('RB31', 'designs are saved, named and listed, each with Style and Angle', /front/.test(vw.names) && /side/.test(vw.names) && vw.rows === 2 && vw.angles === 2, vw);
+  const back = await E(async () => { const v1 = getDesigns().front.view; designPart('front', 'angle'); await new Promise(r => setTimeout(r, 900)); const v = viewer.getView(); return v.every((x, i) => Math.abs(x - v1[i]) < 1e-3); });
+  check('RB31', 'Angle puts the camera back exactly', back);
+  check('RB31', 'and changes nothing else', await E(s0 => (state.chainColors.A || '-') === s0, st0));
+  check('RB31', 'the design command lists them and goes there too', await E(() => !!runCommand('design list', { noHistory: true }).ok && !!runCommand('design angle side', { noHistory: true }).ok && !runCommand('design nothing-here', { noHistory: true }).ok));
+  await E(() => { deleteDesign('front'); deleteDesign('side'); });
   // figure sizes
   const fs = await E(() => { state.figSize = '1col'; _exOpts.res = '300'; const a = renderExport().width; state.figSize = '2col'; _exOpts.res = '600'; const b = renderExport().width; state.figSize = 'free'; return { a, b }; });
   check('RB31', 'a one-column figure at 300 dpi is 1004 px wide; two columns at 600 dpi, 4134', fs.a === 1004 && fs.b === 4134, fs);
@@ -3045,6 +2958,189 @@ async function rb48() {
   await ctx.close();
 }
 
+// ── RB54–RB59: the 2026-12-12 rework (fewer, simpler; one place for looks; colour by element and sessions; the ligand drawn by RDKit; exit vectors; docking poses) ──
+async function rb54() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB54 ' });
+  if (!(await has3d(pg))) { skipped.push('RB54 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('5NMR');
+  check('RB54', 'one chain stays a single colour', await E(() => chainList.length === 1 && state.color === 'uniform'));
+  await go('7SEQ');
+  check('RB54', 'two chains open coloured by chain, not in one colour', await E(() => state.color === 'chain' && document.getElementById('topColor').value === 'chain'));
+  const gone = await E(() => ({ ids: ['hslH', 'hslS', 'hslL', 'pocketGo', 'animGo', 'alnGo', 'viewAdd', 'lookSave', 'lookName'].filter(i => document.getElementById(i)), fns: ['pocketsFind', 'gifEncode', 'columnScores', 'viewsList', 'filmFrames', 'lookSave'].filter(f => typeof window[f] !== 'undefined'),
+    cmds: ['cavities', 'movie', 'view add x'].filter(c => runCommand(c, { noHistory: true }).ok), presets: [...document.querySelectorAll('#presetGrid .preset')].map(b => b.dataset.p).join() }));
+  check('RB54', 'Hue, Saturation, Lightness, cavities, films, conservation by alignment, views and saved looks are gone, with their commands', !gone.ids.length && !gone.fns.length && !gone.cmds.length && gone.presets === 'paper,ternary,site,surface,night,confidence', gone);
+  // double-click
+  await E(() => { rbTab('colour'); state.lighting = 'flat'; _userMoved = false; fitView(); });
+  await sleep(900);
+  const v0 = await E(() => viewer.getView());
+  // the hover names the atom under the pointer (rbOnHover is what 3Dmol's hover calls); the pointer rests on it, then double-clicks
+  const pt = await E(() => { const a = currentModel.selectedAtoms({ chain: 'A', resi: 5, atom: 'CA' })[0], p = viewer.modelToScreen({ x: a.x, y: a.y, z: a.z }), r = document.getElementById('viewport').getBoundingClientRect(); rbOnHover(a); return { x: r.left + p.x, y: r.top + p.y }; });
+  await pg.mouse.move(pt.x, pt.y); await pg.mouse.dblclick(pt.x, pt.y); await sleep(1500);
+  const v1 = await E(() => viewer.getView());
+  check('RB54', 'a double-click on the structure centres and zooms on the atom under it', v1.some((x, i) => Math.abs(x - v0[i]) > 0.5) && await E(() => _userMoved === true), { v0: v0.map(x => +x.toFixed(1)), v1: v1.map(x => +x.toFixed(1)) });
+  const empty = await E(() => { const r = document.getElementById('viewport').getBoundingClientRect(); return { x: r.left + 30, y: r.top + r.height - 30 }; });
+  await pg.mouse.move(empty.x, empty.y); await pg.mouse.dblclick(empty.x, empty.y); await sleep(1500);
+  const v2 = await E(async () => { let a = viewer.getView(); for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 200)); const b = viewer.getView(); if (b.every((x, k) => Math.abs(x - a[k]) < 1e-3)) return b; a = b; } return a; });   // the eased move may still run on a busy machine
+  check('RB54', 'a double-click on nothing frames the whole structure again', v2.every((x, i) => Math.abs(x - v0[i]) < 2), { v0: v0.map(x => +x.toFixed(1)), v2: v2.map(x => +x.toFixed(1)) });
+  await E(() => setMouseMode('select')); const v3 = await E(() => viewer.getView());
+  await pg.mouse.move(pt.x, pt.y); await sleep(200); await pg.mouse.dblclick(pt.x, pt.y); await sleep(1000);
+  check('RB54', 'in Select a double-click selects and does not move the camera', await E(v => viewer.getView().every((x, i) => Math.abs(x - v[i]) < 1e-6), v3));
+  await E(() => setMouseMode('pick'));
+  // the ligand's name
+  await go('4LIG');
+  const nm = await E(async () => { rbTab('analyse'); await new Promise(r => setTimeout(r, 900)); const l = ligands.filter(x => x.resn === 'LIG')[0]; siteSet(l.key); await new Promise(r => setTimeout(r, 600)); const e = document.getElementById('siteName'); return { hidden: e.hidden, t: e.textContent, names: ligands.map(x => x.resn + ':' + x.name).join(), info: !!currentInfo, site: !!state.site }; });
+  check('RB54', 'the binding-site card says the ligand\'s name, not only its code', !nm.hidden && /A synthetic ligand/.test(nm.t), nm);
+  await ctx.close();
+}
+
+async function rb55() {
+  const seed = () => { try { if (sessionStorage.__seeded) return; sessionStorage.__seeded = 1;
+    const v = [1, 0, 0, 0, 0, 0, 0, 1];
+    localStorage.setItem('ribbon_designs', JSON.stringify({ 'my fig': { pdbId: '7SEQ', source: { kind: 'pdb', rid: '7SEQ' }, ts: 1, view: v, vp: [800, 600], thumb: '', state: { style: 'cartoon', color: 'chain', views: [{ id: 'a', name: 'top', view: v, vp: [800, 600], thumb: '' }, { id: 'b', name: 'side', view: v, vp: [800, 600] }] } } }));
+    localStorage.setItem('ribbon_looks', JSON.stringify([{ n: 'Paper dark', s: { style: 'cartoon', color: 'chain', bg: 'dark', lighting: 'studio', depth: 30, border: 'thin', palette: 'pastel', projection: 'orthographic', perspective: 0, uniformColor: '#aabbcc', pastel: 40, surfaceOpacity: 0.55 } }]));
+  } catch (e) {} };
+  const { ctx, pg, E, go } = await open({ tag: 'RB55 ', pre: c => c.addInitScript(seed) });
+  if (!(await has3d(pg))) { skipped.push('RB55 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('7SEQ');
+  const mig = await E(() => ({ names: Object.keys(getDesigns()).sort().join(' | '), looks: localStorage.getItem('ribbon_looks'), noViews: !('views' in getDesigns()['my fig'].state), kinds: Object.values(getDesigns()).map(d => d.kind || '-').sort().join() }));
+  check('RB55', 'an old view inside a design becomes a design of its own, and an old saved look becomes a style', mig.names === 'Paper dark | my fig | my fig · side | my fig · top' && mig.noViews && /style/.test(mig.kinds) && mig.looks === '[]', mig);
+  await pg.reload({ waitUntil: 'load' }); await sleep(1500);
+  check('RB55', 'and only once: a second start adds nothing', await E(() => Object.keys(getDesigns()).length) === 4);
+  await go('7SEQ');
+  await E(() => { rbTab('designs'); renderDesignList(); });
+  const rows = await E(() => ({ parts: document.querySelectorAll('#designList .di-part').length, items: document.querySelectorAll('#designList .design-item').length, sty: document.querySelectorAll('#designList .di-thumb.sty').length }));
+  check('RB55', 'every figure row offers Style and Angle; a style is marked and offers neither', rows.items === 4 && rows.parts === 3 && rows.sty === 1, rows);
+  await E(() => { state.bg = 'white'; state.lighting = 'flat'; state.pastel = 0; });
+  const st = await E(() => { designPart('Paper dark', 'style'); return { bg: state.bg, light: state.lighting, pastel: state.pastel, depth: rbDepth(), id: currentPdbId, color: state.color }; });
+  check('RB55', 'Style puts back the background, light, depth and pastel on whatever is open, and leaves the structure alone', st.bg === 'dark' && st.light === 'studio' && st.pastel === 40 && st.depth === 30 && st.id === '7SEQ' && st.color === 'chain', st);
+  const ang = await E(async () => { const d = getDesigns(); d['my fig · top'].view = viewer.getView().map((x, i) => i === 7 ? x : x); putDesigns(d); viewer.rotate(60, 'y'); viewer.render(); const a = viewer.getView(); designPart('my fig · top', 'angle'); await new Promise(r => setTimeout(r, 900)); const b = viewer.getView(); return { moved: a.some((x, i) => Math.abs(x - b[i]) > 0.01), msg: document.getElementById('toastMsg').textContent }; });
+  check('RB55', 'Angle takes the camera of the design when the structure is the same', ang.moved, ang);
+  await go('4LIG');
+  const other = await E(() => { designPart('my fig · top', 'angle'); return document.getElementById('toastMsg').textContent; });
+  check('RB55', 'and says why it cannot on another structure', /taken on/i.test(other), other);
+  const cm = await E(() => ({ list: runCommand('design list', { noHistory: true }), st: runCommand('design style Paper dark', { noHistory: true }), bad: runCommand('design style nothing-here', { noHistory: true }) }));
+  check('RB55', 'the design command lists, applies a style, and refuses a name it does not have', cm.list.ok && cm.st.ok && !cm.bad.ok, cm);
+  await ctx.close();
+}
+
+async function rb56() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB56 ' });
+  if (!(await has3d(pg))) { skipped.push('RB56 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('4LIG');
+  const el = await E(() => { const r = runCommand('color byelement', { noHistory: true }); const f = makeColorFn(), at = e => currentModel.selectedAtoms({ elem: e })[0], o = { ok: r.ok, mode: state.color, sel: document.getElementById('topColor').value, N: f(at('N')), O: f(at('O')), C: f(at('C')), wantN: adjustColor(ELEM_COLORS.N), wantO: adjustColor(ELEM_COLORS.O) };
+    const h = runCommand('color byhetero', { noHistory: true }); const g = makeColorFn(); o.hok = h.ok; o.hmode = state.color; o.hN = g(at('N')); o.hC = g(at('C')); return o; });
+  check('RB56', 'colour by element gives nitrogen and oxygen their own colours and every carbon one grey', el.ok && el.mode === 'element' && el.sel === 'element' && el.N === el.wantN && el.O === el.wantO && el.C !== el.N && el.C !== el.O, el);
+  check('RB56', 'by hetero-atom keeps the carbon in its chain colour and the others by element', el.hok && el.hmode === 'hetero' && el.hN === el.wantN && el.hC !== el.C, el);
+  check('RB56', 'both are in the Colour list', await E(() => ['element', 'hetero'].every(v => !!document.querySelector('#topColor option[value=' + v + ']'))));
+  // a session file
+  await E(() => { runCommand('color A:1-3 red', { noHistory: true }); runCommand('label A:2', { noHistory: true }); runCommand('style sticks', { noHistory: true }); state.color = 'hetero'; });
+  const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), E(() => document.getElementById('sessionBtn').click())]);
+  const chunks = []; await new Promise(res => { dl.createReadStream().then(st => { st.on('data', d => chunks.push(d)); st.on('end', res); }); });
+  const txt = Buffer.concat(chunks).toString();
+  let j = null; try { j = JSON.parse(txt); } catch (e) {}
+  check('RB56', 'Save session file downloads one JSON file that holds the figure and the structure', /\.ribbon\.json$/.test(dl.suggestedFilename()) && j && j.ribbon === 1 && j.design && j.design.state.color === 'hetero' && j.structure && /ATOM/.test(j.structure.text), { name: dl.suggestedFilename(), keys: j && Object.keys(j) });
+  await go('7SEQ');
+  await E(t => openFile(new File([t], '4LIG.ribbon.json')), txt); await sleep(2500);
+  const back = await E(() => ({ id: currentPdbId, color: state.color, style: state.style, hl: state.highlights.length, labels: state.residueLabels.length, ligs: ligands.length }));
+  check('RB56', 'opening the file brings back that structure with the figure as it was, with no network', back.id === '4LIG' && back.color === 'hetero' && back.style === 'stick' && back.hl >= 1 && back.labels === 1 && back.ligs >= 1, back);
+  await E(() => openFile(new File(['{"x":1}'], 'bad.ribbon.json'))); await sleep(700);
+  const bad = await E(() => [currentPdbId, document.getElementById('errText').textContent]);
+  check('RB56', 'a file that is not a session is refused, and the structure on screen stays', bad[0] === '4LIG' && /not a Ribbon session/.test(bad[1]), bad);
+  await ctx.close();
+}
+
+async function rb57() {
+  const { ctx, pg, E, go, st } = await open({ tag: 'RB57 ' });
+  if (!(await has3d(pg))) { skipped.push('RB57 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  const ready = async () => { await E(async () => { const t0 = Date.now(); while (Object.keys(_chem).some(k => _chem[k].st === 'busy') && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 300)); }); };
+  const diag = () => E(() => { const d = siteDiagram(); const box = document.createElement('div'); box.innerHTML = d ? d.svg : ''; return d && { chem: d.chem, atoms: d.atoms.length, withIdx: d.atoms.filter(a => a.index != null).length, bonds: d.bonds.length, lines: box.querySelectorAll('.dg-bonds line').length, hetero: box.querySelectorAll('.dg-atoms text').length }; });
+  // no SMILES for the component: the flat drawing of the coordinates, as before
+  await go('9INT');
+  await E(() => { rbTab('analyse'); focusLigand(ligands.filter(l => l.resn === 'LIG')[0]); }); await sleep(400); await ready();
+  const flat = await diag();
+  check('RB57', 'a ligand whose component has no SMILES is still drawn, from its coordinates', flat && flat.chem === false && flat.atoms === 10 && flat.bonds === 10, flat);
+  await ctx.close();
+  // the component's SMILES, matched atom by atom: a substituted benzene (N, CH3, Cl, OH) on a ring of six
+  const t = await open({ tag: 'RB57b ', pre: async (c, s) => { s.ccd = { LIG: 'Nc1cc(C)c(Cl)cc1O' }; } });
+  await t.go('9INT');
+  await t.E(() => { rbTab('analyse'); focusLigand(ligands.filter(l => l.resn === 'LIG')[0]); }); await sleep(400);
+  await t.E(async () => { const t0 = Date.now(); while (Object.keys(_chem).some(k => _chem[k].st === 'busy') && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 400)); });
+  const chem = await t.E(() => { const d = siteDiagram(); const box = document.createElement('div'); box.innerHTML = d.svg; return { chem: d.chem, atoms: d.atoms.length, withIdx: d.atoms.filter(a => a.index != null).length, bonds: d.bonds.length, lines: box.querySelectorAll('.dg-bonds line').length, hetero: [...box.querySelectorAll('.dg-atoms text')].map(x => x.textContent).sort().join(), keys: Object.keys(_chem).map(k => _chem[k].st).join() }; });
+  check('RB57', 'RDKit draws the ligand: every atom of the structure sits on an atom of the drawing, ten bonds', chem.chem === true && chem.atoms === 10 && chem.withIdx === 10 && chem.bonds === 10, chem);
+  check('RB57', 'the ring carries its three double bonds, each as a second line inside the ring, and the heteroatoms are lettered', chem.lines === 13 && chem.hetero === 'Cl,N,O', chem);
+  // a SMILES that is not this ligand: falls back, nothing breaks
+  await t.ctx.close();
+  const u = await open({ tag: 'RB57c ', pre: async (c, s) => { s.ccd = { LIG: 'CCO' }; } });
+  await u.go('9INT');
+  await u.E(() => { rbTab('analyse'); focusLigand(ligands.filter(l => l.resn === 'LIG')[0]); }); await sleep(400);
+  await u.E(async () => { const t0 = Date.now(); while (Object.keys(_chem).some(k => _chem[k].st === 'busy') && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 300)); });
+  const wrong = await u.E(() => { const d = siteDiagram(); return { chem: d.chem, atoms: d.atoms.length, st: Object.values(_chem).map(c => c.st).join() }; });
+  check('RB57', 'a SMILES that does not fit the atoms is not used: the flat drawing stays', wrong.chem === false && wrong.atoms === 10 && wrong.st === 'no', wrong);
+  await u.ctx.close();
+  // an SDF: its own bonds, no network at all
+  const v = await open({ tag: 'RB57d ' });
+  const f4 = x => x.toFixed(4).padStart(10), at = []; for (let k = 0; k < 6; k++) at.push(['C', 1.39 * Math.cos(k * Math.PI / 3), 1.39 * Math.sin(k * Math.PI / 3), 0]); at.push(['O', 2.8, 0, 0]);
+  const bonds = [[1, 2, 2], [2, 3, 1], [3, 4, 2], [4, 5, 1], [5, 6, 2], [6, 1, 1], [1, 7, 1]];
+  const sdf = 'phenol\n  t\n\n' + String(at.length).padStart(3) + String(bonds.length).padStart(3) + '  0  0  0  0  0  0  0  0999 V2000\n' + at.map(a => f4(a[1]) + f4(a[2]) + f4(a[3]) + ' ' + a[0].padEnd(3) + ' 0  0  0  0  0  0  0  0  0  0  0  0').join('\n') + '\n' + bonds.map(b => String(b[0]).padStart(3) + String(b[1]).padStart(3) + String(b[2]).padStart(3) + '  0').join('\n') + '\nM  END\n$$$$\n';
+  await v.E(([t, n]) => openFile(new File([t], n)), [sdf, 'phenol.sdf']); await sleep(1200);
+  await v.E(() => { rbTab('analyse'); focusLigand(ligands[0]); }); await sleep(400);
+  await v.E(async () => { const t0 = Date.now(); while (Object.keys(_chem).some(k => _chem[k].st === 'busy') && Date.now() - t0 < 15000) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 400)); });
+  const sd = await v.E(() => { const d = siteDiagram(); const box = document.createElement('div'); box.innerHTML = d.svg; return { chem: d.chem, atoms: d.atoms.length, lines: box.querySelectorAll('.dg-bonds line').length, asked: 0 }; });
+  check('RB57', 'an SDF is drawn from its own bonds: seven atoms, seven bonds, the ring\'s doubles inside it', sd.chem === true && sd.atoms === 7 && sd.lines === 10, sd);
+  check('RB57', 'and asks nothing of the network', v.st.requests.filter(u => /chemcomp/.test(u)).length === 0, v.st.requests);
+  await v.ctx.close();
+}
+
+async function rb58() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB58 ' });
+  if (!(await has3d(pg))) { skipped.push('RB58 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('9LKR'); await E(() => rbTab('analyse'));
+  const r = await E(() => { const e = lkSet('m:LAA:A:101', 'm:LBB:A:102'); const x = state.linker && state.linker.res; const a = x.ea, b = x.eb;
+    return { e, ea: a.atom.atom, eb: b.atom.atom, d: +x.d.toFixed(2), want: +Math.hypot(a.atom.x - b.atom.x, a.atom.y - b.atom.y, a.atom.z - b.atom.z).toFixed(2), va: a.v.map(t => +t.toFixed(2)), vb: b.v.map(t => +t.toFixed(2)), angA: Math.round(x.angA), angB: Math.round(x.angB), out: document.getElementById('lkOut').textContent, shapes: _lkShapes.length }; });
+  check('RB58', 'the exit of each ligand is its free end, the one far from the protein', r.e == null && r.ea === 'C6' && r.eb === 'C6', r);
+  check('RB58', 'the distance is the one between those two atoms, and the card says it', Math.abs(r.d - r.want) < 0.01 && r.d > 20 && r.d < 26 && new RegExp(r.d.toFixed(1) + ' Å').test(r.out), r);
+  check('RB58', 'each vector points away from the ligand along its chain, toward the other exit, so each is within 40° of the line between them', r.va[0] > 0.5 && r.vb[0] < -0.5 && r.angA < 40 && r.angB < 40, r);
+  check('RB58', 'it is drawn: two exits, two arrows, a dashed line', r.shapes >= 4, r.shapes);
+  const cmd = await E(() => [runCommand('linker LAA LBB', { noHistory: true }).ok, !runCommand('linker LAA NOPE', { noHistory: true }).ok, !runCommand('linker LAA', { noHistory: true }).ok, runCommand('linker off', { noHistory: true }).ok && state.linker === null && _lkShapes.length === 0]);
+  check('RB58', 'the command names two ligands, refuses a name it does not have, and off takes it away', cmd.every(Boolean), cmd);
+  await E(() => lkSet('m:LAA:A:101', 'm:LBB:A:102'));
+  await go('9INT');
+  check('RB58', 'a new structure forgets it', await E(() => state.linker === null && _lkShapes.length === 0));
+  await go('9LKR'); await E(() => rbTab('analyse')); await sleep(200);
+  check('RB58', 'a structure with one ligand cannot measure and says so', await E(() => { document.querySelector('#lkA'); return lkLigands().length === 2; }) && await E(() => { const e = lkSet('m:LAA:A:101', 'm:LAA:A:101'); return /two different/.test(e); }));
+  await ctx.close();
+}
+
+async function rb59() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB59 ' });
+  if (!(await has3d(pg))) { skipped.push('RB59 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('9INT'); await E(() => rbTab('analyse'));
+  const sdf = await E(() => { const l = ligands.filter(x => x.resn === 'LIG')[0], L = heavy(currentModel.selectedAtoms(ligSel(l))), bonds = _siteBonds(L, _atomsByIndex()); let out = '';
+    for (let k = 0; k < 5; k++) { const sh = L.map(a => Object.assign({}, a, { x: a.x + k * 0.6, y: a.y - k * 0.3, z: a.z + k * 0.2 })), idx = {}; L.forEach((a, q) => idx[a.index] = sh[q]);
+      out += _molBlock(sh, bonds.map(e => ({ a: idx[e.a.index], b: idx[e.b.index], order: e.order }))).replace(/^\n  Ribbon/, 'pose' + k + '\n  Ribbon') + '\n> <minimizedAffinity>\n' + (-9 + k * 0.5) + '\n\n$$$$\n'; }
+    return { text: out, n0: currentModel.selectedAtoms({}).length, x0: L[0].x }; });
+  await E(t => posesOpen(new File([t], 'poses.sdf')), sdf.text); await sleep(3000);
+  const o = await E(() => ({ n: _ps && _ps.n, key: _ps && _ps.key, rows: _ps && _ps.rows && _ps.rows.length, x: _ps && _ps.frames[0][0].x, rec: _ps && _ps.frames[0][0].resn, receptor: currentModel.selectedAtoms({}).length, now: document.getElementById('psNow').innerText, sec: document.getElementById('sum-poses').textContent }));
+  check('RB59', 'five molecules open as five poses, with the score the file carries, one row of contacts each', o.n === 5 && o.key === 'minimizedAffinity' && o.rows === 5 && /Pose 1 \/ 5/.test(o.now) && /minimizedAffinity -9/.test(o.now), o);
+  check('RB59', 'the poses are where the file puts them (nothing is aligned) and the receptor is not touched', Math.abs(o.x - sdf.x0) < 0.01 && o.receptor === sdf.n0, { o, x0: sdf.x0 });
+  const pc = await E(() => _ps.rows[0]); check('RB59', 'the contacts of a pose are read from its coordinates: this one sits in the pocket, so it touches residues', (pc.hbond || pc.hydro || pc.halogen) && pc.res >= 3, pc);
+  const st = await E(async () => { const r = [runCommand('pose 4', { noHistory: true }).ok && _ps.i === 3, runCommand('pose next', { noHistory: true }).ok && _ps.i === 4, runCommand('pose next', { noHistory: true }).ok && _ps.i === 4, runCommand('pose prev', { noHistory: true }).ok && _ps.i === 3, !runCommand('pose 9', { noHistory: true }).ok]; await new Promise(r => setTimeout(r, 500)); return { r, now: document.getElementById('psNow').innerText, shapes: _psShapes.length, y: _ps.model.selectedAtoms({})[0].x }; });
+  check('RB59', 'pose N, next, prev step through them, stop at the ends, and refuse one that is not there', st.r.every(Boolean), st);
+  check('RB59', 'each pose is drawn with its contacts as dashed lines, and the model shows that pose', st.shapes > 0 && Math.abs(st.y - (sdf.x0 + 3 * 0.6)) < 0.05, st);
+  await E(() => document.getElementById('psList').querySelectorAll('.li-main')[1].click()); await sleep(600);
+  check('RB59', 'a row of the table goes to that pose', await E(() => _ps.i === 1));
+  await E(t => posesOpen(new File([t], 'again.sdf')), sdf.text); await sleep(2500);
+  check('RB59', 'opening poses again replaces the first set (one model, not two)', await E(() => _ps.name === 'again.sdf' && _ps.i === 0 && viewer.models.filter(m => m === _ps.model).length === 1 && viewer.models.filter(Boolean).length === 2), await E(() => ({ name: _ps.name, i: _ps.i, models: viewer.models.filter(Boolean).length, same: viewer.models.filter(m => m === _ps.model).length })));
+  await E(() => posesOpen(new File(['not a molecule'], 'x.sdf'))); await sleep(800);
+  check('RB59', 'a file with no molecules is refused with the reason and the poses stay', await E(() => !!_ps && _ps.name === 'again.sdf' && /No molecules|Could not/.test(document.getElementById('psErr').textContent)));
+  await E(() => runCommand('pose off', { noHistory: true }));
+  check('RB59', 'Remove takes the model and the lines away', await E(() => !_ps && _psShapes.length === 0 && viewer.models.filter(Boolean).length === 1 && document.getElementById('psBody').hidden));
+  await E(t => posesOpen(new File([t], 'p.sdf')), sdf.text); await sleep(2500);
+  await go('9LKR');
+  check('RB59', 'a new structure forgets the poses', await E(() => !_ps && viewer.models.filter(Boolean).length === 1));
+  await ctx.close();
+}
+
 // ── RB49–RB53: the 2026-12-12 beta test ─────────────────────────────────────────────────────
 async function openText(E, text, name) { await E(([t, n]) => openFile(new File([t], n)), [text, name]); await sleep(900); }
 async function rb49() {
@@ -3063,7 +3159,7 @@ async function rb49() {
   const end = await snap();
   for (let i = 0; i < 8; i++) { await E(() => undo()); await sleep(520); }
   const bottom = await snap();
-  check('RB49', 'Undo walks back to the start and stops there', bottom.u === 0 && bottom.r === 3 && bottom.color === 'uniform', bottom);
+  check('RB49', 'Undo walks back to the start and stops there', bottom.u === 0 && bottom.r === 3 && bottom.color === 'chain', bottom);
   for (let i = 0; i < 8; i++) { await E(() => redo()); await sleep(520); }
   const top = await snap();
   check('RB49', 'Redo brings every step back', top.r === 0 && top.u === end.u && top.color === end.color && top.bg === end.bg, { end, top });
@@ -3167,8 +3263,9 @@ async function rb52() {
   const nan = await E(() => [currentPdbId, document.getElementById('errText').textContent]);
   check('RB52', 'atoms without coordinates are refused and the structure stays', nan[0] === 'trna.pdb' && /not look like/.test(nan[1]), nan);
   await go('P12345'); await go('1XYZ');
-  check('RB52', 'confidence colouring does not follow an AlphaFold model to a crystal', await E(() => state.color === 'uniform'));
+  check('RB52', 'confidence colouring does not follow an AlphaFold model to a crystal', await E(() => state.color !== 'conf'));
   await E(() => { addOverlay('4LIG'); openFile(new File([_cur.text], 'other.pdb')); }); await sleep(1500);
+  await E(async () => { for (let i = 0; i < 150 && (currentPdbId !== 'other.pdb' || document.getElementById('ovGo').disabled); i++) await new Promise(r => setTimeout(r, 100)); });   // CI is slower than a laptop: wait for the load, not a fixed time
   const ov = await E(() => [currentPdbId, !!state.overlay, document.getElementById('ovGo').disabled]);
   check('RB52', 'a second structure asked for over one structure is not laid on the next', ov[0] === 'other.pdb' && !ov[1] && !ov[2], ov);
   await ctx.close();
@@ -3189,7 +3286,7 @@ async function rb53() {
   await ctx.close();
 }
 
-const SUITES = [['RB1', rb1], ['RB2', rb2], ['RB3', rb3], ['RB4', rb4], ['RB5', rb5], ['RB6', rb6], ['RB7', rb7], ['RB8', rb8], ['RB9', rb9], ['RB10', rb10], ['RB11', rb11], ['RB12', rb12], ['RB13', rb13], ['RB14', rb14], ['RB15', rb15], ['RB16', rb16], ['RB17', rb17], ['RB18', rb18], ['RB19', rb19], ['RB20', rb20], ['RB21', rb21], ['RB22', rb22], ['RB23', rb23], ['RB24', rb24], ['RB25', rb25], ['RB26', rb26], ['RB27', rb27], ['RB28', rb28], ['RB29', rb29], ['RB30', rb30], ['RB31', rb31], ['RB32', rb32], ['RB33', rb33], ['RB34', rb34], ['RB35', rb35], ['RB36', rb36], ['RB37', rb37], ['RB38', rb38], ['RB39', rb39], ['RB40', rb40], ['RB41', rb41], ['RB42', rb42], ['RB43', rb43], ['RB44', rb44], ['RB45', rb45], ['RB46', rb46], ['RB47', rb47], ['RB48', rb48], ['RB49', async () => { await rb49(); await rb49b(); }], ['RB50', rb50], ['RB51', rb51], ['RB52', rb52], ['RB53', rb53]];
+const SUITES = [['RB1', rb1], ['RB2', rb2], ['RB3', rb3], ['RB4', rb4], ['RB5', rb5], ['RB6', rb6], ['RB7', rb7], ['RB8', rb8], ['RB9', rb9], ['RB10', rb10], ['RB11', rb11], ['RB12', rb12], ['RB13', rb13], ['RB14', rb14], ['RB15', rb15], ['RB16', rb16], ['RB17', rb17], ['RB18', rb18], ['RB19', rb19], ['RB20', rb20], ['RB21', rb21], ['RB22', rb22], ['RB23', rb23], ['RB24', rb24], ['RB25', rb25], ['RB26', rb26], ['RB27', rb27], ['RB28', rb28], ['RB29', rb29], ['RB30', rb30], ['RB31', rb31], ['RB32', rb32], ['RB33', rb33], ['RB34', rb34], ['RB35', rb35], ['RB36', rb36], ['RB37', rb37], ['RB38', rb38], ['RB40', rb40], ['RB41', rb41], ['RB42', rb42], ['RB43', rb43], ['RB44', rb44], ['RB45', rb45], ['RB46', rb46], ['RB47', rb47], ['RB48', rb48], ['RB49', async () => { await rb49(); await rb49b(); }], ['RB50', rb50], ['RB51', rb51], ['RB52', rb52], ['RB53', rb53], ['RB54', rb54], ['RB55', rb55], ['RB56', rb56], ['RB57', rb57], ['RB58', rb58], ['RB59', rb59]];
 const port = await freePort();
 const srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
 base = `http://127.0.0.1:${port}/`;

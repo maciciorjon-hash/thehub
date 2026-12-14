@@ -591,7 +591,7 @@ for key, rel in APPS:
 # disk - carries it inline in the shell, so it works with no signal. A deployed build (dist/) writes it as rdkit/ beside
 # index.html instead and keeps the page small; an app opened on its own falls back to a CDN. tools/inline_rdkit.py checks both
 # files against the hashes the loader pins and refuses to build on a mismatch.
-_RDKIT_APPS = {'echo', 'dora', 'hitfinder'} & {k for k, _ in APPS}
+_RDKIT_APPS = {'echo', 'dora', 'hitfinder', 'ribbon'} & {k for k, _ in APPS}
 _RDKIT_BLOBS = None
 if _inline_rdkit.MARK in src:
     try:

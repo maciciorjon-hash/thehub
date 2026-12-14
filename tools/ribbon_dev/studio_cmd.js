@@ -154,7 +154,7 @@ var NAMED_COLORS={red:'#e53935',green:'#43a047',blue:'#1e66d0',yellow:'#fdd835',
   brown:'#8d6e63',tan:'#d2b48c',violet:'#9c5cf0',wheat:'#f5deb3',forest:'#2d9462',sky:'#51c3ce',lightblue:'#9ec9f0',lightgreen:'#a5d6a7',hotpink:'#ff69b4',tomato:'#ff6347',
   firebrick:'#b22222',crimson:'#dc143c',indigo:'#3f51b5',turquoise:'#40e0d0',plum:'#dda0dd',khaki:'#c3b091',chocolate:'#d2691e',sienna:'#a0522d',peach:'#ffbf7b',mauve:'#a56983',
   lavender:'#b39ddb',mint:'#98d8c8',sand:'#e2c98f',charcoal:'#36454f',silver:'#c5c5c5',beige:'#e8dcc4',rose:'#e8a0a8',amber:'#ffbf00',emerald:'#2ecc71',ruby:'#c0392b',sapphire:'#2a52be'};
-var COLOR_SCHEMES={bychain:'chain',chain:'chain',chains:'chain',rainbow:'spectrum',spectrum:'spectrum',ntoc:'spectrum',bfactor:'conf',bfactors:'conf',b:'conf',plddt:'conf',confidence:'conf',
+var COLOR_SCHEMES={byelement:'element',element:'element',cpk:'element',byhetero:'hetero',hetero:'hetero',byhet:'hetero',bychain:'chain',chain:'chain',chains:'chain',rainbow:'spectrum',spectrum:'spectrum',ntoc:'spectrum',bfactor:'conf',bfactors:'conf',b:'conf',plddt:'conf',confidence:'conf',
   ss:'ss',secondary:'ss',structure:'ss',uniform:'uniform',single:'uniform',values:'values'};
 function colorOf(t){ t=String(t||'').toLowerCase(); if(NAMED_COLORS[t]) return NAMED_COLORS[t]; if(/^#?[0-9a-f]{6}$/.test(t)) return t[0]==='#'?t:'#'+t; if(/^#[0-9a-f]{3}$/.test(t)) return '#'+t[1]+t[1]+t[2]+t[2]+t[3]+t[3]; return null; }
 var REPS={sticks:'stick',stick:'stick',licorice:'stick',spheres:'sphere',sphere:'sphere',vdw:'sphere',balls:'sphere',cartoon:'cartoon',ribbon:'cartoon',cartoons:'cartoon',surface:'surface',surf:'surface',lines:'stick',line:'stick'};
@@ -188,7 +188,7 @@ var RB_CMDS=[
      if(l==='add'||l==='+'||l==='more'){ mode='add'; a=w.slice(1).join(' '); } else if(l==='remove'||l==='-'||l==='less'||l==='subtract'){ mode='remove'; a=w.slice(1).join(' '); }
      var r=specResidues(a); if(r.err) return _err(r.err); if(!r.keys.length&&mode==='replace') return _err('Nothing matches “'+a.trim()+'”.');
      selSet(r.keys,mode); return _ok(_selN+(_selN===1?' residue':' residues')+' selected'+(mode==='replace'?'':' in all')+'.'); }},
-  {n:['color','colour','col','c'],d:'Colour residues, or the whole structure by a scheme',f:'color ligand yellow · color chain B #5e87c5 · color bychain · color rainbow · color sel salmon',
+  {n:['color','colour','col','c'],d:'Colour residues, or the whole structure by a scheme',f:'color ligand yellow · color chain B #5e87c5 · color bychain · color rainbow · color byhetero · color byelement · color sel salmon',
    run:function(a){ var n=needModel(); if(n) return n; a=a.trim(); if(!a) return _err('Colour what, and how? e.g. color chain A red');
      var lw=a.toLowerCase();
      if(COLOR_SCHEMES[lw]){ if(COLOR_SCHEMES[lw]==='values'&&!state.values) return _err('No values yet: give them under Colour → Values.'); var c1=clearOwnColours(); state.color=COLOR_SCHEMES[lw]; $('topColor').value=state.color; updateColorOrOpacity(); return _ok('Coloured '+(COLOR_NAMES[state.color]||state.color).toLowerCase()+c1+'.'); }

@@ -1,4 +1,4 @@
-// ── Analyse: interactions, reachable lysines, clashes, surface colours, pockets, AlphaFold's PAE ──
+// ── Analyse: interactions, reachable lysines, clashes, surface colours, AlphaFold's PAE ──
 // Geometry only, from the coordinates in the file. Each result says how it was found, and where it cannot know something
 // (a ligand's charges, which lysine an E2 will reach) it says that instead of guessing.
 function heavy(atoms){ return atoms.filter(function(a){ var e=(a.elem||'C').toUpperCase(); return e!=='H'&&e!=='D'; }); }
@@ -72,8 +72,8 @@ function _ligKeysMap(){ if(_ligKeysFor!==ligands){ _ligKeysFor=ligands; _ligKeys
 function _isLigAtom(a){ return !!_ligKeysMap()[a.resn+':'+(a.chain||'')+':'+a.resi]; }
 function _carbonOnlyC(a,idx){ return (a.elem||'C').toUpperCase()==='C'&&(a.bonds||[]).every(function(j){ var b=idx[j]; return !b||/^(C|H)$/i.test(b.elem||'C'); }); }
 // src, tgt: atom lists. srcLig: src is a ligand (no charges known)
-function interactions(src,tgt,srcLig){
-  var out=[], idx=_atomsByIndex(), S=heavy(src), T=heavy(tgt), g=agrid(T,4.5), add=function(type,a,b,d,pa,pb,extra){ out.push(Object.assign({type:type,a:a,b:b,d:d,pa:pa||{x:a.x,y:a.y,z:a.z},pb:pb||{x:b.x,y:b.y,z:b.z}},extra||{})); };
+function interactions(src,tgt,srcLig,idxOv){
+  var out=[], idx=idxOv||_atomsByIndex(), S=heavy(src), T=heavy(tgt), g=agrid(T,4.5), add=function(type,a,b,d,pa,pb,extra){ out.push(Object.assign({type:type,a:a,b:b,d:d,pa:pa||{x:a.x,y:a.y,z:a.z},pb:pb||{x:b.x,y:b.y,z:b.z}},extra||{})); };
   var hydroBest={};
   S.forEach(function(a){
     var ea=(a.elem||'C').toUpperCase();
@@ -292,6 +292,8 @@ function renderSite(){
   if(none||!s){ $('sum-site').textContent=''; $('siteDiag').hidden=true; $('diagBox').innerHTML=''; _diagLast=null; return; }
   var r=interNow(), list=r?r.list:[], types=f&&state.inter?state.inter.types:{}, shownList=list.filter(function(x){ return types[x.type]!==false; });
   var rows=siteRows(shownList), m=s.m;
+  var _lg=ligands.filter(function(x){ return x.key===f.key; })[0], _nm=_lg&&_lg.name&&_lg.name!==_lg.resn?_lg.name:'';   // the full name, once the entry's details have arrived
+  $('siteName').hidden=!_nm; $('siteName').textContent=_nm; $('siteName').title=_nm;
   var by={}; list.forEach(function(x){ by[x.type]=(by[x.type]||0)+1; });
   $('siteStrip').innerHTML=[[m.n,'heavy atoms'],[(m.mwEst?'≈ ':'')+m.mw.toFixed(m.mwEst?0:1),m.mwEst?'mass, heavy atoms':'molecular weight'],[m.rot,'rotatable bonds'],[Math.round(m.buried*100)+' %','buried'],[m.clashes,m.clashes===1?'clash':'clashes'],[rows.length,'residues touching']]
     .map(function(t){ return '<div><b>'+t[0]+'</b><span>'+t[1]+'</span></div>'; }).join('');
@@ -329,11 +331,13 @@ function siteWire(){
 
 // ── The 2D diagram ───────────────────────────────────────────────────────────────────────────────────────────────
 // The picture a paper shows for a binding mode: the ligand drawn flat, the residues that hold it set round it, a dashed line for every
-// interaction, coloured by kind. It is not a chemical drawing made from the bonds: the ligand's own coordinates are flattened onto the
-// plane that holds most of it (the two largest axes of its atoms), then relaxed until the bonds are one length and no two atoms sit on
-// each other — what a folded linker needs. Each residue is set on the side of the ligand where it really is and the boxes are pushed
-// apart until none touches another or the ligand. Everything is one SVG string, so the picture on the card, the enlarged one and the
-// file are the same thing. What it cannot do: it knows nothing of stereochemistry or of the ligand's chemistry beyond the bonds in the file.
+// interaction, coloured by kind. The ligand is drawn by RDKit (the Hub's own copy, WebAssembly): from the file's bonds for an SDF or MOL2,
+// from the chemical component's SMILES (RCSB) for a PDB ligand, matched atom by atom to the atoms in the structure, so rings, double bonds
+// and heteroatoms come out as a chemist draws them. Until RDKit has answered (or when it cannot: no network and no copy, a ligand it does
+// not know) the picture uses the ligand's own coordinates, flattened onto the plane that holds most of it and relaxed until the bonds are
+// one length and no two atoms sit on each other. Each residue is set on the side of the ligand where it really is and the boxes are pushed
+// apart until none touches another or the ligand. Everything is one SVG string, so the picture on the card, the enlarged one and the file
+// are the same thing.
 function _eig3(M){   // Jacobi sweeps on a symmetric 3×3 → {val, vec} with the largest first; vec[i] is a unit vector
   var A=[M[0].slice(),M[1].slice(),M[2].slice()], V=[[1,0,0],[0,1,0],[0,0,1]], s, p, q, k;
   for(s=0;s<30;s++){
@@ -376,6 +380,77 @@ function _diagFlatten(L,bonds){   // L: the ligand's heavy atoms → {xy:[[x,y]]
     var step=0.5; for(i=0;i<n;i++){ X[i][0]+=F[i][0]*step; X[i][1]+=F[i][1]*step; }
   }
   return {xy:X,c:c,u:u,v:v,s:s};
+}
+// ── The ligand drawn by RDKit ───────────────────────────────────────────────────────────────────────────────────
+// _chem[key] = {st:'busy'|'ok'|'no', g:{el,xy,bonds,idx}}: the graph of the drawn ligand. el: element per node; xy: 2D position in bond-length
+// units; bonds: [a,b,order]; idx: node → the structure's atom index (or null for an atom the file lacks). The picture is redrawn when it lands.
+var _chem={}, _ccd={};
+function _molBlock(L,bonds){
+  var pos={}, o=['','  Ribbon','',String(L.length).padStart(3)+String(bonds.length).padStart(3)+'  0  0  0  0  0  0  0  0999 V2000'];
+  L.forEach(function(a,q){ pos[a.index]=q+1; var el=(a.elem||'C'), el2=el.charAt(0).toUpperCase()+el.slice(1).toLowerCase();
+    o.push(a.x.toFixed(4).padStart(10)+a.y.toFixed(4).padStart(10)+a.z.toFixed(4).padStart(10)+' '+el2.padEnd(3)+' 0  0  0  0  0  0  0  0  0  0  0  0'); });
+  bonds.forEach(function(e){ var t=e.order>=3?3:e.order>=2?2:(e.order>1?4:1); o.push(String(pos[e.a.index]).padStart(3)+String(pos[e.b.index]).padStart(3)+String(t).padStart(3)+'  0'); });
+  o.push('M  END'); return o.join('\n');
+}
+function _parseMolBlock(mb){   // a V2000 block → {el:[], xy:[], bonds:[[a,b,order]]}, y up → y down
+  var ln=mb.split('\n'), na=+ln[3].substr(0,3), nb=+ln[3].substr(3,3), el=[], xy=[], bd=[], i;
+  for(i=0;i<na;i++){ var l=ln[4+i]; xy.push([+l.substr(0,10),-l.substr(10,10)]); el.push(l.substr(31,3).trim().toUpperCase()); }
+  for(i=0;i<nb;i++){ var b=ln[4+na+i], t=+b.substr(6,3); bd.push([+b.substr(0,3)-1,+b.substr(3,3)-1,t===4?1.5:t]); }
+  return {el:el,xy:xy,bonds:bd};
+}
+function _chemScale(g){   // bond length → DG_BOND
+  var ls=g.bonds.map(function(b){ return Math.hypot(g.xy[b[0]][0]-g.xy[b[1]][0],g.xy[b[0]][1]-g.xy[b[1]][1]); }).sort(function(a,b){ return a-b; }), med=ls.length?ls[ls.length>>1]:1, k=DG_BOND/(med||1);
+  g.xy=g.xy.map(function(p){ return [p[0]*k,p[1]*k]; }); return g;
+}
+// the structure's ligand graph (P) is laid into the drawn molecule (S): same element, every bond of P a bond of S. A ligand with atoms missing from
+// the file still matches; the atoms it lacks are drawn too.
+function _chemMatch(L,bonds,S){
+  var n=L.length, pos={}, adj=L.map(function(){ return []; }), sadj=S.el.map(function(){ return {}; }), i;
+  L.forEach(function(a,q){ pos[a.index]=q; });
+  bonds.forEach(function(e){ var p=pos[e.a.index], q=pos[e.b.index]; if(p!=null&&q!=null){ adj[p].push(q); adj[q].push(p); } });
+  S.bonds.forEach(function(b){ sadj[b[0]][b[1]]=1; sadj[b[1]][b[0]]=1; });
+  var sdeg=S.el.map(function(x,q){ return Object.keys(sadj[q]).length; });
+  var order=[], seen={}, deg=adj.map(function(a){ return a.length; });
+  var roots=L.map(function(a,q){ return q; }).sort(function(a,b){ return deg[b]-deg[a]; });
+  roots.forEach(function(r){ if(seen[r]) return; var fr=[r]; seen[r]=1; while(fr.length){ var u=fr.shift(); order.push(u); adj[u].slice().sort(function(a,b){ return deg[b]-deg[a]; }).forEach(function(w){ if(!seen[w]){ seen[w]=1; fr.push(w); } }); } });
+  var map=new Array(n), used={}, steps=0, LIMIT=400000, k;
+  var elOf=L.map(function(a){ return (a.elem||'C').toUpperCase(); });
+  function go(k){
+    if(k===n) return true; if(++steps>LIMIT) return false;
+    var u=order[k], cand=[], mapped=adj[u].filter(function(w){ return map[w]!=null; });
+    if(mapped.length) cand=Object.keys(sadj[map[mapped[0]]]).map(Number); else cand=S.el.map(function(x,q){ return q; });
+    for(var c=0;c<cand.length;c++){ var q=cand[c];
+      if(used[q]||S.el[q]!==elOf[u]||sdeg[q]<deg[u]) continue;
+      var good=true; for(var m=0;m<mapped.length;m++) if(!sadj[q][map[mapped[m]]]){ good=false; break; }
+      if(!good) continue;
+      map[u]=q; used[q]=1; if(go(k+1)) return true; map[u]=null; used[q]=0; if(steps>LIMIT) return false; }
+    return false;
+  }
+  return go(0)?map:null;
+}
+function _chemGraph(S,L,map){   // the drawn molecule with the structure's atom index on each node
+  var idx=S.el.map(function(){ return null; }); if(map) map.forEach(function(q,p){ idx[q]=L[p].index; });
+  return {el:S.el,xy:S.xy,bonds:S.bonds,idx:idx};
+}
+function _ccdSmiles(resn){   // the chemical component's SMILES from RCSB, once per component
+  if(_ccd[resn]) return _ccd[resn];
+  return (_ccd[resn]=rbFetch('https://data.rcsb.org/rest/v1/core/chemcomp/'+encodeURIComponent(resn),{timeout:12000}).then(function(r){ return r.json(); }).then(function(j){
+    var d=j&&j.rcsb_chem_comp_descriptor, sm=d&&(d.smiles||d.smiles_stereo)||''; if(!sm&&j&&j.pdbx_chem_comp_descriptor) j.pdbx_chem_comp_descriptor.forEach(function(x){ if(!sm&&/^SMILES/.test(x.type||'')) sm=x.descriptor; });
+    return sm||null; }).catch(function(){ _ccd[resn]=null; return null; }));
+}
+function chemBuild(L,bonds,small,resn){   // → Promise of a graph, or null
+  return loadRDKitPinned().then(function(rd){
+    function lay(molSrc){ var mol=null; try{ mol=rd.get_mol(molSrc); if(!mol) return null; mol.set_new_coords(true); var mb=mol.get_molblock(); return _chemScale(_parseMolBlock(mb)); } catch(e){ return null; } finally{ if(mol) try{ mol.delete(); }catch(e){} } }
+    if(small){ var g=lay(_molBlock(L,bonds)); return g&&g.el.length===L.length?_chemGraph(g,L,L.map(function(a,q){ return q; })):null; }
+    return _ccdSmiles(resn).then(function(sm){ if(!sm) return null; var S=lay(sm); if(!S) return null; var map=_chemMatch(L,bonds,S); return map?_chemGraph(S,L,map):null; });
+  }).catch(function(){ return null; });
+}
+function chemFor(s,L,bonds){   // the RDKit drawing of the ligand if it is ready; else start making it and return null
+  var key=(currentPdbId||'')+'|'+s.lig.key, c=_chem[key]; if(c) return c.st==='ok'?c.g:null;
+  c=_chem[key]={st:'busy',g:null};
+  var small=typeof rbSmallFmt==='function'&&_cur&&rbSmallFmt(_cur.fmt), resn=s.lig.resn;
+  chemBuild(L,bonds,small,resn).then(function(g){ c.st=g?'ok':'no'; c.g=g; if(g&&_site&&_site.key===s.key) diagRender(); });
+  return null;
 }
 var DG_CLASS={ALA:'h',VAL:'h',LEU:'h',ILE:'h',MET:'h',PHE:'h',TRP:'h',PRO:'h',CYS:'h',SER:'p',THR:'p',ASN:'p',GLN:'p',TYR:'p',GLY:'p',HIS:'+',LYS:'+',ARG:'+',ASP:'-',GLU:'-'};
 var DG_FILL={h:['#fbe9d3','#d9822b'],p:['#eceef3','#8b8d98'],'+':['#dfe6fb','#3e63dd'],'-':['#fadce9','#d6409f'],x:['#eadff5','#8e4ec6']};
@@ -431,19 +506,21 @@ function siteDiagram(){   // → {svg, w, h, boxes, atoms, bonds, lines, more} f
   var s=siteNow(); if(!s||!currentModel) return null;
   var r=interNow(), types=state.inter?state.inter.types:{}, list=(r?r.list:[]).filter(function(x){ return types[x.type]!==false; });
   var L=heavy(currentModel.selectedAtoms(ligSel(s.lig))); if(!L.length) return null;
-  var idx=_atomsByIndex(), bonds=_siteBonds(L,idx), fl=_diagFlatten(L,bonds), pos={};
-  L.forEach(function(a,q){ pos[a.index]=q; });
+  var idx=_atomsByIndex(), bonds=_siteBonds(L,idx), fl=_diagFlatten(L,bonds), pos={}, ch=chemFor(s,L,bonds), G;
+  if(ch){ G=ch; ch.idx.forEach(function(ai,q){ if(ai!=null) pos[ai]=q; }); }   // RDKit's drawing
+  else { G={el:L.map(function(a){ return (a.elem||'C').toUpperCase(); }),xy:fl.xy,idx:L.map(function(a){ return a.index; }),bonds:bonds.map(function(e){ return [L.indexOf(e.a),L.indexOf(e.b),e.order]; })}; L.forEach(function(a,q){ pos[a.index]=q; }); }
   var rows=siteRows(list), more=Math.max(0,rows.length-DG_CAP); rows=rows.slice(0,DG_CAP);
   var rowOf={}; rows.forEach(function(row){ rowOf[row.k]=row; row.links=[]; });
   list.forEach(function(x){ var la=_isLigAtom(x.a)?x.a:_isLigAtom(x.b)?x.b:null, ra=la===x.a?x.b:x.a; if(!la||pos[la.index]==null) return; var row=rowOf[rKeyOf(ra)]; if(!row) return;
     var have=row.links.filter(function(l){ return l.type===x.type; }); if(have.length>=2||have.some(function(l){ return l.atom===la.index; })) return; row.links.push({type:x.type,d:x.d,atom:la.index,ra:ra}); });
-  var rA=DG_BOND*0.34, ctr=fl.xy.reduce(function(m,p){ return [m[0]+p[0]/fl.xy.length,m[1]+p[1]/fl.xy.length]; },[0,0]);
-  var A=fl.xy.map(function(p){ return [p[0]-ctr[0],p[1]-ctr[1]]; });
+  var rA=DG_BOND*0.34, ctr=G.xy.reduce(function(m,p){ return [m[0]+p[0]/G.xy.length,m[1]+p[1]/G.xy.length]; },[0,0]);
+  var A=G.xy.map(function(p){ return [p[0]-ctr[0],p[1]-ctr[1]]; });
   var chains=chainList.length>1, FS=12;
   var B=rows.map(function(row){
     var a=row.atom, lab=/^[A-Z]{3}$/.test(row.resn)&&DG_CLASS[row.resn]?row.resn.charAt(0)+row.resn.slice(1).toLowerCase():row.resn, t1=lab+' '+row.resi, ch=chains&&row.chain?' '+row.chain:'';
     var p=[a.x-fl.c[0],a.y-fl.c[1],a.z-fl.c[2]], ux=fl.s*_dot(p,fl.u)-ctr[0], uy=fl.s*_dot(p,fl.v)-ctr[1], m=Math.hypot(ux,uy);
-    if(m<DG_BOND*0.9&&row.links.length){ var q=A[pos[row.links[0].atom]]; ux=q[0]; uy=q[1]; m=Math.hypot(ux,uy); }   // above or below the ligand: use the side of its nearest atom
+    if(ch&&row.links.length){ var q0=A[pos[row.links[0].atom]]; ux=q0[0]; uy=q0[1]; m=Math.hypot(ux,uy); }   // a drawn molecule has its own plane: the side of the atom it touches
+    else if(m<DG_BOND*0.9&&row.links.length){ var q=A[pos[row.links[0].atom]]; ux=q[0]; uy=q[1]; m=Math.hypot(ux,uy); }   // above or below the ligand: use the side of its nearest atom
     if(m<1e-6){ ux=1; uy=0; m=1; }
     return {k:row.k,row:row,text:t1,chain:ch,w:Math.round((t1.length+ch.length)*FS*0.58+16),h:FS+11,ux:ux/m,uy:uy/m,cls:DG_CLASS[row.resn]||(ionResn.indexOf(row.resn)>=0?'x':'p')};
   });
@@ -465,12 +542,20 @@ function siteDiagram(){   // → {svg, w, h, boxes, atoms, bonds, lines, more} f
   var X=function(v){ return +(v+ox).toFixed(1); }, Y=function(v){ return +(v+oy).toFixed(1); };
   var o=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" font-family="'+escapeHtml(font)+'" role="group" aria-label="'+escapeHtml('Interactions of '+s.lig.resn+' with the protein, drawn flat')+'">',
     '<rect width="'+W+'" height="'+H+'" fill="#ffffff"/>'];
-  // bonds, shortened where an atom carries a letter
-  var lab={}; L.forEach(function(a,q){ var el=(a.elem||'C').toUpperCase(); if(el!=='C') lab[q]=el; });
+  // bonds, shortened where an atom carries a letter; a double bond in a ring has its second line inside the ring
+  var lab={}; G.el.forEach(function(el,q){ if(el!=='C') lab[q]=el; });
+  var nb=G.el.map(function(){ return []; }); G.bonds.forEach(function(e){ nb[e[0]].push(e[1]); nb[e[1]].push(e[0]); });
+  var ringOf=function(p,q){   // the smallest ring holding bond p–q: nodes, or null
+    var prev={}, fr=[p], hit=false; prev[p]=-1;
+    while(fr.length&&!hit){ var nx=[]; fr.forEach(function(u){ nb[u].forEach(function(w){ if(hit||(u===p&&w===q)) return; if(w===q){ prev[q]=u; hit=true; return; } if(prev[w]==null&&w!==p){ prev[w]=u; nx.push(w); } }); }); fr=nx; }
+    if(!hit) return null; var r=[], c=q; while(c!==-1&&c!=null){ r.push(c); c=prev[c]; } return r.length<=9?r:null;
+  };
   var bondSvg=[];
-  bonds.forEach(function(e){ var p=pos[e.a.index], q=pos[e.b.index], P=A[p], Q=A[q], dx=Q[0]-P[0], dy=Q[1]-P[1], d=Math.hypot(dx,dy)||1, ux=dx/d, uy=dy/d, cut=DG_BOND*0.3;
-    var sx=P[0]+(lab[p]?ux*cut:0), sy=P[1]+(lab[p]?uy*cut:0), ex=Q[0]-(lab[q]?ux*cut:0), ey=Q[1]-(lab[q]?uy*cut:0), nx=-uy, ny=ux, k=e.order>=3?3:e.order===2?2:1, off=3;
-    for(var t=0;t<k;t++){ var f=(t-(k-1)/2)*off; bondSvg.push('<line x1="'+X(sx+nx*f)+'" y1="'+Y(sy+ny*f)+'" x2="'+X(ex+nx*f)+'" y2="'+Y(ey+ny*f)+'"/>'); } });
+  G.bonds.forEach(function(e){ var p=e[0], q=e[1], P=A[p], Q=A[q], dx=Q[0]-P[0], dy=Q[1]-P[1], d=Math.hypot(dx,dy)||1, ux=dx/d, uy=dy/d, cut=DG_BOND*0.3, o=e[2];
+    var sx=P[0]+(lab[p]?ux*cut:0), sy=P[1]+(lab[p]?uy*cut:0), ex=Q[0]-(lab[q]?ux*cut:0), ey=Q[1]-(lab[q]?uy*cut:0), nx=-uy, ny=ux, k=o>=3?3:o>=1.5?2:1, off=3.2, ln=function(f,a0,a1){ return '<line x1="'+X(sx+(ex-sx)*a0+nx*f)+'" y1="'+Y(sy+(ey-sy)*a0+ny*f)+'" x2="'+X(sx+(ex-sx)*a1+nx*f)+'" y2="'+Y(sy+(ey-sy)*a1+ny*f)+'"/>'; };
+    var rg=k===2?ringOf(p,q):null;
+    if(rg){ var cx=0, cy=0; rg.forEach(function(w){ cx+=A[w][0]/rg.length; cy+=A[w][1]/rg.length; }); var side=((cx-P[0])*nx+(cy-P[1])*ny)>=0?1:-1; bondSvg.push(ln(0,0,1)+ln(side*off*1.7,0.14,0.86)); return; }
+    for(var t=0;t<k;t++) bondSvg.push(ln((t-(k-1)/2)*off,0,1)); });
   o.push('<g class="dg-bonds" stroke="'+ink+'" stroke-width="1.8" stroke-linecap="round">'+bondSvg.join('')+'</g>');
   // the interactions
   var lines=[], lnSvg=[];
@@ -481,7 +566,7 @@ function siteDiagram(){   // → {svg, w, h, boxes, atoms, bonds, lines, more} f
         +(hy?'':'<rect x="'+X((e[0]+tx)/2-10)+'" y="'+Y((e[1]+ty)/2-7)+'" width="20" height="14" rx="3" fill="#ffffff"/><text x="'+X((e[0]+tx)/2)+'" y="'+Y((e[1]+ty)/2)+'" font-size="10" text-anchor="middle" dominant-baseline="central" fill="'+ink2+'">'+l.d.toFixed(1)+'</text>')+'</g>'); }); });
   o.push('<g class="dg-links">'+lnSvg.join('')+'</g>');
   // the hetero atoms
-  var atSvg=[]; L.forEach(function(a,q){ if(!lab[q]) return; var el=lab[q], c=DG_ELEM[el]||'#5a5f7a', t=el.charAt(0)+el.slice(1).toLowerCase();
+  var atSvg=[]; G.el.forEach(function(e0,q){ if(!lab[q]) return; var el=lab[q], c=DG_ELEM[el]||'#5a5f7a', t=el.charAt(0)+el.slice(1).toLowerCase();
     atSvg.push('<text x="'+X(A[q][0])+'" y="'+Y(A[q][1])+'" font-size="14" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="'+c+'">'+t+'</text>'); });
   o.push('<g class="dg-atoms">'+atSvg.join('')+'</g>');
   // the residues
@@ -492,8 +577,8 @@ function siteDiagram(){   // → {svg, w, h, boxes, atoms, bonds, lines, more} f
     return k.t==='line'?'<line x1="'+(k.x)+'" y1="'+(KY+k.y+7)+'" x2="'+(k.x+20)+'" y2="'+(KY+k.y+7)+'" stroke="'+k.c+'" stroke-width="2" stroke-dasharray="6 3" stroke-linecap="round"/><text x="'+(k.x+26)+'" y="'+(KY+k.y+7)+'" dominant-baseline="central">'+escapeHtml(k.text)+'</text>'
       :'<rect x="'+k.x+'" y="'+(KY+k.y+1)+'" width="20" height="12" rx="3" fill="'+DG_FILL[k.k][0]+'" stroke="'+DG_FILL[k.k][1]+'" stroke-width="1.2"/><text x="'+(k.x+26)+'" y="'+(KY+k.y+7)+'" dominant-baseline="central">'+escapeHtml(k.text)+'</text>'; }).join('')+'</g>');
   o.push('</svg>');
-  return {svg:o.join(''),w:W,h:H,ox:ox,oy:oy,boxes:B.map(function(b){ return {k:b.k,x:b.x,y:b.y,w:b.w,h:b.h}; }),atoms:L.map(function(a,q){ return {index:a.index,x:A[q][0],y:A[q][1],el:(a.elem||'C').toUpperCase()}; }),
-    bonds:bonds.map(function(e){ return [pos[e.a.index],pos[e.b.index]]; }),lines:lines,more:more,rows:rows.length};
+  return {svg:o.join(''),w:W,h:H,ox:ox,oy:oy,boxes:B.map(function(b){ return {k:b.k,x:b.x,y:b.y,w:b.w,h:b.h}; }),atoms:G.el.map(function(el,q){ return {index:G.idx[q],x:A[q][0],y:A[q][1],el:el}; }),
+    bonds:G.bonds.map(function(e){ return [e[0],e[1]]; }),chem:!!ch,lines:lines,more:more,rows:rows.length};
 }
 var _diagFlat=null;   // the flattening is the costly part and depends on the ligand only
 function _diagName(ext){ var s=_site; return (currentPdbId||'structure').replace(/[\\/:*?"<>|\s]+/g,'_')+'_'+(s?s.lig.resn:'ligand')+'_interactions.'+ext; }
@@ -544,6 +629,170 @@ function diagWire(){
   $('diagBox').addEventListener('keydown',function(e){ if((e.key==='Enter'||e.key===' ')&&e.target.closest('.dg-res')){ e.preventDefault(); pick(e); } });
   $('diagBig').addEventListener('click',diagOpen); $('diagSvg').addEventListener('click',diagSvg); $('diagPng').addEventListener('click',diagPng);
   $('dgSvg').addEventListener('click',diagSvg); $('dgPng').addEventListener('click',diagPng); $('dgLabbook').addEventListener('click',diagLabbook);
+}
+
+// ── Docking poses ────────────────────────────────────────────────────────────────────────────────────────────────
+// A docking run is one SDF or MOL2 with a molecule per pose, already in the receptor's frame (nothing is aligned). The poses are one model with a
+// frame each; stepping shows one at a time and reads the contacts it makes with the receptor from its coordinates (the same rules as the
+// interactions card). A score the file carries (a data field such as minimizedAffinity or docking_score) is shown beside the pose.
+var _ps=null, _psShapes=[];
+function _poseProps(text,fmt){   // the data fields of each molecule: [{name:value}]
+  if(fmt!=='sdf') return [];
+  return text.split(/\$\$\$\$\r?\n?/).filter(function(t){ return /\S/.test(t); }).map(function(rec){ var o={}; rec.replace(/^>[^<\n]*<([^>\n]+)>[^\n]*\n([^\n]*)/mg,function(m,k,v){ o[k.trim()]=v.trim(); return m; }); return o; });
+}
+function _poseScoreKey(props){   // the field that reads as a docking score: a known name first, else the first numeric one every molecule has
+  var keys={}; props.forEach(function(o){ Object.keys(o).forEach(function(k){ if(o[k]!==''&&isFinite(+o[k])) keys[k]=(keys[k]||0)+1; }); });
+  var ok=Object.keys(keys).filter(function(k){ return keys[k]===props.length; });
+  var pref=ok.filter(function(k){ return /score|affinity|energy|dock|glide|vina|gold|rank/i.test(k); })[0];
+  return pref||ok[0]||null;
+}
+function posesOpen(file){
+  var err=$('psErr'); err.textContent=''; err.classList.remove('show');
+  var fail=function(m){ err.textContent=m; err.classList.add('show'); };
+  if(!currentModel){ fail('Open the receptor first.'); return; }
+  var ext=(/\.([a-z0-9]+)$/i.exec(file.name)||[])[1]||'', fmt=/^mol2$/i.test(ext)?'mol2':'sdf', over=currentSource;
+  readFileText(file).then(function(text){
+    if(currentSource!==over) return;
+    var nm=modelCount(text,fmt), model=null;
+    try{ model=viewer.addModel(text,fmt,nm>1?{multimodel:true,frames:true}:{}); }catch(e){ fail('Could not read that file.'); return; }
+    var frames=model&&model.frames&&model.frames.length>1?model.frames.slice():(model?[model.selectedAtoms({})]:[]);
+    frames=frames.filter(function(f){ return f&&f.length; });
+    if(!frames.length||!frames[0].some(function(a){ return isFinite(a.x); })){ try{ viewer.removeModel(model); }catch(e){} fail('No molecules found in that file.'); return; }
+    posesRemove(true);
+    frames.forEach(function(L){ var cnt={}; L.forEach(function(a){ var e=(a.elem||'C'); cnt[e]=(cnt[e]||0)+1; a.atom=e+cnt[e]; a.resn='POSE'; a.chain='~'; a.resi=1; a.icode=''; a.hetflag=true; }); });
+    var props=_poseProps(text,fmt), key=props.length===frames.length?_poseScoreKey(props):null;
+    _ps={name:file.name,model:model,frames:frames,n:frames.length,i:0,props:props,key:key,rows:null,show:true,color:'#1ac8c8',list:[]};
+    $('psRange').max=_ps.n; posesStep(0,true);
+    rbOpenSec('poses');
+    setTimeout(function(){ posesTable(); renderPoses(); },30);
+  },function(){ fail('Could not read that file.'); });
+}
+function _poseRecs(i){   // the contacts pose i makes with the receptor
+  var L=heavy(_ps.frames[i]), idx={}; _ps.frames[i].forEach(function(a,q){ idx[a.index!=null?a.index:q]=a; });
+  var T=_ps.T; if(!T){ var lo=[1e9,1e9,1e9], hi=[-1e9,-1e9,-1e9]; _ps.frames.forEach(function(F){ F.forEach(function(a){ [a.x,a.y,a.z].forEach(function(v,k){ if(v<lo[k]) lo[k]=v; if(v>hi[k]) hi[k]=v; }); }); });
+    T=_ps.T=heavy(currentModel.selectedAtoms({hetflag:false}).filter(function(a){ return WATER_RESN.indexOf(a.resn)<0&&a.x>lo[0]-6&&a.x<hi[0]+6&&a.y>lo[1]-6&&a.y<hi[1]+6&&a.z>lo[2]-6&&a.z<hi[2]+6; })); }
+  return interactions(L,T,true,idx);
+}
+function _poseCounts(list){ var c={}, res={}; list.forEach(function(x){ c[x.type]=(c[x.type]||0)+1; res[rKeyOf(x.b)]=1; }); c.res=Object.keys(res).length; return c; }
+function posesTable(){   // every pose's counts; a few at a time so the page stays alive on a long run
+  if(!_ps) return; var ps=_ps; ps.rows=[]; var i=0;
+  (function chunk(){ if(_ps!==ps) return; var t=Date.now(); while(i<ps.n&&Date.now()-t<30){ var l=_poseRecs(i); ps.rows[i]=_poseCounts(l); if(i===ps.i) ps.list=l; i++; }
+    renderPoses(); if(i<ps.n) setTimeout(chunk,0); })();
+}
+function posesStep(i,force){
+  if(!_ps) return; i=Math.max(0,Math.min(_ps.n-1,i)); if(i===_ps.i&&!force) return; _ps.i=i;
+  var ps=_ps, go=function(){ if(_ps!==ps) return; ps.list=_poseRecs(i); applyPoseStyle(); poseDraw(); renderPoses(); updateSummaries(); };
+  try{ Promise.resolve(ps.n>1?ps.model.setFrame(i):null).then(go,go); }catch(e){ go(); }
+}
+function applyPoseStyle(){
+  if(!_ps||!viewer) return; var f=elemColorFn(function(){ return adjustColor(_ps.color); });
+  try{ viewer.setStyle({model:_ps.model},_ps.show?{stick:{radius:0.22,colorfunc:f},sphere:{scale:0.28,colorfunc:f}}:{}); }catch(e){}
+}
+function poseDraw(){
+  if(!viewer) return; _psShapes.forEach(function(s){ try{ viewer.removeShape(s); }catch(e){} }); _psShapes=[];
+  if(!_ps||!_ps.show||!_ps.list) { try{ viewer.render(); }catch(e){} return; }
+  _ps.list.forEach(function(x){ var t=INTER_TYPES[x.type]; if(!t) return; try{ _psShapes.push(viewer.addCylinder({start:{x:x.a.x,y:x.a.y,z:x.a.z},end:{x:x.b.x,y:x.b.y,z:x.b.z},radius:t.w||0.06,color:t.c,dashed:true,dashLength:0.25,gapLength:0.18,fromCap:1,toCap:1,clickable:false})); }catch(e){} });
+  try{ viewer.render(); }catch(e){}
+}
+function posesRemove(quiet){
+  if(_ps){ try{ viewer.removeModel(_ps.model); }catch(e){} _psShapes.forEach(function(s){ try{ viewer.removeShape(s); }catch(e){} }); _psShapes=[]; _ps=null; }
+  if(!quiet){ try{ viewer.render(); }catch(e){} renderPoses(); updateSummaries(); }
+}
+function _poseScore(i){ var ps=_ps; if(!ps||!ps.key) return ''; var v=ps.props[i][ps.key]; return v===''||v==null?'':String(+(+v).toFixed(2)); }
+function renderPoses(){
+  var body=$('psBody'); if(!body) return; body.hidden=!_ps; if(!_ps) return;
+  var ps=_ps, c=ps.rows&&ps.rows[ps.i]||_poseCounts(ps.list||[]);
+  $('psRange').value=ps.i+1;
+  var chips=Object.keys(INTER_TYPES).filter(function(k){ return c[k]; }).map(function(k){ return c[k]+' '+INTER_TYPES[k].n.toLowerCase(); }).join(' · ');
+  $('psNow').innerHTML='<div class="ic-line"><b>Pose '+(ps.i+1)+' / '+ps.n+'</b>'+(ps.key&&_poseScore(ps.i)!==''?' · '+escapeHtml(ps.key)+' <b>'+escapeHtml(_poseScore(ps.i))+'</b>':'')+'</div><div class="ic-line">'+(chips||'No contacts with the receptor.')+(c.res?' · '+c.res+(c.res===1?' residue':' residues'):'')+'</div>';
+  $('psList').innerHTML=ps.n>1?ps.rows?ps.rows.slice(0,80).map(function(r,i){ var hb=r.hbond||0, hy=r.hydro||0, sa=r.salt||0;
+    return '<div class="li'+(i===ps.i?' sel':'')+'" style="grid-template-columns:minmax(0,1fr) auto"><button type="button" class="li-main" data-i="'+i+'">'+(i+1)+(ps.key&&_poseScore(i)!==''?' · '+escapeHtml(_poseScore(i)):'')+'</button><span class="li-val mono-v">'+hb+' H · '+hy+' hydrophobic'+(sa?' · '+sa+' salt':'')+'</span></div>'; }).join(''):'<div class="empty-note">Reading the poses…</div>':'';
+  $('psList').querySelectorAll('.li-main').forEach(function(b){ b.addEventListener('click',function(){ posesStep(+b.dataset.i); }); });
+  $('psLines').textContent=ps.show?'Hide lines':'Show lines';
+}
+function posesCopy(){
+  if(!_ps||!_ps.rows) return; var rows=_ps.rows, h=['Pose'].concat(_ps.key?[_ps.key]:[],['Hydrogen bonds','Salt bridges','Hydrophobic contacts','Halogen bonds','Residues']);
+  var t=h.join('\t')+'\n'+rows.map(function(r,i){ return [i+1].concat(_ps.key?[_poseScore(i)]:[],[r.hbond||0,r.salt||0,r.hydro||0,r.halogen||0,r.res||0]).join('\t'); }).join('\n');
+  try{ navigator.clipboard.writeText(t).then(function(){ showToast('Copied '+rows.length+' poses.'); }); }catch(e){}
+}
+function poseWire(){
+  $('psFile').addEventListener('click',function(){ $('psFileInput').click(); });
+  $('psFileInput').addEventListener('change',function(e){ var f=e.target.files&&e.target.files[0]; e.target.value=''; if(f) posesOpen(f); });
+  $('psPrev').addEventListener('click',function(){ if(_ps) posesStep(_ps.i-1); }); $('psNext').addEventListener('click',function(){ if(_ps) posesStep(_ps.i+1); });
+  $('psRange').addEventListener('input',function(e){ posesStep(parseInt(e.target.value,10)-1); });
+  $('psLines').addEventListener('click',function(){ if(!_ps) return; _ps.show=!_ps.show; applyPoseStyle(); poseDraw(); renderPoses(); });
+  $('psCopy').addEventListener('click',posesCopy); $('psRemove').addEventListener('click',function(){ posesRemove(); });
+}
+
+// ── Exit vectors ─────────────────────────────────────────────────────────────────────────────────────────────────
+// Where a linker would leave a ligand, and how far apart two such exits are (the length a linker between two binary complexes has to bridge).
+// The exit is the ligand's most exposed atom: fewest protein atoms within 6 Å, no more than two neighbours, farthest from the buried core.
+// Its vector points away from the atoms bonded to it (where the missing hydrogen would be). The ligands are those of this structure and of the
+// second structure (Compare), which lies in this structure's frame once aligned.
+var _lkShapes=[], _lkLabel=null;
+function lkLigands(){   // [{id,label,model,sel}]
+  var out=ligands.map(function(l){ return {id:'m:'+l.key,label:l.resn+' · '+chainTitle(l.chain).replace('Chain ','')+' '+l.resi,model:currentModel,sel:ligSel(l),n:l.n}; });
+  if(typeof ovl!=='undefined'&&ovl&&state.overlay){
+    var seen={}; ovl.model.selectedAtoms({hetflag:true}).forEach(function(a){ if(WATER_RESN.indexOf(a.resn)>=0||ionResn.indexOf(a.resn)>=0) return; var k=a.resn+':'+a.chain+':'+a.resi; (seen[k]=seen[k]||{resn:a.resn,chain:a.chain,resi:a.resi,n:0}).n++; });
+    Object.keys(seen).forEach(function(k){ var h=seen[k]; if(h.n<6) return; out.push({id:'o:'+k,label:h.resn+' · '+(state.overlay.id||'second')+' '+h.resi,model:ovl.model,sel:{resn:h.resn,chain:h.chain,resi:h.resi},n:h.n}); });
+  }
+  return out;
+}
+function lkExit(e){   // → {atom, v:[x,y,z], burial} or null
+  var L=heavy(e.model.selectedAtoms(e.sel)); if(L.length<2) return null;
+  var idx={}; e.model.selectedAtoms({}).forEach(function(a){ idx[a.index]=a; });
+  var P=heavy(e.model.selectedAtoms({hetflag:false})), g=agrid(P,6), cnt=L.map(function(a){ var n=0; g.near(a.x,a.y,a.z,function(j){ if(_d(a,P[j])<6) n++; }); return n; });
+  var nb={}; L.forEach(function(a){ nb[a.index]=[]; }); _siteBonds(L,idx).forEach(function(b){ nb[b.a.index].push(b.b); nb[b.b.index].push(b.a); });
+  var mn=Math.min.apply(null,cnt), mx=Math.max.apply(null,cnt), sorted=cnt.slice().sort(function(a,b){ return a-b; }), med=sorted[sorted.length>>1];
+  var core=[0,0,0], c=0; L.forEach(function(a,i){ if(cnt[i]>=med){ core[0]+=a.x; core[1]+=a.y; core[2]+=a.z; c++; } }); core=core.map(function(t){ return t/Math.max(1,c); });
+  var best=null, bd=-1;
+  L.forEach(function(a,i){ if(cnt[i]>mn+(mx-mn)*0.2||nb[a.index].length>2) return; var d=Math.hypot(a.x-core[0],a.y-core[1],a.z-core[2]); if(d>bd){ bd=d; best={a:a,i:i}; } });
+  if(!best) return null;
+  var a=best.a, v=[0,0,0]; nb[a.index].forEach(function(o){ var d=_d(a,o)||1; v[0]-=(o.x-a.x)/d; v[1]-=(o.y-a.y)/d; v[2]-=(o.z-a.z)/d; });
+  var m=Math.hypot(v[0],v[1],v[2]); if(m<0.2){ v=[a.x-core[0],a.y-core[1],a.z-core[2]]; m=Math.hypot(v[0],v[1],v[2])||1; }
+  return {atom:a,v:[v[0]/m,v[1]/m,v[2]/m],burial:cnt[best.i]};
+}
+function lkMeasure(ida,idb){   // → {a,b,d,angA,angB,angV} or an error string
+  var all=lkLigands(), A=all.filter(function(x){ return x.id===ida; })[0], B=all.filter(function(x){ return x.id===idb; })[0];
+  if(!A||!B) return 'Choose two ligands.'; if(A.id===B.id) return 'Choose two different ligands.';
+  var ea=lkExit(A), eb=lkExit(B); if(!ea||!eb) return 'A ligand needs at least two heavy atoms.';
+  var D=[eb.atom.x-ea.atom.x,eb.atom.y-ea.atom.y,eb.atom.z-ea.atom.z], d=Math.hypot(D[0],D[1],D[2]), u=D.map(function(t){ return t/(d||1); });
+  var dot=function(p,q){ return p[0]*q[0]+p[1]*q[1]+p[2]*q[2]; }, deg=function(c){ return Math.acos(Math.max(-1,Math.min(1,c)))*180/Math.PI; };
+  return {a:A,b:B,ea:ea,eb:eb,d:d,angA:deg(dot(ea.v,u)),angB:deg(-dot(eb.v,u)),angV:deg(dot(ea.v,eb.v))};
+}
+function lkDraw(){
+  if(!viewer) return; _lkShapes.forEach(function(s){ try{ viewer.removeShape(s); }catch(e){} }); _lkShapes=[]; if(_lkLabel){ try{ viewer.removeLabel(_lkLabel); }catch(e){} _lkLabel=null; }
+  var f=state.linker; if(!f||!f.res||f.show===false){ try{ viewer.render(); }catch(e){} return; }
+  var r=f.res, P=function(e){ return {x:e.atom.x,y:e.atom.y,z:e.atom.z}; }, add=function(fn,o){ try{ _lkShapes.push(fn.call(viewer,o)); }catch(e){} };
+  [r.ea,r.eb].forEach(function(e,i){ var p=P(e), col=i?'#8e4ec6':'#e8590c';
+    add(viewer.addSphere,{center:p,radius:0.45,color:col,alpha:0.9,clickable:false});
+    add(viewer.addArrow,{start:p,end:{x:p.x+e.v[0]*3,y:p.y+e.v[1]*3,z:p.z+e.v[2]*3},radius:0.13,radiusRatio:2.2,color:col,clickable:false}); });
+  add(viewer.addCylinder,{start:P(r.ea),end:P(r.eb),radius:0.08,color:'#ffb000',dashed:true,dashLength:0.3,gapLength:0.2,fromCap:1,toCap:1,clickable:false});
+  try{ viewer.addLabel(r.d.toFixed(1)+' Å',{position:{x:(r.ea.atom.x+r.eb.atom.x)/2,y:(r.ea.atom.y+r.eb.atom.y)/2,z:(r.ea.atom.z+r.eb.atom.z)/2},backgroundColor:'#ffffff',backgroundOpacity:0.85,fontColor:'#1a1d2e',fontSize:13,showBackground:true,borderThickness:0,inFront:true}); _lkLabel=viewer.labels[viewer.labels.length-1]; }catch(e){}
+  try{ viewer.render(); }catch(e){}
+}
+function renderLinker(){
+  var el=$('lkOut'); if(!el) return; var f=state.linker, r=f&&f.res;
+  el.hidden=!r; $('lkActs').hidden=!r; if(!r) return;
+  var fm=function(x){ return x.toFixed(0)+'°'; };
+  el.innerHTML='<div class="ic-line"><b>'+r.d.toFixed(1)+' Å</b> between the exits of '+escapeHtml(r.a.label)+' and '+escapeHtml(r.b.label)+'</div>'
+    +'<div class="ic-line">Exit '+escapeHtml(_atomLabel(r.ea.atom))+': '+fm(r.angA)+' off the line to the other exit · exit '+escapeHtml(_atomLabel(r.eb.atom))+': '+fm(r.angB)+'</div>'
+    +'<div class="ic-line">Angle between the two vectors: '+fm(r.angV)+'</div>';
+  $('lkHide').textContent=f.show===false?'Show':'Hide';
+}
+function lkSet(ida,idb){
+  var r=lkMeasure(ida,idb); if(typeof r==='string') return r;
+  state.linker={a:ida,b:idb,d:r.d,res:r,show:true}; lkDraw(); renderLinker(); updateSummaries(); return null;
+}
+function lkFill(){
+  var a=$('lkA'), b=$('lkB'); if(!a) return; var all=lkLigands();
+  var o=all.map(function(x){ return '<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.label)+'</option>'; }).join('');
+  a.innerHTML=o; b.innerHTML=o; if(all.length>1){ var f=state.linker; a.value=f&&all.some(function(x){ return x.id===f.a; })?f.a:all[0].id; b.value=f&&all.some(function(x){ return x.id===f.b; })?f.b:all[all.length-1].id; }
+  $('lkGo').disabled=all.length<2;
+}
+function lkWire(){
+  $('lkGo').addEventListener('click',function(){ var e=lkSet($('lkA').value,$('lkB').value); if(e) showToast(e); });
+  $('lkHide').addEventListener('click',function(){ if(!state.linker) return; state.linker.show=state.linker.show===false; lkDraw(); renderLinker(); });
 }
 
 // ── Lysines a ligase can reach ──────────────────────────────────────────────────────────────
@@ -672,99 +921,6 @@ function elecMap(){   // Coulomb's law with a distance-dependent dielectric (ε 
 }
 function elecColor(a){ if(a.hetflag) return '#c9ccd6'; var v=elecMap()[a.index]||0; return _ramp(ELEC_STOPS,(v+10)/20); }
 
-// ── Cavities: places in the protein a small molecule could sit ───────────────────────────────
-// A grid over the visible protein; a point is a cavity point when it is outside every atom (plus a 1.4 Å probe) and protein lies within
-// 8 Å along at least 10 of 14 directions. Points that touch are one cavity. Each is scored by volume × enclosure (how many of the 14
-// directions are closed, on average) and says what lines it: a flat ranking by volume put a shallow groove above a closed pocket.
-// It runs in slices (a generator, stepped for ~12 ms at a time) so a large structure no longer freezes the page; `pocketsFind()` runs it
-// to the end for the command line and the tests.
-var _pockets=null, _pocketShapes=[];
-var HYDROPHOBIC_RES={ALA:1,VAL:1,LEU:1,ILE:1,MET:1,PHE:1,TRP:1,PRO:1,CYS:1}, CHARGED_RES={ASP:1,GLU:1,LYS:1,ARG:1};
-function* _pocketsGen(){
-  var A=heavy(currentModel.selectedAtoms({}).filter(function(a){ return !a.hetflag&&!state.hiddenChains[a.chain||'']; }));
-  if(!A.length) return [];
-  var h=1.0, x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9, i, j, k, q;
-  A.forEach(function(a){ x0=Math.min(x0,a.x); y0=Math.min(y0,a.y); z0=Math.min(z0,a.z); x1=Math.max(x1,a.x); y1=Math.max(y1,a.y); z1=Math.max(z1,a.z); });
-  var nx=Math.ceil((x1-x0)/h)+1, ny=Math.ceil((y1-y0)/h)+1, nz=Math.ceil((z1-z0)/h)+1;
-  if(nx*ny*nz>2.5e6){ h=Math.cbrt((x1-x0)*(y1-y0)*(z1-z0)/2.5e6); nx=Math.ceil((x1-x0)/h)+1; ny=Math.ceil((y1-y0)/h)+1; nz=Math.ceil((z1-z0)/h)+1; }
-  var N=nx*ny*nz, occ=new Uint8Array(N), core=new Uint8Array(N), I=function(i,j,k){ return (k*ny+j)*nx+i; };
-  function* mark(arr,pad,what){   // every voxel within (atom radius + pad) of an atom
-    var cnt=0;
-    for(var ai=0;ai<A.length;ai++){ var a=A[ai], r=atomR(a)+pad, ri=Math.ceil(r/h), ci=Math.round((a.x-x0)/h), cj=Math.round((a.y-y0)/h), ck=Math.round((a.z-z0)/h);
-      for(var i=ci-ri;i<=ci+ri;i++) for(var j=cj-ri;j<=cj+ri;j++) for(var k=ck-ri;k<=ck+ri;k++){ if(i<0||j<0||k<0||i>=nx||j>=ny||k>=nz) continue; var dx=x0+i*h-a.x, dy=y0+j*h-a.y, dz=z0+k*h-a.z; if(dx*dx+dy*dy+dz*dz<=r*r) arr[I(i,j,k)]=1; }
-      if(++cnt>=1200){ cnt=0; yield what; } }
-  }
-  yield* mark(occ,1.4,'surface'); yield* mark(core,0,'atoms');
-  var D=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1],[1,1,1],[1,1,-1],[1,-1,1],[1,-1,-1],[-1,1,1],[-1,1,-1],[-1,-1,1],[-1,-1,-1]], steps=Math.round(8/h);
-  var pk=new Uint8Array(N), enc=new Uint8Array(N), seen=0;
-  for(k=1;k<nz-1;k++){ for(j=1;j<ny-1;j++) for(i=1;i<nx-1;i++){
-    if(occ[I(i,j,k)]) continue;
-    var hits=0;
-    for(q=0;q<14&&hits+(14-q)>=10;q++){ var d=D[q]; for(var st=1;st<=steps;st++){ var a=i+d[0]*st, b=j+d[1]*st, c=k+d[2]*st; if(a<0||b<0||c<0||a>=nx||b>=ny||c>=nz) break; if(core[I(a,b,c)]){ hits++; break; } } }
-    if(hits>=10){ pk[I(i,j,k)]=1; enc[I(i,j,k)]=hits; }
-    seen++; }
-    if(seen>6000){ seen=0; yield 'rays'; } }
-  var lab=new Uint8Array(N), out=[], stack=new Int32Array(N), NB=[1,-1,nx,-nx,nx*ny,-nx*ny];
-  for(var s0=0;s0<N;s0++){
-    if(!pk[s0]||lab[s0]) continue;
-    var top=0, pts=[], eSum=0; stack[top++]=s0; lab[s0]=1;
-    var pops=0;
-    while(top){ if(++pops>=30000){ pops=0; yield 'cavities'; } var u=stack[--top]; pts.push(u); eSum+=enc[u]; var ui=u%nx, uj=Math.floor(u/nx)%ny, uk=Math.floor(u/(nx*ny));
-      for(var m=0;m<6;m++){ var ni=ui+(m===0?1:m===1?-1:0), nj=uj+(m===2?1:m===3?-1:0), nk=uk+(m===4?1:m===5?-1:0); if(ni<0||nj<0||nk<0||ni>=nx||nj>=ny||nk>=nz) continue; var w=I(ni,nj,nk); if(pk[w]&&!lab[w]){ lab[w]=1; stack[top++]=w; } } }
-    if(pts.length*h*h*h>=30) out.push({idx:pts,enc:eSum/pts.length/14});
-    if(out.length%4===0) yield 'cavities';
-  }
-  var gA=agrid(A,4), res=[];
-  out.forEach(function(o){
-    var P=o.idx.map(function(u){ var ui=u%nx, uj=Math.floor(u/nx)%ny, uk=Math.floor(u/(nx*ny)); return {x:x0+ui*h,y:y0+uj*h,z:z0+uk*h}; });
-    var vol=P.length*h*h*h; res.push({pts:P,vol:vol,enc:o.enc,score:vol*o.enc});
-  });
-  res.sort(function(a,b){ return b.score-a.score; });
-  return res.slice(0,8).map(function(r,n){
-    var rs={}, names={}; r.pts.forEach(function(p){ gA.near(p.x,p.y,p.z,function(t){ if(_d(p,A[t])<=4){ var key=rKeyOf(A[t]); rs[key]=1; names[key]=A[t].resn; } }); });
-    var keys=Object.keys(rs), c={h:0,p:0,c:0}; keys.forEach(function(kk){ var rn=names[kk]; if(HYDROPHOBIC_RES[rn]) c.h++; else if(CHARGED_RES[rn]) c.c++; else c.p++; });
-    var tot=keys.length||1; c.h/=tot; c.p/=tot; c.c/=tot;
-    var lig=ligands.filter(function(l){ return currentModel.selectedAtoms(ligSel(l)).some(function(a){ return r.pts.some(function(p){ return _d(p,a)<=2; }); }); }).map(function(l){ return l.resn; });
-    return {n:n+1,pts:r.pts,vol:r.vol,enc:r.enc,score:r.score,res:keys,comp:c,lig:lig};
-  });
-}
-function pocketsFind(){ var g=_pocketsGen(), r; do{ r=g.next(); }while(!r.done); return r.value; }
-function pocketsFindAsync(onStep,done){
-  var g=_pocketsGen(), t0=performance.now();
-  (function slice(){
-    var end=performance.now()+12, r;
-    try{ do{ r=g.next(); }while(!r.done&&performance.now()<end); }catch(e){ console.error(e); done([],0); return; }
-    if(r.done){ done(r.value,performance.now()-t0); return; }
-    if(onStep) onStep(r.value); setTimeout(slice,0);
-  })();
-}
-var POCKET_COLS=['#e5484d','#3e63dd','#30a46c','#f5a524','#8e4ec6','#12a594','#d6409f','#6e56cf'];
-function pocketDraw(){
-  if(!viewer) return; _pocketShapes.forEach(function(s){ try{ viewer.removeShape(s); }catch(e){} }); _pocketShapes=[];
-  if(!_pockets||!_pockets.show) return;
-  _pockets.list.forEach(function(p,i){ if(_pockets.only!=null&&_pockets.only!==i) return; var step=Math.max(1,Math.ceil(p.pts.length/150));
-    for(var q=0;q<p.pts.length;q+=step){ try{ _pocketShapes.push(viewer.addSphere({center:p.pts[q],radius:Math.min(0.9,0.42*Math.cbrt(step)),color:POCKET_COLS[i%POCKET_COLS.length],opacity:0.7,clickable:false})); }catch(e){} } });
-}
-// "FWZ ×2, EDO ×5", not the same name once per copy: a pocket in a crystal with ten glycerols listed them ten times
-function pocketLigText(l){ var n={}, o=[]; (l||[]).forEach(function(x){ if(!n[x]){ n[x]=0; o.push(x); } n[x]++; }); return o.map(function(x){ return n[x]>1?x+' ×'+n[x]:x; }).join(', '); }
-function _compBar(c){ return '<span class="comp" title="Lined by '+Math.round(c.h*100)+' % hydrophobic, '+Math.round(c.p*100)+' % polar, '+Math.round(c.c*100)+' % charged residues"><i style="flex:'+c.h+';background:#d9822b"></i><i style="flex:'+c.p+';background:#8b8d98"></i><i style="flex:'+c.c+';background:#3e63dd"></i></span>'; }
-function renderPockets(){
-  var el=$('pocketList'); if(!el) return;
-  if(!_pockets){ el.innerHTML='<div class="empty-note">Press Find cavities: a large structure takes a few seconds, and the page stays usable.</div>'; return; }
-  if(!_pockets.list.length){ el.innerHTML='<div class="empty-note">No buried cavity of 30 Å³ or more in the chains shown.</div>'; return; }
-  el.innerHTML=_pockets.list.map(function(p,i){ return '<div class="li'+(_pockets.only!=null&&_pockets.only!==i?' off':'')+'" style="grid-template-columns:auto minmax(0,1fr) auto auto"><span class="li-dot" style="background:'+POCKET_COLS[i%POCKET_COLS.length]+';cursor:default" aria-hidden="true"></span><button type="button" class="li-main" data-i="'+i+'"><span class="li-name">Cavity '+p.n+(p.lig.length?' <span style="font-weight:400;color:var(--text2)">· holds '+escapeHtml(pocketLigText(p.lig))+'</span>':'')+'</span><span class="li-meta">'+Math.round(p.vol)+' Å³ · '+Math.round(p.enc*100)+' % enclosed · '+p.res.length+' residues</span></button>'+_compBar(p.comp)+'<button type="button" class="ibtn pk-sel" data-i="'+i+'" title="Select its residues" aria-label="Select the residues of cavity '+p.n+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4.2 4.2L19 6.5"/></svg></button></div>'; }).join('');
-  el.querySelectorAll('.li-main').forEach(function(b){ b.addEventListener('click',function(){ var i=+b.dataset.i; _pockets.only=_pockets.only===i?null:i; pocketDraw(); viewer.render(); renderPockets(); var p=_pockets.list[i]; if(_pockets.only===i){ _userMoved=true; selSet(p.res); fitView({focus:selSpec3D(),animate:true,margin:0.2}); } }); });
-  el.querySelectorAll('.pk-sel').forEach(function(b){ b.addEventListener('click',function(){ selSet(_pockets.list[+b.dataset.i].res); showToast('Selected the '+_pockets.list[+b.dataset.i].res.length+' residues lining cavity '+(+b.dataset.i+1)+'.'); }); });
-}
-function pocketsRun(){
-  if(!currentModel) return;
-  var btn=$('pocketGo'); btn.disabled=true; btn.textContent='Looking…';
-  pocketsFindAsync(function(step){ $('pocketProg').textContent='Looking… ('+step+')'; },function(L,ms){
-    _pockets={list:L,show:true,only:null,ms:ms}; pocketDraw(); viewer.render(); renderPockets();
-    btn.disabled=false; btn.textContent='Find again'; $('pocketProg').textContent=L.length?L.length+(L.length===1?' cavity':' cavities')+' in '+(ms/1000).toFixed(1)+' s.':''; updateSummaries();
-  });
-}
-
 // ── AlphaFold: the predicted aligned error ──────────────────────────────────────────────────
 // How sure the model is of where residue j sits when residue i is held in place. Two domains each confident in themselves
 // but not in each other show as two dark squares with pale off-diagonal blocks. Drag a rectangle to select those residues.
@@ -825,11 +981,11 @@ function rbStudioStyles(ef){
   var ir=interResidues(); Object.keys(ir).forEach(function(k){ var r=ir[k]; if(state.hiddenChains[r.chain]) return; viewer.addStyle({chain:r.chain,resi:r.resi,not:{resn:WATER_RESN}},{stick:{radius:0.15,colorfunc:ef}}); });
   var f=state.lys; if(f&&f.show){ var lr=lysNow(); if(lr&&!state.hiddenChains[f.target]){ var rs=lr.rows.filter(function(x){ return x.exp>=0.1&&x.dE3<=f.cut; }).map(function(x){ return x.resi; }); if(rs.length) viewer.addStyle({chain:f.target,resi:rs,resn:'LYS'},{stick:{radius:0.17,colorfunc:ef}}); } }
 }
-function rbStudioShapes(){ interDraw(); clashDraw(); pocketDraw(); }
-function analyseReset(){ _siteAuto={}; _site=null; _allGrid=null; _inter=null; _lys=null; _clash=null; _pockets=null; _pae=null; _elec=null; _interShapes=[]; _clashShapes=[]; _pocketShapes=[]; }   // the viewer was cleared: the shapes went with it
-function analyseOnModel(){ document.body.classList.toggle('rb-af',isAF()); renderSite(); interFill(); lysFill(); clashFill(); renderInter(); renderLys(); renderClash(); renderPockets(); paeLoad(); }
+function rbStudioShapes(){ interDraw(); clashDraw(); lkDraw(); poseDraw(); }
+function analyseReset(){ _lkShapes=[]; _lkLabel=null; _ps=null; _psShapes=[]; state.linker=null; _chem={}; _siteAuto={}; _site=null; _allGrid=null; _inter=null; _lys=null; _clash=null; _pae=null; _elec=null; _interShapes=[]; _clashShapes=[]; }   // the viewer was cleared: the shapes went with it
+function analyseOnModel(){ document.body.classList.toggle('rb-af',isAF()); renderSite(); interFill(); lysFill(); lkFill(); renderPoses(); clashFill(); renderInter(); renderLys(); renderClash(); paeLoad(); }
 function analyseWire(){
-  siteWire(); diagWire();
+  siteWire(); diagWire(); lkWire(); poseWire();
   $('interGo').addEventListener('click',function(){ interSet($('interSrc').value,$('interTgt').value); });
   $('interTypes').addEventListener('click',function(e){ var b=e.target.closest('.it-chip'); if(!b||!state.inter) return; state.inter.types[b.dataset.t]=state.inter.types[b.dataset.t]===false; recolorStructure(); interDraw(); viewer.render(); renderInter(); });
   $('interCopy').addEventListener('click',interCopy);
@@ -844,7 +1000,6 @@ function analyseWire(){
   $('lysCopy').addEventListener('click',function(){ var r=lysNow(); if(!r) return; var t='Lysine\tDistance to ligase (Å)\tNZ exposed (%)\tDistance to degrader (Å)\n'+r.rows.map(function(x){ return 'K'+x.resi+'\t'+x.dE3.toFixed(1)+'\t'+Math.round(x.exp*100)+'\t'+(x.dLig!=null?x.dLig.toFixed(1):''); }).join('\n'); try{ navigator.clipboard.writeText(t).then(function(){ showToast('Copied.'); },function(){ showToast('The clipboard is not available here.'); }); }catch(e){} });
   $('lysClear').addEventListener('click',function(){ state.lys=null; _lys=null; recolorStructure(); renderLys(); updateSummaries(); });
   $('clGo').addEventListener('click',function(){ _clash=clashCompute($('clA').value,$('clB').value); _clash.show=true; clashDraw(); viewer.render(); renderClash(); updateSummaries(); });
-  $('pocketGo').addEventListener('click',pocketsRun);
   $('paeHide').addEventListener('click',function(){ var n=confidentOnly(70); showToast(n?'Hid '+n+' residues with pLDDT under 70.':'Every residue is at 70 or more.'); });
   paeWire();
 }
@@ -870,6 +1025,21 @@ RB_CMDS.push(
      if(l) src='lig:'+l.key; else if(chainList.indexOf(w[0])>=0) src='chain:'+w[0]; else if(/^sel/i.test(w[0]||'')) src='sel';
      if(!src) return _err('interactions <ligand code>, interactions A B, or interactions sel');
      var tgt=w[1]&&chainList.indexOf(w[1])>=0?'chain:'+w[1]:'protein'; interSet(src,tgt); rbOpenSec('interact'); var r=interNow(); return _ok(r.list.length+' interactions.'); }},
+  {n:['pose','poses'],d:'Step through the docking poses opened under Analyse › Docking poses',f:'pose 3 · pose next · pose prev · pose off',
+   run:function(a){ if(!_ps) return _err('No poses yet: open an .sdf or .mol2 under Analyse › Docking poses.'); a=a.trim().toLowerCase();
+     if(a==='off'||a==='close'||a==='remove'){ posesRemove(); return _ok('Poses removed.'); }
+     if(a==='next'||a==='n'||a==='') posesStep(_ps.i+1); else if(a==='prev'||a==='p'||a==='previous') posesStep(_ps.i-1); else if(/^\d+$/.test(a)){ if(+a<1||+a>_ps.n) return _err('Pose 1 to '+_ps.n+'.'); posesStep(+a-1); } else return _err('pose 3 · pose next · pose prev · pose off');
+     return _ok('Pose '+(_ps.i+1)+' of '+_ps.n+'.'); }},
+  {n:['linker','exit','exits','exitvector'],d:'How far apart the linker exits of two ligands are (degraders); with no names, the first and the last ligand',f:'linker · linker JQ1 VHL · linker off',
+   run:function(a){ var n=needModel(); if(n) return n; a=a.trim();
+     if(/^(off|none|clear)$/i.test(a)){ state.linker=null; lkDraw(); renderLinker(); updateSummaries(); return _ok('Off.'); }
+     var all=lkLigands(); if(all.length<2) return _err('Needs two ligands: this structure and a second one under Compare.');
+     var ids=[], w=a.split(/\s+/).filter(Boolean), q;
+     for(q=0;q<w.length;q++){ var m=all.filter(function(x){ return x.label.split(' ')[0].toLowerCase()===w[q].toLowerCase()&&ids.indexOf(x.id)<0; })[0]; if(!m) return _err('No ligand called '+w[q]+'. Ligands: '+all.map(function(x){ return x.label.split(' ')[0]; }).join(', ')+'.'); ids.push(m.id); }
+     if(ids.length===1) return _err('Name two ligands: linker JQ1 VHL');
+     if(!ids.length){ ids=[all[0].id,all[all.length-1].id]; }
+     var e=lkSet(ids[0],ids[1]); if(e) return _err(e); lkFill(); rbOpenSec('linker'); var r=state.linker.res;
+     return _ok(r.d.toFixed(1)+' Å between the exits of '+r.a.label.split(' ')[0]+' and '+r.b.label.split(' ')[0]+'.'); }},
   {n:['lysines','lys','ubiquitin','ub'],d:'Lysines of a target on the surface and near the ligase (for degraders)',f:'lysines A D · lysines A D 25',
    args:function(){ return chainList.map(function(c){ return _cand(c,'chain',(chainInfo[c]&&chainInfo[c].name)||''); }); },
    run:function(a){ var n=needModel(); if(n) return n; var w=a.trim().split(/\s+/).filter(Boolean), g=lysGuess()||{};
@@ -883,8 +1053,6 @@ RB_CMDS.push(
      function sp(t){ if(!t) return null; if(chainList.indexOf(t)>=0) return 'chain:'+t; var l=ligands.filter(function(q){ return q.resn.toUpperCase()===t.toUpperCase(); })[0]; if(l) return 'lig:'+l.key; if(/^sel/i.test(t)) return 'sel'; return null; }
      var A=sp(w[0]), B=sp(w[1]); if(!w.length&&sitePrimary()){ A='lig:'+sitePrimary().key; B='protein'; } if(!A||!B) return _err('clashes <chain|ligand|sel> <chain|ligand|sel>');
      _clash=clashCompute(A,B); _clash.show=true; clashDraw(); viewer.render(); clashFill(); renderClash(); rbOpenSec('clashes'); return _ok(_clash.clashes.length+' clashes, '+_clash.contacts+' contacts.'); }},
-  {n:['cavities','pockets','cavity'],d:'Find buried cavities a small molecule could sit in',f:'cavities',
-   run:function(){ var n=needModel(); if(n) return n; rbOpenSec('pockets'); pocketsRun(); return _ok('Looking for cavities…'); }},
   {n:['confident','plddt'],d:'Hide the residues AlphaFold is not sure of',f:'confident 70 · confident off',
    run:function(a){ var n=needModel(); if(n) return n; if(!isAF()&&!/off/i.test(a)) return _err('This is not an AlphaFold model.');
      if(/off/i.test(a)){ state.hide=(state.hide||[]).filter(function(x){ return x!==_plddtHide; }); _plddtHide=null; recolorStructure(); return _ok('Showing every residue.'); }
