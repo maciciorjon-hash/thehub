@@ -104,9 +104,7 @@ for (const [id, A] of Object.entries(APPS)) {
       check(`PK4 ${id} ${width}: Analysis settings, where there is one, comes before it`, id === 'beacon' || r.first === 'Analysis settings', r.first);
       check(`PK4 ${id} ${width}: the menu opens inside the window, on top, and the page is no wider`, r.open && r.inside && r.top && r.page <= width, r);
       if (width === 1440) {
-        check(`PK5 ${id}: the workbook leads and a table can be copied`, r.items[0] === 'Excel workbook' && r.items.includes('Copy table'), r.items);
-        const i = k => r.items.findIndex(x => x.startsWith(k));
-        check(`PK5 ${id}: tables to paste, then files, then pictures`, i('Copy table') < i('Plot as image') && (i('Curve PDFs') < 0 || i('Copy table') < i('Curve PDFs')) && (i('Curve PDFs') < 0 || i('Curve PDFs') < i('Plot as image')), r.items);
+        check(`PK5 ${id}: the workbook leads, then the PDF, then the analysis file`, r.items[0] === 'Excel workbook' && /PDFs?$/.test(r.items[1] || '') && r.items[2] === 'Analysis file (.json)', r.items);
         if (id === 'tempo') { await pg.keyboard.press('Escape'); await run(pg, `tpTab('results')`); await pg.waitForTimeout(500); const again = await pg.evaluate(() => [...document.querySelectorAll('#pane-results .res-tools button')].map(b => b.textContent.trim()).filter(t => /^(Excel|Copy table)$/.test(t))); check('PK5 tempo: the results card does not repeat Export', again.length === 0, again); }
       }
       check(`PK4 ${id} ${width}: no script error`, errs.length === 0, errs);

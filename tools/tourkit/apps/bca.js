@@ -21,7 +21,7 @@
       '**3 Samples:** drag across each sample’s duplicate wells and name it; set the dilution.',
       '**Results:** set a target concentration and volume. The table says how much sample and water each one needs.',
       '**Prepare samples** takes you through the tubes one at a time at the bench: water first, then sample.',
-      '**Export** for the Excel workbook or CSV, and **Send to Labbook** from inside dHUB.'],
+      '**Export** for the Excel workbook or the analysis file, and **Send to Labbook** from inside dHUB.'],
     tabs: [
       { id: 'plate', label: 'Plate', sel: '.tab[data-tab="standards"]', go: function(){ switchTab('standards'); },
         lead: 'One plate and three steps: **Readings**, **Standards**, **Samples**. The step says what the wells show and what a drag over them makes.',
@@ -81,7 +81,7 @@
           'Read **Sample µL** and **Water µL** for each.',
           'Pick a row to find that sample on the curve.',
           '**Prepare samples** shows one tube at a time, large: a round of water, then a round of sample. **→** or **Space** goes on, **←** goes back.',
-          '**Export** has the Excel workbook, the CSV files and **Send to Labbook**.'],
+          '**Export** has the Excel workbook, the analysis file (.json) and **Send to Labbook**. **History › Open file** brings an analysis file back.'],
         ref: [['Sample µL', 'target concentration × target volume ÷ stock concentration.'],
           ['Water µL', 'target volume − sample volume.'],
           ['Too dilute', 'A sample already below the target cannot be concentrated by adding water.']],

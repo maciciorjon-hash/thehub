@@ -97,7 +97,7 @@
         ref: [['Flags', '**R² below the limit** · **Replicates differ** beyond the SD limit · **Hook** (top doses rise again) · **Above / below the doses**: the midpoint is outside the doses tested, so the potency is shown as a bound (> or <). A flagged curve keeps its number, visibly flagged.'],
           ['Analysis settings', 'Two groups: **Flag a curve when…** (QC limits) and **Constrain the fit** (fix top, bottom or Hill). A dot on the button means something differs from the defaults. Rows that do not apply are dimmed.'],
           ['Units', 'Auto, or M to pM, linear or log₁₀ — it drives the table, the plot, copies and every export, so they always agree.'],
-          ['Export', '**Excel** (results, raw data, Prism tables and the fit settings) · **Copy table** · **Results (.csv)** · **Raw data (.csv)** · **Plot as image (.png)**. Inside dHUB, **Send to Labbook** attaches the potencies to an experiment.'],
+          ['Export', '**Excel** (results, raw data, Prism tables and the fit settings) · **Curve PDFs** · **Analysis file (.json)**, the whole analysis in one file that **History › Open file** brings back. Inside dHUB, **Send to Labbook** attaches the potencies to an experiment.'],
           ['Plot', 'Default is potency against Dmax. Hollow red points are flagged; colour can follow the plate; search a compound to dim the rest. Click a point to select it, double-click for its curve. **Export PNG** always uses a light background.']],
         watch: [{ k: 'tip', t: '`⌘Z` on Results undoes curve edits only — layout edits are undone on the Plate tab, and the toast says so. A curve keeps at least three points.' }],
         steps: [
@@ -106,7 +106,7 @@
           { sel: '#curve-canvas', t: 'The curve — and your edits', place: 'left', miss: MISS,
             b: '**Click a point** to leave it out; the fit is redone at once and a cross marks where it was. Click the cross to put it back. `←` `→` flip between the fit and the raw signal.' },
           { deep: true, sel: '.tab-end', t: 'Settings and export', place: 'bottom', miss: MISS,
-            b: '**Analysis settings** set the QC limits and constraints; **Export** takes out Excel, CSV, a copyable table, raw data and the plot as a picture. **Units**, over the table, drives them all.' },
+            b: '**Analysis settings** set the QC limits and constraints; **Export** takes out Excel, the curve PDFs and the analysis file. **Units**, over the table, drives them all.' },
           { deep: true, sel: '#rs-tabs', t: 'Plot', place: 'left', miss: MISS,
             b: 'Switch **Curve** to **Plot** to draw any fitted quantity against any other — potency against Dmax by default. Hollow red points are flagged.' }] },
       { id: 'graph', label: 'Graph', sel: '.tab[data-tab="graph"]', go: function(){ switchTab('graph'); }, needs: 'data',

@@ -9,7 +9,7 @@
 //     draws its charts again once per change; a stored choice comes back on reload with the switch in step
 // M3  the Export menu: aria-expanded follows it; ↓ on the button opens it and goes in; ↑ ↓ Home End walk the items; Esc closes and the focus is back on the button; a click outside
 //     and the button itself close it (it did not in Tempo: pointerdown closed it and the click opened it again); a tab change closes it; Lumina's Units and Export are never both open
-// M4  the same words for the same things: every Export menu offers an Excel workbook, "Plot as image (.png)" and every item says what it makes
+// M4  the same words for the same things: every Export menu offers the Excel workbook, a PDF and the Analysis file (.json) — no copy of what the workbook holds — and every item says what it makes
 // M5  Setup sits right after the tabs in all three apps
 // M6  a typed range is read as it is said, and the same in all three: "A1 to B3", "a1 : b3", "A1 .. B3", "$A$1:$B$3" are A1:B3; a corner off the plate is not a smaller range;
 //     what could not be read is listed (PlateEngine.unread) so a list is never quietly shorter than it was written
@@ -112,7 +112,7 @@ for (const [id, A] of Object.entries(APPS)) {
   const menu = A.menu, btn = A.btn;
   // M3 ── Export menu
   await pg.click(btn); await pg.waitForTimeout(200);
-  check(`M3 ${id}: Export opens, aria-expanded true, role=menu with role=menuitem rows`, (await isOpen(pg, menu)) && (await pg.getAttribute(btn, 'aria-expanded')) === 'true' && await pg.evaluate(m => document.querySelector(m).getAttribute('role') === 'menu' && document.querySelectorAll(m + ' [role=menuitem]').length >= 4, menu));
+  check(`M3 ${id}: Export opens, aria-expanded true, role=menu with role=menuitem rows`, (await isOpen(pg, menu)) && (await pg.getAttribute(btn, 'aria-expanded')) === 'true' && await pg.evaluate(m => document.querySelector(m).getAttribute('role') === 'menu' && document.querySelectorAll(m + ' [role=menuitem]').length >= 3, menu));
   await pg.click(btn); await pg.waitForTimeout(250);
   check(`M3 ${id}: the button closes its own menu (and it stays closed)`, !(await isOpen(pg, menu)) && (await pg.getAttribute(btn, 'aria-expanded')) === 'false');
   await pg.focus(btn); await pg.keyboard.press('ArrowDown'); await pg.waitForTimeout(150);
@@ -132,7 +132,7 @@ for (const [id, A] of Object.entries(APPS)) {
   // M4 ── the words
   await pg.click(btn); await pg.waitForTimeout(200);
   const items = await pg.evaluate(m => [...document.querySelectorAll(m + ' [role=menuitem]')].map(b => ({ t: (b.querySelector('b') || {}).textContent, s: (b.querySelector('span') || {}).textContent })), menu);
-  check(`M4 ${id}: an Excel workbook and "Plot as image (.png)" are in the menu`, items.some(i => i.t === 'Excel workbook') && items.some(i => i.t === 'Plot as image (.png)'), items.map(i => i.t));
+  check(`M4 ${id}: the menu is the Excel workbook, a PDF and the analysis file — nothing the workbook already holds`, items.some(i => i.t === 'Excel workbook') && items.some(i => /PDFs?$/.test(i.t)) && items.some(i => i.t === 'Analysis file (.json)') && !items.some(i => /^(Copy |Results \(|Raw data|Plate mBRET|Prism tables|Plot as image)/.test(i.t)), items.map(i => i.t));
   check(`M4 ${id}: every item has a title and says what it makes`, items.every(i => i.t && i.s), items.filter(i => !i.t || !i.s).map(i => i.t));
   if (id === 'lumina') {   // Units and Export: one at a time
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);   // the open Export menu lies over the Units button

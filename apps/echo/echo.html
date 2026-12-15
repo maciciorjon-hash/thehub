@@ -3449,7 +3449,7 @@ document.getElementById('setup-fstatus').textContent = 'Echo CSV and PHERAstar f
     </span>
     <span class="tab-end">
       <button type="button" class="btn" id="rs-set-btn" onclick="openAnalysisSettings()" title="Normalisation, quality limits and the curve fit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Analysis settings</button>
-      <span class="rs-menu"><button type="button" class="btn" id="rs-exp-btn" aria-haspopup="menu" onclick="resExportMenu(event)" title="Save the results: the workbook, the screen table or the curve PDFs">Export</button></span>
+      <span class="rs-menu"><button type="button" class="btn" id="rs-exp-btn" aria-haspopup="menu" onclick="resExportMenu(event)" title="Save the results: the workbook, the curve PDFs, the screen table or the analysis as a file">Export</button></span>
     </span>
   </div>
 
@@ -7505,7 +7505,8 @@ function _resExportItems() {
   return [
     { label: 'Results workbook (XLSX)', act: function () { generateOutputXLSX(); } },
     { label: 'Screen table (CSV)', act: function () { downloadScreenCsv(); } },
-    { label: 'Curve PDFs', act: function () { generateAndDownloadCurvePDFs(); } }
+    { label: 'Curve PDFs', act: function () { generateAndDownloadCurvePDFs(); } },
+    { label: 'Analysis file (.json)', act: function () { saveEchoProject(); } }
   ];
 }
 function _resMenu(ev, items) {
@@ -13234,7 +13235,7 @@ async function renderHistoryTab() {
   if (_hxUi.cmp) { await _hxRenderCompare(panel); return; }
   const sets = Object.values(_hx.sets).sort((a, b) => b.updated - a.updated);
   if (!sets.length) {
-    panel.innerHTML = '<div class="empty"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg></div><p>No saved analyses yet.</p><p style="font-size:12px;color:var(--text3);max-width:440px;margin:6px auto 0">Each dataset you analyse is kept here once. Analysing it again with other settings adds a version you can compare, not another copy.</p></div>';
+    panel.innerHTML = '<div class="empty"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg></div><p>No saved analyses yet.</p><p style="font-size:12px;color:var(--text3);max-width:440px;margin:6px auto 0">Each dataset you analyse is kept here once. Analysing it again with other settings adds a version you can compare, not another copy.</p><p style="margin-top:14px"><button class="hist-btn" onclick="openEchoProject()" title="Open an analysis saved as a .json file">Open file…</button></p></div>';
     return;
   }
   const q = _hxUi.q.trim().toLowerCase();
@@ -13244,6 +13245,7 @@ async function renderHistoryTab() {
   let h = '<div class="hx-bar"><div class="hx-title">History</div><div class="hx-count">' + sets.length + ' dataset' + (sets.length === 1 ? '' : 's') + ' · ' + runsN + ' analys' + (runsN === 1 ? 'is' : 'es') + ' · ' + _hxMB(bytes) + ' on this device</div>'
     + ehStatusHtml()
     + '<input class="hx-q" type="search" placeholder="Find an analysis…" aria-label="Find in History" value="' + esc(_hxUi.q) + '" oninput="hxSearch(this.value)">'
+    + '<button class="hist-btn" onclick="openEchoProject()" title="Open an analysis saved as a .json file">Open file…</button>'
     + '<button class="hist-btn" onclick="hxClearAll()">' + (_hxUi.confirm === 'all' ? 'Delete everything?' : 'Clear all') + '</button></div>';
   if (!sel.length && runsN > 1) h += '<div class="hx-hint"><b>Compare two analyses:</b> press <b>Compare</b> on one and then on another — or <b>vs v…</b> to put a version beside the one before it.</div>';
   if (sel.length) {
@@ -18439,7 +18441,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           ['Flag · Reason', 'Why a curve deserves a look: low R², noisy replicates, a hook, a midpoint beyond the doses tested (`EC50>range`, `EC50<range`), no effect.'],
           ['95 % CI', 'The confidence interval of the DC50.'],
           ['Normalisation · vs plain mean', 'How the 100 % reference of the curve’s plates was set, and whether the potency changes if the plain plate mean is used instead — **Same** or **Differs**.'],
-          ['Buttons', '**Compare…** (two analyses from History), **Copy table** and, inside dHUB, **Send to ▾** — Labbook, Hit Finder, Ribbon. **Export ▾**, at the end of the tab row: the results workbook (with every well in its *Raw data* sheet), the Screen table Hit Finder reads, the curve PDFs.']],
+          ['Buttons', '**Compare…** (two analyses from History), **Copy table** and, inside dHUB, **Send to ▾** — Labbook, Hit Finder, Ribbon. **Export ▾**, at the end of the tab row: the results workbook (with every well in its *Raw data* sheet), the Screen table Hit Finder reads, the curve PDFs and the analysis file (.json), which **History › Open file** brings back.']],
         watch: [{ k: 'tip', t: 'A curve flagged *No effect* barely moves, or is no better than a flat line through its own readings (F test, p ≥ 0.05) — its potency is n.d. and it is left off potency plots. A midpoint beyond the doses tested is a bound.' }],
         steps: [
           { sel: '#results-panel .results-tbl-scroll table', t: 'One row per curve', place: 'top', miss: MISS,
@@ -18449,7 +18451,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { deep: true, sel: '#results-panel details', t: 'How it was normalised', place: 'bottom', miss: MISS,
             b: 'Every curve is also fitted with the plain plate mean as a check. **Same** means the method does not matter for it; **Differs** is worth a look before you quote the number.' },
           { deep: true, sel: withText('#results-panel', 'button', /Copy table/), t: 'Take the numbers out', place: 'bottom', miss: MISS,
-            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table and a PDF per group. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
+            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table, a PDF per group and the analysis file. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
 
       { id: 'curves', label: 'Curves', sel: tabSel('curves'), go: tabGo('curves'), needs: 'data',
         lead: 'Each compound’s fit, with its replicates. This is where you judge a curve and fix it: leave out a point, put a hook back, resolve a flag — the fit is redone the way the analysis did it.',
@@ -18476,9 +18478,9 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         do: ['Choose **Scatter**, **Violin plot** or **Selectivity** at the top.',
           'On a scatter, pick the **X** and **Y** parameter (default LogDC₅₀ against Dmax — potency against efficacy) and a **Unit**.',
           'Type in **Search** to light up matching compounds; **Names** labels the points; **Group** draws a hull around each group.',
-          '**□ Select** a rectangle of points and **Copy IDs**; **PNG** and **CSV** take what you see.'],
-        ref: [['Violin plot', '**Violins by** well row or column read from the Sample ID (…_G07 is row G, column 7), by group, or by another part of the name. **Split by** puts a second variable side by side, such as two proteins. The table gives the median and best compound of each.'],
-          ['My groups', 'Choose **Violins by › My groups**, then **+ New group** to pick compounds by conditions (row G **and** group pre); **One group for each** makes a set at once.'],
+          '**□ Select** a rectangle of points and **Copy IDs**; **PNG** and **CSV (filtered)** take what you see.'],
+        ref: [['Violin plot', 'One violin per group, series letter or part of the name; **Split by** puts a second variable side by side. The table under it gives the median and the best compound of each.'],
+          ['My groups', '**+ New group** picks compounds by conditions (series G **and** group pre); **One group for each** makes a set at once.'],
           ['Selectivity', 'Target X against target Y for the same compound. Diagonal bands at ±N log units — green selective for Y, red for X, grey within the threshold; the fold selectivity is 10^|y−x|. **Only shared compounds** hides compounds present in one group.'],
           ['Curve on hover', 'Hover a point for a small curve of that compound.'],
           ['Undo / redo', '`Ctrl+Z` / `Ctrl+Y` step through your filter changes.']],

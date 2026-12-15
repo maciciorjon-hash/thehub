@@ -18,7 +18,7 @@
       'Say which wells are the vehicle (or control), the background and the compounds, and give the doses. **Setup** does it step by step.',
       'In **Results**, read the table: DC50 and Dmax, and the rate constant K with its efficiency. **Fit detail** adds the interval and R².',
       'In **Curves**, look at each compound — click a read to leave it out, and the fit is redone for that compound alone.',
-      'In **Compare**, rank compounds, or plot one measure against another; **Export** writes the workbook, Prism tables or the ProNect-compatible files.'],
+      'In **Compare**, rank compounds, or plot one measure against another; **Export** writes the workbook, the PDF, the analysis file or the ProNect-compatible files.'],
     tabs: [
       { id: 'plate', label: 'Plate', sel: tabEl('plate'), go: to('plate'),
         lead: 'The plate as it was read: which well is what, and the reads of each. Two experiments share it: a kinetic degradation and a time course.',
@@ -60,7 +60,7 @@
           ['Dashed trace', 'A concentration past the optimum (a hook), left out of the fit.'],
           ['Resynthesis', 'K split into the target’s basal turnover (its half-life) and the rate the compound adds, with the Dmax and DC50 they predict at steady state.'],
           ['First-order check', 'A plain log plot: a straight line means a first-order decay.']],
-        steps: [{ sel: '#pane-curves', t: 'The curves', place: 'top', miss: MISS, b: 'Views across the top, doses under them. Hover a trace for its numbers; export the figure as PNG or SVG from **Export**.' }] },
+        steps: [{ sel: '#pane-curves', t: 'The curves', place: 'top', miss: MISS, b: 'Views across the top, doses under them. Hover a trace for its numbers.' }] },
 
       { id: 'compare', label: 'Compare', sel: tabEl('compare'), go: to('compare'), needs: 'data',
         lead: 'The figure for a paper or a slide: any conditions or compounds, over time or against dose, in the measure you choose. Under it, a ranking and two measures against each other.',

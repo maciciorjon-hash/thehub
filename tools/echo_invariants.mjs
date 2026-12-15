@@ -2134,7 +2134,7 @@ if (run('E53')) await guard('E53', async () => {
   });
   check('E53', 'one Results bar, reading Compare · Copy table (Export is in the tab row)', r.lbls.length >= 1 && r.lbls.every(l => l.join('|') === 'Compare…|Copy table'), r.lbls);
   check('E53', 'no Raw Data CSV or curve-PDF button in the bar', !r.lbls.flat().some(t => /Raw Data|curve PDFs|Results XLSX|Screen CSV/.test(t)), r.lbls);
-  check('E53', 'Export lists the workbook, the Screen table and the curve PDFs', r.exp.map(x => x.l).join('|') === 'Results workbook (XLSX)|Screen table (CSV)|Curve PDFs', r.exp);
+  check('E53', 'Export lists the workbook, the Screen table, the curve PDFs and the analysis file', r.exp.map(x => x.l).join('|') === 'Results workbook (XLSX)|Screen table (CSV)|Curve PDFs|Analysis file (.json)', r.exp);
   check('E53', 'every action the bar reaches exists', r.fnsOk);
   check('E53', 'the workbook carries a "Raw data" sheet', (r.sheets || []).includes('Raw data'), r.sheets);
   check('E53', 'the Raw data sheet is the old CSV, row for row and cell for cell', r.same === true, { same: r.same, sheetN: r.sheetN, csvN: r.csvN });
@@ -3688,7 +3688,7 @@ if (run('E92')) await guard('E92', async () => {
   await q.click('#rs-exp-btn'); await q.waitForTimeout(400);
   const mm = await menus(); const b = await q.evaluate(() => { const r = document.getElementById('rs-exp-btn').getBoundingClientRect(); return { right: r.right, bottom: r.bottom, view: document.querySelector('.tabs-scroll .tab.active').dataset.tab }; });
   check('E92', 'Export from another view goes to Results', b.view === 'results', b.view);
-  check('E92', 'its menu is the workbook, the Screen table and the curve PDFs', mm.length === 1 && mm[0].labels.join('|') === 'Results workbook (XLSX)|Screen table (CSV)|Curve PDFs', mm);
+  check('E92', 'its menu is the workbook, the Screen table, the curve PDFs and the analysis file', mm.length === 1 && mm[0].labels.join('|') === 'Results workbook (XLSX)|Screen table (CSV)|Curve PDFs|Analysis file (.json)', mm);
   check('E92', 'the menu hangs under the button, right edges level', mm.length === 1 && Math.abs(mm[0].right - b.right) <= 2 && mm[0].top >= b.bottom, { menu: mm[0], button: b });
   await q.keyboard.press('Escape'); await q.waitForTimeout(200);
   await q.click('#rs-set-btn'); await q.waitForTimeout(500);

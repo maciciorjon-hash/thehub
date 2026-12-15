@@ -10,11 +10,13 @@
 //   H8  other readings put over the open analysis (a file, a paste, an example, a project) begin a new entry; the one that was open stays as kept;
 //       a few corrected readings stay in the same entry; empty wells reading alike do not make two plates one
 //   H9  Lumina: an analysis sent by Labbook never writes over the one on screen
+//   H10 the analysis as a file (Export › Analysis file, History › Open file): same numbers back, a file of another app refused, NaN/Infinity/Set/Map kept
 //   H7  Beacon: an entry written before the kit (snap, info, compounds …) is listed, opens, and is rewritten in the kit's shape when pinned
 //
 //   node tools/history_invariants.mjs [--app=lumina|tempo|beacon|bca]      exit 1 on any finding
 import { chromium } from 'playwright';
 import path from 'path';
+import fs from 'fs';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
@@ -154,6 +156,34 @@ for (const [id, A] of Object.entries(APPS)) {
     await page.evaluate(() => document.querySelector('.hk-row [data-a="pin"]').click()); await page.waitForTimeout(500);
     const lr = (await recs())[0];
     check(id + ' H7 pinning rewrites it in the kit\'s shape, same id', lr && lr.id === 'legacy1' && lr.pinned === true && Array.isArray(lr.chips) && lr.chips.length === legacy.compounds.length, JSON.stringify(lr));
+  }
+  // H10 the analysis as a file: written from the screen, opened again as a new entry exactly as it was; a file of another app or a stray .json is refused;
+  // NaN, Infinity, Sets and Maps survive the trip
+  {
+    const HK = { lumina: 'lmHist', tempo: 'tpHist', beacon: 'bhist', bca: 'bcaHist' }[id], APPN = { lumina: 'Lumina', tempo: 'Tempo', beacon: 'Beacon', bca: 'BCA' }[id];
+    const call = (fn, arg) => page.evaluate(([k, f, a]) => (0, eval)(k)[f](a), [HK, fn, arg]);
+    await page.evaluate(A.load); await settle();
+    const before = await page.evaluate(A.what);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), call('exportFile')]).catch(() => [null]);
+    const text = dl ? fs.readFileSync(await dl.path(), 'utf8') : '';
+    let doc = null; try { doc = JSON.parse(text); } catch (e) {}
+    check(id + ' H10 Analysis file writes <name>.' + id + '.json', !!dl && new RegExp('\\.' + id + '\\.json$').test(dl.suggestedFilename()), dl && dl.suggestedFilename());
+    check(id + ' H10 the file says what it is, which app, and carries the analysis', !!doc && doc.dhub === 'dhub-analysis' && doc.app === APPN && doc.data && typeof doc.data === 'object' && !!doc.name, doc && Object.keys(doc).join());
+    await page.evaluate(A.clear); await settle();
+    const ok = await page.evaluate(([k, t]) => (0, eval)(k).importText(t, 'x.json'), [HK, text]); await page.waitForTimeout(1800);
+    const after = await page.evaluate(A.what);
+    check(id + ' H10 opening the file puts the analysis back exactly', ok === true && after === before, after.slice(0, 80));
+    check(id + ' H10 …as an entry of History under the name it had', await page.evaluate(([k, n]) => (0, eval)(k).list.some(r => r.name.indexOf(n) === 0), [HK, doc && doc.name]), doc && doc.name);
+    const n1 = await page.evaluate(k => (0, eval)(k).list.length, HK); await page.evaluate(([k, t]) => (0, eval)(k).importText(t, 'x.json'), [HK, text]); await page.waitForTimeout(800);
+    check(id + ' H10 the same file again opens the entry it already is, no second copy', (await page.evaluate(k => (0, eval)(k).list.length, HK)) === n1, n1);
+    const bad = await page.evaluate(([k, t]) => { const d = JSON.parse(t); d.app = 'Somebody else'; return (0, eval)(k).importText(JSON.stringify(d), 'y.json'); }, [HK, text]);
+    check(id + ' H10 a file of another app is refused', bad === false);
+    const junk = await page.evaluate(k => (0, eval)(k).importText('{"hello":1}', 'z.json'), HK);
+    check(id + ' H10 a .json that is not an analysis is refused', junk === false);
+    const odd = await page.evaluate(([k, t]) => { const d = JSON.parse(t); d.name = 'Odd numbers'; d.data.__t = { n: { $num: 'NaN' }, i: [{ $num: 'Infinity' }, { $num: '-Infinity' }], s: { $set: [1, 2] }, m: { $map: [['k', 2]] } };
+      const H = (0, eval)(k); return H.importText(JSON.stringify(d), 'odd.json').then(() => { const r = H.list.find(x => x.name === 'Odd numbers'), q = r && r.data.__t; return !!q && Number.isNaN(q.n) && q.i[0] === Infinity && q.i[1] === -Infinity && q.s instanceof Set && q.s.has(2) && q.m instanceof Map && q.m.get('k') === 2; }); }, [HK, text]);
+    check(id + ' H10 NaN, Infinity, a Set and a Map come back as they were written', odd === true);
+    check(id + ' H10 no page errors while doing it', errs.length === 0, errs.join(' | '));
   }
   check(id + ' no page errors', errs.length === 0, errs.join(' | '));
   await ctx.close();

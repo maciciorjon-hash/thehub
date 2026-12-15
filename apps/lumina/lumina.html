@@ -1322,7 +1322,7 @@ var SetupKit = (function(){
    An analysis with data is saved by itself a moment after anything changes; opening one puts it back as it was.
    The app says three things: what to keep (current), how to put it back (open) and where the list is drawn (root).
    HistoryKit.create({ key, app, noun, root, shown, toast, current, open, afterOpen, onChange, onRename, adapt, classes, emptyAction })
-     → { touch, save, render, load, open, remove, pin, rename, fork, release, nextName, list, id }
+     → { touch, save, render, load, open, remove, pin, rename, fork, release, nextName, exportFile, importFile, list, id }
      key      the database is <key>_history, one store, one record per analysis
      root     the element (or its id) the list is drawn into
      current  () → null while there is nothing worth keeping, else { name, key?, reads?, bits: [], chips: [], files: [], data }
@@ -1345,7 +1345,12 @@ var SetupKit = (function(){
      onRename (rec, isOpen) the app takes the new name when the entry is the one open
      adapt    (rec) → rec  turns an entry written before the kit into the kit's shape, as it is read
      classes  { primary, sec, danger } the app's own button classes (default primary / none / danger)
-     emptyAction { label, fn } a button under "Nothing saved yet" */
+     emptyAction { label, fn } a button under "Nothing saved yet"
+     fileData (obj) → data | null  reads a file the app wrote before the kit did (Tempo's .tempo.json is its data as it stands)
+     sameData (a, b) → bool  are these two copies of the data one analysis (opening a file whose analysis is already in History opens that entry, no second copy);
+              without it everything but keys that start with _ and a `saved` stamp is compared
+   The analysis as a file: exportFile(id?) writes the one on screen (or an entry of the list) as <name>.<key>.json; importFile() asks for such a file and
+   opens it through the app's own open, as a new entry. The file says which app it is from; numbers that JSON cannot carry (NaN, Infinity) and Sets/Maps are kept. */
 var HistoryKit = (function(){
   var MAX = 40, GAP = 700;
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -1358,6 +1363,7 @@ var HistoryKit = (function(){
     clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 2"/></svg>',
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>',
     ren: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+    dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 19h14"/></svg>',
     del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>'
   };
   // A small dialog of the kit's own, so a rename or a delete asks the same way in every app.
@@ -1395,6 +1401,28 @@ var HistoryKit = (function(){
     var x = telling(a), y = telling(b); if (!x.length || !y.length) return true;
     var have = {}, hits = 0; x.forEach(function(t){ have[t] = 1; }); y.forEach(function(t){ if (have[t]) hits++; });
     return hits >= 0.5 * Math.min(x.length, y.length);
+  }
+  // ── the analysis as a file ──
+  var FILE_KIND = 'dhub-analysis', FILE_V = 1;
+  function fenc(k, v){
+    if (typeof v === 'number' && !isFinite(v)) return { $num: String(v) };
+    if (v instanceof Set) return { $set: Array.from(v) };
+    if (v instanceof Map) return { $map: Array.from(v) };
+    return v;
+  }
+  function fdec(k, v){
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      var n = Object.keys(v);
+      if (n.length === 1) { if (n[0] === '$num') return Number(v.$num); if (n[0] === '$set' && Array.isArray(v.$set)) return new Set(v.$set); if (n[0] === '$map' && Array.isArray(v.$map)) return new Map(v.$map); }
+    }
+    return v;
+  }
+  // two copies of an analysis are the same when everything but the app's caches (keys that start with _) and its save stamp is: Beacon's plates carry a rebuilt _bb, Tempo's project a time
+  function fcmp(k, v){ return k.charAt(0) === '_' || k === 'saved' ? undefined : fenc(k, v); }
+  function fileSafe(s){ return String(s || '').replace(/[^\w.\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80); }
+  function download(name, blob){
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
   }
   function create(o){
     var H = { dbp: null, broken: null, list: [], q: '', timer: 0, loaded: false, id: null, quiet: 0, sig: '', warned: false, sfx: '', reads: null, gen: 0 };
@@ -1509,14 +1537,58 @@ var HistoryKit = (function(){
         req('readwrite', function(st){ return st.put(rec); }).then(changed);
       });
     };
+    // The analysis as a file. With no id: the one on screen (kept first, so the file carries the name History shows); with an id: that entry.
+    H.exportFile = function(id){
+      return (id ? Promise.resolve() : H.save()).then(function(){
+        var rec = find(id || H.id), cur = null;
+        if (!rec) {
+          try { cur = o.current(); } catch (e) {}
+          if (!cur) { toast('Nothing to export yet: read a plate first.', 'warn'); return false; }
+          var t = Date.now();
+          rec = { name: cur.name || stampName(o.code || String(o.app || noun).replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase(), t), named: false, x: cur.x || null, bits: cur.bits || [], chips: cur.chips || [], files: cur.files || [], data: cur.data, created: t };
+        }
+        var doc = { dhub: FILE_KIND, v: FILE_V, app: o.app || o.key, name: rec.name, named: !!rec.named, created: rec.created || Date.now(), saved: Date.now(), x: rec.x || null, bits: rec.bits || [], chips: rec.chips || [], files: rec.files || [], data: rec.data }, json;
+        try { json = JSON.stringify(doc, fenc); } catch (e) { toast('This ' + noun + ' could not be written as a file (' + (e && e.message || e) + ').', 'err'); return false; }
+        var fn = (fileSafe(rec.name) || o.key) + '.' + o.key + '.json';
+        download(fn, new Blob([json], { type: 'application/json' }));
+        toast('Saved ' + fn + ' (' + (json.length < 1048576 ? Math.max(1, Math.round(json.length / 1024)) + ' KB' : (json.length / 1048576).toFixed(1) + ' MB') + ').');
+        return true;
+      });
+    };
+    H.importText = function(text, fname){
+      var doc, data = null, meta = {};
+      try { doc = JSON.parse(text, fdec); } catch (e) { toast('That file is not an ' + noun + ' (it is not JSON).', 'err'); return Promise.resolve(false); }
+      if (doc && doc.dhub === FILE_KIND) {
+        if (doc.app && o.app && doc.app !== o.app) { toast('That file is ' + (/^[aeiou]/i.test(doc.app) ? 'an ' : 'a ') + doc.app + ' analysis — open it in ' + doc.app + '.', 'err'); return Promise.resolve(false); }
+        if (doc.v > FILE_V) { toast('That file was written by a newer version of ' + (o.app || 'the app') + '. Reload the page and try again.', 'err'); return Promise.resolve(false); }
+        data = doc.data; meta = doc;
+      } else if (o.fileData) { try { data = o.fileData(doc); } catch (e) { data = null; } }
+      if (!data || typeof data !== 'object') { toast('That file is not ' + (/^[aeiou]/i.test(o.app || '') ? 'an ' : 'a ') + (o.app || 'this app') + ' ' + noun + '.', 'err'); return Promise.resolve(false); }
+      var now = Date.now(), created = +meta.created > 0 ? +meta.created : now;
+      var base = String(meta.name || String(fname || '').replace(/\.json$/i, '').replace(/\.[A-Za-z]+$/, '')).replace(/\s+/g, ' ').trim().slice(0, 80) || stampName(o.code || String(o.app || noun).replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase(), created);
+      // the same file again, while its analysis is still in History: that entry opens, no second copy
+      var sameName = H.list.filter(function(r){ return String(r.name).toLowerCase() === base.toLowerCase(); }), dup = null;
+      if (sameName.length) { try { var want = JSON.stringify(data, fcmp); dup = sameName.filter(function(r){ try { return o.sameData ? !!o.sameData(r.data, data) : JSON.stringify(r.data, fcmp) === want; } catch (e) { return false; } })[0] || null; } catch (e) {} }
+      if (dup) { H.open(dup.id); return Promise.resolve(true); }
+      var name = sameName.length ? H.nextName(base) : base;
+      var out = { id: 'h' + now.toString(36) + Math.random().toString(36).slice(2, 6), dkey: '', sfx: '', name: name, named: !!meta.named, x: meta.x || null, bits: meta.bits || [], chips: meta.chips || [], files: meta.files || [], data: data, created: created, updated: now, pinned: false };
+      return req('readwrite', function(st){ return st.put(out); }).then(function(){
+        H.list.push(out); sort(); changed(); H.open(out.id); return true;
+      }).catch(function(e){ toast('This browser would not keep the ' + noun + ' (' + ((e && e.message) || 'storage unavailable') + ').', 'err'); return false; });
+    };
+    H.importFile = function(){
+      var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.style.display = 'none';
+      inp.onchange = function(){ var f = inp.files && inp.files[0]; inp.remove(); if (f) f.text().then(function(t){ H.importText(t, f.name); }, function(){ toast('That file could not be read.', 'err'); }); };
+      document.body.appendChild(inp); inp.click();
+    };
     H.render = function(){
       var root = rootEl(); if (!root) return;
-      function empty(t, p, act){ return '<div class="hk-empty">' + IC.clock + '<h3>' + esc(t) + '</h3><p>' + esc(p) + '</p>' + (act ? '<p style="margin-top:14px"><button type="button" class="btn ' + (K.primary || 'primary') + '" data-a="empty">' + esc(act.label) + '</button></p>' : '') + '</div>'; }
+      function empty(t, p, act){ return '<div class="hk-empty">' + IC.clock + '<h3>' + esc(t) + '</h3><p>' + esc(p) + '</p>' + '<p style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">' + (act ? '<button type="button" class="btn ' + (K.primary || 'primary') + '" data-a="empty">' + esc(act.label) + '</button>' : '') + '<button type="button" class="btn' + (K.sec ? ' ' + K.sec : '') + '" data-a="file">Open file…</button></p></div>'; }
       if (H.broken && !H.list.length) { root.innerHTML = empty('History cannot be kept here', 'This browser would not give ' + (o.app || 'the app') + ' a place to store analyses (' + (H.broken.message || 'storage unavailable') + '). Everything else works; save the project to keep your numbers.'); return; }
       if (!H.loaded) { root.innerHTML = ''; return; }
       if (!H.list.length) { root.innerHTML = empty('Nothing saved yet', 'Every ' + noun + ' you read is kept here by itself, under its name — open it again later exactly as you left it.', o.emptyAction); return; }
       var q = H.q.trim().toLowerCase(), shown = H.list.filter(function(r){ return !q || (r.name + ' ' + r.chips.join(' ') + ' ' + r.files.join(' ') + ' ' + r.bits.join(' ')).toLowerCase().indexOf(q) >= 0; });
-      var h = '<div class="hk-bar"><div class="hk-title">History<span class="sub">' + plural(H.list.length, 'analysis') + ' · kept on this device</span></div><input class="hk-q" type="search" id="hk-q" placeholder="Find an ' + esc(noun) + ', compound or file" aria-label="Find in History" value="' + esc(H.q) + '"></div><div class="hk-list">';
+      var h = '<div class="hk-bar"><div class="hk-title">History<span class="sub">' + plural(H.list.length, 'analysis') + ' · kept on this device</span></div><input class="hk-q" type="search" id="hk-q" placeholder="Find an ' + esc(noun) + ', compound or file" aria-label="Find in History" value="' + esc(H.q) + '"><button type="button" class="btn' + (K.sec ? ' ' + K.sec : '') + '" data-a="file" title="Open an ' + esc(noun) + ' saved as a .json file">Open file…</button></div><div class="hk-list">';
       shown.forEach(function(r){
         var now = r.id === H.id;
         h += '<div class="hk-row' + (now ? ' now' : '') + '"><div class="hk-main"><div class="hk-name"><span class="n" title="' + esc(r.name) + '">' + esc(r.name) + '</span>' + (now ? '<span class="hk-pill">Open now</span>' : '') + (r.pinned ? '<span class="hk-pill pin">Pinned</span>' : '') + '</div>' +
@@ -1526,11 +1598,12 @@ var HistoryKit = (function(){
           '<div class="hk-side"><div class="hk-when">' + when(r.updated) + '</div><div class="hk-acts">' +
           '<button type="button" class="hk-ic' + (r.pinned ? ' on' : '') + '" data-a="pin" data-id="' + esc(r.id) + '" title="' + (r.pinned ? 'Unpin' : 'Pin to the top') + '" aria-label="Pin">' + IC.pin + '</button>' +
           '<button type="button" class="hk-ic" data-a="ren" data-id="' + esc(r.id) + '" title="Rename" aria-label="Rename">' + IC.ren + '</button>' +
+          '<button type="button" class="hk-ic" data-a="save" data-id="' + esc(r.id) + '" title="Save as a .json file" aria-label="Save as a file">' + IC.dl + '</button>' +
           '<button type="button" class="hk-ic" data-a="del" data-id="' + esc(r.id) + '" title="Delete from History" aria-label="Delete">' + IC.del + '</button>' +
           '<button type="button" class="btn' + (now ? (K.sec ? ' ' + K.sec : '') : ' ' + (K.primary || 'primary')) + '" data-a="open" data-id="' + esc(r.id) + '">' + (now ? 'Show' : 'Open') + '</button></div></div></div>';
       });
       if (!shown.length) h += '<div class="hk-empty" style="margin:30px auto"><p>Nothing in History matches “' + esc(H.q) + '”.</p></div>';
-      root.innerHTML = h + '</div><div class="hk-foot">An ' + esc(noun) + ' is saved a moment after any change. Renaming it here renames the entry.</div>';
+      root.innerHTML = h + '</div><div class="hk-foot">An ' + esc(noun) + ' is saved a moment after any change. Renaming it here renames the entry. Save as a file keeps one outside this browser; Open file brings it back.</div>';
     };
     (function wire(){
       var root = rootEl(); if (!root) return;
@@ -1538,6 +1611,8 @@ var HistoryKit = (function(){
         var b = e.target.closest('[data-a]'); if (!b) return;
         var id = b.dataset.id, a = b.dataset.a;
         if (a === 'empty') { if (o.emptyAction) o.emptyAction.fn(); return; }
+        if (a === 'file') { H.importFile(); return; }
+        if (a === 'save') { H.exportFile(id); return; }
         if (a === 'open') { if (id === H.id) { if (o.afterOpen) o.afterOpen(find(id)); } else H.open(id); }
         else if (a === 'del') H.remove(id); else if (a === 'pin') H.pin(id); else if (a === 'ren') H.rename(id);
       });
@@ -2517,14 +2592,9 @@ var NewKit = (function(){
     <button class="btn" id="rs-exp-btn" onclick="lmExportMenu(event)" aria-haspopup="true" aria-expanded="false">Export</button>
     <div class="rs-pop" id="rs-exp" role="menu">
       <div class="rs-pop-hd" id="rs-exp-units"></div>
-      <button role="menuitem" onclick="rsCloseExport();exportXLSX()"><b>Excel workbook</b><span>Results, Raw Data, Prism (percent), Prism (fraction), Normalisation, protocol — each read from the top down</span></button>
-      <button role="menuitem" onclick="rsCloseExport();copyPrism()"><b>Copy for Prism</b><span>Concentration down one column, every compound’s replicates beside it — percent of control, paste into a Prism XY table</span></button>
-      <button role="menuitem" onclick="rsCloseExport();copyPrism(true)"><b>Copy for Prism (fraction)</b><span>The same table as a fraction of the control (1 = control)</span></button>
-      <button role="menuitem" onclick="rsCloseExport();copyResultsTSV()"><b>Copy table</b><span>Paste into Excel, Prism or a notebook</span></button>
-      <button role="menuitem" onclick="rsCloseExport();exportResultsCSV()"><b>Results (.csv)</b><span>The table as a plain file</span></button>
-      <button role="menuitem" onclick="rsCloseExport();exportRawCSV()"><b>Raw data (.csv)</b><span>One row per well, normalised</span></button>
+      <button role="menuitem" onclick="rsCloseExport();exportXLSX()"><b>Excel workbook</b><span>Results, Raw Data, Prism (percent and fraction), Normalisation, protocol</span></button>
       <button role="menuitem" onclick="rsCloseExport();lmCurvePDFs()"><b>Curve PDFs</b><span>One PDF per plate, six curves to a page, vector</span></button>
-      <button role="menuitem" onclick="rsCloseExport();plotSavePNG()"><b>Plot as image (.png)</b><span>The Plot tab as it is drawn now</span></button>
+      <button role="menuitem" onclick="rsCloseExport();lmHist.exportFile()"><b>Analysis file (.json)</b><span>The whole analysis in one file; open it again from History</span></button>
     </div>
   </span>
   </span>
@@ -8846,7 +8916,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         ref: [['Flags', '**R² below the limit** · **Replicates differ** beyond the SD limit · **Hook** (top doses rise again) · **Above / below the doses**: the midpoint is outside the doses tested, so the potency is shown as a bound (> or <). A flagged curve keeps its number, visibly flagged.'],
           ['Analysis settings', 'Two groups: **Flag a curve when…** (QC limits) and **Constrain the fit** (fix top, bottom or Hill). A dot on the button means something differs from the defaults. Rows that do not apply are dimmed.'],
           ['Units', 'Auto, or M to pM, linear or log₁₀ — it drives the table, the plot, copies and every export, so they always agree.'],
-          ['Export', '**Excel** (results, raw data, Prism tables and the fit settings) · **Copy table** · **Results (.csv)** · **Raw data (.csv)** · **Plot as image (.png)**. Inside dHUB, **Send to Labbook** attaches the potencies to an experiment.'],
+          ['Export', '**Excel** (results, raw data, Prism tables and the fit settings) · **Curve PDFs** · **Analysis file (.json)**, the whole analysis in one file that **History › Open file** brings back. Inside dHUB, **Send to Labbook** attaches the potencies to an experiment.'],
           ['Plot', 'Default is potency against Dmax. Hollow red points are flagged; colour can follow the plate; search a compound to dim the rest. Click a point to select it, double-click for its curve. **Export PNG** always uses a light background.']],
         watch: [{ k: 'tip', t: '`⌘Z` on Results undoes curve edits only — layout edits are undone on the Plate tab, and the toast says so. A curve keeps at least three points.' }],
         steps: [
@@ -8855,7 +8925,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { sel: '#curve-canvas', t: 'The curve — and your edits', place: 'left', miss: MISS,
             b: '**Click a point** to leave it out; the fit is redone at once and a cross marks where it was. Click the cross to put it back. `←` `→` flip between the fit and the raw signal.' },
           { deep: true, sel: '.tab-end', t: 'Settings and export', place: 'bottom', miss: MISS,
-            b: '**Analysis settings** set the QC limits and constraints; **Export** takes out Excel, CSV, a copyable table, raw data and the plot as a picture. **Units**, over the table, drives them all.' },
+            b: '**Analysis settings** set the QC limits and constraints; **Export** takes out Excel, the curve PDFs and the analysis file. **Units**, over the table, drives them all.' },
           { deep: true, sel: '#rs-tabs', t: 'Plot', place: 'left', miss: MISS,
             b: 'Switch **Curve** to **Plot** to draw any fitted quantity against any other — potency against Dmax by default. Hollow red points are flagged.' }] },
       { id: 'graph', label: 'Graph', sel: '.tab[data-tab="graph"]', go: function(){ switchTab('graph'); }, needs: 'data',

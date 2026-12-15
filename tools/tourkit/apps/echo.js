@@ -115,7 +115,7 @@
           ['Flag · Reason', 'Why a curve deserves a look: low R², noisy replicates, a hook, a midpoint beyond the doses tested (`EC50>range`, `EC50<range`), no effect.'],
           ['95 % CI', 'The confidence interval of the DC50.'],
           ['Normalisation · vs plain mean', 'How the 100 % reference of the curve’s plates was set, and whether the potency changes if the plain plate mean is used instead — **Same** or **Differs**.'],
-          ['Buttons', '**Compare…** (two analyses from History), **Copy table** and, inside dHUB, **Send to ▾** — Labbook, Hit Finder, Ribbon. **Export ▾**, at the end of the tab row: the results workbook (with every well in its *Raw data* sheet), the Screen table Hit Finder reads, the curve PDFs.']],
+          ['Buttons', '**Compare…** (two analyses from History), **Copy table** and, inside dHUB, **Send to ▾** — Labbook, Hit Finder, Ribbon. **Export ▾**, at the end of the tab row: the results workbook (with every well in its *Raw data* sheet), the Screen table Hit Finder reads, the curve PDFs and the analysis file (.json), which **History › Open file** brings back.']],
         watch: [{ k: 'tip', t: 'A curve flagged *No effect* barely moves, or is no better than a flat line through its own readings (F test, p ≥ 0.05) — its potency is n.d. and it is left off potency plots. A midpoint beyond the doses tested is a bound.' }],
         steps: [
           { sel: '#results-panel .results-tbl-scroll table', t: 'One row per curve', place: 'top', miss: MISS,
@@ -125,7 +125,7 @@
           { deep: true, sel: '#results-panel details', t: 'How it was normalised', place: 'bottom', miss: MISS,
             b: 'Every curve is also fitted with the plain plate mean as a check. **Same** means the method does not matter for it; **Differs** is worth a look before you quote the number.' },
           { deep: true, sel: withText('#results-panel', 'button', /Copy table/), t: 'Take the numbers out', place: 'bottom', miss: MISS,
-            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table and a PDF per group. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
+            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table, a PDF per group and the analysis file. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
 
       { id: 'curves', label: 'Curves', sel: tabSel('curves'), go: tabGo('curves'), needs: 'data',
         lead: 'Each compound’s fit, with its replicates. This is where you judge a curve and fix it: leave out a point, put a hook back, resolve a flag — the fit is redone the way the analysis did it.',
