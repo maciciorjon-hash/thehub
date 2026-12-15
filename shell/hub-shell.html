@@ -6606,7 +6606,9 @@ assistRegister('hub', {
 // Dotty — a small jelly companion. Off until Settings › Appearance turns it on.
 //
 // Dotty lives in one place: the bottom-left corner of the window, under the rail. It never goes looking for surfaces on the page.
-// What it does there is watch you work: the eyes and the body lean toward the pointer (also over the open app), the face changes
+// Now and then it takes a walk along the chrome that never changes: up the left edge (the side rail), along the underside of the
+// top banner and back. The route is a line with rounded corners; the body turns with the surface it is on and the face stays upright.
+// At its corner it watches you work: the eyes and the body lean toward the pointer (also over the open app), the face changes
 // with what happens (a toast, a tick, an error, a long silence), and it can be poked, dragged like taffy (it springs back) and
 // double-poked into a splash of droplets that find their way home.
 //
@@ -6626,6 +6628,7 @@ var Dotty = (function () {
   // springs: {x, v}
   var px = sp(), py = sp(), sq = sp(), sh = sp(), jm = [sp(), sp(), sp()], armY = [sp(), sp()], armX = [sp(), sp()], ms = sp(); ms.x = 0.05;
   var jy = 0, vjy = 0, sats = [], held = null, hover = false;
+  var RHO = 22, WX = 14, PATH = null, Q = { x: 38, y: 700, nx: 0, ny: -1, th: 0, fx: -1, fy: 0 }, th = sp(), walk = { s: 0, tgt: null, v: 0, ph: 0, then: null }, auto = true, awaySince = 0;
   var look = null, lookAt = 0, glance = null, lastInput = 0, asleep = false, emo = '', emoUntil = 0, blinkUntil = 0, wiggleUntil = 0, redUntil = 0;
   var raf = 0, last = 0, runUntil = 0, listeners = [], docs = [], watchers = [], mo = null, tm = {}, lastPoke = 0, pokes = 0, pokeAt = 0;
   var lastReact = 0, lastBig = 0, lastType = 0, lastTick = 0, seenText = {}, bd = null;
@@ -6661,7 +6664,66 @@ var Dotty = (function () {
   // One fixed place: bottom-left, centred over the rail (76 px compact, so x = 38). Read on start, on resize and now and then.
   function place() {
     var rail = document.getElementById('ws-rail'), rw = rail && rail.offsetWidth ? rail.offsetWidth : 76;
-    hx = Math.min(rw / 2, 38); floorY = innerHeight - FLOOR_GAP;
+    hx = Math.min(rw / 2, 38); floorY = innerHeight - FLOOR_GAP; buildPath();
+    if (walk.s > PATH.len) walk.s = PATH.len;
+    setPose();
+  }
+  // The route: floor (home) -> fillet -> left edge up -> fillet -> underside of the banner to the right. s = distance along it.
+  function topLine() {
+    var cs = getComputedStyle(document.documentElement), v = function (n) { return parseFloat(cs.getPropertyValue(n)) || 0; };
+    return v('--top') + v('--hub-notice-h') + (document.body.classList.contains('hub-announcing') ? 40 : 0);
+  }
+  function buildPath() {
+    var top = topLine(), cx_ = WX + RHO, xe = clamp(innerWidth - 80, cx_ + 40, 1100), arc = Math.PI / 2 * RHO;
+    var fl = Math.max(0, hx - cx_), wl = Math.max(0, (floorY - RHO) - (top + RHO)), cl = Math.max(0, xe - cx_);
+    PATH = { fl: fl, wl: wl, cl: cl, arc: arc, top: top, cx: cx_, len: fl + arc + wl + arc + cl };
+  }
+  function pose(s) {
+    var P = PATH, f = floorY, r;
+    if (s <= P.fl) return { x: hx - s, y: f, nx: 0, ny: -1, th: 0, fx: -1, fy: 0 };
+    s -= P.fl;
+    if (s <= P.arc) { r = s / RHO; return { x: P.cx - RHO * Math.sin(r), y: f - RHO + RHO * Math.cos(r), nx: Math.sin(r), ny: -Math.cos(r), th: r, fx: -Math.cos(r), fy: -Math.sin(r) }; }
+    s -= P.arc;
+    if (s <= P.wl) return { x: WX, y: f - RHO - s, nx: 1, ny: 0, th: Math.PI / 2, fx: 0, fy: -1 };
+    s -= P.wl;
+    if (s <= P.arc) { r = s / RHO; return { x: P.cx - RHO * Math.cos(r), y: P.top + RHO - RHO * Math.sin(r), nx: Math.cos(r), ny: Math.sin(r), th: Math.PI / 2 + r, fx: Math.sin(r), fy: -Math.cos(r) }; }
+    s -= P.arc;
+    return { x: P.cx + Math.min(s, P.cl), y: P.top, nx: 0, ny: 1, th: Math.PI, fx: 1, fy: 0 };
+  }
+  function setPose() { Q = pose(clamp(walk.s, 0, PATH.len)); }
+  // the body's frame: er along the surface, ed toward it (screen y grows down, so on the floor er = (1,0), ed = (0,1))
+  function fr() { var c = Math.cos(th.x), n = Math.sin(th.x); return { rx: c, ry: n, dx: -n, dy: c }; }
+  function restC() { return { x: Q.x + Q.nx * B0, y: Q.y + Q.ny * B0 }; }
+  function atHome() { return walk.tgt === null && walk.s < 3 && Math.abs(th.x) < 0.12; }
+  // walking: speed eases in and out, the route's corners are fillets so nothing has to stop to turn
+  function stepWalk(dt) {
+    if (walk.tgt === null || held) { walk.v *= Math.max(0, 1 - dt * 8); if (Math.abs(walk.v) < 1) walk.v = 0; }
+    else {
+      var d = walk.tgt - walk.s, dist = Math.abs(d), want = Math.min(88, 14 + dist * 2.6) * (d < 0 ? -1 : 1);
+      walk.v += (want - walk.v) * Math.min(1, dt * 5);
+      if (dist < 1.2 && Math.abs(walk.v) < 14) { walk.s = walk.tgt; walk.tgt = null; walk.v = 0; var f = walk.then; walk.then = null; if (f) f(); }
+    }
+    walk.s = clamp(walk.s + walk.v * dt, 0, PATH.len); walk.ph += Math.abs(walk.v) * dt * 0.115;
+    setPose(); tick(th, Q.th, 150, 16, dt);
+  }
+  function walkTo(s, then) {
+    if (!on || reduced || held || asleep) return false;
+    walk.tgt = clamp(s, 0, PATH.len); walk.then = then || null; wake(1200); return true;
+  }
+  function goHome() { clearTimeout(tm.perch); return walkTo(0, function () { awaySince = 0; setEmo('happy', 700); }); }
+  function stroll() {
+    if (!on || reduced || !auto || held || asleep || walk.tgt !== null || !PATH) return;
+    if (!awaySince) awaySince = performance.now();
+    var P = PATH, wallEnd = P.fl + P.arc + P.wl, r = Math.random(), s = r < 0.35 ? rnd(P.fl + P.arc + 80, wallEnd) : rnd(wallEnd + P.arc + 30, P.len);
+    walkTo(s, perch);
+  }
+  function perch() {
+    if (!on) return;
+    var away = performance.now() - awaySince;
+    later('perch', function () {
+      if (!on || held) return;
+      if (away < 70000 && Math.random() < 0.5 && !asleep) { var P = PATH; walkTo(rnd(P.fl + P.arc + 40, P.len), perch); } else goHome();
+    }, rnd(5000, 13000));
   }
 
   // ---------------------------------------------------------------- the pointer
@@ -6700,12 +6762,12 @@ var Dotty = (function () {
   function lean() {
     var tg = lookTarget(), z = { x: 0, sq: 0, sh: 0, dx: 0, dy: 0, L: 0 };
     if (!tg || asleep) return z;
-    var cxr = hx, cyr = floorY - B0, dx = tg.x - cxr, dy = tg.y - cyr, L = Math.hypot(dx, dy);
+    var rc = restC(), f = fr(), dx = tg.x - rc.x, dy = tg.y - rc.y, L = Math.hypot(dx, dy);
     z.dx = dx; z.dy = dy; z.L = L;
     if (L < 6 || reduced) return z;
-    var k = Math.min(L / 120, 1);
-    z.x = dx / L * 5 * k; z.sh = dx / L * 4.5 * k;
-    z.sq = dy < 0 ? dy / L * 0.13 * k : dy / L * 0.07 * k;   // dy<0: pointer above, so taller (squash negative)
+    var k = Math.min(L / 120, 1), along = dx * f.rx + dy * f.ry, away = -(dx * f.dx + dy * f.dy);   // away > 0: the pointer is on the free side
+    z.x = along / L * 5 * k; z.sh = along / L * 4.5 * k;
+    z.sq = away > 0 ? -away / L * 0.13 * k : -away / L * 0.07 * k;   // pointer on the free side: taller (squash negative)
     return z;
   }
   function soft(dx, dy) {
@@ -6721,17 +6783,20 @@ var Dotty = (function () {
   function moodArm(m) { return m === 'cheer' ? -10 : m === 'wow' ? -7 : m === 'happy' ? -3 : m === 'sleep' ? 3 : m === 'worried' ? 1 : 0; }
 
   function step(dt) {
-    var now = performance.now(), mood = curMood(now), z = lean(), busy = false, i;
+    var now = performance.now(), mood, z, busy = false, i;
+    if (!reduced) stepWalk(dt); else { walk.s = 0; walk.tgt = null; walk.v = 0; th.x = th.v = 0; setPose(); }
+    mood = curMood(now); z = lean();
     if (reduced) { for (i = 0; i < 3; i++) jm[i].x = jm[i].v = 0; px.x = px.v = py.x = py.v = sq.x = sq.v = sh.x = sh.v = 0; jy = vjy = 0; }
     else {
       var tx, ty, k, c;
-      if (held) { var q = soft(held.x - hx, held.y - (floorY - B0)); tx = q.x; ty = q.y; k = 520; c = 28; }
+      if (held) { var rc = restC(), f = fr(), wx = held.x - rc.x, wy = held.y - rc.y, q = soft(wx * f.rx + wy * f.ry, wx * f.dx + wy * f.dy); tx = q.x; ty = q.y; k = 520; c = 28; }
       else { tx = z.x; ty = 0; var far = Math.hypot(px.x, py.x) > 28; k = far ? 190 : 170; c = far ? 8 : 15; }
       tick(px, tx, k, c, dt); tick(py, ty, k, c, dt);
       if (py.x > 0) { if (py.v > 60 && !held) impact(py.v * 0.6); py.x = 0; if (py.v > 0) py.v = 0; }
       var vx = px.v, vyt = py.v - vjy, stretch = clamp(Math.abs(vyt) / 1600, 0, 0.28);
-      tick(sq, z.sq + (asleep ? 0.12 : 0), 330, 11, dt);
-      tick(sh, z.sh - clamp(vx * 0.012, -6, 6), 300, 14, dt);
+      var gait = Math.min(1, Math.abs(walk.v) / 88), lv = (Q.fx * fr().rx + Q.fy * fr().ry) * walk.v;   // lv: walking speed along the body's own axis
+      tick(sq, z.sq + (asleep ? 0.12 : 0) + gait * 0.15 * Math.sin(walk.ph * 2), 330, 11, dt);
+      tick(sh, z.sh - clamp(vx * 0.012, -6, 6) - clamp(lv * 0.035, -3.5, 3.5), 300, 14, dt);
       sq.s = stretch;
       var JK = [380, 620, 900], JC = [5, 6, 7];
       for (i = 0; i < 3; i++) tick(jm[i], 0, JK[i], JC[i], dt);
@@ -6743,15 +6808,15 @@ var Dotty = (function () {
     // arms: lag behind the body, rise when it is glad, wave when it wiggles
     var base = moodArm(mood), wig = now < wiggleUntil ? Math.sin(now / 60) * 4 : 0, arm = reduced ? 0 : 1;
     for (i = 0; i < 2; i++) {
-      tick(armY[i], arm * (base + (i ? -wig : wig) + clamp((py.v - vjy) * 0.012, -6, 6)), 260, 9, dt);
+      tick(armY[i], arm * (base + (i ? -wig : wig) + clamp((py.v - vjy) * 0.012, -6, 6) + Math.min(1, Math.abs(walk.v) / 88) * 3.2 * Math.sin(walk.ph + (i ? Math.PI : 0))), 260, 9, dt);
       tick(armX[i], arm * ((i ? 1 : -1) * (mood === 'cheer' ? 1.5 : 0) - px.v * 0.006), 240, 12, dt);
     }
     // the mass: droplets that are away are not in the body
     tick(ms, 1 - 0.06 * sats.length, 220, 16, dt);
     stepSats(dt);
     col = mix(col, redUntil > now ? mix(target(), [225, 60, 56], 0.5) : target(), Math.min(1, dt * 7));
-    var all = [px, py, sq, sh, jm[0], jm[1], jm[2], armY[0], armY[1], armX[0], armX[1], ms];
-    busy = held || jy > 0 || vjy > 0 || sats.length > 0;
+    var all = [px, py, sq, sh, jm[0], jm[1], jm[2], armY[0], armY[1], armX[0], armX[1], ms, th];
+    busy = held || jy > 0 || vjy > 0 || sats.length > 0 || walk.tgt !== null || walk.v !== 0;
     for (i = 0; i < all.length && !busy; i++) if (Math.abs(all[i].x - (all[i].t || 0)) > 0.04 || Math.abs(all[i].v) > 0.5) busy = true;
     if (!busy) { var dc = redUntil > now ? mix(target(), [225, 60, 56], 0.5) : target(); if (Math.abs(dc[0] - col[0]) + Math.abs(dc[1] - col[1]) + Math.abs(dc[2] - col[2]) > 3) busy = true; }
     return busy;
@@ -6759,7 +6824,7 @@ var Dotty = (function () {
 
   // ---------------------------------------------------------------- droplets (the splash)
   function splash(n, o) {
-    o = o || {}; if (reduced || held || sats.length) return; n = n || 6;
+    o = o || {}; if (reduced || held || sats.length || !atHome()) return; n = n || 6;
     var c = bodyC(), h0 = rnd(0, 360);
     for (var i = 0; i < n; i++) {
       var a = -Math.PI / 2 + (i / (n - 1) - 0.5) * 2.4 + rnd(-0.15, 0.15), v = rnd(o.v0 || 420, o.v1 || 760);
@@ -6793,9 +6858,11 @@ var Dotty = (function () {
     tm.idle = 0; if (!on) return; schedule();
     if (document.hidden || held || asleep || sats.length) return;
     var idle = performance.now() - lastInput;
-    if (idle > 70000) { asleep = true; emo = ''; wake(400); return; }
+    if (idle > 70000) { if (!atHome()) { goHome(); return; } asleep = true; emo = ''; wake(400); return; }   // it goes home to sleep
+    if (walk.tgt !== null) return;
     var r = Math.random();
     if (performance.now() - lookAt < 5000 || hover) { if (r < 0.5) blink(); return; }   // it is watching the pointer: no wandering looks or antics
+    if (atHome() && auto && !reduced && Math.random() < 0.09) { stroll(); return; }
     if (r < 0.38) blink();
     else if (r < 0.54) glanceAround();
     else if (r < 0.64) hop(rnd(380, 470));
@@ -6903,7 +6970,8 @@ var Dotty = (function () {
   }
   function bodyC() {
     var m = ms.x, sy = clamp(1 - 0.34 * (sq.x - (sq.s || 0)), 0.5, 1.55), b = B0 * sy * m;
-    return { x: hx + px.x, y: floorY - jy + py.x - b, a: A0 * m * clamp(1 / Math.sqrt(sy), 0.8, 1.35), b: b };
+    var f = fr(), o = -jy + py.x - b;
+    return { x: Q.x + f.rx * px.x + f.dx * o, y: Q.y + f.ry * px.x + f.dy * o, a: A0 * m * clamp(1 / Math.sqrt(sy), 0.8, 1.35), b: b };
   }
 
   // distance fields -------------------------------------------------
@@ -6911,22 +6979,25 @@ var Dotty = (function () {
   function smin(a, b, k) { var h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
   var B = null;   // the shapes of this frame
   function F(x, y) {
+    var wx = x, wy = y, ux = x - B.cx, uy = y - B.cy;
+    x = B.cx + ux * B.rx + uy * B.ry; y = B.cy + ux * B.dx + uy * B.dy;   // into the body's own frame
     var t = clamp((B.cy - y) / B.b, -1, 1), dx = x - B.sh * t - B.cx, dy = y - B.cy;
     var qx = Math.abs(dx) - B.a + B.rc, qy = Math.abs(dy) - B.b + B.rc;
     var d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - B.rc;
-    var th = Math.atan2(dy / B.b, dx / B.a);
-    d -= B.m0 * Math.cos(2 * th + 0.6) + B.m1 * Math.cos(3 * th + 1.9) + B.m2 * Math.cos(4 * th + 0.3);
+    var th_ = Math.atan2(dy / B.b, dx / B.a);
+    d -= B.m0 * Math.cos(2 * th_ + 0.6) + B.m1 * Math.cos(3 * th_ + 1.9) + B.m2 * Math.cos(4 * th_ + 0.3);
     if (B.nh > 0.3) d = Math.max(d, -sdBox(x - B.cx, y - (B.cy + B.b), B.nw, B.nh));
     var i, a;
     for (i = 0; i < 2; i++) { a = B.arm[i]; d = smin(d, Math.hypot(x - a.x, y - a.y) - a.r, 5); }
     if (B.sb > 0.02) {
-      var bx = (x - hx) / (B.bw), by = (y - (floorY - 5 * B.m)) / (6 * B.m * B.sb + 0.1);
+      var ox = wx - B.ax, oy = wy - B.ay, u = ox * B.rx + oy * B.ry, w = ox * B.dx + oy * B.dy;
+      var bx = u / B.bw, by = (w + 5 * B.m) / (6 * B.m * B.sb + 0.1);
       d = smin(d, (Math.hypot(bx, by) - 1) * Math.min(B.bw, 6 * B.m * B.sb + 0.1), 6);
-      var ax = hx, ay = floorY - 8 * B.m, ex = B.cx - ax, ey = (B.cy + B.b * 0.4) - ay, h = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey + 1e-6), 0, 1);
+      var sx0 = B.ax + B.nx * 8 * B.m, sy0 = B.ay + B.ny * 8 * B.m, ex = (B.cx + B.dx * B.b * 0.4) - sx0, ey = (B.cy + B.dy * B.b * 0.4) - sy0, h = clamp(((wx - sx0) * ex + (wy - sy0) * ey) / (ex * ex + ey * ey + 1e-6), 0, 1);
       var rn = B.rn * (1 - 0.45 * h);
-      d = smin(d, Math.hypot(x - ax - ex * h, y - ay - ey * h) - rn, 8);
+      d = smin(d, Math.hypot(wx - sx0 - ex * h, wy - sy0 - ey * h) - rn, 8);
     }
-    for (i = 0; i < sats.length; i++) { var s = sats[i]; d = smin(d, Math.hypot(x - s.x, y - s.y) - s.r, 7); }
+    for (i = 0; i < sats.length; i++) { var s = sats[i]; d = smin(d, Math.hypot(wx - s.x, wy - s.y) - s.r, 7); }
     return d;
   }
   function satNear(x, y) {
@@ -6942,6 +7013,7 @@ var Dotty = (function () {
     var ink = pack(INK), wh = pack([255, 255, 255]), pink = pack([255, 92, 140]);
     var z = lean(), lx = 0, ly = 0;
     if (z.L > 6 && mood !== 'sleep') { lx = Math.abs(z.dx / z.L) > 0.3 ? (z.dx > 0 ? 1 : -1) : 0; ly = Math.abs(z.dy / z.L) > 0.4 ? (z.dy > 0 ? 1 : -1) : 0; }
+    else if (Math.abs(walk.v) > 10 && mood !== 'sleep') { var sg = walk.v > 0 ? 1 : -1; lx = Math.abs(Q.fx) > 0.5 ? (Q.fx * sg > 0 ? 1 : -1) : 0; ly = Math.abs(Q.fy) > 0.5 ? (Q.fy * sg > 0 ? 1 : -1) : 0; }
     if (mood === 'worried' || mood === 'ouch') { lx = 0; ly = 0; }
     var fx = Math.round((B.cx + B.sh * 0.45) / CELL + lx * 1.1), fy = Math.round((B.cy - B.b * 0.16) / CELL + ly * 0.9), sp_ = B.a > 16 ? 2 : 1;
     var blink_ = now < blinkUntil && (mood === 'n' || mood === 'wide' || mood === 'happy'), ey = fy - 1;
@@ -6971,11 +7043,11 @@ var Dotty = (function () {
     else if (mood === 'dizzy') { put(fx - 2, my, ink); put(fx - 1, my + 1, ink); put(fx, my, ink); put(fx + 1, my + 1, ink); }
     else if (mood === 'love') { put(fx - 2, my, ink); rect(fx - 1, my + 1, 2, 1, ink); put(fx + 1, my, ink); }
     // marks beside the head
-    var bx = Math.round((B.cx + B.a * 0.85) / CELL), by = Math.round((B.cy - B.b + 2) / CELL);
+    var mx = Math.max(B.a, B.b), bx = Math.round((B.cx + mx * 0.85) / CELL), by = Math.round((B.cy - mx + 2) / CELL);
     if (mood === 'wow') { var c1 = pack([250, 170, 20]); rect(bx, by - 3, 1, 3, c1); put(bx, by + 1, c1); }
     if (mood === 'worried') {
       var c2 = pack([238, 70, 52]); rect(bx, by - 3, 1, 3, c2); put(bx, by + 1, c2);
-      var sc = pack([120, 190, 255]); rect(Math.round((B.cx - B.a * 0.95) / CELL), Math.round((B.cy - B.b * 0.5) / CELL), 1, 2, sc); put(Math.round((B.cx - B.a * 0.95) / CELL) - 0, Math.round((B.cy - B.b * 0.5) / CELL) + 2, sc);
+      var sc = pack([120, 190, 255]); rect(Math.round((B.cx - mx * 0.95) / CELL), Math.round((B.cy - mx * 0.5) / CELL), 1, 2, sc); put(Math.round((B.cx - mx * 0.95) / CELL), Math.round((B.cy - mx * 0.5) / CELL) + 2, sc);
     }
     if (mood === 'sleep') {
       var zc = pack(mix(col, [255, 255, 255], 0.2));
@@ -6989,14 +7061,14 @@ var Dotty = (function () {
     if (!cv) return;
     var now = performance.now(), mood = curMood(now), m = ms.x;
     var sqe = sq.x - (sq.s || 0), sy = clamp(1 - 0.34 * sqe, 0.5, 1.55), sx = clamp(1 / Math.sqrt(sy), 0.8, 1.35);
-    var a = A0 * sx * m, b = B0 * sy * m, cxw = hx + px.x, cyw = floorY - jy + py.x - b, rc = Math.max(1.5, Math.min(a, b) * 0.58);
+    var a = A0 * sx * m, b = B0 * sy * m, f_ = fr(), o_ = -jy + py.x - b, cxw = Q.x + f_.rx * px.x + f_.dx * o_, cyw = Q.y + f_.ry * px.x + f_.dy * o_, rc = Math.max(1.5, Math.min(a, b) * 0.58);
     var dist = Math.hypot(px.x, py.x), sb = clamp((dist - 5) / 30, 0, 1);
     var armR = 4.4 * m, shr = sh.x;
-    B = { cx: cxw, cy: cyw, a: a, b: b, rc: rc, sh: shr, m0: jm[0].x * m, m1: jm[1].x * m, m2: jm[2].x * m, m: m,
+    B = { cx: cxw, cy: cyw, a: a, b: b, rc: rc, sh: shr, rx: f_.rx, ry: f_.ry, dx: f_.dx, dy: f_.dy, ax: Q.x, ay: Q.y, nx: Q.nx, ny: Q.ny, m0: jm[0].x * m, m1: jm[1].x * m, m2: jm[2].x * m, m: m,
           nw: 3.4 * m, nh: 2.7 * m * clamp((sy - 0.72) / 0.28, 0, 1), sb: sb, bw: Math.max(1, A0 * 0.95 * m * sb), rn: Math.max(0.5, a * 0.6 * (1 - clamp(dist / 320, 0, 0.7)) * sb),
           arm: [{ x: cxw - a - 1.4 + armX[0].x, y: cyw + 2 + armY[0].x, r: armR }, { x: cxw + a + 1.4 + armX[1].x, y: cyw + 2 + armY[1].x, r: armR }] };
     // extent of everything painted
-    var x0 = Math.min(cxw - a - 18, hx - A0 * 1.1 * m), x1 = Math.max(cxw + a + 22, hx + A0 * 1.1 * m), y0 = Math.min(cyw - b - 26, floorY - 12), y1 = floorY + 6, i;
+    var R = Math.max(a, b) + 24, x0 = Math.min(cxw - R, Q.x - 28), x1 = Math.max(cxw + R, Q.x + 28), y0 = Math.min(cyw - R - 6, Q.y - 28), y1 = Math.max(cyw + R, Q.y + 10), i;
     for (i = 0; i < sats.length; i++) { x0 = Math.min(x0, sats[i].x - sats[i].r - 8); x1 = Math.max(x1, sats[i].x + sats[i].r + 8); y0 = Math.min(y0, sats[i].y - sats[i].r - 8); }
     gi0 = Math.floor(x0 / CELL); gj0 = Math.floor(y0 / CELL);
     var W = Math.ceil((x1 - gi0 * CELL) / CELL), H = Math.ceil((y1 - gj0 * CELL) / CELL);
@@ -7005,8 +7077,8 @@ var Dotty = (function () {
     cv.style.transform = 'translate(' + gi0 * CELL + 'px,' + gj0 * CELL + 'px)';
     var cBase = pack(col), cLight = pack(mix(col, [255, 255, 255], 0.3)), cDark = pack(mix(col, [0, 0, 0], 0.2)), e = CELL * 0.8, j;
     // shadow on the floor
-    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = hx + px.x * 0.6;
-    for (j = 0; j < H; j++) {
+    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = Q.th < 0.05 && Math.abs(th.x) < 0.3;
+    for (j = 0; onFloor && j < H; j++) {
       var wy = (gj0 + j + 0.5) * CELL; if (wy < floorY - 0.5 || wy > floorY + CELL * 1.6) continue;
       var half = sw * Math.sqrt(Math.max(0, 1 - Math.pow((wy - floorY) / (CELL * 1.6), 2)));
       for (i = 0; i < W; i++) { var wx0 = (gi0 + i + 0.5) * CELL; if (Math.abs(wx0 - scx) < half) u32[j * W + i] = sc; }
@@ -7021,14 +7093,14 @@ var Dotty = (function () {
           var lt = -(nx * 0.55 + ny * 0.83), dk = nx * 0.35 + ny * 0.94;
           if (depth < CELL * 1.2 && lt > 0.62) c = cLight; else if (dk > 0.6) c = cDark;
         }
-        if (wy2 > B.cy + B.b - CELL * 1.2 && Math.abs(wx - B.cx) < B.a + 2 && c === cBase) c = cDark;
+        var ux2 = wx - B.cx, uy2 = wy2 - B.cy; if (uy2 * B.dy + ux2 * B.dx > B.b - CELL * 1.2 && Math.abs(ux2 * B.rx + uy2 * B.ry) < B.a + 2 && c === cBase) c = cDark;
         if (sats.length) { var sc2 = satNear(wx, wy2); if (sc2) c = pack(sc2); }
         u32[j * W + i] = c;
       }
     }
     face(mood, now);
     cx.putImageData(img, 0, 0);
-    if (hit) { var hw = Math.round(a * 2 + 10), hh = Math.round(b * 2 + 6); hit.style.width = hw + 'px'; hit.style.height = hh + 'px'; hit.style.transform = 'translate(' + Math.round(cxw - hw / 2) + 'px,' + Math.round(cyw - hh / 2 + 2) + 'px)'; }
+    if (hit) { var hw = Math.round(2 * (Math.abs(f_.rx) * a + Math.abs(f_.dx) * b) + 10), hh = Math.round(2 * (Math.abs(f_.ry) * a + Math.abs(f_.dy) * b) + 6); hit.style.width = hw + 'px'; hit.style.height = hh + 'px'; hit.style.transform = 'translate(' + Math.round(cxw - hw / 2) + 'px,' + Math.round(cyw - hh / 2 + 2) + 'px)'; }
   }
 
   // ---------------------------------------------------------------- pointer on Dotty
@@ -7102,7 +7174,7 @@ var Dotty = (function () {
     cv = document.createElement('canvas'); cv.className = 'dotty-cv'; cv.setAttribute('aria-hidden', 'true'); cv.setAttribute('data-dotty', '1');
     document.body.appendChild(cv); document.body.classList.add('dotty-on'); cx = cv.getContext('2d'); img = null; cw = ch = 0; mkHit();
     px = sp(); py = sp(); sq = sp(); sh = sp(); jm = [sp(), sp(), sp()]; armY = [sp(), sp()]; armX = [sp(), sp()]; ms = sp(); ms.x = reduced ? 1 : 0.05;
-    jy = vjy = 0; sats = []; held = null; hover = false; asleep = false; emo = ''; look = null; glance = null; lastInput = performance.now();
+    jy = vjy = 0; sats = []; held = null; hover = false; asleep = false; walk = { s: 0, tgt: null, v: 0, ph: 0, then: null }; th = sp(); awaySince = 0; setPose(); emo = ''; look = null; glance = null; lastInput = performance.now();
     addL(window, 'pointermove', function (e) { setLook(e.clientX, e.clientY); }, { passive: true });
     addL(window, 'pointerdown', function () { input(); }, { passive: true, capture: true });
     addL(window, 'keydown', function () { input(); }, { passive: true });
@@ -7128,7 +7200,7 @@ var Dotty = (function () {
     var c = bodyC(), now = performance.now(), z = lean();
     return { on: on, running: !!raf, x: c.x, y: c.y, a: c.a, b: c.b, home: { x: hx, y: floorY }, off: Math.hypot(px.x, py.x), jy: jy, sats: sats.length, asleep: asleep, held: !!held,
              hits: hit ? 1 : 0, glancing: !!(glance && now < glance.until), emo: emo && now < emoUntil ? emo : '', mood: on ? curMood(now) : '', lean: { x: px.x, sh: sh.x },
-             look: { x: z.dx, y: z.dy }, col: col.slice(0, 3).map(Math.round), sq: sq.x, mass: ms.x };
+             look: { x: z.dx, y: z.dy }, walking: walk.tgt !== null || Math.abs(walk.v) > 1, s: walk.s, len: PATH ? PATH.len : 0, theta: th.x, anchor: { x: Q.x, y: Q.y }, away: on ? !atHome() : false, col: col.slice(0, 3).map(Math.round), sq: sq.x, mass: ms.x };
   }
   function init() {
     try { if (localStorage.getItem(KEY) === '1') setTimeout(function () { set(true, true); }, 900); } catch (e) {}
@@ -7136,7 +7208,7 @@ var Dotty = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
     set: set, isOn: function () { return on; }, state: state, react: react, burst: function () { splash(7, { party: true, v0: 480, v1: 860 }); },
-    _t: { step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, poke: function () { lastPoke = 0; setEmo('ouch', 460); jiggle(1.2); }, setLook: setLook, body: bodyC, frames: frames }
+    _t: { auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, path: function () { return PATH; }, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, poke: function () { lastPoke = 0; setEmo('ouch', 460); jiggle(1.2); }, setLook: setLook, body: bodyC, frames: frames }
   };
 })();
 /* dotty-kit-js:end */

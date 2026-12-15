@@ -14,6 +14,7 @@
 // D11 what an open app says: a toast inside the app's frame is read from outside (good / bad), a tick cheers, a key in a field makes it look at the field
 // D12 reduced motion: the face still changes, but nothing hops, nothing splashes and the body does not move
 // D13 faces: hovering makes it fond, silence makes it sleep, any input wakes it
+// D14 the walk: up the left edge, under the banner and home again; the body turns with the surface, stays in the window, the face stays upright, and a perch costs nothing
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -42,7 +43,7 @@ check('D1 the Settings switch is there and unticked', await page.evaluate(() => 
 await page.evaluate(() => closeSettings());
 
 // D2
-await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1500);
+await page.evaluate(() => { Dotty.set(true); Dotty._t.auto(false); }); await page.waitForTimeout(1500);   // no walks of its own while the others are measured
 let s = await S();
 check('D2 one body, one canvas, one hit area', s.on && s.hits === 1 && await page.evaluate(() => document.querySelectorAll('.dotty-cv').length === 1 && document.querySelectorAll('.dotty-hit').length === 1), s);
 check('D2 it is in the bottom-left corner, feet on the floor line', Math.abs(s.x - 38) < 1 && Math.abs(s.y + s.b - 790) < 1.5 && s.home.y === 790, [s.x, s.y, s.b, s.home]);
@@ -152,6 +153,32 @@ await page.mouse.move(640, 320); await page.waitForTimeout(300);
 check('D13 any input wakes it', !(await S()).asleep, await S());
 await page.waitForTimeout(2600); await calm();
 
+// D14
+await calm();
+const PA = await page.evaluate(() => Dotty._t.path());
+const settle = async () => { for (let i = 0; i < 90; i++) { const q = await S(); if (!q.walking) return q; await page.waitForTimeout(250); } return S(); };
+const ink = () => page.evaluate(() => { const c = document.querySelector('.dotty-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && d[i] < 70 && d[i + 1] < 60 && d[i + 2] < 60) n++; return n; });
+await page.evaluate(([s]) => Dotty._t.walkTo(s), [PA.fl + PA.arc + PA.wl * 0.5]);
+await page.waitForTimeout(700); s = await S();
+check('D14 it walks: the loop runs and it moves along the route', s.walking && s.running && s.s > 5 && s.away, s);
+s = await settle(); await page.waitForTimeout(900); s = await S();
+check('D14 on the left edge the body is turned to the wall and inside the window', Math.abs(s.theta - Math.PI / 2) < 0.12 && Math.abs(s.anchor.x - 14) < 1 && s.x > 14 && s.x < 50, s);
+check('D14 the face is still drawn upright (dark eye pixels on the canvas)', (await ink()) >= 8, await ink());
+check('D14 perched, the loop stops', await stopped());
+await page.evaluate(([s]) => Dotty._t.walkTo(s), [PA.fl + 2 * PA.arc + PA.wl + 260]);
+s = await settle(); await page.waitForTimeout(900); s = await S();
+check('D14 under the banner it hangs from the ceiling line, belly up', Math.abs(s.theta - Math.PI) < 0.12 && Math.abs(s.anchor.y - PA.top) < 1 && s.y > PA.top && s.y < PA.top + 30, [s.theta, s.anchor, s.y, PA.top]);
+check('D14 and the face is still drawn there', (await ink()) >= 8);
+await page.evaluate(() => Dotty._t.goHome());
+s = await settle(); await page.waitForTimeout(1200); s = await S();
+check('D14 it goes home: on the floor, in the corner, upright', !s.away && Math.abs(s.theta) < 0.06 && Math.abs(s.anchor.x - 38) < 1.5 && Math.abs(s.anchor.y - 790) < 1, s);
+check('D14 and the loop stops', await stopped());
+await page.evaluate(() => { Dotty._t.auto(true); Dotty._t.stroll(); }); await page.waitForTimeout(500);
+check('D14 a stroll of its own starts from home', (await S()).walking);
+await page.evaluate(() => { Dotty._t.auto(false); Dotty._t.goHome(); }); await settle(); await page.waitForTimeout(1200);
+check('D14 and it comes back', !(await S()).away, await S());
+await page.waitForTimeout(1500); await calm();
+
 // D8
 await page.evaluate(() => Dotty.set(false));
 check('D8 off removes everything', await page.evaluate(() => !document.querySelector('.dotty-cv') && !document.querySelector('.dotty-hit') && !document.body.classList.contains('dotty-on') && !Dotty.isOn() && !Dotty.state().running));
@@ -167,13 +194,13 @@ const bad = await page.evaluate(async () => {
   const out = [], rnd = (a, b) => a + Math.random() * (b - a);
   for (let i = 0; i < 160; i++) {
     const r = Math.random();
-    if (r < 0.25) Dotty._t.hop(rnd(300, 600)); else if (r < 0.4) Dotty._t.splash(7, { party: true }); else if (r < 0.55) Dotty._t.poke();
+    if (r < 0.1) { const P = Dotty._t.path(); Dotty._t.walkTo(rnd(0, P.len)); } else if (r < 0.25) Dotty._t.hop(rnd(300, 600)); else if (r < 0.4) Dotty._t.splash(7, { party: true }); else if (r < 0.55) Dotty._t.poke();
     else if (r < 0.75) Dotty._t.setLook(rnd(-50, 1400), rnd(-50, 900)); else if (r < 0.85) Dotty.react(['good', 'bad', 'done', 'tick', 'app'][Math.floor(rnd(0, 5))]);
     for (let k = 0; k < 3; k++) Dotty._t.step(1 / 60, 8);
     const q = Dotty.state(), vw = innerWidth, vh = innerHeight;
     const nums = [q.x, q.y, q.a, q.b, q.jy, q.off, q.sq, q.mass].concat(q.col);
     if (nums.some(v => !Number.isFinite(v))) out.push(['NaN', i, nums]);
-    else if (q.x < -2 || q.x > vw + 2 || q.y > vh + 2 || q.y + q.b > vh + 2) out.push(['outside', i, q.x, q.y, q.b]);
+    else if (q.x < -2 || q.x > vw + 2 || q.y > vh + 2 || q.y < -2) out.push(['outside', i, q.x, q.y, q.b]);
   }
   return out;
 });
@@ -193,9 +220,9 @@ await page.waitForTimeout(2400);
 const rm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 await rm.goto('file://' + SHELL, { waitUntil: 'load' }); await rm.waitForTimeout(600);
 await rm.evaluate(() => Dotty.set(true)); await rm.waitForTimeout(1200);
-await rm.evaluate(() => { Dotty.react('done'); Dotty._t.hop(500); Dotty._t.splash(6); Dotty._t.setLook(900, 100); }); await rm.waitForTimeout(500);
+await rm.evaluate(() => { Dotty.react('done'); Dotty._t.hop(500); Dotty._t.splash(6); Dotty._t.setLook(900, 100); Dotty._t.stroll(); Dotty._t.walkTo(600); }); await rm.waitForTimeout(500);
 const rs = await rm.evaluate(() => Dotty.state());
-check('D12 reduced motion: it cheers, but does not hop, splash or lean', rs.sats === 0 && rs.jy === 0 && rs.off === 0 && Math.abs(rs.lean.x) < 0.01 && rs.emo === 'cheer', rs);
+check('D12 reduced motion: it cheers, but does not hop, splash, lean or walk', rs.sats === 0 && rs.jy === 0 && rs.off === 0 && !rs.walking && rs.s === 0 && Math.abs(rs.lean.x) < 0.01 && rs.emo === 'cheer', rs);
 
 await browser.close();
 console.log(findings.length ? '\n' + findings.length + ' finding(s), ' + passed + ' passed' : 'dotty: ' + passed + ' checks passed');
