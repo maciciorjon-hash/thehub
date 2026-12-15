@@ -2401,6 +2401,7 @@ function openCells(tab, item, context){
 }
 
 function openApp(id, tab, item, context) {
+  try{ if(window.Dotty) Dotty.react('app'); }catch(e){}
   // The unlock words are a discovery gimmick and deliberately do not gate anything here.
   // ADMIN_ONLY_APPS is a different thing: it is the only real access control the shell has,
   // and it used to live solely in the card renderer — so #labbook opened Labbook for anyone.
@@ -4688,6 +4689,7 @@ function hubToast(msg, kind){
   t.setAttribute('role', kind === 'err' ? 'alert' : 'status');
   t.textContent = msg;
   t.className = (kind === 'err') ? 'err on' : 'on';
+  try{ if(window.Dotty) Dotty.react(kind === 'err' ? 'bad' : 'good', { rect: t.getBoundingClientRect() }); }catch(e){}
   clearTimeout(_hubToastT);
   // An error is read, not glanced at, so it stays up longer than a confirmation.
   _hubToastT = setTimeout(function(){ t.classList.remove('on'); }, kind === 'err' ? 5200 : 3000);
@@ -6621,7 +6623,7 @@ var Dotty = (function () {
   var dirty = [], drops = [], plats = [], pmap = new Map(), floor = { top: 0, left: -1e9, right: 1e9, ok: true, floor: true };
   var held = null, look = null, lookAt = 0, glance = null, lastInput = 0, asleep = false, emo = '', emoUntil = 0, blinkUntil = 0;
   var runUntil = 0, raf = 0, last = 0, idleTm = 0, supTm = 0, scanAt = 0, palIdx = 0, lock = false, home = [14, 147, 132], uid = 1;
-  var hits = new Map(), listeners = [], docs = [], mo = null, lastPoke = 0;
+  var hits = new Map(), listeners = [], docs = [], mo = null, lastPoke = 0, watchers = [], lastReact = -1e9, lastBig = -1e9, lastType = -1e9, lastTick = -1e9, seenText = {};
   var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -6684,7 +6686,7 @@ var Dotty = (function () {
     big.rb = a.rb || b.rb; big.g = a.g && b.g ? big.g : false; if (!big.g) big.pl = null;
     big.stv += 5; big.age = Math.max(big.age, 0.4); big.mag = false;
     drops.splice(drops.indexOf(sm), 1); dropHit(sm);
-    if (drops.length === 1) setEmo('happy', 900);
+    if (drops.length === 1 && !(emo && performance.now() < emoUntil)) setEmo('happy', 900);
   }
   function merges() {
     var again = true;
@@ -6863,6 +6865,7 @@ var Dotty = (function () {
     function mv(e) { var r = fr.getBoundingClientRect(); setLook(e.clientX + r.left, e.clientY + r.top); }
     function dn() { poke_input(); }
     function sc() { wake(500); scanAt = 0; }
+    watch(doc, fr);
     doc.addEventListener('pointermove', mv, { passive: true }); doc.addEventListener('pointerdown', dn, { passive: true, capture: true });
     doc.addEventListener('scroll', sc, { passive: true, capture: true });
     listeners.push([doc, 'pointermove', mv, { passive: true }], [doc, 'pointerdown', dn, { passive: true, capture: true }], [doc, 'scroll', sc, { passive: true, capture: true }]);
@@ -6957,24 +6960,32 @@ var Dotty = (function () {
     var ex = Math.round(rc * 0.40), ey = Math.round(cyc - rc * 0.12 * vs), lx = 0, ly = 0, tg = lookTarget();
     if (tg && mode !== 'sleep') { var dx = tg.x - d.x, dy = tg.y - d.y, L = Math.hypot(dx, dy); if (L > 6) { lx = clamp(Math.round(dx / L * 1.4), -1, 1); ly = clamp(Math.round(dy / L * 1.2), -1, 1); } }
     var blink = now < blinkUntil, ew = 2, eh = 3;
-    if (mode === 'air') eh = 4; if (mode === 'ouch' || mode === 'yawn' || mode === 'sleep' || blink) eh = 1;
+    if (mode === 'air' || mode === 'wow') eh = 4; if (mode === 'ouch' || mode === 'yawn' || mode === 'sleep' || blink) eh = 1;
     if (vs < 0.7) eh = Math.min(eh, 2);
     var cxi = Math.round(cxc), top = ey - 1 + ly;
     if (mode === 'sleep') ly = 1;
     for (var s = -1; s <= 1; s += 2) {
       var x0 = cxi + s * ex + (s < 0 ? -1 : 0) + lx, y0 = Math.round(cyc - rc * 0.12 * vs) - 1 + ly;
-      rect(x0, y0, ew, eh, ink);
-      if (eh >= 3) px(x0, y0, wh);
+      if (mode === 'cheer' && !blink) { px(x0, y0 + 1, ink); px(x0 + 1, y0, ink); px(x0 + 2, y0 + 1, ink); }
+      else { rect(x0, y0, ew, eh, ink); if (eh >= 3) px(x0, y0, wh); }
+      if (mode === 'worried') { px(x0 + (s < 0 ? 1 : 0), y0 - 2, ink); px(x0 + (s < 0 ? 0 : 1), y0 - 1, ink); }
       if (mode === 'angry') { px(x0 + (s < 0 ? 0 : 1), y0 - 2, ink); px(x0 + (s < 0 ? 1 : 0), y0 - 1, ink); }
       if (mode === 'happy') { px(x0 - (s < 0 ? 1 : -2), y0 + eh, pink); }
     }
     var my = Math.round(cyc + rc * 0.34 * vs) + ly;
     if (vs < 0.7) return;
-    if (mode === 'ouch' || mode === 'air') { rect(cxi - 1, my, 2, 2, ink); }
+    if (mode === 'ouch' || mode === 'air' || mode === 'wow') { rect(cxi - 1, my, 2, 2, ink); }
+    else if (mode === 'cheer') { rect(cxi - 2, my, 5, 1, ink); rect(cxi - 1, my + 1, 3, 1, ink); }
+    else if (mode === 'worried') { px(cxi - 2, my + 1, ink); rect(cxi - 1, my, 2, 1, ink); px(cxi + 1, my + 1, ink); }
     else if (mode === 'yawn') { rect(cxi - 1, my - 1, 3, 3, ink); }
     else if (mode === 'angry') { rect(cxi - 1, my + 1, 3, 1, ink); }
     else if (mode === 'sleep') { rect(cxi - 1, my + 1, 2, 1, ink); }
     else { px(cxi - 2, my, ink); px(cxi - 1, my + 1, ink); px(cxi, my + 1, ink); px(cxi + 1, my, ink); }
+    if (mode === 'worried' || mode === 'wow') {
+      var bx = Math.round(cxc + rc * 0.95), by = Math.round(cyc - rc * 1.45), bc = pack(mode === 'worried' ? [238, 70, 52] : [250, 170, 20]);
+      rect(bx, by, 1, 3, bc); px(bx, by + 4, bc);
+      dirty.push({ x0: clamp(bx - 1, 1, cw - 2), x1: clamp(bx + 2, 1, cw - 2), y0: clamp(by - 1, 1, ch - 2), y1: clamp(by + 5, 1, ch - 2) });
+    }
     if (mode === 'sleep') {
       var zx = Math.round(cxc + rc * 0.9), zy = Math.round(cyc - rc * 1.4), zc = pack(mix(d.col, [255, 255, 255], 0.2));
       rect(zx, zy, 3, 1, zc); px(zx + 1, zy + 1, zc); rect(zx, zy + 2, 3, 1, zc);
@@ -7089,6 +7100,81 @@ var Dotty = (function () {
     var A = area(d), a = A * 0.08; d.r = Math.sqrt((A - a) / Math.PI); d.stv += 4;
     var p = mk(d.x, d.y - d.r, Math.sqrt(a / Math.PI), d.col); p.tc = d.tc.slice(); p.vy = -900; p.vx = rnd(-140, 140); p.age = 0.1; wake(3000);
   }
+  // ---------------------------------------------------------------- reactions to the apps
+  // What the apps say (their toasts), what is ticked and where the keyboard is, read from the outside: no app was changed.
+  // The words of a toast are only sorted into good / bad / done here; nothing is stored or sent.
+  var BAD = /\b(could not|couldn'?t|can'?t|cannot|failed|failure|error|not saved|invalid|no longer|unable|denied|lost|missing|wrong|not found)\b/i;
+  var DONE = /\b(finished|completed?|exported|backed up|published|all done|submitted|restored)\b/i;
+  var GOOD = /\b(saved|copied|added|created|synced|sent|done|updated|loaded|imported|deleted|removed|renamed|ticked|ready)\b/i;
+  function lookAtRect(r, fr) {
+    var o = fr ? fr.getBoundingClientRect() : { left: 0, top: 0 };
+    glance = { x: r.left + o.left + r.width / 2, y: r.top + o.top + r.height / 2, until: performance.now() + 1800 }; wake(1900);
+  }
+  function hopSmall(d, v) { if (!d || reduced || drops.length !== 1 || !d.g) return; d.g = false; d.pl = null; d.vy = -v; d.st = 1.35; d.stv = 0; wake(1500); }
+  function react(kind, info) {
+    if (!on || held) return;
+    var now = performance.now(), d = biggest(); if (!d) return;
+    if (kind !== 'bad' && now - lastReact < 1200) return;
+    lastReact = now;
+    if (asleep) { asleep = false; emo = ''; }
+    if (info && info.rect) lookAtRect(info.rect, info.frame);
+    if (kind === 'bad') {
+      setEmo('worried', 2200); d.st = 0.72; d.stv = 0; d.tc = mix(d.tc, [220, 60, 60], 0.45); d.rb = true; hopSmall(d, 320);
+    } else if (kind === 'done') {
+      setEmo('cheer', 1600);
+      if (!reduced && drops.length === 1 && now - lastBig > 8000) { lastBig = now; burst(d, 5, { party: true, v0: 260, v1: 520, up: true }); } else hopSmall(d, 620);
+    } else if (kind === 'good') { setEmo('cheer', 1100); hopSmall(d, 560); }
+    else if (kind === 'tick') { setEmo('cheer', 600); hopSmall(d, 380); }
+    else if (kind === 'app') { setEmo('wow', 900); hopSmall(d, 480); }
+  }
+  function onToast(el, fr) {
+    var txt = (el.textContent || '').trim().slice(0, 240); if (!txt) return;
+    var r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return;
+    var now = performance.now(); if (seenText[txt] && now - seenText[txt] < 3500) return;
+    seenText[txt] = now;
+    var cls = String(el.className || '') + ' ' + (el.getAttribute('role') || ''), bad = /\b(err|error|fail|warn|danger|alert)/i.test(cls) || BAD.test(txt);
+    var kind = bad ? 'bad' : DONE.test(txt) ? 'done' : GOOD.test(txt) ? 'good' : '';
+    if (kind) react(kind, { rect: r, frame: fr }); else if (lookAtRect) lookAtRect(r, fr);
+  }
+  var TOAST = '[id*="toast" i],[class*="toast" i]', SHOWN = /\b(show|shown|on|visible|open|active|in)\b/i;
+  function watch(doc, fr) {
+    var obs;
+    try {
+      obs = new MutationObserver(function (list) {
+        if (!on || document.hidden) return;
+        var found = new Set(), n = Math.min(list.length, 60);
+        for (var i = 0; i < n; i++) {
+          var m = list[i], t = m.target, els = [];
+          if (m.type === 'attributes') { if (SHOWN.test(t.className || '') && !SHOWN.test(m.oldValue || '')) els.push(t); }
+          else if (m.type === 'childList') { for (var j = 0; j < m.addedNodes.length; j++) if (m.addedNodes[j].nodeType === 1) els.push(m.addedNodes[j]); if (!els.length) els.push(t); }
+          else els.push(t.nodeType === 1 ? t : t.parentElement);
+          for (j = 0; j < els.length; j++) {
+            var e = els[j]; if (!e || !e.closest) continue;
+            var tt = e.closest(TOAST) || (e.matches && e.matches('[role="alert"]') ? e : null) || (e.querySelector ? e.querySelector(TOAST) : null);
+            if (tt) found.add(tt);
+          }
+        }
+        found.forEach(function (tt) { onToast(tt, fr); });
+      });
+      obs.observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+      watchers.push(obs);
+    } catch (e) {}
+    function tick(e) {
+      var t = e.target && e.target.closest ? e.target.closest('input[type="checkbox"],[role="checkbox"],[class*="tick"],[class*="check"]') : null; if (!t) return;
+      setTimeout(function () {
+        var now = performance.now(); if (now - lastTick < 600) return;
+        var on_ = t.checked === true || t.getAttribute('aria-checked') === 'true' || /\b(on|done|checked|ticked|dn|is-on|is-checked)\b/i.test(t.className || '');
+        if (on_) { lastTick = now; react('tick', { rect: t.getBoundingClientRect(), frame: fr }); }
+      }, 40);
+    }
+    function key(e) {
+      var t = e.target; if (!t || !t.matches || !t.matches('input,textarea,[contenteditable]')) return;
+      var now = performance.now(); if (now - lastType < 700) return; lastType = now;
+      lookAtRect(t.getBoundingClientRect(), fr); lastInput = now;
+    }
+    doc.addEventListener('click', tick, { passive: true, capture: true }); doc.addEventListener('keydown', key, { passive: true, capture: true });
+    listeners.push([doc, 'click', tick, { passive: true, capture: true }], [doc, 'keydown', key, { passive: true, capture: true }]);
+  }
   function schedule() { clearTimeout(idleTm); if (on) idleTm = setTimeout(act, rnd(2500, 7000)); }
   function act() {
     idleTm = 0; if (!on) return; schedule();
@@ -7148,20 +7234,21 @@ var Dotty = (function () {
     listeners.forEach(function (l) { try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (e) {} }); listeners = [];
     docs.forEach(function (doc) { try { delete doc.__dotty; } catch (e) {} }); docs = [];
     if (mo) { mo.disconnect(); mo = null; }
+    watchers.forEach(function (o) { try { o.disconnect(); } catch (e) {} }); watchers = [];
     hits.forEach(function (el) { el.remove(); }); hits.clear();
     if (cv) { cv.remove(); cv = null; }
     drops = []; plats = []; pmap.clear(); held = null; dirty = []; try { if (typeof ctxClose === 'function') ctxClose(); } catch (e) {}
   }
   function state() {
     return { on: on, running: !!raf, drops: drops.map(function (d) { return { x: d.x, y: d.y, r: d.r, g: d.g, st: d.st, col: d.col.slice(0, 3).map(Math.round) }; }),
-             area: drops.reduce(function (s, d) { return s + area(d); }, 0), plats: plats.length, asleep: asleep, held: !!held, hits: hits.size };
+             area: drops.reduce(function (s, d) { return s + area(d); }, 0), plats: plats.length, asleep: asleep, held: !!held, hits: hits.size, glancing: !!(glance && performance.now() < glance.until), emo: emo && performance.now() < emoUntil ? emo : '' };
   }
   function init() {
     try { if (localStorage.getItem(KEY) === '1') setTimeout(function () { set(true, true); }, 900); } catch (e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
-    set: set, isOn: function () { return on; }, state: state,
+    set: set, isOn: function () { return on; }, state: state, react: react,
     burst: function () { var d = biggest(); if (d) burst(d, 8, { party: true, up: true }); },
     _t: { step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, scan: scan, plats: function () { return plats; }, drops: function () { return drops; }, area: area, burst: burst, hopTo: hopTo }
   };

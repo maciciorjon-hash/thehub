@@ -9,6 +9,9 @@
 // D6  dragging: the drop follows the pointer and stretches along the way; letting go without moving does not throw it
 // D7  colour: a drop resting on a saturated surface takes its colour; a burst gives each piece its own and the mix settles back
 // D8  turning it off removes the canvas, every hit area, the listeners and the timers; turning it on again starts clean
+// D10 the shell's own toast: a confirmation cheers it up, an error worries it (and it is the error that is never rate-limited)
+// D11 what an open app says: a toast inside the app's frame is read from outside (good / bad), a tick cheers, a key in a field makes it look at the field
+// D12 reduced motion: it still shows the face, but nothing hops and nothing bursts
 // D9  never a NaN, never outside the window, over a long random run of hops, bursts, drags and resizes
 import { chromium } from 'playwright';
 import path from 'path';
@@ -138,6 +141,54 @@ const bad = await page.evaluate(async () => {
 });
 check('D9 no NaN, nothing leaves the window', bad.length === 0, bad.slice(0, 3));
 check('D9 no script errors', errs.filter(e => !/atob|InvalidCharacter/.test(e)).length === 0, errs.slice(0, 3));
+
+// D10
+await page.evaluate(() => Dotty.set(false)); await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(600);
+const emo = () => page.evaluate(() => Dotty.state().emo);
+await page.evaluate(() => hubToast('Copied', 'ok')); await page.waitForTimeout(200);
+check('D10 a confirmation cheers it', (await emo()) === 'cheer', await emo());
+await page.waitForTimeout(1500);
+await page.evaluate(() => hubToast('Could not reach the server', 'err')); await page.waitForTimeout(200);
+check('D10 an error worries it', (await emo()) === 'worried', await emo());
+await page.waitForTimeout(2400);
+
+// D11 — an app frame of our own: .app-view iframe, visible, same origin
+await page.evaluate(() => {
+  const w = document.createElement('div'); w.className = 'app-view'; w.style.cssText = 'position:fixed;left:100px;top:100px;right:auto;bottom:auto;width:600px;height:400px;z-index:5;background:#fff;display:flex';
+  const f = document.createElement('iframe'); f.id = 'dt-frame'; f.style.cssText = 'width:100%;height:100%;border:0'; w.appendChild(f); document.body.appendChild(w);
+  const d = f.contentDocument; d.open(); d.write('<!doctype html><body style="margin:0"><div id="toast" style="position:fixed;left:20px;bottom:20px;padding:8px;display:none">x</div><input id="ck" type="checkbox" style="position:absolute;left:40px;top:60px;width:24px;height:24px"><input id="tx" style="position:absolute;left:40px;top:120px"></body>'); d.close();
+  Dotty._t.scan();
+});
+const showToast = (txt) => page.evaluate(t => { const d = document.getElementById('dt-frame').contentDocument, e = d.getElementById('toast'); e.className = ''; e.style.display = 'block'; e.textContent = t; e.className = 'show'; }, txt);
+await showToast('Could not save the plate');
+await page.waitForTimeout(250);
+check('D11 an error toast inside the app worries it', (await emo()) === 'worried', await emo());
+await page.waitForTimeout(2400);
+await showToast('Exported the workbook');
+await page.waitForTimeout(250);
+check('D11 a success toast inside the app cheers it', (await emo()) === 'cheer', await emo());
+await page.waitForTimeout(2400);
+for (let i = 0; i < 40 && (await S()).drops.length > 1; i++) await page.waitForTimeout(500);   // the burst of 'Exported' has to have joined again
+await page.waitForTimeout(1500);
+await page.mouse.click(152, 172); await page.waitForTimeout(250);
+check('D11 ticking a box cheers it', (await emo()) === 'cheer', await emo());
+await page.waitForTimeout(1500);
+await page.mouse.click(160, 232); await page.keyboard.type('a'); await page.waitForTimeout(150);
+check('D11 typing in a field makes it look at the field', await page.evaluate(() => Dotty.state().glancing));
+await page.evaluate(() => document.querySelector('.app-view').remove());
+
+// D12
+const rm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+await rm.goto('file://' + SHELL, { waitUntil: 'load' }); await rm.waitForTimeout(600);
+await rm.evaluate(() => Dotty.set(true)); await rm.waitForTimeout(800);
+await rm.evaluate(() => { Dotty.react('done'); }); await rm.waitForTimeout(300);
+const rs = await rm.evaluate(() => { const s = Dotty.state(); return { n: s.drops.length, g: s.drops[0].g, emo: s.emo }; });
+const fresh = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await fresh.goto('file://' + SHELL, { waitUntil: 'load' }); await fresh.waitForTimeout(500);
+await fresh.evaluate(() => Dotty.set(true)); await fresh.waitForTimeout(600);
+await fresh.evaluate(() => Dotty.react('done')); await fresh.waitForTimeout(200);
+check('D12 a finished job bursts it into colours even on a page that has just opened', await fresh.evaluate(() => Dotty.state().drops.length) >= 3);
+check('D12 reduced motion: it cheers but does not burst or hop', rs.n === 1 && rs.g && rs.emo === 'cheer', rs);
 
 await browser.close();
 console.log(findings.length ? '\n' + findings.length + ' finding(s), ' + passed + ' passed' : 'dotty: ' + passed + ' checks passed');
