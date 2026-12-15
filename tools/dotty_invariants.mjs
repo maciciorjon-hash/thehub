@@ -1,20 +1,21 @@
-// Dotty, the jelly companion in the bottom-left corner (tools/dottykit/), measured in a browser.
+// Dotty, the jelly companion (tools/dottykit/), measured in a browser.
 //   node tools/dotty_invariants.mjs
 //
 // D1  off until it is turned on: no canvas, no hit area, no class on the page, and the Settings switch says so
-// D2  on: one body in the bottom-left corner, feet on the floor line; the frame loop then STOPS (nothing runs at rest); pixels stay on the grid
-// D3  the corner is fixed: a resize moves it with the window, it never leaves the corner at rest, and the rail leaves room for it
+// D2  on: one body standing on the banner's lower edge in its empty stretch (no rail open), feet on that line; the frame loop then STOPS; pixels stay on the grid
+// D3  the home follows the rail: open with room, it stands in the gap above Sync; folded, it gets a fright, tumbles and moves into the banner; unfolded, it moves back
 // D4  it watches the pointer: the body leans toward it (also over an open app), looks up/down, and goes back when the pointer is forgotten
 // D5  a hop leaves the floor, comes back, squashes on landing, and the loop stops again
 // D6  dragging: it stretches toward the pointer (taffy), springs back home on release, and a click without moving only pokes it
 // D7  a double poke splashes: droplets fly, find the body again, the mass is back and the loop stops
 // D8  turning it off removes the canvas, the hit area, the class, the listeners and the timers; turning it on again starts clean
-// D9  never a NaN, never outside the window, over a long random run of hops, splashes, drags and resizes
+// D9  never a NaN, never outside the window, over a long random run of hops, splashes, drags, walks and resizes
 // D10 the shell's own toast: a confirmation cheers it up, an error worries it
 // D11 what an open app says: a toast inside the app's frame is read from outside (good / bad), a tick cheers, a key in a field makes it look at the field
-// D12 reduced motion: the face still changes, but nothing hops, nothing splashes and the body does not move
+// D12 reduced motion: the face still changes, but nothing hops, splashes, walks or moves house
 // D13 faces: hovering makes it fond, silence makes it sleep, any input wakes it
-// D14 the walk: up the left edge, under the banner and home again; the body turns with the surface, stays in the window, the face stays upright, and a perch costs nothing
+// D14 the walk: along its own floor and back home; it stays between the ends of its stretch, the face is drawn, and a stop costs nothing
+// D15 it never covers a control: at home and at both ends of its walk its box misses the rail's Sync and Narrow rows, the search box and the banner buttons
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -46,30 +47,45 @@ await page.evaluate(() => closeSettings());
 await page.evaluate(() => { Dotty.set(true); Dotty._t.auto(false); }); await page.waitForTimeout(1500);   // no walks of its own while the others are measured
 let s = await S();
 check('D2 one body, one canvas, one hit area', s.on && s.hits === 1 && await page.evaluate(() => document.querySelectorAll('.dotty-cv').length === 1 && document.querySelectorAll('.dotty-hit').length === 1), s);
-check('D2 it is in the bottom-left corner, feet on the floor line', Math.abs(s.x - 38) < 1 && Math.abs(s.y + s.b - 790) < 1.5 && s.home.y === 790, [s.x, s.y, s.b, s.home]);
-check('D2 the colour is Clay unless the person chose another', Math.abs(s.col[0] - 217) < 6 && Math.abs(s.col[1] - 119) < 6, s.col);
+check('D2 with no rail open it stands on the banner\'s lower edge, in the empty stretch', s.kind === 'banner' && Math.abs(s.y + s.b - s.home.y) < 1.5 && s.home.y > 40 && s.home.y < 62 && s.x > 90 && await page.evaluate(x => { const e = document.elementsFromPoint(x, 29).find(e => !e.getAttribute('data-dotty')); return !!e && e.id === 'hub-nav'; }, s.x), [s.kind, s.x, s.y, s.b, s.home]);
+check('D2 the colour is its own (petrol) unless the person chose another', Math.abs(s.col[0] - 16) < 8 && Math.abs(s.col[1] - 150) < 8 && Math.abs(s.col[2] - 134) < 8, s.col);
 check('D2 the frame loop stops when everything is still', await stopped(), await S());
 check('D2 the pixels sit on the grid (size and place are multiples of the cell)', await page.evaluate(() => { const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform || ''); return parseInt(c.style.width) % 3 === 0 && parseInt(c.style.height) % 3 === 0 && !!m && +m[1] % 3 === 0 && +m[2] % 3 === 0; }));
-check('D2 it is drawn: the canvas has pixels in the body colour', await page.evaluate(() => { const c = document.querySelector('.dotty-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && Math.abs(d[i] - 217) < 8 && Math.abs(d[i + 1] - 119) < 8) n++; return n > 60; }));
+check('D2 it is drawn: the canvas has pixels in the body colour', await page.evaluate(() => { const c = document.querySelector('.dotty-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && Math.abs(d[i] - 16) < 10 && Math.abs(d[i + 1] - 150) < 10) n++; return n > 60; }));
 
 // D3
-await page.setViewportSize({ width: 1000, height: 600 }); await page.waitForTimeout(500);
-s = await S();
-check('D3 a smaller window moves the corner with it', s.home.y === 590 && Math.abs(s.y + s.b - 590) < 1.5 && s.x < 80, [s.home, s.y, s.b, s.x]);
-await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(500);
-check('D3 and back again', (await S()).home.y === 790);
-check('D3 the rail keeps room under its last item while Dotty is on', await page.evaluate(() => { document.body.classList.add('ws'); const r = document.getElementById('ws-rail'), pb = parseFloat(getComputedStyle(r).paddingBottom); document.body.classList.remove('ws'); return pb >= 58; }));
+const rails = () => page.evaluate(() => { const r = document.getElementById('ws-rail'), h = r.querySelector('.ws-health').getBoundingClientRect(), f = r.querySelector('.ws-fold').getBoundingClientRect(), st = Dotty.state(); return { kind: st.kind, w: r.offsetWidth, healthTop: h.top, fold: f.toJSON(), x: st.x, y: st.y, a: st.a, b: st.b, home: st.home }; });
+await page.evaluate(() => { document.body.classList.add('ws'); renderRail(); }); await page.waitForTimeout(2200); await calm();
+let rr = await rails();
+check('D3 a folded rail has no room: it stays on the banner', rr.kind === 'banner' && rr.w < 100, rr);
+await page.evaluate(() => wsToggleRail()); await page.waitForTimeout(600);
+let seen = new Set(); for (let i = 0; i < 26; i++) { const q = await S(); seen.add(q.leaping ? 'leap' : q.moving ? 'fright' : q.kind); if (q.kind === 'rail' && !q.leaping && !q.moving) break; await page.waitForTimeout(120); }
+check('D3 unfolding the rail: a fright first, then a jump through the air', seen.has('fright') || seen.has('leap'), [...seen]);
+await page.waitForTimeout(1800); await calm(); rr = await rails();
+check('D3 the open rail has room: it moves into the gap, standing on the Sync row', rr.kind === 'rail' && Math.abs(rr.home.y - (rr.healthTop - 1)) < 2 && Math.abs(rr.y + rr.b - rr.home.y) < 2 && rr.x < rr.w, rr);
+check('D15 in the open rail it covers neither the Sync row nor the Narrow button', rr.y + rr.b + 1 <= rr.healthTop + 1 && rr.fold.top > rr.y + rr.b, [rr.y + rr.b, rr.healthTop, rr.fold.top]);
+check('D3 and the loop stops there', await stopped());
+await page.evaluate(() => wsToggleRail()); await page.waitForTimeout(600);
+let fright = false; for (let i = 0; i < 40 && !fright; i++) { const q = await S(); if (q.mood === 'worried') fright = true; await page.waitForTimeout(100); }
+check('D3 folding the rail frightens it (worried face)', fright);
+await page.waitForTimeout(3500); await calm(); rr = await rails();
+check('D3 and it moves out into the banner, off the rail', rr.kind === 'banner' && rr.y < 80, rr);
+await page.setViewportSize({ width: 1000, height: 600 }); await page.waitForTimeout(700); s = await S();
+check('D3 a smaller window keeps it on the banner, inside the window', s.kind === 'banner' && s.x > 0 && s.x < 1000 && s.y < 80, s);
+await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(700);
+await page.evaluate(() => { document.body.classList.remove('ws'); }); await page.waitForTimeout(700);
 
 // D4
 await calm();
-await page.mouse.move(700, 200); await page.waitForTimeout(700);
+await page.mouse.move(900, 500); await page.waitForTimeout(700);
 s = await S();
-check('D4 it leans toward the pointer and looks up', s.lean.x > 1.5 && s.lean.sh > 1.5 && s.look.y < 0 && s.look.x > 0, s);
-await page.mouse.move(700, 790); await page.waitForTimeout(700);
+check('D4 it leans toward the pointer and looks down at it', s.lean.x > 1.5 && s.lean.sh > 1.5 && s.look.y > 0 && s.look.x > 0, s);
+await page.mouse.move(900, Math.round(s.y)); await page.waitForTimeout(700);
 s = await S();
 check('D4 a pointer level with it leans it sideways, not up', s.lean.x > 1.5 && s.sq > -0.04, s);
 await page.mouse.move(1000, 400); await page.waitForTimeout(6800);
 s = await S();
+for (let i = 0; i < 40 && (s.glancing || Math.abs(s.lean.x) > 0.3 || Math.abs(s.lean.sh) > 0.3); i++) { await page.waitForTimeout(250); s = await S(); }   // an idle glance of its own may come first
 check('D4 a pointer that stopped moving is forgotten, and the body comes back upright', Math.abs(s.lean.x) < 0.3 && Math.abs(s.lean.sh) < 0.3, s);
 check('D4 and the loop stops', await stopped());
 await calm();
@@ -112,17 +128,17 @@ check('D5 a hop leaves the floor', hopped.maxJ > 20, hopped);
 check('D5 and it squashes or stretches on the way', hopped.maxSq > 0.15 || hopped.minSq < -0.15, hopped);
 await page.waitForTimeout(800);
 s = await S();
-check('D5 it lands back on the floor line and the loop stops', s.jy === 0 && Math.abs(s.y + s.b - 790) < 1.5 && await stopped(), s);
+check('D5 it lands back on the floor line and the loop stops', s.jy === 0 && Math.abs(s.y + s.b - s.home.y) < 1.5 && await stopped(), s);
 
 // D6
 await calm();
 await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(250, 650, { steps: 8 }); await page.mouse.move(420, 480, { steps: 8 }); await page.waitForTimeout(500);
 let hd = await S();
-check('D6 the body is held and stretches toward the pointer', hd.held && hd.off > 120 && hd.y < 700, hd);
+check('D6 the body is held and stretches toward the pointer', hd.held && hd.off > 120 && hd.y > s.y + 100, hd);
 check('D6 it looks startled while it is pulled', ['wow', 'ouch'].includes(hd.mood), hd.mood);
 await page.mouse.up(); await page.waitForTimeout(3600);
 s = await S();
-check('D6 let go, it springs back to the corner (only the lean toward the pointer is left)', !s.held && s.off < 6.5 && Math.abs(s.y + s.b - 790) < 2, s);
+check('D6 let go, it springs back to the corner (only the lean toward the pointer is left)', !s.held && s.off < 6.5 && Math.abs(s.y + s.b - s.home.y) < 2, s);
 check('D6 and the loop stops again', await stopped(9000));
 await calm();
 await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
@@ -132,7 +148,7 @@ await page.waitForTimeout(3000); await calm();
 
 // D7
 const A0 = (await S()).mass;
-await page.mouse.move(38, 775); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
+await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
 s = await S();
 check('D7 a double poke splashes into droplets', s.sats >= 5, s);
 let n = 0; for (let i = 0; i < 60 && (await S()).sats > 0; i++) { await page.waitForTimeout(250); n++; }
@@ -143,7 +159,7 @@ check('D7 and the loop stops', await stopped());
 
 // D13
 await calm(); await page.mouse.move(600, 300); await page.waitForTimeout(300);
-await page.mouse.move(38, 776, { steps: 6 }); await page.waitForTimeout(1900);
+{ const q = await S(); await page.mouse.move(q.x, q.y + 1, { steps: 6 }); } await page.waitForTimeout(1900);
 check('D13 hovering on it for a while makes it fond', (await S()).mood === 'love', await S());
 await page.mouse.move(600, 300); await page.waitForTimeout(3200); await calm();
 await page.evaluate(() => Dotty._t.sleep()); await page.waitForTimeout(300);
@@ -155,24 +171,32 @@ await page.waitForTimeout(2600); await calm();
 
 // D14
 await calm();
-const PA = await page.evaluate(() => Dotty._t.path());
+const SP = await page.evaluate(() => Dotty._t.spec());
 const settle = async () => { for (let i = 0; i < 90; i++) { const q = await S(); if (!q.walking) return q; await page.waitForTimeout(250); } return S(); };
 const ink = () => page.evaluate(() => { const c = document.querySelector('.dotty-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && d[i] < 70 && d[i + 1] < 60 && d[i + 2] < 60) n++; return n; });
-await page.evaluate(([s]) => Dotty._t.walkTo(s), [PA.fl + PA.arc + PA.wl * 0.5]);
+await page.evaluate(([x]) => Dotty._t.walkTo(x), [SP.x1]);
 await page.waitForTimeout(700); s = await S();
-check('D14 it walks: the loop runs and it moves along the route', s.walking && s.running && s.s > 5 && s.away, s);
+check('D14 it walks: the loop runs and it moves along its floor', s.walking && s.running && s.away && Math.abs(s.anchor.y - SP.floorY) < 1, s);
 s = await settle(); await page.waitForTimeout(900); s = await S();
-check('D14 on the left edge the body is turned to the wall and inside the window', Math.abs(s.theta - Math.PI / 2) < 0.12 && Math.abs(s.anchor.x - 14) < 1 && s.x > 14 && s.x < 50, s);
-check('D14 the face is still drawn upright (dark eye pixels on the canvas)', (await ink()) >= 8, await ink());
-check('D14 perched, the loop stops', await stopped());
-await page.evaluate(([s]) => Dotty._t.walkTo(s), [PA.fl + 2 * PA.arc + PA.wl + 260]);
-s = await settle(); await page.waitForTimeout(900); s = await S();
-check('D14 under the banner it hangs from the ceiling line, belly up', Math.abs(s.theta - Math.PI) < 0.12 && Math.abs(s.anchor.y - PA.top) < 1 && s.y > PA.top && s.y < PA.top + 30, [s.theta, s.anchor, s.y, PA.top]);
-check('D14 and the face is still drawn there', (await ink()) >= 8);
+check('D14 it reaches the far end of its stretch, upright, feet on the line', Math.abs(s.anchor.x - SP.x1) < 2 && Math.abs(s.theta) < 0.05 && Math.abs(s.y + s.b - SP.floorY) < 2, s);
+check('D14 the face is drawn (dark eye pixels on the canvas)', (await ink()) >= 8, await ink());
+check('D14 stopped there, the loop stops', await stopped());
+// D15 at the far end, then at home
+const covers = () => page.evaluate(() => {
+  const st = Dotty.state(), box = { l: st.x - st.a - 6, r: st.x + st.a + 6, t: st.y - st.b - 8, b: st.y + st.b + 4 }, bad = [];
+  document.body.classList.add('ws'); renderRail();
+  const sel = ['#hub-search-wrap', '#opts-btn', '#ws-rail .ws-health', '#ws-rail .ws-fold', '#hub-nav .nav-btn'];
+  document.body.classList.remove('ws');
+  for (const q of sel) document.querySelectorAll(q).forEach(e => { const r = e.getBoundingClientRect(); if (r.width && r.height && r.left < box.r && r.right > box.l && r.top < box.b && r.bottom > box.t) bad.push(q); });
+  const logo = document.querySelector('#hub-nav a, #hub-nav .logo, #hub-nav [class*="logo"]'); if (logo) { const r = logo.getBoundingClientRect(); if (r.left < box.r && r.right > box.l && r.top < box.b && r.bottom > box.t) bad.push('logo'); }
+  return bad;
+});
+check('D15 at the far end of its walk it covers no control', (await covers()).length === 0, await covers());
 await page.evaluate(() => Dotty._t.goHome());
 s = await settle(); await page.waitForTimeout(1200); s = await S();
-check('D14 it goes home: on the floor, in the corner, upright', !s.away && Math.abs(s.theta) < 0.06 && Math.abs(s.anchor.x - 38) < 1.5 && Math.abs(s.anchor.y - 790) < 1, s);
+check('D14 it goes home: back on the spot, upright', !s.away && Math.abs(s.anchor.x - SP.hx) < 1.5 && Math.abs(s.theta) < 0.06, s);
 check('D14 and the loop stops', await stopped());
+check('D15 at home it covers no control', (await covers()).length === 0, await covers());
 await page.evaluate(() => { Dotty._t.auto(true); Dotty._t.stroll(); }); await page.waitForTimeout(500);
 check('D14 a stroll of its own starts from home', (await S()).walking);
 await page.evaluate(() => { Dotty._t.auto(false); Dotty._t.goHome(); }); await settle(); await page.waitForTimeout(1200);
@@ -186,7 +210,7 @@ await page.mouse.move(500, 300); await page.waitForTimeout(400);
 check('D8 and nothing wakes up after it', !(await S()).running);
 await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1500);
 s = await S();
-check('D8 on again starts with one body in the corner', s.hits === 1 && s.sats === 0 && Math.abs(s.x - 38) < 2, s);
+check('D8 on again starts with one body at home', s.hits === 1 && s.sats === 0 && Math.abs(s.x - s.home.x) < 2, s);
 
 // D9
 await page.evaluate(() => { Dotty.set(false); Dotty.set(true); }); await page.waitForTimeout(800);
@@ -194,7 +218,7 @@ const bad = await page.evaluate(async () => {
   const out = [], rnd = (a, b) => a + Math.random() * (b - a);
   for (let i = 0; i < 160; i++) {
     const r = Math.random();
-    if (r < 0.1) { const P = Dotty._t.path(); Dotty._t.walkTo(rnd(0, P.len)); } else if (r < 0.25) Dotty._t.hop(rnd(300, 600)); else if (r < 0.4) Dotty._t.splash(7, { party: true }); else if (r < 0.55) Dotty._t.poke();
+    if (r < 0.1) { const P = Dotty._t.spec(); Dotty._t.walkTo(rnd(P.x0, P.x1)); } else if (r < 0.25) Dotty._t.hop(rnd(300, 600)); else if (r < 0.4) Dotty._t.splash(7, { party: true }); else if (r < 0.55) Dotty._t.poke();
     else if (r < 0.75) Dotty._t.setLook(rnd(-50, 1400), rnd(-50, 900)); else if (r < 0.85) Dotty.react(['good', 'bad', 'done', 'tick', 'app'][Math.floor(rnd(0, 5))]);
     for (let k = 0; k < 3; k++) Dotty._t.step(1 / 60, 8);
     const q = Dotty.state(), vw = innerWidth, vh = innerHeight;
@@ -222,7 +246,7 @@ await rm.goto('file://' + SHELL, { waitUntil: 'load' }); await rm.waitForTimeout
 await rm.evaluate(() => Dotty.set(true)); await rm.waitForTimeout(1200);
 await rm.evaluate(() => { Dotty.react('done'); Dotty._t.hop(500); Dotty._t.splash(6); Dotty._t.setLook(900, 100); Dotty._t.stroll(); Dotty._t.walkTo(600); }); await rm.waitForTimeout(500);
 const rs = await rm.evaluate(() => Dotty.state());
-check('D12 reduced motion: it cheers, but does not hop, splash, lean or walk', rs.sats === 0 && rs.jy === 0 && rs.off === 0 && !rs.walking && rs.s === 0 && Math.abs(rs.lean.x) < 0.01 && rs.emo === 'cheer', rs);
+check('D12 reduced motion: it cheers, but does not hop, splash, lean, walk or leap', rs.sats === 0 && rs.jy === 0 && rs.off === 0 && !rs.walking && !rs.leaping && Math.abs(rs.lean.x) < 0.01 && rs.emo === 'cheer', rs);
 
 await browser.close();
 console.log(findings.length ? '\n' + findings.length + ' finding(s), ' + passed + ' passed' : 'dotty: ' + passed + ' checks passed');

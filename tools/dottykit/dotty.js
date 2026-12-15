@@ -1,31 +1,33 @@
 // Dotty — a small jelly companion. Off until Settings › Appearance turns it on.
 //
-// Dotty lives in one place: the bottom-left corner of the window, under the rail. It never goes looking for surfaces on the page.
-// Now and then it takes a walk along the chrome that never changes: up the left edge (the side rail), along the underside of the
-// top banner and back. The route is a line with rounded corners; the body turns with the surface it is on and the face stays upright.
-// At its corner it watches you work: the eyes and the body lean toward the pointer (also over the open app), the face changes
-// with what happens (a toast, a tick, an error, a long silence), and it can be poked, dragged like taffy (it springs back) and
-// double-poked into a splash of droplets that find their way home.
+// Dotty lives on chrome that never changes and never covers a control. Open side rail: it stands in the free gap above the Sync row.
+// Rail folded (or none): there is no room, so it gets a fright, tumbles through the air and moves into the empty stretch of the top
+// banner, standing on the banner's lower edge. Unfolding the rail sends it back. From home it takes short walks along its own floor.
+// There it watches you work: the eyes and the body lean toward the pointer (also over the open app), the face changes with what
+// happens (a toast, a tick, an error, a long silence), and it can be poked, dragged like taffy (it springs back) and double-poked
+// into a splash of droplets that find their way home.
 //
-// The body is a rounded box plus two arms, painted as chunky pixels from one distance field, so every shape that touches another
-// one blends into it like a liquid. Everything that moves is a spring (squash, lean, jelly ripples, arms, hop), so the motion is
-// the physics, not a set of poses. Nothing runs at rest: the frame loop stops when every spring is still.
+// The body is a rounded box with arms and a drop on its head, painted as chunky pixels from one distance field, so every shape that
+// touches another blends into it like a liquid. Everything that moves is a spring (squash, lean, jelly ripples, arms, the drop, hop),
+// so the motion is the physics, not a set of poses. Nothing runs at rest: the frame loop stops when every spring is still.
 //
 //   Dotty.set(true|false)  Dotty.isOn()  Dotty.burst()  Dotty.react(kind, info)  Dotty.state()
 var Dotty = (function () {
   'use strict';
   var CELL = 3, A0 = 20, B0 = 15, G = 2600, KEY = 'hub_dotty', KEYC = 'hub_dotty_col', FLOOR_GAP = 10;
-  var PAL = [null, [217, 119, 87], [255, 122, 26], [255, 111, 168], [142, 111, 207], [255, 210, 63], [75, 139, 255], [91, 209, 111]];
-  var PALN = ['Theme', 'Clay', 'Orange', 'Pink', 'Violet', 'Yellow', 'Blue', 'Green'];
+  var PAL = [null, [16, 150, 134], [255, 122, 26], [255, 111, 168], [142, 111, 207], [255, 210, 63], [75, 139, 255], [91, 209, 111]];
+  var PALN = ['Theme', 'Petrol', 'Orange', 'Pink', 'Violet', 'Yellow', 'Blue', 'Green'];
   var INK = [34, 26, 24];
   var on = false, cv = null, cx = null, cw = 0, ch = 0, img = null, u32 = null, hit = null, gi0 = 0, gj0 = 0;
-  var hx = 38, floorY = 700, col = [217, 119, 87], home = [14, 147, 132], palIdx = 1, lock = true;
+  var hx = 38, floorY = 700, col = [16, 150, 134], home = [14, 147, 132], palIdx = 1, lock = true;
   // springs: {x, v}
   var px = sp(), py = sp(), sq = sp(), sh = sp(), jm = [sp(), sp(), sp()], armY = [sp(), sp()], armX = [sp(), sp()], ms = sp(); ms.x = 0.05;
   var jy = 0, vjy = 0, sats = [], held = null, hover = false;
-  var RHO = 22, WX = 14, PATH = null, Q = { x: 38, y: 700, nx: 0, ny: -1, th: 0, fx: -1, fy: 0 }, th = sp(), walk = { s: 0, tgt: null, v: 0, ph: 0, then: null }, auto = true, awaySince = 0;
+  var spec = { kind: 'banner', hx: 38, floorY: 700, x0: 30, x1: 200 }, leap = null, crX = sp(), crY = sp();
+  var PLACED = false, pendingTo = null;
+  var Q = { x: 38, y: 700, nx: 0, ny: -1, th: 0, fx: 1, fy: 0 }, th = sp(), walk = { x: 38, tgt: null, v: 0, ph: 0, then: null }, auto = true, awaySince = 0;
   var look = null, lookAt = 0, glance = null, lastInput = 0, asleep = false, emo = '', emoUntil = 0, blinkUntil = 0, wiggleUntil = 0, redUntil = 0;
-  var raf = 0, last = 0, runUntil = 0, listeners = [], docs = [], watchers = [], mo = null, tm = {}, lastPoke = 0, pokes = 0, pokeAt = 0;
+  var raf = 0, last = 0, runUntil = 0, listeners = [], docs = [], watchers = [], mo = null, mo2 = null, tm = {}, lastPoke = 0, pokes = 0, pokeAt = 0;
   var lastReact = 0, lastBig = 0, lastType = 0, lastTick = 0, seenText = {}, bd = null;
   var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -56,69 +58,101 @@ var Dotty = (function () {
   function later(k, fn, ms) { clearTimeout(tm[k]); tm[k] = setTimeout(fn, ms); }
 
   // ---------------------------------------------------------------- the corner
-  // One fixed place: bottom-left, centred over the rail (76 px compact, so x = 38). Read on start, on resize and now and then.
-  function place() {
-    var rail = document.getElementById('ws-rail'), rw = rail && rail.offsetWidth ? rail.offsetWidth : 76;
-    hx = Math.min(rw / 2, 38); floorY = innerHeight - FLOOR_GAP; buildPath();
-    if (walk.s > PATH.len) walk.s = PATH.len;
-    setPose();
+  // Where it lives. Open rail with a gap >= 56 px above the Sync row: in the gap. Otherwise: the empty stretch of the banner (#hub-nav),
+  // found by looking at what is under a row of points; the window's bottom-left corner only if there is no such stretch.
+  function homeSpec() {
+    var vw = innerWidth, vh = innerHeight, rail = document.getElementById('ws-rail'), grow = rail && rail.querySelector('.ws-grow');
+    if (rail && grow && rail.offsetWidth >= 150) {
+      var g = grow.getBoundingClientRect();
+      if (g.height >= 56 && g.width > 0) return { kind: 'rail', hx: 40, floorY: Math.round(g.bottom) + 1, x0: 30, x1: Math.max(60, rail.offsetWidth - 30) };
+    }
+    var nav = document.getElementById('hub-nav');
+    if (nav) {
+      var r = nav.getBoundingClientRect(), y = r.top + r.height * 0.5, run = null, best = null, free = false;
+      for (var x = 0; x <= vw; x += 6) {
+        free = false;
+        if (x < vw) { var els = document.elementsFromPoint(x, y); for (var i = 0; i < els.length; i++) { if (els[i].getAttribute && els[i].getAttribute('data-dotty')) continue; free = els[i] === nav || els[i] === document.body || els[i] === document.documentElement; break; } }
+        if (free) { if (!run) run = { x0: x, x1: x }; run.x1 = x; } else if (run) { if (!best || run.x1 - run.x0 > best.x1 - best.x0) best = run; run = null; }
+      }
+      if (best && best.x1 - best.x0 >= 130 && r.height >= 40) {
+        var x0 = best.x0 + 34, x1 = Math.min(best.x1 - 34, x0 + 640);
+        return { kind: 'banner', hx: Math.min(x0 + 34, x1), floorY: Math.round(r.bottom) - 2, x0: x0, x1: Math.max(x1, x0 + 30) };
+      }
+    }
+    return { kind: 'corner', hx: 38, floorY: vh - FLOOR_GAP, x0: 30, x1: 130 };
   }
-  // The route: floor (home) -> fillet -> left edge up -> fillet -> underside of the banner to the right. s = distance along it.
-  function topLine() {
-    var cs = getComputedStyle(document.documentElement), v = function (n) { return parseFloat(cs.getPropertyValue(n)) || 0; };
-    return v('--top') + v('--hub-notice-h') + (document.body.classList.contains('hub-announcing') ? 40 : 0);
+  // Read on start, on resize, when the rail changes and now and then. A change of kind is a move house (with a fright).
+  function place(quiet) {
+    var n = homeSpec();
+    if (quiet || !PLACED) { spec = n; PLACED = true; syncHome(); return; }
+    if (leap) { leap.to = n; return; }
+    if (pendingTo) { pendingTo = n; return; }
+    if (n.kind !== spec.kind) { migrate(n); return; }
+    if (n.hx !== spec.hx || n.floorY !== spec.floorY || n.x0 !== spec.x0 || n.x1 !== spec.x1) {
+      var off = walk.x - spec.hx; spec = n; syncHome(); walk.x = clamp(hx + off, spec.x0, spec.x1); setPose(); wake(300);
+    }
   }
-  function buildPath() {
-    var top = topLine(), cx_ = WX + RHO, xe = clamp(innerWidth - 80, cx_ + 40, 1100), arc = Math.PI / 2 * RHO;
-    var fl = Math.max(0, hx - cx_), wl = Math.max(0, (floorY - RHO) - (top + RHO)), cl = Math.max(0, xe - cx_);
-    PATH = { fl: fl, wl: wl, cl: cl, arc: arc, top: top, cx: cx_, len: fl + arc + wl + arc + cl };
-  }
-  function pose(s) {
-    var P = PATH, f = floorY, r;
-    if (s <= P.fl) return { x: hx - s, y: f, nx: 0, ny: -1, th: 0, fx: -1, fy: 0 };
-    s -= P.fl;
-    if (s <= P.arc) { r = s / RHO; return { x: P.cx - RHO * Math.sin(r), y: f - RHO + RHO * Math.cos(r), nx: Math.sin(r), ny: -Math.cos(r), th: r, fx: -Math.cos(r), fy: -Math.sin(r) }; }
-    s -= P.arc;
-    if (s <= P.wl) return { x: WX, y: f - RHO - s, nx: 1, ny: 0, th: Math.PI / 2, fx: 0, fy: -1 };
-    s -= P.wl;
-    if (s <= P.arc) { r = s / RHO; return { x: P.cx - RHO * Math.cos(r), y: P.top + RHO - RHO * Math.sin(r), nx: Math.cos(r), ny: Math.sin(r), th: Math.PI / 2 + r, fx: Math.sin(r), fy: -Math.cos(r) }; }
-    s -= P.arc;
-    return { x: P.cx + Math.min(s, P.cl), y: P.top, nx: 0, ny: 1, th: Math.PI, fx: 1, fy: 0 };
-  }
-  function setPose() { Q = pose(clamp(walk.s, 0, PATH.len)); }
+  function syncHome() { hx = spec.hx; floorY = spec.floorY; if (!walk.tgt && !leap) walk.x = hx; walk.x = clamp(walk.x, Math.min(spec.x0, hx), Math.max(spec.x1, hx)); setPose(); }
+  function setPose() { if (leap) return; Q = { x: walk.x, y: floorY, nx: 0, ny: -1, th: 0, fx: 1, fy: 0 }; }
   // the body's frame: er along the surface, ed toward it (screen y grows down, so on the floor er = (1,0), ed = (0,1))
   function fr() { var c = Math.cos(th.x), n = Math.sin(th.x); return { rx: c, ry: n, dx: -n, dy: c }; }
   function restC() { return { x: Q.x + Q.nx * B0, y: Q.y + Q.ny * B0 }; }
-  function atHome() { return walk.tgt === null && walk.s < 3 && Math.abs(th.x) < 0.12; }
-  // walking: speed eases in and out, the route's corners are fillets so nothing has to stop to turn
+  function atHome() { return !leap && walk.tgt === null && Math.abs(walk.x - hx) < 3; }
+
+  // Moving house: a fright (the rail was folded, or unfolded), a jump, a tumble through the air, a landing.
+  function migrate(n) {
+    if (!on || reduced) { spec = n; syncHome(); wake(400); return; }
+    var from = { x: Q.x, y: Q.y };
+    clearTimeout(tm.perch); walk.tgt = null; walk.then = null; walk.v = 0; awaySince = 0; pendingTo = n;   // place() keeps pendingTo current while it is on its way
+    setEmo('worried', 1700); redUntil = performance.now() + 1900; later('red', function () { wake(900); }, 2000); jiggle(1.4); sq.v += 9;   // frightened = pale
+    later('leap', function () {
+      if (!on || !pendingTo) return;
+      var T = pendingTo, d = Math.hypot(T.hx - from.x, T.floorY - from.y); pendingTo = null;
+      leap = { t: 0, dur: clamp(d / 850, 0.6, 1.15), A: from, to: T, arc: 70 + Math.min(d * 0.12, 120), dir: T.hx >= from.x ? 1 : -1 }; wake(1500);
+    }, 330);
+  }
+  function stepLeap(dt) {
+    var L = leap; if (!L) return false;
+    L.t += dt / L.dur; var t = Math.min(L.t, 1), e = t * t * (3 - 2 * t), B_ = L.to;
+    Q = { x: L.A.x + (B_.hx - L.A.x) * e, y: L.A.y + (B_.floorY - L.A.y) * e - L.arc * 4 * t * (1 - t), nx: 0, ny: -1, th: 0, fx: L.dir, fy: 0 };
+    th.x = L.dir * Math.PI * 2 * e; th.v = 0; th.t = 0;
+    sq.s = 0.2 * Math.sin(Math.PI * t);
+    if (L.t >= 1) {
+      leap = null; spec = B_; th.x = 0; th.v = 0; walk.x = B_.hx; hx = B_.hx; floorY = B_.floorY; pendingTo = null; setPose();
+      impact(950); jiggle(1.2); setEmo('dizzy', 1100); later('after', function () { if (on) setEmo('happy', 900); }, 1150);
+    }
+    return true;
+  }
+  // walking along the floor: speed eases in and out with the distance
   function stepWalk(dt) {
+    if (leap) { stepLeap(dt); return; }
     if (walk.tgt === null || held) { walk.v *= Math.max(0, 1 - dt * 8); if (Math.abs(walk.v) < 1) walk.v = 0; }
     else {
-      var d = walk.tgt - walk.s, dist = Math.abs(d), want = Math.min(88, 14 + dist * 2.6) * (d < 0 ? -1 : 1);
+      var d = walk.tgt - walk.x, dist = Math.abs(d), want = Math.min(88, 10 + dist * 2.6) * (d < 0 ? -1 : 1);
       walk.v += (want - walk.v) * Math.min(1, dt * 5);
-      if (dist < 1.2 && Math.abs(walk.v) < 14) { walk.s = walk.tgt; walk.tgt = null; walk.v = 0; var f = walk.then; walk.then = null; if (f) f(); }
+      if (dist < 1.5 || (d * walk.v < 0 && dist < 8)) { walk.x = walk.tgt; walk.tgt = null; walk.v = 0; var f = walk.then; walk.then = null; if (f) f(); }
     }
-    walk.s = clamp(walk.s + walk.v * dt, 0, PATH.len); walk.ph += Math.abs(walk.v) * dt * 0.115;
-    setPose(); tick(th, Q.th, 150, 16, dt);
+    walk.x = clamp(walk.x + walk.v * dt, Math.min(spec.x0, hx), Math.max(spec.x1, hx)); walk.ph += Math.abs(walk.v) * dt * 0.115;
+    setPose(); tick(th, 0, 150, 16, dt);
   }
-  function walkTo(s, then) {
-    if (!on || reduced || held || asleep) return false;
-    walk.tgt = clamp(s, 0, PATH.len); walk.then = then || null; wake(1200); return true;
+  function walkTo(x, then) {
+    if (!on || reduced || held || asleep || leap) return false;
+    walk.tgt = clamp(x, Math.min(spec.x0, hx), Math.max(spec.x1, hx)); walk.then = then || null; wake(1200); return true;
   }
-  function goHome() { clearTimeout(tm.perch); return walkTo(0, function () { awaySince = 0; setEmo('happy', 700); }); }
+  function goHome() { clearTimeout(tm.perch); return walkTo(hx, function () { awaySince = 0; setEmo('happy', 700); }); }
   function stroll() {
-    if (!on || reduced || !auto || held || asleep || walk.tgt !== null || !PATH) return;
+    if (!on || reduced || !auto || held || asleep || leap || walk.tgt !== null || spec.x1 - spec.x0 < 50) return;
     if (!awaySince) awaySince = performance.now();
-    var P = PATH, wallEnd = P.fl + P.arc + P.wl, r = Math.random(), s = r < 0.35 ? rnd(P.fl + P.arc + 80, wallEnd) : rnd(wallEnd + P.arc + 30, P.len);
-    walkTo(s, perch);
+    var x = walk.x, k = 0; do { x = rnd(spec.x0, spec.x1); k++; } while (Math.abs(x - walk.x) < 40 && k < 8);
+    walkTo(x, perch);
   }
   function perch() {
     if (!on) return;
     var away = performance.now() - awaySince;
     later('perch', function () {
-      if (!on || held) return;
-      if (away < 70000 && Math.random() < 0.5 && !asleep) { var P = PATH; walkTo(rnd(P.fl + P.arc + 40, P.len), perch); } else goHome();
-    }, rnd(5000, 13000));
+      if (!on || held || leap) return;
+      if (away < 40000 && Math.random() < 0.4 && !asleep) walkTo(rnd(spec.x0, spec.x1), perch); else goHome();
+    }, rnd(4000, 10000));
   }
 
   // ---------------------------------------------------------------- the pointer
@@ -144,7 +178,7 @@ var Dotty = (function () {
   }
   function loop(t) {
     raf = 0; if (!on) return;
-    var dt = Math.min(0.033, (t - last) / 1000 || 0.016); last = t;
+    var dt = clamp((t - last) / 1000 || 0.016, 0.001, 0.033); last = t;   // the first frame's timestamp can be older than `last`
     var n = dt > 0.0125 ? 3 : 2, busy = false;
     for (var k = 0; k < n; k++) busy = step(dt / n) || busy;
     render();
@@ -166,9 +200,9 @@ var Dotty = (function () {
     return z;
   }
   function soft(dx, dy) {
-    var L = Math.hypot(dx, dy); if (L < 1) return { x: 0, y: Math.min(dy, 0) };
+    var L = Math.hypot(dx, dy); if (L < 1) return { x: 0, y: dy };
     var m = 230 * Math.tanh(L / 230);
-    return { x: dx / L * m, y: Math.min(dy / L * m, 0) };
+    return { x: dx / L * m, y: dy / L * m };
   }
   function impact(v) {
     if (reduced) return;
@@ -179,7 +213,7 @@ var Dotty = (function () {
 
   function step(dt) {
     var now = performance.now(), mood, z, busy = false, i;
-    if (!reduced) stepWalk(dt); else { walk.s = 0; walk.tgt = null; walk.v = 0; th.x = th.v = 0; setPose(); }
+    if (!reduced) stepWalk(dt); else { walk.x = hx; walk.tgt = null; walk.v = 0; th.x = th.v = 0; setPose(); }
     mood = curMood(now); z = lean();
     if (reduced) { for (i = 0; i < 3; i++) jm[i].x = jm[i].v = 0; px.x = px.v = py.x = py.v = sq.x = sq.v = sh.x = sh.v = 0; jy = vjy = 0; }
     else {
@@ -187,7 +221,7 @@ var Dotty = (function () {
       if (held) { var rc = restC(), f = fr(), wx = held.x - rc.x, wy = held.y - rc.y, q = soft(wx * f.rx + wy * f.ry, wx * f.dx + wy * f.dy); tx = q.x; ty = q.y; k = 520; c = 28; }
       else { tx = z.x; ty = 0; var far = Math.hypot(px.x, py.x) > 28; k = far ? 190 : 170; c = far ? 8 : 15; }
       tick(px, tx, k, c, dt); tick(py, ty, k, c, dt);
-      if (py.x > 0) { if (py.v > 60 && !held) impact(py.v * 0.6); py.x = 0; if (py.v > 0) py.v = 0; }
+      if (py.x > 0 && py.x < 30 && py.v > 0 && !held && !(jy > 0 || vjy > 0)) { if (py.v > 60) impact(py.v * 0.6); py.x = 0; py.v = 0; }   // landing from above; a body pulled below the floor springs back instead
       var vx = px.v, vyt = py.v - vjy, stretch = clamp(Math.abs(vyt) / 1600, 0, 0.28);
       var gait = Math.min(1, Math.abs(walk.v) / 88), lv = (Q.fx * fr().rx + Q.fy * fr().ry) * walk.v;   // lv: walking speed along the body's own axis
       tick(sq, z.sq + (asleep ? 0.12 : 0) + gait * 0.15 * Math.sin(walk.ph * 2), 330, 11, dt);
@@ -206,14 +240,17 @@ var Dotty = (function () {
       tick(armY[i], arm * (base + (i ? -wig : wig) + clamp((py.v - vjy) * 0.012, -6, 6) + Math.min(1, Math.abs(walk.v) / 88) * 3.2 * Math.sin(walk.ph + (i ? Math.PI : 0))), 260, 9, dt);
       tick(armX[i], arm * ((i ? 1 : -1) * (mood === 'cheer' ? 1.5 : 0) - px.v * 0.006), 240, 12, dt);
     }
+    // the drop on its head lags behind the body and bounces back
+    tick(crY, arm * clamp(-(py.v - vjy) * 0.014, -7, 7), 190, 7, dt);
+    tick(crX, arm * (-clamp(px.v * 0.01, -3, 3) - sh.x * 0.3), 170, 8, dt);
     // the mass: droplets that are away are not in the body
     tick(ms, 1 - 0.06 * sats.length, 220, 16, dt);
     stepSats(dt);
-    col = mix(col, redUntil > now ? mix(target(), [225, 60, 56], 0.5) : target(), Math.min(1, dt * 7));
-    var all = [px, py, sq, sh, jm[0], jm[1], jm[2], armY[0], armY[1], armX[0], armX[1], ms, th];
+    col = mix(col, redUntil > now ? mix(target(), [236, 242, 240], 0.45) : target(), Math.min(1, dt * 7));
+    var all = [px, py, sq, sh, jm[0], jm[1], jm[2], armY[0], armY[1], armX[0], armX[1], ms, th, crX, crY];
     busy = held || jy > 0 || vjy > 0 || sats.length > 0 || walk.tgt !== null || walk.v !== 0;
     for (i = 0; i < all.length && !busy; i++) if (Math.abs(all[i].x - (all[i].t || 0)) > 0.04 || Math.abs(all[i].v) > 0.5) busy = true;
-    if (!busy) { var dc = redUntil > now ? mix(target(), [225, 60, 56], 0.5) : target(); if (Math.abs(dc[0] - col[0]) + Math.abs(dc[1] - col[1]) + Math.abs(dc[2] - col[2]) > 3) busy = true; }
+    if (!busy) { var dc = redUntil > now ? mix(target(), [236, 242, 240], 0.45) : target(); if (Math.abs(dc[0] - col[0]) + Math.abs(dc[1] - col[1]) + Math.abs(dc[2] - col[2]) > 3) busy = true; }
     return busy;
   }
 
@@ -383,6 +420,7 @@ var Dotty = (function () {
     d -= B.m0 * Math.cos(2 * th_ + 0.6) + B.m1 * Math.cos(3 * th_ + 1.9) + B.m2 * Math.cos(4 * th_ + 0.3);
     if (B.nh > 0.3) d = Math.max(d, -sdBox(x - B.cx, y - (B.cy + B.b), B.nw, B.nh));
     var i, a;
+    d = smin(d, Math.hypot(x - B.cr.x, y - B.cr.y) - B.cr.r, 5.5);
     for (i = 0; i < 2; i++) { a = B.arm[i]; d = smin(d, Math.hypot(x - a.x, y - a.y) - a.r, 5); }
     if (B.sb > 0.02) {
       var ox = wx - B.ax, oy = wy - B.ay, u = ox * B.rx + oy * B.ry, w = ox * B.dx + oy * B.dy;
@@ -461,7 +499,7 @@ var Dotty = (function () {
     var armR = 4.4 * m, shr = sh.x;
     B = { cx: cxw, cy: cyw, a: a, b: b, rc: rc, sh: shr, rx: f_.rx, ry: f_.ry, dx: f_.dx, dy: f_.dy, ax: Q.x, ay: Q.y, nx: Q.nx, ny: Q.ny, m0: jm[0].x * m, m1: jm[1].x * m, m2: jm[2].x * m, m: m,
           nw: 3.4 * m, nh: 2.7 * m * clamp((sy - 0.72) / 0.28, 0, 1), sb: sb, bw: Math.max(1, A0 * 0.95 * m * sb), rn: Math.max(0.5, a * 0.6 * (1 - clamp(dist / 320, 0, 0.7)) * sb),
-          arm: [{ x: cxw - a - 1.4 + armX[0].x, y: cyw + 2 + armY[0].x, r: armR }, { x: cxw + a + 1.4 + armX[1].x, y: cyw + 2 + armY[1].x, r: armR }] };
+          cr: { x: cxw + 3.4 * m + crX.x, y: cyw - b + 0.6 * m - crY.x, r: 4.4 * m }, arm: [{ x: cxw - a - 1.4 + armX[0].x, y: cyw + 2 + armY[0].x, r: armR }, { x: cxw + a + 1.4 + armX[1].x, y: cyw + 2 + armY[1].x, r: armR }] };
     // extent of everything painted
     var R = Math.max(a, b) + 24, x0 = Math.min(cxw - R, Q.x - 28), x1 = Math.max(cxw + R, Q.x + 28), y0 = Math.min(cyw - R - 6, Q.y - 28), y1 = Math.max(cyw + R, Q.y + 10), i;
     for (i = 0; i < sats.length; i++) { x0 = Math.min(x0, sats[i].x - sats[i].r - 8); x1 = Math.max(x1, sats[i].x + sats[i].r + 8); y0 = Math.min(y0, sats[i].y - sats[i].r - 8); }
@@ -472,7 +510,7 @@ var Dotty = (function () {
     cv.style.transform = 'translate(' + gi0 * CELL + 'px,' + gj0 * CELL + 'px)';
     var cBase = pack(col), cLight = pack(mix(col, [255, 255, 255], 0.3)), cDark = pack(mix(col, [0, 0, 0], 0.2)), e = CELL * 0.8, j;
     // shadow on the floor
-    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = Q.th < 0.05 && Math.abs(th.x) < 0.3;
+    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = !leap;
     for (j = 0; onFloor && j < H; j++) {
       var wy = (gj0 + j + 0.5) * CELL; if (wy < floorY - 0.5 || wy > floorY + CELL * 1.6) continue;
       var half = sw * Math.sqrt(Math.max(0, 1 - Math.pow((wy - floorY) / (CELL * 1.6), 2)));
@@ -563,20 +601,21 @@ var Dotty = (function () {
     return on;
   }
   function start() {
-    on = true; readHome(); place();
+    on = true; readHome();
     var sv = null; try { sv = localStorage.getItem(KEYC); } catch (e) {}
     palIdx = sv === null ? 1 : (parseInt(sv, 10) || 0); lock = palIdx > 0 && !!PAL[palIdx]; col = target().slice();
     cv = document.createElement('canvas'); cv.className = 'dotty-cv'; cv.setAttribute('aria-hidden', 'true'); cv.setAttribute('data-dotty', '1');
     document.body.appendChild(cv); document.body.classList.add('dotty-on'); cx = cv.getContext('2d'); img = null; cw = ch = 0; mkHit();
     px = sp(); py = sp(); sq = sp(); sh = sp(); jm = [sp(), sp(), sp()]; armY = [sp(), sp()]; armX = [sp(), sp()]; ms = sp(); ms.x = reduced ? 1 : 0.05;
-    jy = vjy = 0; sats = []; held = null; hover = false; asleep = false; walk = { s: 0, tgt: null, v: 0, ph: 0, then: null }; th = sp(); awaySince = 0; setPose(); emo = ''; look = null; glance = null; lastInput = performance.now();
+    jy = vjy = 0; sats = []; held = null; hover = false; asleep = false; walk = { x: 38, tgt: null, v: 0, ph: 0, then: null }; th = sp(); awaySince = 0; leap = null; pendingTo = null; crX = sp(); crY = sp(); PLACED = false; place(true); emo = ''; look = null; glance = null; lastInput = performance.now();
     addL(window, 'pointermove', function (e) { setLook(e.clientX, e.clientY); }, { passive: true });
     addL(window, 'pointerdown', function () { input(); }, { passive: true, capture: true });
     addL(window, 'keydown', function () { input(); }, { passive: true });
     addL(window, 'resize', function () { place(); wake(500); });
     addL(document, 'visibilitychange', function () { if (!document.hidden) wake(400); });
     try { mo = new MutationObserver(function () { readHome(); wake(300); }); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin'] }); } catch (e) {}
-    tm.sup = setInterval(function () { if (!on || document.hidden) return; var o = hx; place(); frames(); if (o !== hx) wake(300); }, 1500);
+    try { mo2 = new MutationObserver(function () { later('rail', function () { if (on) place(); }, 300); }); mo2.observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
+    tm.sup = setInterval(function () { if (!on || document.hidden) return; var o = hx + floorY; place(); frames(); if (o !== hx + floorY) wake(300); }, 1500);
     frames(); wake(2200); schedule();
     later('hello', function () { if (on) { setEmo('happy', 1100); jiggle(0.6); } }, 500);
   }
@@ -585,7 +624,7 @@ var Dotty = (function () {
     for (var k in tm) { clearTimeout(tm[k]); clearInterval(tm[k]); } tm = {};
     listeners.forEach(function (l) { try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (e) {} }); listeners = [];
     docs.forEach(function (doc) { try { delete doc.__dotty; } catch (e) {} }); docs = [];
-    if (mo) { mo.disconnect(); mo = null; }
+    if (mo) { mo.disconnect(); mo = null; } if (mo2) { mo2.disconnect(); mo2 = null; }
     watchers.forEach(function (o) { try { o.disconnect(); } catch (e) {} }); watchers = [];
     if (hit) { hit.remove(); hit = null; } if (cv) { cv.remove(); cv = null; }
     document.body.classList.remove('dotty-on'); sats = []; held = null; hover = false; img = null;
@@ -595,7 +634,7 @@ var Dotty = (function () {
     var c = bodyC(), now = performance.now(), z = lean();
     return { on: on, running: !!raf, x: c.x, y: c.y, a: c.a, b: c.b, home: { x: hx, y: floorY }, off: Math.hypot(px.x, py.x), jy: jy, sats: sats.length, asleep: asleep, held: !!held,
              hits: hit ? 1 : 0, glancing: !!(glance && now < glance.until), emo: emo && now < emoUntil ? emo : '', mood: on ? curMood(now) : '', lean: { x: px.x, sh: sh.x },
-             look: { x: z.dx, y: z.dy }, walking: walk.tgt !== null || Math.abs(walk.v) > 1, s: walk.s, len: PATH ? PATH.len : 0, theta: th.x, anchor: { x: Q.x, y: Q.y }, away: on ? !atHome() : false, col: col.slice(0, 3).map(Math.round), sq: sq.x, mass: ms.x };
+             look: { x: z.dx, y: z.dy }, walking: walk.tgt !== null || Math.abs(walk.v) > 1, leaping: !!leap, moving: !!pendingTo, kind: spec.kind, spec: spec, theta: th.x, anchor: { x: Q.x, y: Q.y }, away: on ? !atHome() : false, col: col.slice(0, 3).map(Math.round), sq: sq.x, mass: ms.x };
   }
   function init() {
     try { if (localStorage.getItem(KEY) === '1') setTimeout(function () { set(true, true); }, 900); } catch (e) {}
@@ -603,6 +642,6 @@ var Dotty = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
     set: set, isOn: function () { return on; }, state: state, react: react, burst: function () { splash(7, { party: true, v0: 480, v1: 860 }); },
-    _t: { auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, path: function () { return PATH; }, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, poke: function () { lastPoke = 0; setEmo('ouch', 460); jiggle(1.2); }, setLook: setLook, body: bodyC, frames: frames }
+    _t: { springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, poke: function () { lastPoke = 0; setEmo('ouch', 460); jiggle(1.2); }, setLook: setLook, body: bodyC, frames: frames }
   };
 })();
