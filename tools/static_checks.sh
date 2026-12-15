@@ -51,6 +51,7 @@ run "Spelling kit"                      "$PY" tools/sync_spellkit.py --check
 run "Structure kit (ACS 1996)"         "$PY" tools/sync_chemkit.py --check
 run "Results table kit"                "$PY" tools/sync_resultskit.py --check
 run "Bench calculator kit"             "$PY" tools/sync_calckit.py --check
+run "Dotty (shell)"                    "$PY" tools/sync_dottykit.py --check
 run "Help assistant"                   "$PY" tools/sync_assist.py --check
 run "Explanations say what a thing does" "$PY" tools/check_copy.py
 run "Shared Echo blocks"               "$PY" tools/sync_screen_engine.py --check
