@@ -1281,7 +1281,7 @@ function acsSvg(mol, w, h, extra, keepTurn) {
         <div class="dz-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
         <div class="dz-label">Drop your <strong>DC50 / Dmax</strong> table and your <strong>SMILES</strong> file — or one file with both</div>
         <div class="dz-sub">CSV, TSV or Excel · a column with the compound name, one with the SMILES, DC50 and Dmax per target · several files at once is fine</div>
-        <input type="file" id="load-input" multiple aria-label="Choose files" accept=".xlsx,.xls,.xlsm,.csv,.tsv,.txt,.smi,.sdf" onchange="loadFileSelect(event)">
+        <input type="file" id="load-input" multiple aria-label="Choose files" accept=".xlsx,.xls,.xlsm,.csv,.tsv,.txt,.smi,.sdf,.json" onchange="loadFileSelect(event)">
       </div>
       <div class="load-acts">
         <button class="btn-load-test" onclick="openFromEcho()" title="The analyses Echo Dose Response has fitted, synced across your devices"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18c2-8 5-12 8-12s4 8 8 8"/><path d="M4 21h16"/></svg> Open from Echo</button>
@@ -2580,6 +2580,11 @@ async function loadFiles(files) {
   loadMsg('', 'Reading…');
   const items = [];
   for (const f of files) { try { items.push({ f, buf: await _readFile(f) }); } catch (e) { loadMsg('err', esc(e.message)); return; } }
+  if (items.length === 1 && /\.json$/i.test(items[0].f.name)) {
+    const msg = openAnalysisFile(new TextDecoder('utf-8').decode(items[0].buf), items[0].f.name);
+    if (msg) { loadMsg(/note/.test(msg) ? 'err' : 'ok', msg); if (!/note/.test(msg)) { renderDataCard(); setTimeout(() => { if (!$('map-open')) switchTab('table'); }, 900); } return; }
+    loadMsg('err', esc(items[0].f.name) + ': this is not a Dora analysis file.'); return;
+  }
   const kinds = items.map(it => { try { return Object.assign(it, { kind: classifyFile(it) }); } catch (e) { return Object.assign(it, { kind: 'err', err: e.message }); } });
   const bad = kinds.find(k => k.kind === 'err');
   if (bad && kinds.length === 1) { loadMsg('err', esc(bad.err)); return; }
@@ -4256,14 +4261,13 @@ function renderExportMenu() {
   const m = $('exp-menu'); if (!m) return;
   const n = SELSET.size, p = n ? ` (${n} picked)` : '';
   const items = [
-    ['Results as CSV' + p, `exportCSV(${n > 0})`, true], ['Results as Excel (.xlsx)' + p, `exportXLSX(${n > 0})`, true],
-    ['Structures and data as SDF' + p, `exportSDF(${n > 0})`, RAW.some(c => c.smiles)],
-    ['Results table as PNG (white)', "exportTable('white')", true], ['Plot as PNG (white)', "exportScatter('white')", true], ['Plot as SVG', 'exportPlotSVG()', true]];
+    ['Excel workbook (.xlsx)' + p, `exportXLSX(${n > 0})`, true], ['Analysis file (.json)', 'exportAnalysisFile()', RAW.length > 0],
+    null, ['Structures and data as SDF' + p, `exportSDF(${n > 0})`, RAW.some(c => c.smiles)]];
   // Send: Labbook takes the table, Hit Finder takes one target's numbers and the structures. Both open from the Hub, so outside it they say so.
   const lb = hubReady('labbook'), hf = hubReady('hitfinder'), has = RAW.length > 0;
   const send = [[`Send to Labbook${p}`, `sendLabbook(${n > 0})`, has && lb, lb ? '' : 'Opens from dHUB, for people with Labbook']].concat(
     TARGETS.slice(0, 6).map((t, i) => [`Send to Hit Finder · ${t}${p}`, `sendHitFinder(${i},${n > 0})`, has && hf, hf ? '' : 'Opens from dHUB, for people with Hit Finder']));
-  m.innerHTML = items.map(([l, f, on]) => `<button type="button" role="menuitem" class="dd-i"${on ? '' : ' disabled'} onclick="ddClose();${f}">${esc(l)}</button>`).join('')
+  m.innerHTML = items.map(it => it ? `<button type="button" role="menuitem" class="dd-i"${it[2] ? '' : ' disabled'} onclick="ddClose();${it[1]}">${esc(it[0])}</button>` : '<div class="dd-sep" role="separator"></div>').join('')
     + '<div class="dd-sep" role="separator"></div>' + send.map(([l, f, on, why]) => `<button type="button" role="menuitem" class="dd-i"${on ? '' : ' disabled'}${why && !on ? ' title="' + esc(why) + '"' : ''} onclick="ddClose();${f}">${esc(l)}</button>`).join('');
 }
 // ─── SEND: the compounds shown (or picked) to Labbook as a table, to Hit Finder as a screen with its structures ─────────────────
@@ -4559,10 +4563,7 @@ async function forgetSession(say) {
 }
 const _isNum = v => typeof v === 'number' && isFinite(v);
 function _okSnap(o) { return o && o.v === 1 && Array.isArray(o.cpds) && o.cpds.length && Array.isArray(o.targets) && o.cpds.every(c => c && typeof c.compound === 'string' && Array.isArray(c.t)); }
-async function restoreSession() {
-  if (!KEEP.on || RAW.length) return false;
-  let o = null; try { o = await idbDo('readonly', st => st.get('session')); } catch (e) { return false; }
-  if (!_okSnap(o) || RAW.length) return false;
+function applySnapshot(o) {
   const nn = v => _isNum(v) ? v : null;
   RAW = o.cpds.map(c => { const t = Object.create(null); c.t.forEach(([k, d]) => { t[String(k)] = { dc50: nn(d.dc50), dc50_sd: nn(d.dc50_sd), dmax: nn(d.dmax), dmax_sd: nn(d.dmax_sd), dc50_q: d.dc50_q === '>' || d.dc50_q === '<' ? d.dc50_q : '', nd: !!d.nd }; });
     const r = { compound: c.compound, targets: t }; if (c.smiles) r.smiles = String(c.smiles); if (c.x && typeof c.x === 'object') r.x = Object.assign({}, c.x); return r; });
@@ -4572,6 +4573,29 @@ async function restoreSession() {
   LASTMAP = null;
   if (o.map && Array.isArray(o.map.rows) && Array.isArray(o.map.cols)) { try { const lay = Object.assign({}, detectLayout(o.map.rows), { cols: o.map.cols }); LASTMAP = { file: o.map.file, rows: o.map.rows, head: o.map.head, cols: o.map.cols, n: o.map.n, lay }; } catch (e) { LASTMAP = null; } }
   _dataReplaced(); renderDataCard(); _savedSig = DATA_REV + '|' + PROFILE.rev + '|' + qThreshDmax + '|' + qThreshDC50 + '|' + RAW.length;
+}
+// The analysis as a file: the session above, in one .json you can keep, send on and open again (Export › Analysis file, or drop it on the Load tab).
+function exportAnalysisFile() {
+  if (!RAW.length) { doraToast('Nothing to export yet: load a table first.', 'err'); return; }
+  const m = LASTMAP && !LASTMAP.legacy ? LASTMAP : null, name = String((m && m.file) || (JOINREP && JOINREP.file) || 'dora').replace(/\.[A-Za-z0-9]+$/, '').replace(/[^\w.\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'dora';
+  const doc = { dhub: 'dhub-analysis', v: 1, app: 'Dora', name, saved: Date.now(), data: sessionSnapshot() };
+  _saveBlob(new Blob([JSON.stringify(doc)], { type: 'application/json' }), name + '.dora.json');
+  doraToast('Saved ' + name + '.dora.json · ' + RAW.length + ' compounds, the score profile and the thresholds');
+}
+// A .json that is a Dora analysis file: put back as it was. Returns the message to show, or null when the file is not one.
+function openAnalysisFile(text, fname) {
+  let doc; try { doc = JSON.parse(text); } catch (e) { return null; }
+  if (!doc || doc.dhub !== 'dhub-analysis') return null;
+  if (doc.app !== 'Dora') return '<span class="bnd-note">' + esc(fname) + ': this is ' + (/^[aeiou]/i.test(doc.app || '') ? 'an ' : 'a ') + esc(doc.app || 'different app') + ' analysis — open it there.</span>';
+  if (!_okSnap(doc.data)) return '<span class="bnd-note">' + esc(fname) + ': this analysis file has no compounds in it.</span>';
+  applySnapshot(doc.data); saveSoon();
+  return '<strong>' + esc(fname) + '</strong> — ' + RAW.length + ' compound' + (RAW.length === 1 ? '' : 's') + ' back as they were saved.';
+}
+async function restoreSession() {
+  if (!KEEP.on || RAW.length) return false;
+  let o = null; try { o = await idbDo('readonly', st => st.get('session')); } catch (e) { return false; }
+  if (!_okSnap(o) || RAW.length) return false;
+  applySnapshot(o);
   const when = new Date(o.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   loadMsg('ok', `<strong>Back where you left it</strong> — ${RAW.length} compound${RAW.length === 1 ? '' : 's'}${o.file ? ' from ' + esc(o.file) : ''}, saved ${esc(when)} in this browser. <button type="button" class="btn-sm" onclick="clearAll()">Start empty</button>`);
   setTimeout(() => switchTab('table'), 100);
@@ -5298,7 +5322,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           '**Columns** chooses the structure, E3 handle, series, properties and your own columns. **DC50 as** and **Dmax as** show the numbers in the unit you work in (pM to M, pDC50, a fraction, % remaining).',
           '**Score** builds a profile — Dmax, DC50, molecular weight, TPSA… each with an ideal and an unacceptable limit — and gives every compound one 0–100 % number.',
           'Click a row or a card: the **drawer** shows the large structure, the SMILES, the score broken down, both targets, the properties and the most similar compounds.',
-          '**Export** saves CSV, Excel, SDF and pictures, and — inside dHUB — **sends** the compounds shown (or picked) to **Labbook** as a table, or one target’s numbers and the structures to **Hit Finder**.'],
+          '**Export** saves the Excel workbook, the **Analysis file (.json)** — drop it on **Data** to open the analysis again — and the SDF, and — inside dHUB — **sends** the compounds shown (or picked) to **Labbook** as a table, or one target’s numbers and the structures to **Hit Finder**.'],
         ref: [['E3 handle', 'CRBN (a glutarimide), VHL (a hydroxyproline amide) or IAP (an N-methyl-alanine amide), assigned by substructure; none shows —.'],
           ['Estimates', 'logS (ESOL, Delaney 2004), Veber and Egan violations, LipE (pDC50 − cLogP) and pDC50 per heavy atom are published formulas fitted on small molecules: for degraders, use them for ranking. Measured ADME in your file (permeability, stability) is a column like any other: use it in the Score, the Plot and SAR.'],
           ['HBD · HBA', 'Lipinski counts: N–H and O–H donors; N + O acceptors. **Ro5** counts breaches of MW 500, cLogP 5, HBD 5, HBA 10; **bRo5** counts breaches of the beyond-Rule-of-5 limits (MW 1000, cLogP 10, HBD 6, HBA 15, TPSA 250, RotB 20).'],

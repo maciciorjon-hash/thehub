@@ -26,6 +26,7 @@
 //   DO14 estimates are formulas    ESOL, Veber, Egan, LipE and the size-normalised potency are the published arithmetic on RDKit's numbers
 //   DO15 what is sent is shown     Labbook gets the table that is shown (or the picked), the same table twice has one id; Hit Finder gets one target in nM and % with bounds as bounds, and the structures; the unit on the screen never leaks; with no Hub or no access the item is off
 //   DO16 the new screens fit      the R-group, matched-pair and series cards and the Units card, with results on them, at 1440, 1024, 768 and 390 px in both themes: nothing wider than its box, no horizontal scroll, every text on the type scale
+//   DO19 the analysis as a file   Export lists the workbook, the analysis file and the SDF; the file is named, says it is Dora's, opens again through Data with the same compounds, thresholds and score profile; another app's file and a stray .json are refused
 //
 //   node tools/dora_invariants.mjs [--only=DO1,DO4] [--url=http://127.0.0.1:8791]      exit 1 on any finding
 import { chromium } from 'playwright';
@@ -713,6 +714,31 @@ if (run('DO18')) await guard('DO18', async () => {
     const s = Chem.svg(Object.assign(c, {}), 270, 124); m.delete(); let mx = 0; for (const x of s.matchAll(/d='M ([\d.]+),([\d.]+) L ([\d.]+),([\d.]+)/g)) mx = Math.max(mx, Math.hypot(x[3] - x[1], x[4] - x[2])); return mx; });
   bond > 5 && bond < 45 ? ok() : bad('DO18', 'ethanol in a 270×124 tile has a bond of ' + Math.round(bond) + ' px (RDKit fills the tile when nothing caps it)');
   const e = p.errs.filter(x => !/Failed to load resource/.test(x)); e.length ? bad('DO18', 'errors: ' + e.join(' | ')) : ok();
+  await p.context().close();
+});
+
+// ── DO19: the analysis as a file (Export › Analysis file, dropped on Data) ──
+if (run('DO19')) await guard('DO19', async () => {
+  const p = await open();
+  await feed(p, [['k.csv', 'Compound,SMILES,A DC50 (nM),A Dmax (%),Batch\nK1,CCO,"> 5000",20,b1\n__proto__,CCN,12,90,b2\n<b>x</b>,,30,70,b3\n']]); await p.waitForTimeout(400);
+  await p.evaluate(() => { qThreshDmax = 70; qThreshDC50 = 123; PROFILE.crit.push({ f: 'mw', on: true, w: 2, dir: 'min', good: 700, bad: 900 }); PROFILE.rev++; DATA_REV++; refreshAll(); });
+  const before = await snap(p);
+  const menu = await p.evaluate(() => { renderExportMenu(); return [...document.querySelectorAll('#exp-menu .dd-i')].map(b => b.textContent.replace(/\s+/g, ' ').trim()); });
+  menu[0] === 'Excel workbook (.xlsx)' && menu[1] === 'Analysis file (.json)' && !menu.some(t => /CSV|PNG|SVG/.test(t)) && menu.some(t => /SDF/.test(t)) ? ok() : bad('DO19', 'the Export menu is not workbook · analysis file · SDF (· send): ' + menu.join(' | '));
+  const text = await p.evaluate(async () => { let got = null; const keep = window._saveBlob; window._saveBlob = (b, n) => { got = { b, n }; }; exportAnalysisFile(); window._saveBlob = keep; return got ? JSON.stringify({ n: got.n, t: await got.b.text() }) : null; });
+  const out = text && JSON.parse(text), doc = out && JSON.parse(out.t);
+  out && out.n === 'k.dora.json' && doc.dhub === 'dhub-analysis' && doc.app === 'Dora' && doc.data.cpds.length === 3 ? ok() : bad('DO19', 'the file is not a named Dora analysis with its compounds: ' + (out ? out.n + ' ' + Object.keys(doc || {}).join() : 'nothing written'));
+  await p.evaluate(() => { clearAll(); }); await p.waitForTimeout(300);
+  const emptied = await p.evaluate(() => RAW.length);
+  const msg = await p.evaluate(async t => { await loadFiles([new File([t], 'k.dora.json')]); return document.getElementById('load-preview').textContent; }, out.t); await p.waitForTimeout(400);
+  const after = await snap(p), st = await p.evaluate(() => ({ q: [qThreshDmax, qThreshDC50], crit: PROFILE.crit.some(c => c.f === 'mw' && c.w === 2 && c.good === 700) }));
+  emptied === 0 && JSON.stringify(before.row) === JSON.stringify(after.row) && before.T.join() === after.T.join() && before.cols.join() === after.cols.join() ? ok() : bad('DO19', 'opening the file did not give back what was exported: ' + JSON.stringify(after.row).slice(0, 200));
+  st.q.join() === '70,123' && st.crit && /3 compounds/.test(msg) ? ok() : bad('DO19', 'thresholds, score profile or the message are off: ' + JSON.stringify(st) + ' ' + msg);
+  const other = await p.evaluate(async t => { const d = JSON.parse(t); d.app = 'Beacon'; await loadFiles([new File([JSON.stringify(d)], 'b.json')]); return [document.getElementById('load-preview').textContent, RAW.length]; }, out.t);
+  /Beacon analysis/.test(other[0]) && other[1] === 3 ? ok() : bad('DO19', 'another app\'s file is not refused with its name, or it replaced the data: ' + other.join(' | '));
+  const junk = await p.evaluate(async () => { await loadFiles([new File(['{"hello":1}'], 'z.json')]); return [document.getElementById('load-preview').textContent, RAW.length]; });
+  /not a Dora analysis file/.test(junk[0]) && junk[1] === 3 ? ok() : bad('DO19', 'a stray .json is not refused: ' + junk.join(' | '));
+  const e = p.errs.filter(x => !/Failed to load resource/.test(x)); e.length ? bad('DO19', 'errors: ' + e.join(' | ')) : ok();
   await p.context().close();
 });
 

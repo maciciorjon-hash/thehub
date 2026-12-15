@@ -760,7 +760,9 @@ if (run('H8')) await guard('H8', async () => {
     const n0 = document.querySelectorAll('#pane-export .ex-prev tbody tr').length; hfExTier('unverified'); await new Promise(r => setTimeout(r, 300)); const n1 = document.querySelectorAll('#pane-export .ex-prev tbody tr').length;
     out.n0 = n0; out.n1 = n1; out.sel = [...document.querySelectorAll('#pane-export .tchip')].map(c => c.getAttribute('aria-pressed')); hfExTier('unverified'); return out;
   });
-  check('H8', 'the Export tab offers the workbook, the CSVs, print and the project, and the tier chips change what the cherry-pick list holds', ui.btns.some(b => /workbook/i.test(b)) && ui.btns.some(b => /Print/.test(b)) && ui.btns.some(b => /Save project/.test(b)) && ui.n1 > ui.n0 - 1 && ui.sel.length === 3, ui);
+  check('H8', 'the Export tab offers the workbook, the CSVs, print and the analysis file, and the tier chips change what the cherry-pick list holds', ui.btns.some(b => /workbook/i.test(b)) && ui.btns.some(b => /Print/.test(b)) && ui.btns.some(b => /Analysis file/.test(b)) && ui.n1 > ui.n0 - 1 && ui.sel.length === 3, ui);
+  const hm = await E(() => { hfExportMenu(document.getElementById('hf-exp-btn')); const l = [...document.querySelectorAll('.ctx-i')].map(b => b.textContent.replace(/\s+/g, ' ').trim()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return l; });
+  check('H8', 'the Export button is the workbook, the PDF report, the analysis file and the cherry-pick list', hm.length === 4 && /^Excel workbook/.test(hm[0]) && /^Report/.test(hm[1]) && /^Analysis file/.test(hm[2]) && /^Cherry-pick/.test(hm[3]), hm);
   const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), E(() => document.getElementById('ex-xlsx').click())]);
   const xb = fs.readFileSync(await dl.path());
   check('H8', 'the download button gives a .xlsx named for the screen, and it is a zip', /^HitFinder_.*\.xlsx$/.test(dl.suggestedFilename()) && xb[0] === 0x50 && xb[1] === 0x4B, { name: dl.suggestedFilename(), bytes: xb.length });

@@ -23,7 +23,7 @@
     tabs: [
       { id: 'screens', label: 'Screens', sel: tab('screens'), go: go('screens'),
         lead: 'Where the data comes in. Add the screens Echo Dose Response analysed, and say what each group is for. Everything stays in this browser.',
-        do: ['Press **From Echo** to pick analyses saved in Echo Dose Response’s History, or **Open files…** for a Screen CSV, an Excel sheet, older Echo or Lumina results, or a saved project. Files can also be dropped anywhere on the page.',
+        do: ['Press **From Echo** to pick analyses saved in Echo Dose Response’s History, or **Open files…** for a Screen CSV, an Excel sheet, older Echo or Lumina results, or a saved analysis file. Files can also be dropped anywhere on the page.',
           'Check the **Slot** of each group: Primary (where hits come from), Anti-target, Viability, Counter-screen, Rescue or Control. Criteria refer to slots, so a new run of the experiment fits the same place.',
           'Correct the **Role**, **Target**, **Cells** and **Time** if they were read wrongly; ✕ removes a screen.',
           'Read the **Compounds** card: who is missing from which screen, and names that look like the same compound. Merge only the ones you recognise.'],
@@ -31,11 +31,11 @@
           ['Slot', 'What a group is for in the judgement. A **guess** pill means the app worked it out from the screen’s role and size — **Looks right** confirms them all.'],
           ['Curves / Not fitted', 'How many dose–response curves were read, and how many compounds Echo could not fit.'],
           ['Several versions', 'If a few versions of one Echo analysis are loaded, only the newest counts — they are re-analyses of the same wells. Two groups of the same slot inside one run are technical replicates and are averaged first; separate runs combine as independent runs (n).']],
-        watch: [{ k: 'tip', t: 'Your session is autosaved in this browser and offered back when you return. **Save project** on the Export tab makes a file you can move.' },
+        watch: [{ k: 'tip', t: 'Your session is autosaved in this browser and offered back when you return. **Analysis file** on the Export tab makes a file you can move.' },
           { k: 'warn', t: 'Names that differ by more than case, spaces, `-` or `_` are different compounds. The app **suggests** merges (a leading zero, a salt suffix, a one-letter typo) for you to confirm.' }],
         steps: [
           { sel: ['#pane-screens .src-bar', '#pane-screens .es-a'], t: 'Three ways in', place: 'bottom',
-            b: '**From Echo** reads the analyses saved in Echo Dose Response, **Open files…** takes a Screen CSV, an Excel sheet or a saved project, and **Example screen** loads a made-up one. Dropping files anywhere on the page works too.' },
+            b: '**From Echo** reads the analyses saved in Echo Dose Response, **Open files…** takes a Screen CSV, an Excel sheet or a saved analysis file, and **Example screen** loads a made-up one. Dropping files anywhere on the page works too.' },
           { sel: '#hf-slots', needs: 'data', t: 'What each group is for', place: 'top',
             b: 'Every group gets a **slot**: Primary, Anti-target, Viability, Counter-screen, Rescue or Control. Criteria refer to slots, so new runs fit directly. A **guess** pill means the app worked it out; **Looks right** confirms.',
             miss: 'Once a screen is loaded, this table lists every screen and group with what each is for.' },
@@ -177,7 +177,7 @@
         lead: 'Everything that leaves Hit Finder. The workbook can rebuild the list from the file; the project holds the whole session.',
         do: ['**Download workbook** for everything: summary, hits, every compound, the criteria used, funnel, screens and slots, your calls, the cherry-pick list, the sensitivity and robustness of the list, the screen data and provenance.',
           '**Download report (.pdf)** is the full version: gates, attrition, hit sensitivity, plots, borderline and unverified compounds, screen health and data sources. **Print / save as PDF** is the one-page version. Inside dHUB, **Send to Labbook** puts the hit list and the criteria on an experiment as two tables.',
-          '**Save project** writes the whole session — screens, slots, criteria, your calls, merges — to a `.hitfinder.json` you can open on another machine.',
+          '**Analysis file (.json)** writes the whole session — screens, slots, criteria, your calls, merges — to a `.hitfinder.json` you can open on another machine.',
           'In **Cherry-pick**, choose which tiers to re-test and download the list: each compound with a 10-point dilution centred on its potency.'],
         ref: [['Workbook, opened again', '**Open files…** on Screens accepts the workbook: its screens come back and its criteria are offered, and every compound lands in the same tier.'],
           ['Cherry-pick series', 'Ten points, 3-fold, centred on the potency; a compound with a hook keeps its top points past the hook; a bound says it has no midpoint. Rejected compounds are left out, and anything you called a hit is always in.'],
@@ -188,7 +188,7 @@
           { sel: function(){ return [].slice.call(document.querySelectorAll('#pane-export .ex-c')).filter(function(c){ return /Cherry/.test(c.textContent); })[0]; }, deep: true, t: 'Cherry-pick for re-test', place: 'left',
             b: 'Choose the tiers and download what to put back on a plate: each compound with a 10-point series centred on its potency. A hook keeps its top points; a bound says it has no midpoint.' },
           { sel: function(){ return [].slice.call(document.querySelectorAll('#pane-export .ex-c')).filter(function(c){ return /^Project/.test(c.textContent.trim()); })[0]; }, deep: true, t: 'Save the session', place: 'right',
-            b: '**Save project** keeps the screens, slots, criteria, your calls and merges in one file. Your session is also autosaved in this browser.' }] }
+            b: '**Analysis file** keeps the screens, slots, criteria, your calls and merges in one file. Your session is also autosaved in this browser.' }] }
     ],
     words: [
       ['Slot', 'What a group of a screen is for: primary, anti-target, viability, counter-screen, rescue or control.'],
@@ -210,7 +210,7 @@
       ['The same compound appears twice', 'Case, spaces, `-` and `_` are already one name. A leading zero, a salt suffix or a one-letter typo is only **suggested** on Screens → Compounds; press **Same compound** if it is.'],
       ['Structures are not drawn', 'RDKit is fetched from the internet the first time. Offline, structures and the series are unavailable; everything else works.'],
       ['I sent a screen from Echo and my earlier work is gone', 'The session before it is kept as “previous”. Hit Finder offers **Pick up where you left off?** on the Screens tab.'],
-      ['Where is my data?', 'Only in this browser, autosaved. **Save project** makes a file to move or keep.']],
+      ['Where is my data?', 'Only in this browser, autosaved. **Analysis file** makes a file to move or keep.']],
     keys: [['/', 'Find a compound (Hits)'], ['j  or  ↓', 'Next compound in the drawer'], ['k  or  ↑', 'Previous compound'], ['h  m  x', 'Your call: hit, maybe, reject'], ['Esc', 'Close the drawer'], ['← →  Home  End', 'Move between tabs']]
   });
 })();
