@@ -117,6 +117,11 @@
 //                           numbers are the step's own (a chip typed on the step moves its list), the samples and the excess typed in any list are the Pulldown set-up's, the Pulldown's "Make before
 //                           you start" says the same totals, a ticked step keeps its list, and a protocol outside the pulldown asks for its samples and keeps them with the run.
 //                           (the desalting step showed 10 mL / 200 mL / 1 L / 200 mL / 100 mL / 100 mL for a protocol of another scale)
+//   L52 the setup drives the compound step  A run's general parameters are one thing with the steps: Compound treatment (h) in Edit setup is the compound step's wait (also when the run's own
+//                           questions carry it and its type does not, and when the wait was flagged as typed but is still what the setup said), the steps after it move to the day the hours put them
+//                           (6 h: same day; 22 h: next), Treatment volume (µL) is the volume in the well after the compound (fold = V/(U-V)), and the other way round: the wait or fold typed on the step
+//                           is written to the setup. A run whose setup and step already disagree is put right on loading; a ticked step and a finished run are records.
+//                           (Edit setup 16 h → 6 h left "Incubate 16 h" in the by-hand compound addition of an HTRF run; Jon, 2026-12-15)
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -1868,8 +1873,76 @@ try {
     if (!r.cache) bad('L51', 'the cached text of the step (the PDF) has no list');
     errs.forEach(m => bad('L51', 'page error: ' + m)); await ctx.close();
   }
+
+  // ── L52 ──
+  if (run('L52')) {
+    counts.L52 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const r = await page.evaluate(async () => {
+      const out = { bad: [] }, wait = ms => new Promise(r => setTimeout(r, ms));
+      const P = LB.data.projects.find(p => (p.sections || []).length), S = P.sections[0];
+      const add = [{ f: 'cellLine', t: 'cellline', lbl: 'Cell line', d: 'HeLa' }, { f: 'cellsPerWell', t: 'num', lbl: 'Cells / well', d: 3000 },
+        { f: 'treatH', t: 'num', lbl: 'Compound treatment (h)', d: 18, wait: 1 }, { f: 'treatUL', t: 'num', lbl: 'Treatment volume (µL)', d: 36 }, { f: 'nSamples', t: 'num', lbl: '# wells used', d: 96 }];
+      const mk = (code, h, o = {}) => {
+        const d0 = todayStr(), blk = (title, d, extra) => Object.assign({ id: uid(), title, dayOffset: d, date: addDays(d0, d), html: '<ol><li>x</li></ol>' }, extra || {});
+        const e = { id: uid(), code, title: 'L52 ' + code, type: 'EXP', status: 'planned', pid: P.id, sid: S.id, created: Date.now(), updated: Date.now(), date: d0,
+          setup: { format: '384', cellLine: 'HeLa', cellsPerWell: 3000, nSamples: 96, treatH: h, treatUL: 40 }, setupAdd: JSON.parse(JSON.stringify(add)), setupHide: [],
+          blocks: [
+            blk('Seeding', 0, { calc: { kind: 'seed', inputs: { cellLine: 'HeLa', cellsPerWell: 3000, volPerWell: 36, format: '384', nPlates: 1, nWells: 96, excess: 1.1 } }, waitMin: 1440, waitOwn: 1 }),
+            blk('Compound addition (by hand)', 1, { calc: { kind: 'spike', inputs: { name: 'compounds', wellVolUL: 36, foldX: 10, series: true, finalUM: 0, stockUM: 0, nWells: 96, excess: 1.1, diluent: 'Opti-MEM' } },
+              html: '<ol><li>Add {{c.addUL}} of the {{c.fold}} to each well ({{c.wellVol}} &rarr; {{c.newVol}}).</li><li>Incubate {{c.wait}} at 37 &deg;C.</li></ol>', waitMin: Math.round(h * 60), waitOwn: o.noOwn ? undefined : 1 }),
+            blk('Lysis', 1 + (h * 60 >= 960 ? Math.max(1, Math.round(h / 24)) : 0), {}), blk('Read', 2 + (h * 60 >= 960 ? Math.max(1, Math.round(h / 24)) : 0), {})] };
+        e.blocks.forEach(b => { if (b.calc) b.calcSeed = JSON.parse(JSON.stringify(b.calc.inputs)); });
+        LB.data.experiments[e.id] = e; return e; };
+      const cmp = e => e.blocks[1], day = (e, t) => e.blocks.find(b => b.title === t).dayOffset;
+      const edit = async (e, k, v) => { openSetupEditor(e.id); await wait(60); const q = document.querySelector('#es-fields [data-sf="' + k + '"]'); if (!q) { out.bad.push('Edit setup does not ask ' + k); return false; }
+        q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); applySetupEdit(); await wait(80); return true; };
+      const said = (e, b) => String(fillCalcText(b.html, b, e)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      // a. 16 h → 6 h in Edit setup: the step's wait, its words, the days after it
+      const a = mk('AU_L52_A', 16);
+      if (await edit(a, 'treatH', '6')) {
+        if (cmp(a).waitMin !== 360) out.bad.push('Edit setup 16 → 6 h: the compound step waits ' + cmp(a).waitMin + ' min, not 360');
+        if (!/Incubate 6 h/.test(said(a, cmp(a)))) out.bad.push('Edit setup 16 → 6 h: the step says "' + said(a, cmp(a)) + '"');
+        if (day(a, 'Lysis') !== 1 || day(a, 'Read') !== 2) out.bad.push('6 h of treatment but lysis is on day ' + day(a, 'Lysis') + ' and the read on day ' + day(a, 'Read'));
+      }
+      if (await edit(a, 'treatH', '22')) {
+        if (cmp(a).waitMin !== 1320 || day(a, 'Lysis') !== 2) out.bad.push('Edit setup 6 → 22 h: wait ' + cmp(a).waitMin + ', lysis on day ' + day(a, 'Lysis'));
+      }
+      // b. a wait typed by hand that is not the setup's stays
+      const b = mk('AU_L52_B', 16); cmp(b).waitMin = 300;
+      if (await edit(b, 'treatH', '6') && cmp(b).waitMin !== 300) out.bad.push('a wait typed on the step (5 h) was overwritten by the setup');
+      // c. Treatment volume: 36 µL in the well, 45 µL wanted → 9 µL added, 5x
+      const c = mk('AU_L52_C', 16);
+      if (await edit(c, 'treatUL', '45')) {
+        const I = cmp(c).calc.inputs; if (Math.abs(I.foldX - 5) > 1e-6) out.bad.push('Treatment volume 45 µL over 36 µL: the fold is ' + I.foldX + 'x, not 5x');
+        if (!/45 µL|45 &micro;L/.test(said(c, cmp(c)).replace('µL', 'µL')) && !/45/.test(said(c, cmp(c)))) out.bad.push('the step does not say the 45 µL it ends with: ' + said(c, cmp(c)));
+      }
+      // d. the other way: a fold typed on the step is the setup's volume; the wait typed on the step is the setup's hours
+      const d = mk('AU_L52_D', 16); openExp(d.id); await wait(250);
+      cmp(d).calc.inputs.foldX = 4; if (!_treatVolumeBack(d, cmp(d)) || d.setup.treatUL !== 48) out.bad.push('a fold of 4x over 36 µL (48 µL in the well) did not reach the setup: ' + d.setup.treatUL);
+      const box = document.querySelector('#blk-' + cmp(d).id + ' input[data-wait="1"]');
+      if (!box) out.bad.push('the compound step has no incubation box (the test is void)');
+      else { box.value = '6'; box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); await wait(200);
+        if (+d.setup.treatH !== 6) out.bad.push('6 h typed on the step: the setup says ' + d.setup.treatH);
+        if (day(d, 'Lysis') !== 1) out.bad.push('6 h typed on the step: lysis is on day ' + day(d, 'Lysis')); }
+      // e. loading: a run whose setup and step disagree is put right; a ticked step and a finished run are records
+      const f = mk('AU_L52_F', 16); f.setup.treatH = 10;
+      const g = mk('AU_L52_G', 16); g.setup.treatH = 10; cmp(g).done = true; cmp(g).completedAt = Date.now();
+      const h = mk('AU_L52_H', 16); h.setup.treatH = 10; h.status = 'done';
+      const gWas = JSON.stringify(g.blocks), hWas = JSON.stringify(h.blocks);
+      seedPresets(); await wait(80);
+      if (cmp(f).waitMin !== 600) out.bad.push('loading: setup 10 h, step ' + cmp(f).waitMin + ' min');
+      if (JSON.stringify(g.blocks) !== gWas) out.bad.push('loading rewrote a ticked step');
+      if (JSON.stringify(h.blocks) !== hWas) out.bad.push('loading rewrote a finished run');
+      out.tree = JSON.stringify(LB.data);
+      [a, b, c, d, f, g, h].forEach(x => { delete LB.data.experiments[x.id]; });
+      return out;
+    });
+    r.bad.forEach(m => bad('L52', m));
+    errs.forEach(m => bad('L52', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49', 'L50', 'L51']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49', 'L50', 'L51', 'L52']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);

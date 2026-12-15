@@ -6666,20 +6666,54 @@ var SETUP_CALC_MAP={serial:{topFinalNM:'topConc',df:'df',nPoints:'nConc',nCompou
 // USC_D2B_20261117). Under 16 h the next step is the same day; from 16 h it is the days the wait spans (ppLayout's rule). Only a
 // step still at the day the preset gave it, or the day this put it, moves — one set by hand stays — and with it the steps after it,
 // by the same distance; nothing ticked or noted moves. Own-line seedings (B65) and a step that quotes the hours itself are not "the read".
-function _followTreatDays(blocks,setup,presetKey,fields){
+// The step a setup duration belongs to. The steps whose own text quotes the field ({{treatH}}); a run whose steps do not quote it — the
+// by-hand compound addition is a calculator whose words say {{c.wait}} — has its first compound dosing step (a dose-series spike or the
+// Echo), not yet ticked. So Compound treatment (h) in the setup and the wait of the compound step are one number (Jon, 2026-12-15).
+function _treatSteps(blocks,f){
+  var tok='{{'+f.f+'}}', src=function(b){ return String((b.tpl&&b.tpl.html)||b.html||'')+String((b.tpl&&b.tpl.pub)||b.pub||''); };
+  var q=(blocks||[]).filter(function(b){ return !b.proto&&src(b).indexOf(tok)>=0; });
+  if(q.length||f.f!=='treatH') return q;
+  var one=(blocks||[]).filter(function(b){ return !b.proto&&!b.done&&!b.completedAt&&b.calc&&((b.calc.kind==='spike'&&b.calc.inputs&&b.calc.inputs.series===true)||b.calc.kind==='echo'); })[0];
+  return one?[one]:[]; }
+// A wait flagged as typed (waitOwn) that is still exactly the hours the setup said is that setup's number, not an override.
+function _waitIsSetups(b,prevH){ return !b.waitOwn||(prevH>0&&+b.waitMin===Math.round(prevH*60)); }
+// The volume in the well after the compound is the setup's Treatment volume (µL): a by-hand compound addition adds V/(X-1) to the V already
+// there, so the fold that makes V + V/(X-1) the setup's volume is X = U/(U-V). A step whose words quote {{treatUL}} already says it; a fold typed over the plan is the person's.
+function _treatVolStep(blocks){
+  var src=function(b){ return String((b.tpl&&b.tpl.html)||b.html||'')+String((b.tpl&&b.tpl.pub)||b.pub||''); };
+  if((blocks||[]).some(function(b){ return !b.proto&&src(b).indexOf('{{treatUL}}')>=0; })) return null;
+  return (blocks||[]).filter(function(x){ return !x.proto&&!x.done&&!x.completedAt&&x.calc&&x.calc.kind==='spike'&&x.calc.inputs&&x.calc.inputs.series===true; })[0]||null; }
+// And back: the fold or the volume typed on that step is the setup's Treatment volume.
+function _treatVolumeBack(e,b){
+  var su=e&&e.setup; if(!su||!(parseFloat(su.treatUL)>0)||_treatVolStep(e.blocks)!==b) return false;
+  var V=+b.calc.inputs.wellVolUL, X=+b.calc.inputs.foldX; if(!(V>0&&X>1)) return false;
+  var U=Math.round(V*X/(X-1)*10)/10; if(U===+su.treatUL) return false; su.treatUL=U; return true; }
+function _treatVolume(blocks,setup){
+  var U=parseFloat(setup&&setup.treatUL); if(!(U>0)) return 0;
+  var b=_treatVolStep(blocks); if(!b) return 0;
+  var I=b.calc.inputs;
+  if((b.calc.own&&b.calc.own.foldX)||(b.calcSeed&&b.calcSeed.foldX!==undefined&&String(b.calcSeed.foldX)!==String(I.foldX))) return 0;
+  var V=+I.wellVolUL;   // what the steps above leave in the well, read off a copy so a load pass never rewrites other numbers
+  try{ var c=JSON.parse(JSON.stringify(blocks)); syncChainedInputs({blocks:c}); V=+c[blocks.indexOf(b)].calc.inputs.wellVolUL; }catch(_e){}
+  if(!(V>0&&U>V)) return 0;
+  var X=Math.round(U/(U-V)*1e4)/1e4; if(!(X>1)||Math.abs(X-(+I.foldX))<1e-6) return 0;
+  I.foldX=X; if(b.calcSeed&&b.calcSeed.foldX!==undefined) b.calcSeed.foldX=X; return 1; }
+function _followTreatDays(blocks,setup,presetKey,fields,prev){
   var pre=presetKey&&LB.data&&LB.data.presets&&LB.data.presets[presetKey], n=0;
   (fields||[]).forEach(function(f){
     var h=parseFloat(setup[f.f]); if(!isFinite(h)||h<=0) return;
-    var tok='{{'+f.f+'}}', span=h*60>=OVERNIGHT_MIN?Math.max(1,Math.round(h/24)):0;
-    var quotes=function(b){ return String((b.tpl&&b.tpl.html)||b.html||'')+String((b.tpl&&b.tpl.pub)||b.pub||'');};
+    var spanOf=function(x){ return x*60>=OVERNIGHT_MIN?Math.max(1,Math.round(x/24)):0; };
+    var span=spanOf(h), ph=prev?parseFloat(prev[f.f]):NaN, oldSpan=(isFinite(ph)&&ph>0)?spanOf(ph):null;
+    var treat=_treatSteps(blocks,f), isT=function(b){ return treat.indexOf(b)>=0; };
     blocks.forEach(function(b,i){
-      if(b.waitOwn||b.proto||b.dayOffset==null||quotes(b).indexOf(tok)<0) return;
-      var nx=blocks[i+1]; if(!nx||nx.proto||nx.dayOffset==null||quotes(nx).indexOf(tok)>=0) return;
+      if(b.proto||b.dayOffset==null||!isT(b)) return;
+      if(b.waitOwn&&+b.waitMin!==Math.round(h*60)) return;
+      var nx=blocks[i+1]; if(!nx||nx.proto||nx.dayOffset==null||isT(nx)) return;
       if(b.lineOf&&nx.lineOf===b.lineOf) return;
       var was=+nx.dayOffset||0, want=(+b.dayOffset||0)+span, delta=want-was; if(!delta) return;
       var t=pre&&(pre.blocks||[]).filter(function(x){ return _tplTitleIs(x,(nx.tpl&&nx.tpl.title)||nx.title); })[0];
       var mine=nx.dayAuto!=null?+nx.dayAuto:(t?((t.dayOffset!=null?t.dayOffset:t.d)||0):null);
-      if(mine==null||was!==mine) return;
+      if(!((mine!=null&&was===mine)||(oldSpan!=null&&was===(+b.dayOffset||0)+oldSpan))) return;   // the day the preset gave it, or the day the old hours put it
       var grp=blocks.slice(i+1).filter(function(x){ return (+x.dayOffset||0)>=was; });
       if(grp.some(function(x){ return x.proto||_stepHasRecords(x,false); })) return;
       grp.forEach(function(x){ x.dayOffset=(+x.dayOffset||0)+delta; if(x.date) x.date=addDays(x.date,delta); });
@@ -6688,25 +6722,26 @@ function _followTreatDays(blocks,setup,presetKey,fields){
 // `basis` (optional) is what the editor opened on. Given it, a number is written into the steps only if THIS edit changed it: opening Edit setup and
 // pressing Apply to change one thing used to put every other number back to what the setup said, which for an older run is not what its steps use
 // (440 wells counted from the plate map became 960 from "N plates of a format", 0.5 plates became 1). Without it — a run being made — everything is written.
-function applySetupToBlocks(type,setup,blocks,prevSetup,presetKey,basis){
+// `own` (optional) is the questions the experiment carries of its own (e.setupAdd): a run made as a Custom experiment from another run's setup has
+// Compound treatment (h) there and not in its type, and a duration the steps never heard of is the bug this parameter closes.
+function applySetupToBlocks(type,setup,blocks,prevSetup,presetKey,basis,own){
   var S=setupSchema(type); if(!S||!setup) return blocks;
+  var _qs=function(){ var seen={}, out=[]; (S.fields||[]).concat(presetKey?presetSetupAdd(presetKey):[],own||[]).forEach(function(f){ if(f&&!seen[f.f]){ seen[f.f]=1; out.push(f); } }); return out; };
   var chg=function(k){ return !basis||String(basis[k]==null?'':basis[k])!==String(setup[k]==null?'':setup[k]); };
   // A setup field marked `wait` is a duration, not just a word for the prose. "Treatment (h)"
   // filled {{treatH}} in the sentence and nothing else, so the wait chip, the day's clock and
   // the bench timer never learned it \u2014 you could set 20 h and the schedule stayed at whatever
   // the preset shipped. The block it belongs to is the one whose own text quotes it; a wait you
   // typed yourself (waitOwn) is never overwritten.
-  (S.fields||[]).concat(presetKey?presetSetupAdd(presetKey):[]).filter(function(f){ return f.wait&&chg(f.f); }).forEach(function(f){
+  _qs().filter(function(f){ return f.wait&&chg(f.f); }).forEach(function(f){
     var h=parseFloat(setup[f.f]); if(!isFinite(h)||h<=0) return;
-    var tok='{{'+f.f+'}}';
-    blocks.forEach(function(b){
-      if(b.waitOwn) return;
-      var src=String((b.tpl&&b.tpl.html)||b.html||'')+String((b.tpl&&b.tpl.pub)||b.pub||'');
-      if(src.indexOf(tok)<0) return;
+    var pv=parseFloat((basis||prevSetup||{})[f.f]);
+    _treatSteps(blocks,f).forEach(function(b){
+      if(!_waitIsSetups(b,pv)) return;
       b.waitMin=Math.round(h*60);
     });
   });
-  try{ _followTreatDays(blocks,setup,presetKey,(S.fields||[]).concat(presetKey?presetSetupAdd(presetKey):[]).filter(function(f){ return f.wait&&chg(f.f); })); }catch(_e){}
+  try{ _followTreatDays(blocks,setup,presetKey,_qs().filter(function(f){ return f.wait&&chg(f.f); }),basis||prevSetup); }catch(_e){}
   var fmt=(setup.format!=null&&setup.format!=='')?String(setup.format):null;
   // The seeding block's own plate count is the reference: readout blocks that originally used
   // a multiple of it (e.g. D2B lyses 2 plates per assay plate) keep that ratio.
@@ -6776,6 +6811,7 @@ function applySetupToBlocks(type,setup,blocks,prevSetup,presetKey,basis){
       }
     }
   });
+  if(chg('treatUL')||chg('volPerWell')||chg('format')){ try{ _treatVolume(blocks,setup); }catch(_e){} }
   // Where day 0 is, for any block the hook below has to date from scratch.
   var _anchor=null;
   (blocks||[]).forEach(function(b){ if(_anchor==null&&b.date&&b.dayOffset!=null) _anchor=addDays(b.date,-(+b.dayOffset||0)); });
@@ -8410,7 +8446,7 @@ function calcInputsHtml(b){ if(b.calc.kind==='archive') return archiveCalcHtml(b
         +(f.hint?' <span class="ci-hint">?</span>':'')+'</span><select data-k="'+f.k+'" onchange="calcUpd(\''+b.id+'\')">'+so+'</select></label>'; }
     if(f.t==='wait'){ if(!_quotesWait(b)) return '';
       var _we=_curExp(), _wm=_we?blkWait(_we,b).min:(+b.waitMin||0);
-      return '<label class="ci-f"><span>'+f.lbl+'</span><input type="number" min="0" step="any" data-wait="1" value="'+(_wm>0?esc(String(Math.round(_wm/60*100)/100)):'')+'" oninput="calcWaitSet(\''+b.id+'\',this.value)"></label>'; }
+      return '<label class="ci-f"><span>'+f.lbl+'</span><input type="number" min="0" step="any" data-wait="1" value="'+(_wm>0?esc(String(Math.round(_wm/60*100)/100)):'')+'" oninput="calcWaitSet(\''+b.id+'\',this.value)" onchange="calcWaitCommit(\''+b.id+'\')"></label>'; }
     if(f.t==='check'){ return '<label class="ci-f chk"><input type="checkbox" data-k="'+f.k+'"'+(v?' checked':'')+' onchange="calcUpd(\''+b.id+'\',\''+f.k+'\')"><span>'+f.lbl+'</span></label>'; }
     if(f.t==='txt'){ return '<label class="ci-f"><span>'+f.lbl+'</span><input data-k="'+f.k+'" value="'+esc(v==null?'':v)+'" oninput="calcUpd(\''+b.id+'\',\''+f.k+'\')"></label>'; }
     // A derived input wears where it came from. Typing in it is allowed and makes it yours —
@@ -8468,9 +8504,14 @@ function _blkById(id){ var e=_curExp(); if(!e) return null; return (e.blocks||[]
 function _quotesWait(b){ return (String((b.tpl&&b.tpl.html)||'')+String(b.html||'')).indexOf('{{c.wait}}')>=0; }
 // The incubation box writes the step's own wait — what the chip, the timer and the day's clock read — and marks it
 // yours (waitOwn), so a next step on a later day does not turn it into the overnight default.
+var _treatWaitSoon=null;
+// The box is typed in, so the setup and the steps that follow it are brought along when the box is left (a redraw under a caret would take it).
+function calcWaitCommit(id){ var b=_blkById(id), e=_curExp(); if(!b||!e||_treatWaitSoon!==e.id+'|'+id) return; _treatWaitSoon=null;
+  if(_treatWaitEdit(e,b)){ e.updated=Date.now(); save(); renderAll(); } }
 function calcWaitSet(id,val){ var b=_blkById(id), e=_curExp(); if(!b||!e) return;
   var h=parseFloat(val), m=(h>0)?Math.round(h*60):0;
   if(m>0){ b.waitMin=m; b.waitOwn=1; } else { delete b.waitMin; delete b.waitOwn; }
+  _treatWaitSoon=e.id+'|'+b.id;
   refreshCalcSpans(b,e);
   var row=el('blk-'+b.id), chips=row?row.querySelectorAll('.blk-wait'):[];
   if(chips.length){ var first=chips[0], tmp=document.createElement('div'); tmp.innerHTML=blkWaitHtml(b,e.id);
@@ -8518,6 +8559,7 @@ function calcUpd(id,key){ var b=_blkById(id); if(!b||!b.calc) return; var wrap=d
   // A volume changed here changes what every later step starts from. That is the join: a change
   // in one section reaches the ones below it, live.
   if(e&&VOL_ADD[b.calc.kind]&&syncChainedInputs(e)) refreshCalcRecipes(e);
+  if(e&&b.calc.kind==='spike'&&(key==='foldX'||key==='wellVolUL')) try{ _treatVolumeBack(e,b); }catch(_e){}
   if(e&&b.calc.kind==='wbsetup') refreshCalcRecipes(e);
   var r=el('ccr-'+id); if(r) r.innerHTML=withSeedFix("calcSeedFix('"+id+"')", function(){ return expCalcRecipe(b,e); });
   refreshCalcSpans(b,e);
@@ -13178,7 +13220,7 @@ function _plSetupPatch(e,patch,label){
   undoMark(label,['experiments.'+e.id]);
   var prev=e.setup||setupDefaults(e.type), next=JSON.parse(JSON.stringify(prev));
   Object.keys(patch).forEach(function(k){ next[k]=patch[k]; });
-  e.blocks=applySetupToBlocks(e.type,next,e.blocks||[],prev,e.presetKey); try{ d2bPlanFollows(e,prev,next); }catch(_e){} e.setup=next; }
+  e.blocks=applySetupToBlocks(e.type,next,e.blocks||[],prev,e.presetKey,undefined,_expQs(e).add); try{ d2bPlanFollows(e,prev,next); }catch(_e){} e.setup=next; }
 function _plListsOf(e){ var su=e.setup||{};
   return {donors:_csvList(su.donors), acceptors:_csvList(su.acceptors), more:String(e.plasmids||'').split(/[,;]+/).map(function(x){ return x.trim(); }).filter(Boolean)}; }
 function _plWritePlasmids(e,L,label){
@@ -14264,6 +14306,37 @@ function _treatDays(){
     try{ var S=setupSchema('D2B');
       if(S&&_followTreatDays(e.blocks,e.setup,e.presetKey,(S.fields||[]).concat(presetSetupAdd(e.presetKey)).filter(function(f){ return f.wait; }))){ e.updated=Date.now(); n++; } }catch(_e){} });
   return n; }
+// Two ways, one number. The wait typed on the compound step (its chip, its incubation box) is the setup's Compound treatment (h): it is written
+// back to the setup and to every other step that quotes it, and the read follows the hours.
+function _treatWaitEdit(e,b){
+  if(!e||!b||b.proto||!e.setup) return false;
+  var h=Math.round(((+b.waitMin||0)/60)*100)/100; if(!(h>0)) return false;
+  var hit=false;
+  expSetupFields(e).filter(function(f){ return f.wait; }).forEach(function(f){
+    if(hit||e.setup[f.f]===undefined||_treatSteps(e.blocks,f).indexOf(b)<0) return;
+    if(+e.setup[f.f]===h) return;
+    var prev=JSON.parse(JSON.stringify(e.setup)); e.setup[f.f]=h;
+    e.blocks=applySetupToBlocks(e.type,e.setup,e.blocks||[],prev,e.presetKey,prev,_expQs(e).add); hit=true; });
+  return hit; }
+// A run whose setup and compound step already disagree (the setup was changed while the step did not hear of it): the setup is the run's
+// general parameters, so a step still to be done takes its hours and its volume. Done runs and ticked steps are records and stay.
+function _treatSync(){
+  var ex=(LB.data&&LB.data.experiments)||{}, n=0;
+  Object.keys(ex).forEach(function(id){ var e=ex[id], ch=false;
+    if(!e||!e.blocks||!e.setup||e.status==='done'||e.status==='archived'||e.blank) return;
+    var add=_expQs(e).add;
+    expSetupFields(e).filter(function(f){ return f.wait; }).forEach(function(f){
+      var h=parseFloat(e.setup[f.f]); if(!(h>0)) return;
+      var steps=_treatSteps(e.blocks,f).filter(function(b){ return !b.done&&!b.completedAt&&!(b.stepDone&&Object.keys(b.stepDone).some(function(k){ return b.stepDone[k]; })); });
+      if(!steps.length||steps.every(function(b){ return +b.waitMin===Math.round(h*60); })) return;
+      var S=setupSchema(e.type), prev=JSON.parse(JSON.stringify(e.setup));
+      steps.forEach(function(b){ if(+b.waitMin!==Math.round(h*60)){ prev[f.f]=(+b.waitMin||0)/60; } });
+      e.blocks=applySetupToBlocks(e.type,e.setup,e.blocks,prev,e.presetKey,prev,add);
+      steps.forEach(function(b){ b.waitMin=Math.round(h*60); });
+      ch=true; });
+    if(!ch&&_treatVolume(e.blocks,e.setup)) ch=true;
+    if(ch){ e.updated=Date.now(); n++; } });
+  return n; }
 // The AlphaLISA seeding and mixes (lysis buffer, Acceptor mix, Donor mix) were made for N plates of the format, i.e. all 384 wells
 // whatever the plate map held. They count wells now (`nWells`, followed from the plate map, started from the setup's
 // "# wells used"), so a run made before that gets the number a plate of the format has, and the plate map takes over from
@@ -14383,7 +14456,7 @@ function seedPresets(){
   _seedPresetsInner();
   var _sp=[]; try{ _sp=_stepSplits().concat(_calcKeysFromPresets()); }catch(_e){}
   var _lw=0; try{ _lw=_legacyWords(); }catch(_e){}
-  try{ if(_spikeWait()|_cmpdWords()|_fugeneWords()|_alphaWells()|_echoStep()|_treatDays()|_ctgFollowWords()|_grammarWords()) setTimeout(function(){ try{ save(); }catch(e){} },0); }catch(_e){}
+  try{ if(_spikeWait()|_cmpdWords()|_fugeneWords()|_alphaWells()|_echoStep()|_treatDays()|_treatSync()|_ctgFollowWords()|_grammarWords()) setTimeout(function(){ try{ save(); }catch(e){} },0); }catch(_e){}
   if(_lw){ setTimeout(function(){ try{ save(); }catch(e){} },0);
     setTimeout(function(){ try{ toast('Reworded '+_lw+' NanoBRET step'+(_lw===1?'':'s')+' to the preset’s words — the numbers now follow each step’s calculator. Nothing recorded was changed.'); }catch(e){} },2400); }
   if(_calcKeysFin&&!_sp.length) setTimeout(function(){ try{ save(); }catch(e){} },0);
@@ -17051,7 +17124,7 @@ function setBlockWait(expId,blockId){
     if(v==null) return;
     var m=_parseWait(v);
     undoMark('Wait after a step',['experiments.'+f.exp.id]);
-    if(!(m>0)){ delete b.waitMin; delete b.waitOwn; } else { b.waitMin=m; b.waitOwn=1; }
+    if(!(m>0)){ delete b.waitMin; delete b.waitOwn; } else { b.waitMin=m; b.waitOwn=1; try{ _treatWaitEdit(f.exp,b); }catch(_e){} }
     f.exp.updated=Date.now(); save(); renderAll();
   });
 }
@@ -19852,7 +19925,7 @@ function esSetupUpd(reRender){
 // implementation of it that could disagree with what actually happens.
 function esPreview(e){
   var clone=JSON.parse(JSON.stringify(e.blocks||[]));
-  clone=applySetupToBlocks(e.type,ES_SETUP,clone,e.setup||setupDefaults(e.type),e.presetKey,ES_BASE);
+  clone=applySetupToBlocks(e.type,ES_SETUP,clone,e.setup||setupDefaults(e.type),e.presetKey,ES_BASE,ES_ADD);
   return clone;
 }
 function esDiffHtml(e){
@@ -19916,7 +19989,7 @@ function applySetupEdit(){
   undoMark('Edit setup',['experiments.'+e.id]);
   // the compounds are placed on the plates only if this edit changed the list (see expCpdApply)
   var cpdBacked=_cpdSetupField(e), cpdNow=_esCpdText(e), cpdChanged=cpdNow!==ES_CPD.base&&(ES_CPD.on||cpdBacked);
-  e.blocks=applySetupToBlocks(e.type,ES_SETUP,e.blocks||[],prev,e.presetKey,ES_BASE);
+  e.blocks=applySetupToBlocks(e.type,ES_SETUP,e.blocks||[],prev,e.presetKey,ES_BASE,ES_ADD);
   try{ d2bPlanFollows(e,prev,ES_SETUP); }catch(_e){}
   e.setup=JSON.parse(JSON.stringify(ES_SETUP));
   // a list the dialog filled in from the plates, left as it was, is not stored as an answer
