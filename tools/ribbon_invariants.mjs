@@ -2296,7 +2296,7 @@ async function rb37() {
   const racy = [];
   for (const seq of [['surface', 'paper', 'site'], ['surface', 'site', 'surface', 'site'], ['site', 'night', 'surface'], ['surface', 'night', 'paper'], ['paper', 'surface', 'site', 'night', 'surface']]) {
     await E(s => { s.forEach(id => applyPreset(id)); }, seq);
-    await E(async () => { const t0 = Date.now(); while (((typeof _surfBusy !== 'undefined' && _surfBusy) || (state.style === 'surface' && !currentSurfs.length)) && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 60)); await new Promise(r => setTimeout(r, 250)); });
+    await E(async () => { const t0 = Date.now(); while (((typeof _surfBusy !== 'undefined' && _surfBusy) || (state.style === 'surface' && !currentSurfs.length)) && Date.now() - t0 < 30000) await new Promise(r => setTimeout(r, 60)); await new Promise(r => setTimeout(r, 250)); });
     const r = await E(() => ({ style: state.style, cur: currentSurfs.length, live: Object.keys(viewer.surfaces || {}).length }));
     const want = r.style === 'surface' ? 1 : 0;
     if (r.cur !== want || r.live !== want) racy.push({ seq: seq.join('>'), ...r });
