@@ -9973,3 +9973,11 @@ Jon: smaller; it first appears when the dHUB logo is pressed over and over; the 
 - **Drag:** taffy as before (soft limit 380); release > 40 px away = `flyBack()` to `base` (the zone + x it was grabbed on, or home), random style. `held.path`/`rev` (path length, pointer turns): > 1000 px = dizzy face; > 2600 px or 10 turns = `scare()` (worried, pale, flies home fast, `cool` 30 s); 4 drags in 15 s too.
 - **Guards:** `dotty_invariants.mjs` D1-D16 (73 checks) + TH6 in `theme_invariants.mjs` (mash brings Dotty out, no fan). Proven by putting back: `behind()` returning false is caught by "half out, nothing painted over the logo's rectangle". Bugs found by the tests: the shadow sat under the logo (home was not empty); a stroll bypassed the fright cool-down; flights from the banner arced above the window; `lean` pushed the body out of its hiding place; a Labbook tour laid over the banner counts as a modal (no zone) in the admin theme test, which now boots a clean home first.
 - **Open:** not tried on a real screen by Jon; the rail flight crosses the page over controls (pointer-events none, in the air only).
+
+### Dotty round 5: carried freely (2026-12-15)
+
+Jon: dragging it did not work well; wanted it free like Claude Code's mascot, flying back to where it came from on release, frightened and home if overdone.
+- Dragging used a taffy tether to its place (soft limit 380 px). Now, once the pointer has moved > 5 px (`held.moved`), `liftOff()` anchors the feet where the body is drawn and `held.free` starts `stepCarry`: the feet spring (k 520, c 26) to pointer minus where it was grabbed, kept inside the window, tilting into the movement (`th`), arms/crown/shear follow the carry velocity (`cvx`, `cvy`). No neck, no floor shadow while carried. A press without moving is still a poke.
+- Release after a carry = `flyBack()` to `base` always (reduced motion: snaps back). Shake rules unchanged (path > 2600 or 10 turns, or 4 drags in 15 s = `scare()`); dizzy face now at 5 turns or 1800 px.
+- Guard: D9 asserts the body is under the pointer far from its place with no offset spring (the old taffy check inverted). 73 checks green.
+

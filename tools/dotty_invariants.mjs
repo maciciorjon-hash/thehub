@@ -9,7 +9,7 @@
 // D6  the rail open: it flies to the gap above Sync (covers neither Sync nor Narrow); folding the rail frightens it and it flies home
 // D7  it watches the pointer: leans toward it (also over an open app), looks, and comes back upright when the pointer is forgotten
 // D8  a hop, a poke and a double poke (droplets that find the body again, the mass is back)
-// D9  dragging: it stretches toward the pointer like taffy; let go and it flies back to the very place it was, a different way each time; the loop stops
+// D9  dragging: it is carried freely, the body under the pointer wherever it goes (no tether); let go and it flies back to the very place it was, a different way each time; the loop stops
 // D10 every way of flying arrives on the spot, upright, with no NaN and nothing outside the window
 // D11 shaken too much it gets dizzy, then frightened (pale, worried) and flies home behind the logo, and stays in for a while; pulled about again and again too
 // D12 the toasts: the shell's own and an open app's read from outside (good / bad), a tick cheers, a key in a field makes it look at the field
@@ -213,7 +213,7 @@ await calm(); s = await S();
 const place0 = { x: s.anchor.x, y: s.anchor.y };
 await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(250, 650, { steps: 8 }); await page.mouse.move(420, 480, { steps: 8 }); await page.waitForTimeout(500);
 let hd = await S();
-check('D9 the body is held and stretches toward the pointer', hd.held && hd.off > 120 && hd.y > s.y + 100, hd);
+check('D9 the body is carried freely: it is under the pointer, wherever that is, with no tether to its place', hd.held && Math.hypot(hd.x - 420, hd.y - 480) < 40 && Math.hypot(hd.x - s.x, hd.y - s.y) > 200 && hd.off < 5, hd);
 check('D9 it looks startled while it is pulled', ['wow', 'ouch', 'dizzy'].includes(hd.mood), hd.mood);
 await page.mouse.up(); await page.waitForTimeout(250);
 check('D9 let go, it flies back (it is in the air)', (await S()).leaping, await S());

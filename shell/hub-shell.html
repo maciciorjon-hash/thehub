@@ -6439,7 +6439,7 @@ var Dotty = (function () {
   var hx = 38, floorY = 700, col = [16, 150, 134], home = [14, 147, 132], palIdx = 1, lock = true;
   // springs: {x, v}
   var px = sp(), py = sp(), sq = sp(), sh = sp(), jm = [sp(), sp(), sp()], armY = [sp(), sp()], armX = [sp(), sp()], ms = sp(); ms.x = 0.05;
-  var jy = 0, vjy = 0, sats = [], held = null, hover = false;
+  var jy = 0, vjy = 0, sats = [], held = null, hover = false, carX = sp(), carY = sp(), cvx = 0, cvy = 0;   // carX/carY: where the feet are while it is carried
   var spec = { kind: 'banner', hx: 38, floorY: 700, x0: 30, x1: 200 }, leap = null, crX = sp(), crY = sp();
   var PLACED = false;
   var Q = { x: 38, y: 700, nx: 0, ny: -1, th: 0, fx: 1, fy: 0 }, th = sp(), walk = { x: 38, tgt: null, v: 0, ph: 0, then: null }, auto = true, awaySince = 0;
@@ -6686,10 +6686,12 @@ var Dotty = (function () {
     z.sq = away > 0 ? -away / L * 0.13 * k : -away / L * 0.07 * k;   // pointer on the free side: taller (squash negative)
     return z;
   }
-  function soft(dx, dy) {
-    var L = Math.hypot(dx, dy); if (L < 1) return { x: 0, y: dy };
-    var m = 380 * Math.tanh(L / 380);
-    return { x: dx / L * m, y: dy / L * m };
+  // Carried: the feet follow the pointer (keeping where it was grabbed) with a springy lag, it tilts into the movement and swings.
+  function stepCarry(dt) {
+    var h = held, tx = clamp(h.x - h.gx, 24, Math.max(48, innerWidth - 24)), ty = clamp(h.y - h.gy + B0, 2 * B0 + 4, innerHeight);
+    tick(carX, tx, 520, 26, dt); tick(carY, ty, 520, 26, dt); cvx = carX.v; cvy = carY.v;
+    Q = { x: carX.x, y: carY.x, nx: 0, ny: -1, th: 0, fx: 1, fy: 0 };
+    tick(th, clamp(cvx * 0.0011, -0.5, 0.5), 110, 8, dt); walk.v = 0;
   }
   function impact(v) {
     if (reduced) return;
@@ -6700,16 +6702,17 @@ var Dotty = (function () {
 
   function step(dt) {
     var now = performance.now(), mood, z, busy = false, i;
-    if (!reduced) stepWalk(dt); else { walk.tgt = null; walk.v = 0; th.x = th.v = 0; setPose(); }
+    if (held && held.free) stepCarry(dt);
+    else { cvx = cvy = 0; if (!reduced) stepWalk(dt); else { walk.tgt = null; walk.v = 0; th.x = th.v = 0; setPose(); } }
     mood = curMood(now); z = lean();
     if (reduced) { for (i = 0; i < 3; i++) jm[i].x = jm[i].v = 0; px.x = px.v = py.x = py.v = sq.x = sq.v = sh.x = sh.v = 0; jy = vjy = 0; }
     else {
       var tx, ty, k, c;
-      if (held) { var rc = restC(), f = fr(), wx = held.x - rc.x, wy = held.y - rc.y, q = soft(wx * f.rx + wy * f.ry, wx * f.dx + wy * f.dy); tx = q.x; ty = q.y; k = 520; c = 28; }
+      if (held && held.free) { tx = 0; ty = 0; k = 300; c = 18; }   // carried: the whole body moves with the pointer, no tether
       else { tx = z.x; ty = 0; var far = Math.hypot(px.x, py.x) > 28; k = far ? 190 : 170; c = far ? 8 : 15; }
       tick(px, tx, k, c, dt); tick(py, ty, k, c, dt);
       if (py.x > 0 && py.x < 30 && py.v > 0 && !held && !(jy > 0 || vjy > 0)) { if (py.v > 60) impact(py.v * 0.6); py.x = 0; py.v = 0; }   // landing from above; a body pulled below the floor springs back instead
-      var vx = px.v, vyt = py.v - vjy, stretch = clamp(Math.abs(vyt) / 1600, 0, 0.28);
+      var vx = px.v + cvx, vyt = py.v + cvy - vjy, stretch = clamp(Math.abs(vyt) / 1600, 0, 0.28);
       var gait = Math.min(1, Math.abs(walk.v) / 88), lv = (Q.fx * fr().rx + Q.fy * fr().ry) * walk.v;   // lv: walking speed along the body's own axis
       tick(sq, z.sq + (asleep ? 0.12 : 0) + gait * 0.15 * Math.sin(walk.ph * 2), 330, 11, dt);
       tick(sh, z.sh - clamp(vx * 0.012, -6, 6) - clamp(lv * 0.035, -3.5, 3.5), 300, 14, dt);
@@ -6724,12 +6727,12 @@ var Dotty = (function () {
     // arms: lag behind the body, rise when it is glad, wave when it wiggles
     var base = moodArm(mood), wig = now < wiggleUntil ? Math.sin(now / 60) * 4 : 0, arm = reduced ? 0 : 1;
     for (i = 0; i < 2; i++) {
-      tick(armY[i], arm * (base + (i ? -wig : wig) + clamp((py.v - vjy) * 0.012, -6, 6) + Math.min(1, Math.abs(walk.v) / 88) * 3.2 * Math.sin(walk.ph + (i ? Math.PI : 0))), 260, 9, dt);
-      tick(armX[i], arm * ((i ? 1 : -1) * (mood === 'cheer' ? 1.5 : 0) - px.v * 0.006), 240, 12, dt);
+      tick(armY[i], arm * (base + (i ? -wig : wig) + clamp((py.v + cvy - vjy) * 0.012, -6, 6) + Math.min(1, Math.abs(walk.v) / 88) * 3.2 * Math.sin(walk.ph + (i ? Math.PI : 0))), 260, 9, dt);
+      tick(armX[i], arm * ((i ? 1 : -1) * (mood === 'cheer' ? 1.5 : 0) - (px.v + cvx) * 0.006), 240, 12, dt);
     }
     // the drop on its head lags behind the body and bounces back
-    tick(crY, arm * clamp(-(py.v - vjy) * 0.014, -7, 7), 190, 7, dt);
-    tick(crX, arm * (-clamp(px.v * 0.01, -3, 3) - sh.x * 0.3), 170, 8, dt);
+    tick(crY, arm * clamp(-(py.v + cvy - vjy) * 0.014, -7, 7), 190, 7, dt);
+    tick(crX, arm * (-clamp((px.v + cvx) * 0.01, -3, 3) - sh.x * 0.3), 170, 8, dt);
     // the mass: droplets that are away are not in the body
     tick(ms, 1 - 0.06 * sats.length, 220, 16, dt);
     stepSats(dt);
@@ -6880,7 +6883,7 @@ var Dotty = (function () {
 
   // ---------------------------------------------------------------- mood and the face
   function curMood(now) {
-    if (held) return held.path > 1000 ? 'dizzy' : Math.hypot(px.x, py.x) > 90 ? 'ouch' : 'wow';
+    if (held) return held.rev >= 5 || held.path > 1800 ? 'dizzy' : 'wow';
     if (emo && now < emoUntil) return emo;
     if (asleep) return 'sleep';
     if (hover && !reduced) return 'love';
@@ -6999,7 +7002,7 @@ var Dotty = (function () {
     var cBase = pack(col), cLight = pack(mix(col, [255, 255, 255], 0.3)), cDark = pack(mix(col, [0, 0, 0], 0.2)), e = CELL * 0.8, j;
     // shadow on the floor
     var shown = held || sats.length || leap || showing();   // all behind the logo: nothing to paint
-    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = !leap && shown;
+    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = !leap && shown && !(held && held.free);
     for (j = 0; onFloor && j < H; j++) {
       var wy = (gj0 + j + 0.5) * CELL; if (wy < floorY - 0.5 || wy > floorY + CELL * 1.6) continue;
       var half = sw * Math.sqrt(Math.max(0, 1 - Math.pow((wy - floorY) / (CELL * 1.6), 2)));
@@ -7046,7 +7049,11 @@ var Dotty = (function () {
     if (!held) return; var now = performance.now(), dt = Math.max(0.008, (now - held.pt) / 1000);
     held.vx = held.vx * 0.6 + (e.clientX - held.px) / dt * 0.4; held.vy = held.vy * 0.6 + (e.clientY - held.py) / dt * 0.4;
     held.px = e.clientX; held.py = e.clientY; held.pt = now; held.x = e.clientX; held.y = e.clientY;
-    if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 5) held.moved = true;
+    if (!held.moved && Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 5) {
+      held.moved = true; clearTimeout(tm.flee); liftOff(); var bc = bodyC();
+      held.gx = held.sx - bc.x; held.gy = held.sy - bc.y; held.free = true;   // where on the body it was grabbed
+      carX.x = Q.x; carX.v = 0; carY.x = Q.y; carY.v = 0; setEmo('wow', 400);
+    }
     lastInput = now; wake(300);
     if (held.lx !== undefined) {   // how much it is being shaken: the way travelled and the turns the pointer makes
       var ddx = e.clientX - held.lx, ddy = e.clientY - held.ly; held.path += Math.hypot(ddx, ddy);
@@ -7080,10 +7087,10 @@ var Dotty = (function () {
       pokes = now - pokeAt < 2500 ? pokes + 1 : 1; pokeAt = now;
       if (pokes >= 5) { pokes = 0; setEmo('dizzy', 1500); }
     } else {
-      var far = Math.hypot(px.x, py.x); grabs = grabs.filter(function (t) { return now - t < 15000; }); grabs.push(now);
+      grabs = grabs.filter(function (t) { return now - t < 15000; }); grabs.push(now);
       if (grabs.length >= 4) { scare(); wake(2500); return; }   // pulled about again and again
-      if (far > 40 && !reduced) flyBack();
-      else { px.v += clamp(h.vx * 0.12, -300, 300); py.v += clamp(h.vy * 0.12, -300, 300); setEmo('wow', 500); }
+      if (!reduced) flyBack();
+      else { walk.x = base ? base.x : hx; setPose(); th.x = th.v = 0; cvx = cvy = 0; setEmo('wow', 500); }
     }
     wake(2500);
   }
