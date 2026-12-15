@@ -1160,7 +1160,9 @@ html.lb-loading body > *{visibility:hidden;}
 /* Popups */
 .pop{position:fixed;z-index:200;background:var(--glass-solid);border:1px solid var(--glass-brd);border-radius:var(--r-2);box-shadow:var(--glass-shadow),var(--glass-hi);padding:5px;max-height:300px;overflow:auto;width:250px;display:none;}
 /* A right-click menu shows all of its rows: 300px hid Delete (the last row) of the Meetings and experiment menus under a scrollbar. A phone's sheet is sized by its own rule. */
-#ctxmenu:not(.pop-sheet){max-height:min(560px,calc(100dvh - 16px));}
+#ctxmenu:not(.pop-sheet),#ctxsub{max-height:min(560px,calc(100dvh - 16px));}
+.pop-item .pop-chev{flex:none;margin-left:auto;color:var(--text3);display:inline-flex;}
+.pop-item.has-menu:hover .pop-chev{color:var(--text);}
 .pop.open{display:block;}
 .pop-item{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:var(--r-1);cursor:pointer;font-size:var(--fs-3);color:var(--text2);}
 .pop-item.sel,.pop-item:hover{background:var(--surface2);color:var(--text);}
@@ -5221,7 +5223,7 @@ var BufKit=(function(){
 </div>
 
 <div class="pop" id="acpop"></div>
-<div class="pop" id="ctxmenu"></div>
+<div class="pop" id="ctxmenu"></div><div class="pop" id="ctxsub"></div>
 <div class="pop" id="addmenu"></div>
 <div id="tbl-grid"></div>
 <div id="tbl-tools">
@@ -22904,38 +22906,35 @@ function mtgBioFromSafety(id){ var s=mtgMap()[id]; if(!s) return;
   return mtgNew(s.projectId,'bioalign',{date:d},s); }
 function mtgKindMenu(id,at){ var m=mtgMap()[id]; if(!m) return;
   popOpen('ctxmenu',MTG_TYPES.map(function(t){ return {label:t.name,ic:['',NB_COLORS[t.c]],on:t.id===m.type,fn:function(){ mtgSetKind(id,t.id); }}; }),at); }
-function ctxMtg(ev,id){ var m=mtgMap()[id]; if(!m) return; var at={left:ev.clientX,right:ev.clientX,top:ev.clientY,bottom:ev.clientY};
+function ctxMtg(ev,id){ var m=mtgMap()[id]; if(!m) return;
   ctxAt(ev,[{label:'Open',fn:function(){ mtgOpen(m.projectId,id); }},
     {label:'Rename…',fn:function(){ mtgRename(id); }},
-    {label:'Duplicate',sub:'nothing done',fn:function(){ mtgDup(id); }},
-    (m.type==='safety'&&m.status!=='cancelled'?{label:'Create Biology Alignment from this',fn:function(){ mtgBioFromSafety(id); }}:null),
-    {label:'Move to project…',fn:function(){ mtgMovePick(id); }},
-    {label:'Change kind…',sub:mtgType(m.type).name,fn:function(){ setTimeout(function(){ mtgKindMenu(id,at); },0); }},
-    {sep:true},
-    {hdr:'Status'},
-    {label:'Planned',on:m.status==='planned',fn:function(){ mtgSetStatus(id,'planned'); }},
-    {label:'Held',on:m.status==='held',fn:function(){ mtgSetStatus(id,'held'); }},
-    {label:'Cancelled',on:m.status==='cancelled',fn:function(){ mtgSetStatus(id,'cancelled'); }},
-    {sep:true},
-    (m.link?{label:'Open the call link',fn:function(){ var u=String(m.link).trim(); if(!/^https?:\/\//i.test(u)) u='https://'+u; try{ window.open(u,'_blank','noopener'); }catch(e){} }}:null),
-    {label:'Export PDF…',fn:function(){ mtgOpen(m.projectId,id); openPdfExport({kind:'meeting',id:id}); }},
-    {label:'History…',fn:function(){ openHistory('meetings',id); }},
-    {sep:true},{label:'Delete',danger:true,fn:function(){ delMeeting(id); }}]); }
+    {label:'Status',menu:[
+      {label:'Planned',on:m.status==='planned',fn:function(){ mtgSetStatus(id,'planned'); }},
+      {label:'Held',on:m.status==='held',fn:function(){ mtgSetStatus(id,'held'); }},
+      {label:'Cancelled',on:m.status==='cancelled',fn:function(){ mtgSetStatus(id,'cancelled'); }}]},
+    {label:'Kind',menu:MTG_TYPES.map(function(t){ return {label:t.name,ic:['',NB_COLORS[t.c]],on:t.id===m.type,fn:function(){ mtgSetKind(id,t.id); }}; })},
+    {label:'More',menu:[
+      {label:'Duplicate',fn:function(){ mtgDup(id); }},
+      {label:'Move to project…',fn:function(){ mtgMovePick(id); }},
+      (m.type==='safety'&&m.status!=='cancelled'?{label:'Create Biology Alignment from this',fn:function(){ mtgBioFromSafety(id); }}:null),
+      (m.link?{label:'Open the call link',fn:function(){ var u=String(m.link).trim(); if(!/^https?:\/\//i.test(u)) u='https://'+u; try{ window.open(u,'_blank','noopener'); }catch(e){} }}:null),
+      {label:'Export PDF…',fn:function(){ mtgOpen(m.projectId,id); openPdfExport({kind:'meeting',id:id}); }},
+      {label:'History…',fn:function(){ openHistory('meetings',id); }}]},
+    {label:'Delete',danger:true,fn:function(){ delMeeting(id); }}]); }
 // A project's header: the verbs of the project and of its meetings together, so nothing needs a trip to Experiments.
 function ctxMtgProject(ev,pid){ var p=projById(pid); if(!p) return; var n=mtgList(pid).length, i=LB.data.projects.map(function(x){ return x.id; }).indexOf(pid), N=LB.data.projects.length;
   ctxAt(ev,[{label:'New meeting',fn:function(){ mtgNewDialog(pid); }},
-    {label:'Overview',sub:'regulars and open actions',fn:function(){ mtgOpen(pid,null); }},
-    (n&&MTG_VIEW==='project'&&!MTG_Q&&!MTG_PROJ?{label:MTG_FOLD[pid]?'Show its meetings':'Hide its meetings',fn:function(){ mtgFold(pid); }}:null),
-    (n?{label:'Only this project',sub:MTG_PROJ===pid?'filtered':'',on:MTG_PROJ===pid,fn:function(){ mtgFilterProj(MTG_PROJ===pid?'':pid); }}:null),
-    {sep:true},
-    {label:'Regular participants…',fn:function(){ mtgOpen(pid,null); setTimeout(function(){ var b=el('mtg-ros-in'); if(b){ b.scrollIntoView({block:'center'}); b.focus(); } },80); }},
-    (n?{label:'Export PDF…',sub:n+' meeting'+(n===1?'':'s'),fn:function(){ openPdfExport({kind:'meetings',id:pid}); }}:null),
-    {sep:true},
-    {label:'Rename project…',sub:'also in Experiments',fn:function(){ renameProject(pid); }},
-    {label:'Change colour',fn:function(){ cycleProjColor(pid); }},
-    (i>0?{label:'Move up',fn:function(){ moveProject(pid,-1); }}:null),
-    (i<N-1?{label:'Move down',fn:function(){ moveProject(pid,1); }}:null),
-    {sep:true},
+    {label:'Overview',fn:function(){ mtgOpen(pid,null); }},
+    (n?{label:'Export PDF…',fn:function(){ openPdfExport({kind:'meetings',id:pid}); }}:null),
+    {label:'More',menu:[
+      (n&&MTG_VIEW==='project'&&!MTG_Q&&!MTG_PROJ?{label:MTG_FOLD[pid]?'Show its meetings':'Hide its meetings',fn:function(){ mtgFold(pid); }}:null),
+      (n?{label:MTG_PROJ===pid?'Show every project':'Only this project',fn:function(){ mtgFilterProj(MTG_PROJ===pid?'':pid); }}:null),
+      {label:'Regular participants…',fn:function(){ mtgOpen(pid,null); setTimeout(function(){ var b=el('mtg-ros-in'); if(b){ b.scrollIntoView({block:'center'}); b.focus(); } },80); }},
+      {label:'Rename project…',fn:function(){ renameProject(pid); }},
+      {label:'Change colour',fn:function(){ cycleProjColor(pid); }},
+      (i>0?{label:'Move up',fn:function(){ moveProject(pid,-1); }}:null),
+      (i<N-1?{label:'Move down',fn:function(){ moveProject(pid,1); }}:null)]},
     (n?{label:'Delete its meetings…',danger:true,fn:function(){ delProjectMeetings(pid); }}:null),
     {label:'Delete project…',danger:true,fn:function(){ delProject(pid); }}]); }
 // The blank part of the list.
@@ -23488,14 +23487,15 @@ function ctxTask(ev,id,D){
   var late=D&&t.date&&t.date<D;
   ctxAt(ev,[
     {label:t.done?'Mark not done':'Mark done',fn:function(){ togglePlannerTask(id); }},
-    (late?{label:'Move to this day',sub:'set for '+fmtDate(t.date),fn:function(){ t.date=D; t.updated=Date.now(); save(); renderEditor(); }}:null),
-    (late?{label:'Dismiss',sub:'stop carrying it, without calling it done',fn:function(){ t.dismissed=true; t.updated=Date.now(); save(); renderEditor(); }}:null),
-    (t.cellId&&!t.done&&(t.cellKind||'split')!=='media'?{label:'Postpone split\u2026',sub:'the task and the split in Incubator move to that day',fn:function(){ cellPostponeTo(id); }}:null),
-    {label:t.urgent?'Not urgent':'Mark urgent',fn:function(){ if(t.urgent) delete t.urgent; else t.urgent=true; t.updated=Date.now(); save(); renderEditor(); }},
-    (!t.date?{label:'Give it a date…',sub:'it moves from Today to that day',fn:function(){ lbPrompt('Which day?',todayStr(),{title:'Task date',ok:'Set',type:'date'}).then(function(v){ if(!v) return; t.date=v; t.updated=Date.now(); save(); renderEditor(); }); }}:null),
-    {label:t.expId?'Change link…':'Link to an experiment…',fn:function(){ linkPlannerTask(id); }},
-    (t.expId?{label:'Open what it links to',fn:function(){ if(t.blockId) openBlk(t.expId,t.blockId); else openExp(t.expId); }}:{sep:true}),
-    {sep:true},{label:'Delete task',danger:true,fn:function(){ delPlannerTask(id); }}
+    (late?{label:'Move to this day',fn:function(){ t.date=D; t.updated=Date.now(); save(); renderEditor(); }}:null),
+    (late?{label:'Dismiss',fn:function(){ t.dismissed=true; t.updated=Date.now(); save(); renderEditor(); }}:null),
+    (!t.date?{label:'Give it a date…',fn:function(){ lbPrompt('Which day?',todayStr(),{title:'Task date',ok:'Set',type:'date'}).then(function(v){ if(!v) return; t.date=v; t.updated=Date.now(); save(); renderEditor(); }); }}:null),
+    {label:'More',menu:[
+      {label:t.urgent?'Not urgent':'Mark urgent',fn:function(){ if(t.urgent) delete t.urgent; else t.urgent=true; t.updated=Date.now(); save(); renderEditor(); }},
+      {label:t.expId?'Change link…':'Link to an experiment…',fn:function(){ linkPlannerTask(id); }},
+      (t.expId?{label:'Open what it links to',fn:function(){ if(t.blockId) openBlk(t.expId,t.blockId); else openExp(t.expId); }}:null),
+      (t.cellId&&!t.done&&(t.cellKind||'split')!=='media'?{label:'Postpone split…',fn:function(){ cellPostponeTo(id); }}:null)]},
+    {label:'Delete',danger:true,fn:function(){ delPlannerTask(id); }}
   ]);
 }
 // carryD is the day being looked at, and it is only passed from the carry-over list. It does
@@ -23503,17 +23503,15 @@ function ctxTask(ev,id,D){
 // this without claiming it was done — belongs to carry-over and nowhere else.
 function wkCtxBlock(ev,expId,blkId,carryD){
   var f=blockFinder(expId,blkId); if(!f) return;
-  var items=[
-    {label:'Open step',fn:function(){ openBlk(expId,blkId); }},
-    {label:f.block.done?'Reopen step':'Mark step done',fn:function(){ toggleDone(expId,blkId); }},
-    {sep:true},
-    {label:'Snooze 1 day',fn:function(){ snoozeBlock(expId,blkId,1); }},
-    {label:'Snooze 1 week',fn:function(){ snoozeBlock(expId,blkId,7); }},
-    {sep:true},
-    {label:carryD?'Move to this day':'Move to today',fn:function(){ carryBlockToToday(expId,blkId,carryD||todayStr()); }}
-  ];
-  if(carryD) items.push({label:'Dismiss',sub:'not done — just stop showing it',fn:function(){ dismissCarry(expId,blkId); }});
-  ctxAt(ev,items);
+  ctxAt(ev,[
+    {label:'Open',fn:function(){ openBlk(expId,blkId); }},
+    {label:f.block.done?'Reopen':'Mark done',fn:function(){ toggleDone(expId,blkId); }},
+    {label:carryD?'Move to this day':'Move to today',fn:function(){ carryBlockToToday(expId,blkId,carryD||todayStr()); }},
+    {label:'Snooze',menu:[
+      {label:'1 day',fn:function(){ snoozeBlock(expId,blkId,1); }},
+      {label:'1 week',fn:function(){ snoozeBlock(expId,blkId,7); }}]},
+    (carryD?{label:'Dismiss',fn:function(){ dismissCarry(expId,blkId); }}:null)
+  ]);
 }
 // ── Drag a step or a task onto another day ──
 var WK_DRAG=null;
@@ -24135,6 +24133,12 @@ function tbSvg(p){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 // were typing into, exactly then. visualViewport reports the part you can see.
 function _vvH(){ try{ return (window.visualViewport&&window.visualViewport.height)||window.innerHeight; }catch(e){ return window.innerHeight; } }
 function _vvTop(){ try{ return (window.visualViewport&&window.visualViewport.offsetTop)||0; }catch(e){ return 0; } }
+// A second list beside the row that opened it, on the other side when there is no room.
+function _placeSide(pop, row){
+  var M=8, w=pop.offsetWidth, h=pop.offsetHeight, vT=_vvTop(), vB=vT+_vvH();
+  var left=row.right+w+M>window.innerWidth?row.left-w+4:row.right-4, top=row.top-6;
+  pop.style.left=Math.max(M,Math.min(left,window.innerWidth-w-M))+'px'; pop.style.top=Math.max(vT+M,Math.min(top,vB-h-M))+'px';
+}
 function _placePop(pop, rect, opts){
   opts=opts||{};
   var M=opts.margin==null?8:opts.margin, gap=opts.gap==null?6:opts.gap;
@@ -25549,8 +25553,8 @@ function spellKeepDel(w){ SpellKit.removeKeep(w); _spellDictRender(); }
 // ── Popup helper (autocomplete, ctx, add) ──
 // Items: {label, fn, sub?, ic:[letter,colour]?, danger?, dis? (greyed, inert), on? (a tick —
 // the current choice in a list of alternatives)} · {sep:true} · {hdr:'Group'} (a heading).
-function popOpen(id,items,rect){ var pop=el(id); items=items.filter(Boolean); pop.innerHTML=items.map(function(it,i){ if(it.sep) return '<div class="pop-sep"></div>'; if(it.hdr) return '<div class="pop-hdr">'+esc(it.hdr)+'</div>';
-    var ic=it.ic?'<span class="ic'+(it.ic[0]?'':' dotic')+'" style="background:'+it.ic[1]+'">'+esc(it.ic[0])+'</span>':''; return '<div class="pop-item'+(it.danger?' danger':'')+(it.dis?' dis':'')+(it.on?' on':'')+'" data-i="'+i+'">'+ic+'<span class="pop-l">'+esc(it.label)+'</span>'+(it.sub?'<span class="sub">'+esc(it.sub)+'</span>':'')+(it.on?'<span class="pop-on">'+tbIco('<path d="M5 12.5l4.5 4.5L19 7"/>',13)+'</span>':'')+'</div>'; }).join('');
+function popOpen(id,items,rect,opts){ opts=opts||{}; var pop=el(id); items=items.filter(Boolean); if(opts.back) items=[{label:opts.backLabel||'Back',back:true}].concat(items); pop.innerHTML=items.map(function(it,i){ if(it.sep) return '<div class="pop-sep"></div>'; if(it.hdr) return '<div class="pop-hdr">'+esc(it.hdr)+'</div>';
+    var ic=it.back?'<span class="pop-on">'+tbIco(P_CHEV_L,13)+'</span>':it.ic?'<span class="ic'+(it.ic[0]?'':' dotic')+'" style="background:'+it.ic[1]+'">'+esc(it.ic[0])+'</span>':''; return '<div class="pop-item'+(it.menu?' has-menu':'')+(it.danger?' danger':'')+(it.dis?' dis':'')+(it.on?' on':'')+'" data-i="'+i+'">'+ic+'<span class="pop-l">'+esc(it.label)+'</span>'+(it.sub?'<span class="sub">'+esc(it.sub)+'</span>':'')+(it.on?'<span class="pop-on">'+tbIco('<path d="M5 12.5l4.5 4.5L19 7"/>',13)+'</span>':'')+(it.menu?'<span class="pop-chev">'+tbIco(P_CHEV_R,13)+'</span>':'')+'</div>'; }).join('');
   pop._items=items;
   // On a phone every menu is a sheet at the foot of the screen: 250px of 12px rows anchored to
   // a fingertip clipped its tenth item behind a scrollbar. The sheet is the same list, sized for
@@ -25560,13 +25564,27 @@ function popOpen(id,items,rect){ var pop=el(id); items=items.filter(Boolean); po
   pop.classList.toggle('pop-sheet',sheet);
   if(sheet){ pop.style.left=''; pop.style.top=''; document.body.classList.add('lb-sheet-open'); }
   pop.classList.add('open');
-  if(!sheet) _placePop(pop, rect, {gap:4});
+  if(!sheet){ if(opts.side) _placeSide(pop, rect); else _placePop(pop, rect, {gap:4}); }
   // A long press opens this menu with the finger still down, and the release synthesises a
   // mousedown. Without an arming delay the item nearest the thumb fires itself.
-  pop._armAt=Date.now();
+  pop._armAt=(opts.side||opts.back)?0:Date.now();   // a second list opens from a deliberate hover or tap, not from a long press
+  // A row with a `menu` opens a second list: beside it on hover (and on a click), and on a phone in place of this one, with a way back.
+  function sub(it,row){
+    if(sheet) popOpen(id,it.menu,rect,{back:{items:items.filter(function(x){ return !x.back; }),rect:rect,opts:{}},backLabel:it.label});
+    else popOpen('ctxsub',it.menu,row.getBoundingClientRect(),{side:true});
+  }
   pop.onmousedown=function(ev){ var d=ev.target.closest('.pop-item'); if(!d) return; ev.preventDefault();
     if(Date.now()-pop._armAt<260) return;
-    var it=items[+d.dataset.i]; if(it&&it.dis) return; _popClose(pop); if(it&&it.fn) it.fn(); };
+    var it=items[+d.dataset.i]; if(it&&it.dis) return;
+    if(it&&it.back){ popOpen(id,opts.back.items,opts.back.rect,opts.back.opts); return; }
+    if(it&&it.menu){ clearTimeout(pop._st); sub(it,d); return; }
+    _popClose(pop); if(it&&it.fn) it.fn(); };
+  pop.onmouseover=function(ev){ if(sheet||opts.side) return; var d=ev.target.closest('.pop-item'); clearTimeout(pop._st); if(!d) return;
+    var it=items[+d.dataset.i], sb=el('ctxsub');
+    if(it&&it.menu&&!it.dis) pop._st=setTimeout(function(){ sub(it,d); },110);
+    else if(sb&&sb.classList.contains('open')) pop._st=setTimeout(function(){ _popClose(sb); },220); };
+  if(opts.side) pop.onmouseenter=function(){ var r=el('ctxmenu'); if(r) clearTimeout(r._st); };
+  if(id==='ctxmenu'){ var sb0=el('ctxsub'); if(sb0&&sb0.classList.contains('open')) _popClose(sb0); }
 }
 // body.lb-modal-open — "a dialog is up". The FAB and the timer bar hide under it. It was written
 // first as body:has(.modal-back.open), which is the obvious way and cost 6× on every
@@ -25650,21 +25668,21 @@ function popOpen(id,items,rect){ var pop=el(id); items=items.filter(Boolean); po
 // One way out for every menu, so the body class that shows the sheet's backdrop and hides the
 // FAB and the timers cannot be left on.
 var _lastPopClose=0;
-function _popClose(pop){ if(!pop) return; pop.classList.remove('open'); _lastPopClose=Date.now();
+function _popClose(pop){ if(!pop) return; pop.classList.remove('open'); _lastPopClose=Date.now(); if(pop.id==='ctxmenu'){ var sb=el('ctxsub'); if(sb) sb.classList.remove('open'); }
   if(!document.querySelector('.pop.open')) document.body.classList.remove('lb-sheet-open'); }
 document.addEventListener('mousedown',function(e){
   // A popover opens under the finger, so the long press's release lands inside it. A sheet
   // opens at the foot of the screen, so the same release lands OUTSIDE it — and closed it
   // before anyone saw it. The click-swallow uses the same 700 ms window.
   if(window._lpFired && Date.now()-_lpFired<700) return;
-  ['ctxmenu','addmenu','tbl-grid'].forEach(function(id){ var p=el(id); if(p&&p.classList.contains('open') && !p.contains(e.target)) _popClose(p); }); });
+  ['ctxmenu','ctxsub','addmenu','tbl-grid'].forEach(function(id){ var p=el(id); if(p&&p.classList.contains('open') && e.target.isConnected && !p.contains(e.target)) _popClose(p); }); });   // (a row that a drill-down just replaced is no longer in the page: that press was inside the menu)
 // The drawer's and the dock's backdrop doubles as the sheet's. A sheet closes on the mousedown
 // that lands on it; WebKit still delivers the click that follows to the same node, which would
 // then shut the drawer the sheet was opened from.
 function _backdropTap(){ if(Date.now()-_lastPopClose<400) return; toggleMobileNav(false); }
 
 // ── Custom dialogs (replace native confirm/prompt + searchable picker) ──
-function _closeMenus(){ ['ctxmenu','addmenu','tbl-grid'].forEach(function(id){ var p=el(id); if(p) _popClose(p); }); }
+function _closeMenus(){ ['ctxmenu','ctxsub','addmenu','tbl-grid'].forEach(function(id){ var p=el(id); if(p) _popClose(p); }); }
 function _lbDlg(){ _closeMenus(); var d=el('lb-dialog'); if(d){ var c0=el('lb-dialog-card'); if(c0) c0.onkeydown=null; return d; }  /* the card is one element for every dialog: a key handler one dialog set must not outlive it (Enter in the next dialog hit a stale 'Add a parameter' handler, was swallowed, and threw) */  d=document.createElement('div'); d.className='modal-back'; d.id='lb-dialog'; d.innerHTML='<div class="modal" id="lb-dialog-card"></div>'; document.body.appendChild(d); if(window._lbWatchModal) _lbWatchModal(d); d.addEventListener('mousedown',function(e){ if(e.target===d && d._onCancel) d._onCancel(); }); return d; }
 function _lbDlgClose(){ var d=el('lb-dialog'); if(d){ d.classList.remove('open'); d._onCancel=null; } }
 function _saveSel(){ var s=window.getSelection(); return (s&&s.rangeCount)?s.getRangeAt(0).cloneRange():null; }
@@ -25864,26 +25882,26 @@ function ctxAt(ev,items){
 function ctxProject(ev,id){
   var i=LB.data.projects.map(function(p){return p.id;}).indexOf(id), n=LB.data.projects.length;
   ctxAt(ev,[
-  {label:'New meeting',fn:function(){ mtgNewDialog(id); }},
   {label:'New folder',fn:function(){ EXPANDED[id]=true; XV.open[id]=true; addSectionPrompt(id); }},
+  {label:'New meeting',fn:function(){ mtgNewDialog(id); }},
   {label:'Rename',fn:function(){renameProject(id);}},
-  {label:'Code prefix…',fn:function(){setProjectPrefix(id);}},
-  {label:'Change colour',fn:function(){cycleProjColor(id);}},
-  {sep:true},
-  (i>0   ? {label:'Move up',fn:function(){moveProject(id,-1);}}   : {sep:true}),
-  (i<n-1 ? {label:'Move down',fn:function(){moveProject(id,1);}} : {sep:true}),
-  {sep:true},{label:'Delete project',danger:true,fn:function(){delProject(id);}}
+  {label:'More',menu:[
+    {label:'Code prefix…',fn:function(){setProjectPrefix(id);}},
+    {label:'Change colour',fn:function(){cycleProjColor(id);}},
+    (i>0?{label:'Move up',fn:function(){moveProject(id,-1);}}:null),
+    (i<n-1?{label:'Move down',fn:function(){moveProject(id,1);}}:null)]},
+  {label:'Delete',danger:true,fn:function(){delProject(id);}}
 ]); }
 function ctxFolder(ev,pid,sid){
   var p=projById(pid), a=(p&&p.sections)||[], i=a.map(function(sc){return sc.id;}).indexOf(sid);
   ctxAt(ev,[
   {label:'Add entry',fn:function(){ selectNode('expsec',pid,sid); }},
   {label:'Rename',fn:function(){renameSection(pid,sid);}},
-  {sep:true},
-  (i>0          ? {label:'Move up',fn:function(){moveFolder(pid,sid,-1);}}  : {sep:true}),
-  (i<a.length-1 ? {label:'Move down',fn:function(){moveFolder(pid,sid,1);}} : {sep:true}),
-  {label:'Move to project…',fn:function(){moveFolderTo(pid,sid);}},
-  {sep:true},{label:'Delete folder',danger:true,fn:function(){delSection(pid,sid);}}
+  {label:'Move',menu:[
+    (i>0?{label:'Up',fn:function(){moveFolder(pid,sid,-1);}}:null),
+    (i<a.length-1?{label:'Down',fn:function(){moveFolder(pid,sid,1);}}:null),
+    {label:'To another project…',fn:function(){moveFolderTo(pid,sid);}}]},
+  {label:'Delete',danger:true,fn:function(){delSection(pid,sid);}}
 ]); }
 // The notebook picker: projects first (each one is a notebook), then the general notebooks,
 // then Journal. Opening a project notebook lands on its first section, or on nothing but the
@@ -25892,57 +25910,53 @@ function ctxExp(ev,id){ var e=LB.data.experiments[id]; if(!e) return; var pr=exp
   {label:'Open',fn:function(){openExp(id);}},
   {label:'Rename…',fn:function(){renameExp(id);}},
   {label:'Move to folder…',fn:function(){moveExpTo(id);}},
-  {sep:true},
-  {label:'High priority', sub:(pr==='high'?'\u2713':''), fn:function(){ setExpPrio(id, pr==='high'?'':'high'); }},
-  {label:'Normal priority', sub:(pr?'':'\u2713'), fn:function(){ setExpPrio(id,''); }},
-  {label:'Low priority', sub:(pr==='low'?'\u2713':''), fn:function(){ setExpPrio(id, pr==='low'?'':'low'); }},
-  {sep:true},
+  {label:'Priority',menu:[
+    {label:'High',on:pr==='high',fn:function(){ setExpPrio(id, pr==='high'?'':'high'); }},
+    {label:'Normal',on:!pr,fn:function(){ setExpPrio(id,''); }},
+    {label:'Low',on:pr==='low',fn:function(){ setExpPrio(id, pr==='low'?'':'low'); }}]},
+  {label:'Make another',menu:[
+    {label:'Duplicate',fn:function(){dupExperiment(id);}},
+    (isCoded(e)?{label:'Repeat as replicate',fn:function(){repeatExperiment(id);}}:null),
+    {label:'Save as a preset…',fn:function(){saveExpAsPreset(id);}}]},
   (isCoded(e)?(expReopenable(e)
-    ? {label:'Reopen',sub:'back in the planner',fn:function(){reopenExperiment(id);}}
-    : {label:'Close experiment…',fn:function(){closeExperiment(id);}}):{sep:true}),
-  (e.presetKey?{label:'Update step text from the preset…',fn:function(){openExp(id);setTimeout(function(){updateExpTextFromPreset(id);},120);}}:{sep:true}),
-  // The fastest way to "the same as last week" is a copy, and it was only reachable from inside
-  // an experiment already open. Both sit here now, where you are choosing what to run.
-  (isCoded(e)?{label:'Repeat as replicate',sub:'n+1, dated from a day you pick',fn:function(){repeatExperiment(id);}}:null),
-  {label:'Duplicate',sub:'same design, dated from today, nothing ticked',fn:function(){dupExperiment(id);}},
-  {label:'Save as a preset\u2026',sub:'this design, to start the next one from',fn:function(){saveExpAsPreset(id);}},
-  (isCoded(e)?{label:'Export PDF',fn:function(){openExp(id);setTimeout(exportPDF,120);}}:{sep:true}),
-  (isCoded(e)?{label:'Copy entry',fn:function(){openExp(id);setTimeout(copyRendered,140);}}:{sep:true}),
-  {label:'What did it show\u2026',fn:function(){askOutcome(id);}},
-  {label:'History\u2026',fn:function(){openHistory('experiments',id);}},
-  {sep:true},{label:'Delete',danger:true,fn:function(){delExperiment(id);}}
+    ? {label:'Reopen',fn:function(){reopenExperiment(id);}}
+    : {label:'Close experiment…',fn:function(){closeExperiment(id);}}):null),
+  {label:'More',menu:[
+    (isCoded(e)?{label:'Export PDF',fn:function(){openExp(id);setTimeout(exportPDF,120);}}:null),
+    (isCoded(e)?{label:'Copy entry',fn:function(){openExp(id);setTimeout(copyRendered,140);}}:null),
+    {label:'What did it show…',fn:function(){askOutcome(id);}},
+    {label:'History…',fn:function(){openHistory('experiments',id);}},
+    (e.presetKey?{label:'Update step text from the preset…',fn:function(){openExp(id);setTimeout(function(){updateExpTextFromPreset(id);},120);}}:null)]},
+  {label:'Delete',danger:true,fn:function(){delExperiment(id);}}
 ]); }
 // Everything the step's header row offers, and on a phone this is the only place it is
 // offered: .blk-hd is a nine-control toolbar that needs 481px, and at 375 the block is 347
 // and clips — so snooze, the calculator, the plate map and Delete were simply outside it,
 // with no way to scroll to them. The ⋯ that opens this is in the header at that width.
 function ctxBlock(ev,id){ var e=_curExp();
-  var b=e?(e.blocks||[]).filter(function(x){return x.id===id;})[0]:null;
-  var items=[
-    // The step card that held an editable title and date is gone; the row's ⋯ is where they are.
-    {label:'Rename step\u2026',fn:function(){ if(!b) return; lbPrompt('Step name',b.title||'',{title:'Rename step'}).then(function(v){ if(v==null) return; var _e=_curExp(); if(_e) undoMark('Rename step',['experiments.'+_e.id]); setBlock(id,'title',v.trim()); }); }},
-    {label:'Change the date\u2026',sub:(b&&b.date)?fmtDate(b.date):'',fn:function(){ if(!b) return; lbPrompt('Date',b.date||todayStr(),{title:'Move this step to another day',type:'date'}).then(function(v){ if(!v) return; setBlockDate(id,v); }); }},
-    {label:'Duplicate step',fn:function(){dupBlock(id);}},
-    {label:'Move up',fn:function(){moveBlock(id,-1);}},
-    {label:'Move down',fn:function(){moveBlock(id,1);}},
-    {sep:true},
-    {label:(b&&b.done)?'Reopen step':'Mark step done',fn:function(){ if(e) toggleDone(e.id,id); }},
-    {label:(b&&e&&blkWait(e,b).min)?'Change the wait after this step':'Add a wait after this step',
-     fn:function(){ if(e) setBlockWait(e.id,id); }},
-    (b&&e&&!_blkAddsKnown(b))?{label:(+b.addUL>0)?('Adds '+nfmt(+b.addUL)+' µL to each well\u2026'):'Adds liquid to each well\u2026',
-     sub:'so the steps below start from the right volume', fn:function(){ setBlockAdds(e.id,id); }}:null,
+  var b=e?(e.blocks||[]).filter(function(x){return x.id===id;})[0]:null, step=!b||isStepBlock(b);
+  var when=[
     {label:'Snooze 1 day',fn:function(){ if(e) snoozeBlock(e.id,id,1); }},
     {label:'Snooze 1 week',fn:function(){ if(e) snoozeBlock(e.id,id,7); }},
-    // _offerSlip asks once per step for ever (b.slipAsked). That is right for something that
-    // interrupts, and useless if you answered it wrongly — so the question has a door.
-    {label:'Reschedule the steps after this\u2026',fn:function(){ if(e) askSlip(e.id,id,null); }}
-  ];
-  if(b&&!isStepBlock(b)) items=items.filter(function(x){ return x&&!/^(Reopen step|Mark step done|Add a wait|Change the wait|Snooze|Adds |Reschedule)/.test(x.label||''); });
-  if(b&&!b.calc) items.push({sep:true},{label:'Add a prep calculator',fn:function(){ calcMenu(id); }});
-  if(e&&b&&!b.plate) items.push({label:'Add a plate map',fn:function(){ addPlateTo('blk:'+e.id+':'+id); }});
-  if(b&&b.calc) items.push({sep:true},{label:'Remove the calculator',fn:function(){ calcRemove(id); }});
-  items.push({sep:true},{label:'Delete step',danger:true,fn:function(){delBlock(id);}});
-  ctxAt(ev,items); }
+    {label:'Reschedule the steps after this…',fn:function(){ if(e) askSlip(e.id,id,null); }},
+    {label:(b&&e&&blkWait(e,b).min)?'Change the wait after this step':'Add a wait after this step',fn:function(){ if(e) setBlockWait(e.id,id); }}];
+  var add=[
+    (b&&!b.calc?{label:'Prep calculator',fn:function(){ calcMenu(id); }}:null),
+    (e&&b&&!b.plate?{label:'Plate map',fn:function(){ addPlateTo('blk:'+e.id+':'+id); }}:null),
+    (b&&e&&step&&!_blkAddsKnown(b)?{label:(+b.addUL>0)?('Adds '+nfmt(+b.addUL)+' µL to each well…'):'Liquid added to each well…',fn:function(){ setBlockAdds(e.id,id); }}:null)].filter(Boolean);
+  ctxAt(ev,[
+    {label:'Rename…',fn:function(){ if(!b) return; lbPrompt('Step name',b.title||'',{title:'Rename step'}).then(function(v){ if(v==null) return; var _e=_curExp(); if(_e) undoMark('Rename step',['experiments.'+_e.id]); setBlock(id,'title',v.trim()); }); }},
+    (step?{label:(b&&b.done)?'Reopen':'Mark done',fn:function(){ if(e) toggleDone(e.id,id); }}:null),
+    {label:'Change the date…',sub:(b&&b.date)?fmtDate(b.date):'',fn:function(){ if(!b) return; lbPrompt('Date',b.date||todayStr(),{title:'Move this step to another day',type:'date'}).then(function(v){ if(!v) return; setBlockDate(id,v); }); }},
+    (step?{label:'Schedule',menu:when}:null),
+    (add.length?{label:'Add',menu:add}:null),
+    {label:'More',menu:[
+      {label:'Duplicate',fn:function(){dupBlock(id);}},
+      {label:'Move up',fn:function(){moveBlock(id,-1);}},
+      {label:'Move down',fn:function(){moveBlock(id,1);}},
+      (b&&b.calc?{label:'Remove the calculator',fn:function(){ calcRemove(id); }}:null)]},
+    {label:'Delete',danger:true,fn:function(){delBlock(id);}}
+  ]); }
 function ctxDay(ev,D){ ctxAt(ev,[{label:'Open',fn:function(){openDayPage(D);}},{label:'See the day in the Planner',fn:function(){ selectNode('journal'); selectPage(D); }},{sep:true},{label:'Delete daily note',danger:true,fn:function(){delDay(D);}}]); }
 function ctxPage(ev,id){ var pg=LB.data.pages[id]; if(!pg) return;
   ctxAt(ev,[

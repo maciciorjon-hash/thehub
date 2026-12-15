@@ -58,6 +58,10 @@ def main():
     for t in TARGETS:
         p = ROOT / t
         src = p.read_text(encoding='utf-8')
+        # a second copy of the kit (a stale chunk pasted back by another edit) overrides the new one: lumina.html once carried 3,366 extra lines
+        dup = [k for k in ('ctx-kit:begin', 'ctx-kit-js:begin', 'ctx-app:begin') if src.count('/* ' + k) > 1]
+        if dup:
+            print('DUPLICATE    ' + t + '  (' + ', '.join(dup) + ' more than once; remove the stale copy)'); bad += 1; continue
         new = patch(src, t)
         if new != src:
             if check:

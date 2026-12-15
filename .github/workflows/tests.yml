@@ -146,6 +146,20 @@ jobs:
             run: |
               python embed.py --profile=labbook-app
               tools/ci_retry.sh node tools/phone_app_invariants.mjs
+          # Right-click, every app: each menu is found by right-clicking a grid, every item (submenus too) is run
+          # from a fresh page and must change something (CX1), no menu over eight rows (CX2), no empty submenu (CX4).
+          - name: Right-click menus 1 of 2
+            run: |
+              python embed.py
+              (python3 -m http.server 8791 >/dev/null 2>&1 &)
+              sleep 2
+              tools/ci_retry.sh node tools/ctx_audit.mjs --only=incubator,cell-archive,archive,cuppa,helix,protein-tools,echo,lumina,shell
+          - name: Right-click menus 2 of 2
+            run: |
+              python embed.py
+              (python3 -m http.server 8791 >/dev/null 2>&1 &)
+              sleep 2
+              tools/ci_retry.sh node tools/ctx_audit.mjs --only=beacon,tempo,bca,dora,blueprint,iceberg,ribbon,western-blot
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-tests

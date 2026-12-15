@@ -1,15 +1,13 @@
-// Beacon: readings in, results out.
+// Beacon: readings in, results out (the same three files as the Export tab).
+function bBeaconExportFile(){ bhist.exportFile(); }
 ctxApp(function(e, t){ return typeof bDataCtx === 'function' ? bDataCtx(e, t) : null; }, { acts: [
-  { l: 'Choose reader files…', f: 'bPickFiles' },
-  { l: 'Paste values from the clipboard', f: 'bPasteButton' },
-  { l: 'Set up the analysis…', f: 'bsOpen' },
-  { l: 'Layout from Labbook…', f: 'bLbOpen' },
-  { l: 'Add a plate', f: 'bAddPlate' },
-  { l: 'Download plate mBRET (.xlsx)', f: 'exportPlateMBretXLSX' },
-  { l: 'Download results (.csv)', f: 'exportResultsCSV' },
-  { l: 'Copy for Prism', f: 'copyPrism' },
-  { l: 'Copy the results table', f: 'copyResultsTSV' },
+  { l: 'Load reader files…', f: 'bPickFiles' },
+  { l: 'Paste values', f: 'bPasteButton' },
+  { l: 'For Prism', f: 'copyPrism', g: 'Copy' },
+  { l: 'Results table', f: 'copyResultsTSV', g: 'Copy' },
+  { l: 'Excel workbook', f: 'generateOutputXLSX', g: 'Export' },
+  { l: 'Curve PDFs', f: 'bCurvePDFs', g: 'Export' },
+  { l: 'Analysis file (.json)', f: 'bBeaconExportFile', g: 'Export' },
   { l: 'Send to Labbook…', f: 'sendResultsToLabbook' },
-  { l: 'Clear all', f: 'bClearAll' },
-  { l: 'Download the full workbook (.xlsx)', f: 'generateOutputXLSX' }
+  { l: 'Clear all', f: 'bClearAll', danger: true }
 ] });

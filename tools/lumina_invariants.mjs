@@ -241,13 +241,13 @@ try { if (hasX) {
   check('L5 right-click on a result row offers its wells, the plot and copies', m.some(x => /wells on the plate/.test(x)) && m.some(x => /Plot/.test(x)) && m.some(x => /Copy/.test(x)), m.join('|'));
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
   check('L5 ↓ highlights an item and Esc closes the menu', (await ev(() => !!document.querySelector('.ctx-i.on'))) && (await (async () => { await page.keyboard.press('Escape'); return ev(() => !document.querySelector('.ctx')); })()));
-  await rc('#curve-canvas', 200, 100); m = await menu(); check('L5 right-click on the curve offers Copy image / Save image', m.some(x => /Copy image/.test(x)) && m.some(x => /Save image/.test(x)), m.join('|')); await page.keyboard.press('Escape');
+  await rc('#curve-canvas', 200, 100); m = await menu(); check('L5 right-click on the curve offers Copy image / Export image', m.some(x => /Copy image/.test(x)) && m.some(x => /Export image/.test(x)), m.join('|')); await page.keyboard.press('Escape');
   await ev(() => switchTab('input')); await page.waitForTimeout(150);
   await ev(() => switchSubtab('layout')); await page.waitForTimeout(100);
   const [wx, wy] = await wellXY('C4'); await page.mouse.click(wx, wy, { button: 'right' }); await page.waitForTimeout(150); m = await menu();
-  check('L5 right-click on a well selects it and offers gradient / compounds / control / copy', m.some(x => /gradient/.test(x)) && m.some(x => /control/.test(x)) && m.some(x => /^Copy/.test(x)), m.join('|')); await page.keyboard.press('Escape');
+  check('L5 right-click on a well selects it and offers gradient / compounds / control, with Edit and Select as submenus', m.some(x => /gradient/.test(x)) && m.some(x => /control/.test(x)) && m.some(x => /^Edit/.test(x)) && m.some(x => /^Select/.test(x)), m.join('|')); await page.keyboard.press('Escape');
   await rc('.lm-ptab[data-p="1"]', 30, 14); m = await menu();
-  check('L5 right-click on a plate tab offers Rename / Replace / Remove', m.some(x => /^Rename/.test(x)) && m.some(x => /reader file/.test(x)) && m.some(x => /^Remove plate/.test(x)), m.join('|'));
+  check('L5 right-click on a plate tab offers Rename / Replace / Delete', m.some(x => /^Rename/.test(x)) && m.some(x => /reader file/.test(x)) && m.some(x => /^Delete plate/.test(x)), m.join('|'));
   await page.click('.ctx-i:has-text("Rename")'); await page.waitForTimeout(100);
   check('L5 Rename opens a prompt on the field, Enter applies it', await ev(() => !!document.querySelector('.lm-prompt input')));
   await page.keyboard.type('Zed'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);

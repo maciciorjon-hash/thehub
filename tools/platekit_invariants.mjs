@@ -79,7 +79,7 @@ for (const [id, A] of Object.entries(APPS)) {
     check(`PK3 ${id}: Esc lets the selection go`, (await picked()) === '', await picked());
     b = await at(A.walk[0]); await pg.mouse.click(b.x + 8, b.y + 8, { button: 'right' }); await pg.waitForTimeout(300);
     const menu = await pg.evaluate(() => [...document.querySelectorAll('.ctx')].filter(e => e.getBoundingClientRect().height > 0).map(m => m.innerText.replace(/\n/g, ' | ')).join(' | '));
-    check(`PK3 ${id}: right-click on a well opens the plate’s menu: the well, a series, selecting`, menu.startsWith('1 well · ' + A.walk[0]) && /dose series|gradient/i.test(menu) && /Select all of/.test(menu), menu.slice(0, 200));
+    check(`PK3 ${id}: right-click on a well opens the plate’s menu: the well, a series, selecting`, menu.startsWith('1 well · ' + A.walk[0]) && /dose series|gradient/i.test(menu) && /\bSelect\b/.test(menu), menu.slice(0, 200));
     check(`PK2 ${id}: no script error on the plate`, errs.length === 0, errs);
     await ctx.close();
   });

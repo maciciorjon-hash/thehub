@@ -960,7 +960,9 @@ async function rb16() {
   check('RB16', 'hovering an atom names its chain, residue and atom', tip.show === 'block' && /^Chain A · ALA 6 · CA/.test(tip.text), tip);
   await pg.mouse.click(pos.x, pos.y, { button: 'right' }); await sleep(400);
   const m = await E(() => ({ items: [...document.querySelectorAll('.ctx .ctx-i')].map(e => e.textContent.trim()), popup: document.getElementById('chain-popup').classList.contains('open'), sel: selectedChain }));
-  check('RB16', 'a right click on an atom opens a menu about that atom', m.items.some(x => /^Select chain A/.test(x)) && m.items.some(x => /^Label this residue/.test(x)) && m.items.some(x => /^Hide chain A/.test(x)) && m.items.some(x => /^Fit to view/.test(x)) && m.items.some(x => /^Export image/.test(x)), m);
+  await pg.locator('.ctx:not(.ctx-sub) .ctx-i.has-sub', { hasText: /^Chain/ }).hover(); await sleep(400);
+  m.sub = await E(() => [...document.querySelectorAll('.ctx-sub .ctx-i')].map(e => e.textContent.trim()));
+  check('RB16', 'a right click on an atom opens a short menu about that atom', m.items.some(x => /^Label this residue/.test(x)) && m.items.some(x => /^Select/.test(x)) && m.items.some(x => /^Chain/.test(x)) && m.sub.some(x => /^Hide chain A/.test(x)) && m.items.length <= 8, m);
   check('RB16', 'and never picks the chain', !m.popup && m.sel === null, m);
   await pg.keyboard.press('Escape'); await sleep(200);
   await pg.mouse.move(pos.x + 120, pos.y); await pg.mouse.down({ button: 'right' }); await pg.mouse.move(pos.x + 180, pos.y + 40, { steps: 5 }); await pg.mouse.up({ button: 'right' }); await sleep(300);

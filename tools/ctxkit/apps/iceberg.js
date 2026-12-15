@@ -8,19 +8,21 @@ ctxApp(function(e, t){
   var cells = typeof vialKind === 'function' && vialKind(v) === 'cells';
   return [
     { hd: pos + ' · ' + (typeof vialLabel === 'function' ? vialLabel(v) : 'vial') },
-    { label: 'Edit vial…', act: function(){ openEditVial(pos); } },
-    { label: 'Duplicate to the next free position', act: function(){ openEditVial(pos); duplicateVial(); } },
+    { label: 'Edit…', act: function(){ openEditVial(pos); } },
     cells && { label: 'Thaw into a culture…', act: function(){ openEditVial(pos); thawVial(); } },
-    { label: 'Discard… (kept in the box history)', act: function(){ openEditVial(pos); discardVial(); } },
-    { label: 'Remove', danger: true, act: function(){ openEditVial(pos); deleteVial(); } }
+    { label: 'More', sub: [
+      { label: 'Duplicate to the next free position', act: function(){ openEditVial(pos); duplicateVial(); } },
+      { label: 'Discard (kept in the box history)', act: function(){ openEditVial(pos); discardVial(); } }
+    ] },
+    { label: 'Delete', danger: true, act: function(){ openEditVial(pos); deleteVial(); } }
   ];
 }, { canvas: false, acts: [
   { l: 'Add a vial…', f: 'openAddVial', when: function(){ return !!getCurrentBox(); } },
   { l: 'Bulk add (paste)…', f: 'openBulkAdd', when: function(){ return !!getCurrentBox(); } },
-  { l: 'Print the box map', f: 'printBoxMap', when: function(){ return !!getCurrentBox(); } },
   { l: 'Box history', f: 'showBoxLog', when: function(){ return !!getCurrentBox(); } },
-  { l: 'Print this storage (every box, one sheet)', f: 'printCurrentStorageSheet' },
-  { l: 'Export everything (.xlsx)', f: 'exportAllXLSX' },
-  { l: 'Import (.xlsx / .csv)…', f: 'importXLSXBtn' },
-  { l: 'Download the template', f: 'downloadTemplate' }
+  { l: 'Box map', f: 'printBoxMap', g: 'Print', when: function(){ return !!getCurrentBox(); } },
+  { l: 'This storage (every box)', f: 'printCurrentStorageSheet', g: 'Print' },
+  { l: 'Everything (.xlsx)', f: 'exportAllXLSX', g: 'Export' },
+  { l: 'Template (.xlsx)', f: 'downloadTemplate', g: 'Export' },
+  { l: 'Import (.xlsx / .csv)…', f: 'importXLSXBtn' }
 ] });

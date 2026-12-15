@@ -6,11 +6,10 @@ ctxApp(function(e, t){
   return [
     { hd: p ? p.name : id },
     !window._openProtocolId || a ? { label: 'Open', act: function(){ openProtocol(id); } } : null,
-    { label: 'Copy as text', act: function(){ copyProtocolText(id); } },
-    { label: 'Print / Save as PDF', act: function(){ exportProtocolPDF(id); } },
-    { label: 'Download CSV (Excel)', act: function(){ exportProtocolCSV(id); } },
     { label: 'Use in a Labbook experiment', act: function(){ openProtocolInLabbook(id); } },
-    window._openProtocolId && { sep: true },
-    window._openProtocolId && { label: 'All protocols', act: closeProtocol }
+    { label: 'As text', g: 'Copy', act: function(){ copyProtocolText(id); } },
+    { label: 'PDF / print', g: 'Export', act: function(){ exportProtocolPDF(id); } },
+    { label: 'CSV (Excel)', g: 'Export', act: function(){ exportProtocolCSV(id); } },
+    window._openProtocolId && !a && { label: 'Back to all protocols', act: closeProtocol }
   ];
-}, { canvas: false, acts: [ { l: 'Keep the screen awake', f: 'toggleWake' } ] });
+}, { canvas: false });

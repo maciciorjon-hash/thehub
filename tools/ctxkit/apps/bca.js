@@ -1,9 +1,8 @@
-// BCA: export and send.
+// BCA: send and export (the same two files as the Export tab).
+function bcaExportFile(){ bcaHist.exportFile(); }
 ctxApp(null, { acts: [
-  { l: 'Load test data', f: 'loadTestData' },
-  { l: 'Export the plate (.csv)', f: 'exportPlateCSV' },
-  { l: 'Export the samples (.csv)', f: 'exportSamplesCSV' },
-  { l: 'Export the workbook (.xlsx)', f: 'exportWorkbook' },
   { l: 'Send the samples to Labbook', f: 'sendSamplesToLabbook' },
+  { l: 'Excel workbook', f: 'exportWorkbook', g: 'Export' },
+  { l: 'Analysis file (.json)', f: 'bcaExportFile', g: 'Export' },
   { l: 'Clear the plate', f: 'clearPlate', danger: true }
 ] });

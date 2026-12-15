@@ -339,12 +339,27 @@ try {
 
   // ── MT16 right-click: project header, tile, meeting row, blank list
   {
-    const items = async sel => { await p.waitForTimeout(320); /* a menu ignores presses for 260 ms after it opens */ return E(() => [...document.querySelectorAll('#ctxmenu.open .pop-item .pop-l')].map(x => x.textContent)); };
-    const click = async label => { await p.locator('#ctxmenu.open .pop-item', { hasText: new RegExp('^' + label) }).first().click(); await p.waitForTimeout(250); };
+    // the menus are short, with submenus (hover opens a flyout in #ctxsub): read the top level and every flyout flat, click an item wherever it is
+    const rd = sel => E(sel => [...document.querySelectorAll(sel)].map(x => x.textContent), sel);
+    const items = async sel => {
+      await p.waitForTimeout(320); /* a menu ignores presses for 260 ms after it opens */
+      const out = await rd('#ctxmenu.open .pop-item .pop-l');
+      const n = await p.locator('#ctxmenu.open .pop-item.has-menu').count();
+      for (let i = 0; i < n; i++) { await p.locator('#ctxmenu.open .pop-item.has-menu').nth(i).hover(); await p.waitForTimeout(350); out.push(...await rd('#ctxsub.open .pop-item .pop-l')); }
+      return out;
+    };
+    const click = async label => {
+      const re = new RegExp('^' + label), top = p.locator('#ctxmenu.open .pop-item:not(.has-menu)', { hasText: re });
+      if (await top.count()) { await top.first().click(); await p.waitForTimeout(250); return; }
+      const n = await p.locator('#ctxmenu.open .pop-item.has-menu').count();
+      for (let i = 0; i < n; i++) { await p.locator('#ctxmenu.open .pop-item.has-menu').nth(i).hover(); await p.waitForTimeout(350); const it = p.locator('#ctxsub.open .pop-item', { hasText: re }); if (await it.count()) { await it.first().click(); await p.waitForTimeout(250); return; } }
+      throw new Error('no menu item ' + label);
+    };
     await E(() => { Object.keys(MTG_FOLD).forEach(k => delete MTG_FOLD[k]); MTG_PROJ = ''; MTG_Q = ''; MTG_VIEW = 'project'; mtgNew(LB.data.projects[0].id, 'group', { date: '2026-03-02' }); mtgNew(LB.data.projects[0].id, 'update', { date: '2026-03-09' }); mtgNew(LB.data.projects[1].id, 'group', { date: '2026-03-03' }); mtgOpen('', null); }); await p.waitForTimeout(250);
     const pj = await E(() => LB.data.projects.filter(x => mtgList(x.id).length)[0].id);
     await p.locator('#mtg-rows .mtg-grp').first().click({ button: 'right' });
     const ph = await items();
+    yes('MT16', 'a project header menu is short: at most eight rows, the rest in submenus', await E(() => document.querySelectorAll('#ctxmenu.open .pop-item').length) <= 8);
     for (const w of ['New meeting', 'Overview', 'Regular participants…', 'Export PDF…', 'Rename project…', 'Change colour', 'Delete its meetings…', 'Delete project…']) yes('MT16', 'project header menu has ' + w + ' (got ' + ph.join(' | ') + ')', ph.includes(w));
     yes('MT16', 'a right-click on a header does not fold it', await E(() => document.querySelector('#mtg-rows .mtg-grp').getAttribute('aria-expanded') === 'true'));
     await click('Hide its meetings');
@@ -362,7 +377,8 @@ try {
     const mid1 = await E(a => mtgList(a.pj)[0].id, { pj });
     await p.locator('#mtg-rows .mtg-item[data-m="' + mid1 + '"]').click({ button: 'right' });
     const mm = await items();
-    for (const w of ['Open', 'Rename…', 'Duplicate', 'Move to project…', 'Change kind…', 'Planned', 'Held', 'Cancelled', 'Export PDF…', 'History…', 'Delete']) yes('MT16', 'meeting menu has ' + w + ' (got ' + mm.join(' | ') + ')', mm.includes(w));
+    yes('MT16', 'a meeting menu is short: at most eight rows, the rest in submenus', await E(() => document.querySelectorAll('#ctxmenu.open .pop-item').length) <= 8);
+    for (const w of ['Open', 'Rename…', 'Duplicate', 'Move to project…', 'Kind', 'Planned', 'Held', 'Cancelled', 'Export PDF…', 'History…', 'Delete']) yes('MT16', 'meeting menu has ' + w + ' (got ' + mm.join(' | ') + ')', mm.includes(w));
     await click('Rename…'); await p.locator('#lb-dlg-input').fill('Pizza night'); await p.locator('#lb-dlg-ok').click(); await p.waitForTimeout(300);
     eq('MT16', 'Rename sets the title (row and record)', await E(a => [LB.data.meetings[a.mid1].title, document.querySelector('#mtg-rows .mtg-item[data-m="' + a.mid1 + '"] .page-title').textContent], { mid1 }), ['Pizza night', 'Pizza night']);
     await p.locator('#mtg-rows .mtg-item[data-m="' + mid1 + '"]').click({ button: 'right' }); await items(); await click('Cancelled');
@@ -480,11 +496,12 @@ try {
         MTG_PROJ = id; mtgOpen(id, late); return { pj: id, k, fri, late, cxl, grp };
       });
       await p.waitForTimeout(300);
-      const item = () => p.locator('#ctxmenu .pop-item', { hasText: 'Create Biology Alignment from this' });
+      const item = () => p.locator('#ctxsub .pop-item', { hasText: 'Create Biology Alignment from this' });   // under More
+      const openMore = async () => { await p.locator('#ctxmenu .pop-item.has-menu', { hasText: /^More/ }).hover(); await p.waitForTimeout(400); };
       const offered = [];
-      for (const m of [ids.cxl, ids.grp, ids.fri]) { await p.locator('.mtg-item[data-m="' + m + '"]').click({ button: 'right' }); await p.waitForTimeout(450); offered.push(await item().count()); if (m !== ids.fri) { await E(() => document.getElementById('ctxmenu').classList.remove('open')); await p.waitForTimeout(150); } }
+      for (const m of [ids.cxl, ids.grp, ids.fri]) { await p.locator('.mtg-item[data-m="' + m + '"]').click({ button: 'right' }); await p.waitForTimeout(450); await openMore(); offered.push(await item().count()); if (m !== ids.fri) { await E(() => document.getElementById('ctxmenu').classList.remove('open')); await p.waitForTimeout(150); } }
       eq('MT18', 'the right-click option is on a Safety committee, not on a cancelled one or another kind', offered, [0, 0, 1]);
-      if (offered[2]) { await item().first().click(); await p.waitForTimeout(350); }
+      if (offered[2]) { await openMore(); await item().first().click(); await p.waitForTimeout(350); }
       eq('MT18', 'it makes and opens that committee’s Biology Alignment, Monday after a Friday, with its notes and not the latest ones', await E(a => { var m = mtgCur(); return [m.type, m.projectId === a.pj, m.date, ((m.cx || {})[a.k] || []).map(r => r.t)]; }, ids), ['bioalign', true, '2026-11-02', ['october']]);
       eq('MT18', 'after a Thursday it is the next day', await E(a => { var m = mtgBioFromSafety(a.late); return [m.date, m.cx[a.k].map(r => r.t)]; }, ids), ['2026-11-27', ['november']]);
       await E(a => { Object.keys(LB.data.meetings).forEach(k => { if (LB.data.meetings[k].projectId === a.pj) delete LB.data.meetings[k]; }); MTG_PROJ = ''; save(); }, ids);

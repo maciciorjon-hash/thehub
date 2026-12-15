@@ -7,7 +7,7 @@ function blText(node){
   var s = window.getSelection(), has = !!(s && s.rangeCount && String(s).trim() && node.contains(s.anchorNode)), rg = has ? s.getRangeAt(0).cloneRange() : null;
   function back(){ node.focus(); var q = window.getSelection(); q.removeAllRanges(); if (rg) q.addRange(rg); else { var r = document.createRange(); r.selectNodeContents(node); r.collapse(false); q.addRange(r); } }
   return [
-    { label: 'Edit the text', act: back },
+    { label: 'Edit text', act: back },
     has && { label: 'Cut', k: CTX_MOD + 'X', act: function(){ back(); document.execCommand('cut'); } },
     has && { label: 'Copy', k: CTX_MOD + 'C', act: function(){ back(); document.execCommand('copy'); } },
     { label: 'Paste', k: CTX_MOD + 'V', act: function(){
@@ -31,12 +31,12 @@ ctxApp(function(e, t){
       !many && one.t === 'text' && !one.lock && { label: 'Edit text', act: function(){ anEditText(one.id, false); } },
       { label: 'Duplicate', k: CTX_MOD + 'D', act: anDup },
       { label: locked ? 'Unlock' : 'Lock', act: anLock },
-      { sep: true },
-      { label: 'Bring to front', act: function(){ anOrder('front'); } },
-      { label: 'Bring forward', act: function(){ anOrder('fwd'); } },
-      { label: 'Send backward', act: function(){ anOrder('bwd'); } },
-      { label: 'Send to back', act: function(){ anOrder('back'); } },
-      { sep: true },
+      { label: 'Order', sub: [
+        { label: 'Bring to front', act: function(){ anOrder('front'); } },
+        { label: 'Bring forward', act: function(){ anOrder('fwd'); } },
+        { label: 'Send backward', act: function(){ anOrder('bwd'); } },
+        { label: 'Send to back', act: function(){ anOrder('back'); } }
+      ] },
       { label: 'Delete', k: 'Del', danger: true, disabled: locked, act: anDelete }
     ];
   }
@@ -47,13 +47,13 @@ ctxApp(function(e, t){
     _blCtx = 'lane';
     return [{ hd: 'Lane ' + (li + 1) }].concat(blText(lc.querySelector('.lbl-in')), [
       lhas && { label: 'Clear the label', act: function(){ setLane(li, ''); render(); } },
-      lmoved && { label: 'Reset the label position', act: function(){ laneLabelReset(li); } },
-      { sep: true },
-      { label: 'Add a lane before', disabled: ln >= 30, act: function(){ laneAddAt(li); } },
-      { label: 'Add a lane after', disabled: ln >= 30, act: function(){ laneAddAt(li + 1); } },
-      { label: 'Group bracket over this lane', act: function(){ addGroupAt(li + 1, li + 1); } },
-      { sep: true },
-      { label: 'Remove this lane', danger: true, disabled: ln <= 1, act: function(){ laneDelAt(li); } }
+      { label: 'More', sub: [
+        { label: 'Add a lane before', disabled: ln >= 30, act: function(){ laneAddAt(li); } },
+        { label: 'Add a lane after', disabled: ln >= 30, act: function(){ laneAddAt(li + 1); } },
+        { label: 'Group bracket over this lane', act: function(){ addGroupAt(li + 1, li + 1); } },
+        lmoved && { label: 'Reset the label position', act: function(){ laneLabelReset(li); } }
+      ] },
+      { label: 'Delete', danger: true, disabled: ln <= 1, act: function(){ laneDelAt(li); } }
     ]);
   }
   var cc = t.closest('#figure .cond-cell'), cr = t.closest('#figure .cond-lblcell, #figure .cond-lanes'), cri = -1, ci = -1;
@@ -68,16 +68,15 @@ ctxApp(function(e, t){
     else if (cr.classList.contains('cond-lblcell')) own = blText(cr.querySelector('.lbl-in'));
     if (cc && ((row.dx && row.dx[ci]) || (row.dy && row.dy[ci]))) own.push({ label: 'Reset its position', act: function(){ resetCondCell(cri, ci); } });
     return [{ hd: (text ? 'Text row ' : 'Condition row ') + (cri + 1) + (ttl ? ' · ' + ttl.slice(0, 18) : '') }].concat(own, [
-      { sep: true },
-      { label: 'Move row up', disabled: cri === 0, act: function(){ moveCondRow(cri, -1); } },
-      { label: 'Move row down', disabled: cri >= rows - 1, act: function(){ moveCondRow(cri, 1); } },
       { label: 'Duplicate row', act: function(){ dupCondRow(cri); } },
       { label: 'Clear row', act: function(){ clearCondRow(cri); } },
-      { sep: true },
-      { label: 'Add a condition row below', act: function(){ addCondRow('mark', cri + 1); } },
-      { label: 'Add a text row below', act: function(){ addCondRow('text', cri + 1); } },
-      { sep: true },
-      { label: 'Remove this row', danger: true, act: function(){ delCondRow(cri); } }
+      { label: 'More', sub: [
+        { label: 'Move row up', disabled: cri === 0, act: function(){ moveCondRow(cri, -1); } },
+        { label: 'Move row down', disabled: cri >= rows - 1, act: function(){ moveCondRow(cri, 1); } },
+        { label: 'Add a condition row below', act: function(){ addCondRow('mark', cri + 1); } },
+        { label: 'Add a text row below', act: function(){ addCondRow('text', cri + 1); } }
+      ] },
+      { label: 'Delete', danger: true, act: function(){ delCondRow(cri); } }
     ]);
   }
   var gp = t.closest('#figure .grp');
@@ -86,10 +85,7 @@ ctxApp(function(e, t){
     _blCtx = 'group';
     return [{ hd: 'Group ' + (gi + 1) }].concat(blText(gp.querySelector('.grp-lbl')), [
       { label: 'Span all lanes', disabled: g.from <= 1 && g.to >= FIG.laneCount, act: function(){ spanGroup(gi); } },
-      { sep: true },
-      { label: 'Add a group bracket', act: function(){ addGroup(); } },
-      { sep: true },
-      { label: 'Remove this group', danger: true, act: function(){ delGroup(gi); } }
+      { label: 'Delete', danger: true, act: function(){ delGroup(gi); } }
     ]);
   }
   var host = t.closest('#figure .panel-blot, #figure .blot-drop, #figure .panel-kda, #figure .panel-prot'); if (!host) return null;
@@ -98,35 +94,33 @@ ctxApp(function(e, t){
   _blCtx = 'panel';
   var mine = gut ? blText(host.querySelector('.lbl-in')) : [];
   if (gut && (p[gut === 'kda' ? 'kdaOffsetY' : 'protOffsetY'] || 0)) mine.push({ label: 'Reset the label position', act: function(){ panelLabelReset(pi, gut); } });
-  return [{ hd: 'Panel ' + (pi + 1) }].concat(mine, mine.length ? [{ sep: true }] : [], has ? [
+  var more = [
+    has && { label: 'Measure a band', disabled: (p.marks || []).length < 2, act: function(){ MK.pi = pi; anMsStart(); } },
+    has && { label: 'Replace the image…', act: function(){ pickFile(pi); } },
+    (p.shapes || []).length && { label: 'Select all annotations', k: CTX_MOD + 'A', act: function(){ anSelect(p.shapes.map(function(s){ return s.id; })); } },
+    { label: 'Move panel up', disabled: pi === 0, act: function(){ movePanel(pi, -1); } },
+    { label: 'Move panel down', disabled: pi >= np - 1, act: function(){ movePanel(pi, 1); } },
+    { label: 'Add a panel below', act: function(){ addPanelAt(pi + 1); } }
+  ];
+  return [{ hd: 'Panel ' + (pi + 1) }].concat(mine, has ? [
     { label: 'Size markers…', act: function(){ openMarkers(pi); } },
-    { label: 'Measure a band', disabled: (p.marks || []).length < 2, act: function(){ MK.pi = pi; anMsStart(); } },
     { label: 'Crop…', act: function(){ openCrop(pi); } },
-    { label: 'Quantify…', act: function(){ openQuant(pi); } },
-    { label: 'Replace the image…', act: function(){ pickFile(pi); } }
+    { label: 'Quantify…', act: function(){ openQuant(pi); } }
   ] : [
     { label: _bIsRef(p.cropped) ? 'Add the picture again…' : 'Add an image…', act: function(){ pickFile(pi); } }
   ], [
-    (p.shapes || []).length && { label: 'Select all annotations', k: CTX_MOD + 'A', act: function(){ anSelect(p.shapes.map(function(s){ return s.id; })); } },
-    { sep: true },
-    { label: 'Move panel up', disabled: pi === 0, act: function(){ movePanel(pi, -1); } },
-    { label: 'Move panel down', disabled: pi >= np - 1, act: function(){ movePanel(pi, 1); } },
-    { label: 'Add a panel below', act: function(){ addPanelAt(pi + 1); } },
-    { sep: true },
-    { label: 'Remove this panel', danger: true, disabled: np <= 1, act: function(){ removePanel(pi); } }
+    { label: 'More', sub: more },
+    { label: 'Delete', danger: true, disabled: np <= 1, act: function(){ removePanel(pi); } }
   ]);
 }, { acts: [
-  { l: 'Add a panel', f: 'addPanel', when: function(){ return _blCtx !== 'panel'; } },
-  { l: 'Add a group bracket', f: 'addGroup', when: function(){ return _blCtx !== 'group'; } },
-  { l: 'Add a condition row', f: 'addCondRow', when: function(){ return _blCtx !== 'cond'; } },
-  { l: 'Add a text row', f: 'addCondRow', args: ['text'], when: function(){ return _blCtx !== 'cond'; } },
-  { l: 'Reset lane widths', f: 'resetLaneWidths' },
-  { l: 'Reset label positions', f: 'resetLaneLabelPos' },
-  { l: 'Export PNG (high-res)', f: 'doExport', args: ['png'] },
-  { l: 'Export PDF', f: 'doExport', args: ['pdf'] },
-  { l: 'Export SVG (for Illustrator)', f: 'doExport', args: ['svg'] },
   { l: 'New blot…', f: 'newBlot' },
-  { l: 'Save a copy to History', f: 'saveHistory' },
   { l: 'History…', f: 'openHistoryModal' },
-  { l: 'Presets…', f: 'openPresetsModal' }
+  { l: 'Presets…', f: 'openPresetsModal' },
+  { l: 'Panel', f: 'addPanel', g: 'Add' },
+  { l: 'Group bracket', f: 'addGroup', g: 'Add' },
+  { l: 'Condition row', f: 'addCondRow', g: 'Add' },
+  { l: 'Text row', f: 'addCondRow', args: ['text'], g: 'Add' },
+  { l: 'PNG (high-res)', f: 'doExport', args: ['png'], g: 'Export', always: true },
+  { l: 'PDF', f: 'doExport', args: ['pdf'], g: 'Export', always: true },
+  { l: 'SVG (for Illustrator)', f: 'doExport', args: ['svg'], g: 'Export', always: true }
 ], editable: '#figure .lbl-in, #figure .grp-lbl' });

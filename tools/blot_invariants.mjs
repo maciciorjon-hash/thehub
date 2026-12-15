@@ -1025,6 +1025,27 @@ if (run('BL28')) await guard('BL28', async () => {
   await p.context().close();
 });
 
+// right-click menus are short with submenus (ctxkit): read the top level and every submenu flat; pick an item wherever it is
+const ctxRead = async p => {
+  const read = sel => p.evaluate(sel => [...document.querySelectorAll(sel)].map(i => ({ t: i.textContent.replace(/\s+/g, ' ').trim(), off: !!i.disabled, hd: i.classList.contains('ctx-hd') })), sel);
+  const out = await read('.ctx:not(.ctx-sub) .ctx-i, .ctx:not(.ctx-sub) .ctx-hd');
+  const n = await p.locator('.ctx:not(.ctx-sub) .ctx-i.has-sub').count();
+  for (let i = 0; i < n; i++) { await p.locator('.ctx:not(.ctx-sub) .ctx-i.has-sub').nth(i).hover(); await sleep(380); for (const it of await read('.ctx-sub .ctx-i')) out.push({ ...it, sub: true }); }
+  return out;
+};
+const ctxPick = async (p, txt) => {
+  const re = new RegExp('^' + txt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const top = p.locator('.ctx:not(.ctx-sub) .ctx-i', { hasText: re });
+  if (await top.count()) { await top.first().click(); await sleep(250); return; }
+  const n = await p.locator('.ctx:not(.ctx-sub) .ctx-i.has-sub').count();
+  for (let i = 0; i < n; i++) {
+    await p.locator('.ctx:not(.ctx-sub) .ctx-i.has-sub').nth(i).hover(); await sleep(380);
+    const it = p.locator('.ctx-sub .ctx-i', { hasText: re });
+    if (await it.count()) { await it.first().click(); await sleep(250); return; }
+  }
+  throw new Error('no menu item ' + txt);
+};
+
 if (run('BL29')) await guard('BL29', async () => {
   const p = await open({ w: 1440, h: 1000 });
   await p.evaluate(GEL + `;(() => { var g = __gel([.5,.5,.5,.5,.5,.5,.5,.5,.5,.5,.5,.5]); var q = FIG.panels[0]; q.src = g; q.cropped = g; q.crop = { x: 150, y: 20, w: 300, h: 60 }; q.prot = 'BRD4';
@@ -1057,18 +1078,18 @@ if (run('BL29')) await guard('BL29', async () => {
   // right-click on the rectangle
   b = await box();
   const rc = async (fx, fy) => { await p.mouse.click(b.x + b.width * fx, b.y + b.height * fy, { button: 'right' }); await sleep(250); };
-  const items = () => p.evaluate(() => [...document.querySelectorAll('.ctx .ctx-i')].map(i => ({ t: i.textContent.replace(/\s+/g, ' ').trim(), off: i.disabled })));
+  const items = () => ctxRead(p);
   await rc(0.375, 0.4);
   let m = await items();
   const names = m.map(i => i.t.replace(/(⌘|Ctrl\+)\S*$|Del$/, '').trim());
   (await sel()) === 'sb' && ['Duplicate', 'Lock', 'Bring to front', 'Bring forward', 'Send backward', 'Send to back', 'Delete'].every(n => names.some(q => q.startsWith(n))) ? ok() : bad('BL29', 'right-click on an annotation did not select it and offer its actions: ' + JSON.stringify([await sel(), names]));
-  names.some(n => /Add a panel/.test(n)) ? ok() : bad('BL29', 'the figure\'s own actions are gone from the menu');
-  await p.locator('.ctx .ctx-i', { hasText: 'Send to back' }).click(); await sleep(200);
+  names.some(n => /^Export/.test(n)) && m.filter(i => !i.sub && !i.hd).length <= 8 ? ok() : bad('BL29', 'the annotation menu lost Export, or is long again: ' + JSON.stringify(names));
+  await ctxPick(p, 'Send to back'); await sleep(200);
   (await p.evaluate(() => FIG.panels[0].shapes[0].id)) === 'sb' ? ok() : bad('BL29', 'Send to back from the menu did nothing');
-  await rc(0.375, 0.4); await p.locator('.ctx .ctx-i', { hasText: 'Duplicate' }).click(); await sleep(200);
+  await rc(0.375, 0.4); await ctxPick(p, 'Duplicate'); await sleep(200);
   (await p.evaluate(() => FIG.panels[0].shapes.length)) === 5 ? ok() : bad('BL29', 'Duplicate from the menu did nothing');
   await p.keyboard.press('Delete'); await sleep(150);
-  await rc(0.375, 0.4); await p.locator('.ctx .ctx-i', { hasText: 'Lock' }).click(); await sleep(200);
+  await rc(0.375, 0.4); await ctxPick(p, 'Lock'); await sleep(200);
   await rc(0.375, 0.4); m = await items();
   const del = m.find(i => /^Delete/.test(i.t)), unl = m.some(i => /^Unlock/.test(i.t));
   del && del.off && unl ? ok() : bad('BL29', 'a locked annotation can be deleted from the menu: ' + JSON.stringify(m.map(i => i.t + (i.off ? ' (off)' : ''))));
@@ -1078,7 +1099,7 @@ if (run('BL29')) await guard('BL29', async () => {
   m = await items();
   const mo = m.find(i => /^Measure/.test(i.t));
   ['Size markers', 'Crop', 'Quantify', 'Select all annotations'].every(n => m.some(i => i.t.startsWith(n))) && mo && mo.off ? ok() : bad('BL29', 'the picture\'s menu is wrong: ' + JSON.stringify(m.map(i => i.t + (i.off ? ' (off)' : ''))));
-  await p.locator('.ctx .ctx-i', { hasText: 'Size markers' }).click(); await sleep(250);
+  await ctxPick(p, 'Size markers'); await sleep(250);
   (await p.evaluate(() => AN.tool)) === 'mk' ? ok() : bad('BL29', 'Size markers from the menu did not start the marker tool');
   p.errs.length ? bad('BL29', 'errors: ' + p.errs.join(' | ')) : ok();
   await p.context().close();
@@ -1498,8 +1519,8 @@ if (run('BL40')) await guard('BL40', async () => {
     FIG.condRows = [{ label: 'A', kind: 'mark', on: [true, false, true, false], txt: ['', '', '', ''], dx: [0, 0, 0, 0], dy: [0, 0, 0, 0] },
                     { label: 'B', kind: 'text', on: [false, false, false, false], txt: ['x', 'y', 'z', 'w'], dx: [0, 0, 0, 0], dy: [0, 0, 0, 0] }];
     document.getElementById('tb-lanes').value = 4; save(); render(); }, [pic, !!hand]); await sleep(250); };
-  const menu = async (sel, nth = 0) => { await p.locator(sel).nth(nth).click({ button: 'right' }); await sleep(250); return p.evaluate(() => [...document.querySelectorAll('.ctx .ctx-i, .ctx .ctx-hd')].map(i => ({ t: i.textContent.replace(/\s+/g, ' ').trim(), off: !!i.disabled, hd: i.classList.contains('ctx-hd') }))); };
-  const pick = async txt => { await p.locator('.ctx .ctx-i', { hasText: txt }).first().click(); await sleep(250); };
+  const menu = async (sel, nth = 0) => { await p.locator(sel).nth(nth).click({ button: 'right' }); await sleep(250); return ctxRead(p); };
+  const pick = txt => ctxPick(p, txt);
   const nm = i => i.t.replace(/(⌘|Ctrl\+)\S*$/, '').trim();
   const has = (m, n) => m.some(i => !i.hd && nm(i) === n);
   const off = (m, n) => (m.find(i => !i.hd && nm(i) === n) || {}).off;
@@ -1508,8 +1529,8 @@ if (run('BL40')) await guard('BL40', async () => {
   // a lane label: the app's menu, not the browser's (the label is editable)
   await setup(false);
   let m = await menu('.lane-cell .lbl-in', 1);
-  m[0] && m[0].hd && /^Lane 2/.test(m[0].t) && ['Edit the text', 'Paste', 'Add a lane before', 'Add a lane after', 'Remove this lane'].every(n => has(m, n)) ? ok() : bad('BL40', 'right-click on a lane label: ' + dump(m));
-  has(m, 'Add a panel') ? ok() : bad('BL40', 'the figure-wide actions are gone from a lane label menu');
+  m[0] && m[0].hd && /^Lane 2/.test(m[0].t) && ['Edit text', 'Paste', 'Add a lane before', 'Add a lane after', 'Delete'].every(n => has(m, n)) ? ok() : bad('BL40', 'right-click on a lane label: ' + dump(m));
+  has(m, 'Export') ? ok() : bad('BL40', 'Export is gone from a lane label menu');
   await pick('Add a lane after');
   let st = await state();
   st.n === 5 && st.lanes === 'a,b,,c,d' && st.x === null ? ok() : bad('BL40', 'Add a lane after (equal columns stay equal): ' + JSON.stringify(st));
@@ -1517,7 +1538,7 @@ if (run('BL40')) await guard('BL40', async () => {
   st.groups === '1-2' ? ok() : bad('BL40', 'the bracket moved: ' + st.groups);
   await p.keyboard.press('Control+z'); await sleep(300); st = await state();
   st.n === 4 && st.lanes === 'a,b,c,d' ? ok() : bad('BL40', 'undo did not take the lane away: ' + JSON.stringify(st));
-  m = await menu('.lane-cell .lbl-in', 2); await pick('Remove this lane');
+  m = await menu('.lane-cell .lbl-in', 2); await pick('Delete');
   st = await state(); st.n === 3 && st.lanes === 'a,b,d' && st.x === null && st.cells.split('|')[0] === '100' ? ok() : bad('BL40', 'Remove this lane: ' + JSON.stringify(st));
   await p.keyboard.press('Control+z'); await sleep(300); st = await state(); st.n === 4 && st.lanes === 'a,b,c,d' ? ok() : bad('BL40', 'undo did not bring the lane back: ' + JSON.stringify(st));
   // lanes marked by hand: the new lane goes between its neighbours, in order
@@ -1534,7 +1555,7 @@ if (run('BL40')) await guard('BL40', async () => {
   // condition rows
   await setup(false);
   m = await menu('.cond-lblcell .lbl-in', 0);
-  /^Condition row 1/.test(m[0].t) && off(m, 'Move row up') === true && off(m, 'Move row down') === false && ['Duplicate row', 'Clear row', 'Add a text row below', 'Remove this row'].every(n => has(m, n)) ? ok() : bad('BL40', 'a row title menu: ' + dump(m));
+  /^Condition row 1/.test(m[0].t) && off(m, 'Move row up') === true && off(m, 'Move row down') === false && ['Duplicate row', 'Clear row', 'Add a text row below', 'Delete'].every(n => has(m, n)) ? ok() : bad('BL40', 'a row title menu: ' + dump(m));
   !has(m, 'Add a condition row') ? ok() : bad('BL40', 'a row menu repeats the figure-wide Add a condition row');
   await pick('Move row down'); st = await state(); st.rows === 'BA' ? ok() : bad('BL40', 'Move row down: ' + st.rows);
   await p.locator('.cond-lblcell').nth(1).hover(); await p.locator('.cond-mv button').nth(2).click({ force: true }); await sleep(200);
@@ -1543,26 +1564,26 @@ if (run('BL40')) await guard('BL40', async () => {
   await pick('Turn it off'); st = await state(); st.cells.split('|')[0] === '0010' ? ok() : bad('BL40', 'Turn it off: ' + st.cells);
   m = await menu('.cond-cell.txt', 1); await pick('Add a condition row below'); st = await state();
   (await p.evaluate(() => FIG.condRows.map(r => r.label + (r.kind === 'text' ? 't' : 'm')).join(','))) === 'Am,Bt,m' ? ok() : bad('BL40', 'the new row is not under the one that was clicked: ' + st.rows);
-  m = await menu('.cond-lblcell .lbl-in', 2); await pick('Remove this row'); st = await state(); st.rows === 'AB' ? ok() : bad('BL40', 'Remove this row: ' + st.rows);
+  m = await menu('.cond-lblcell .lbl-in', 2); await pick('Delete'); st = await state(); st.rows === 'AB' ? ok() : bad('BL40', 'Remove this row: ' + st.rows);
   m = await menu('.cond-lblcell .lbl-in', 0); await pick('Duplicate row'); st = await state(); st.rows === 'AAB' ? ok() : bad('BL40', 'Duplicate row: ' + st.rows);
   // a group bracket
   await setup(false);
   m = await menu('.grp .grp-lbl', 0);
-  /^Group 1/.test(m[0].t) && ['Span all lanes', 'Remove this group'].every(n => has(m, n)) && !has(m, 'Add a group bracket') === false ? ok() : bad('BL40', 'a group menu: ' + dump(m));
+  /^Group 1/.test(m[0].t) && ['Span all lanes', 'Delete'].every(n => has(m, n)) ? ok() : bad('BL40', 'a group menu: ' + dump(m));
   await pick('Span all lanes'); st = await state(); st.groups === '1-4' ? ok() : bad('BL40', 'Span all lanes: ' + st.groups);
-  m = await menu('.grp .grp-lbl', 0); await pick('Remove this group'); st = await state(); st.groups === '' ? ok() : bad('BL40', 'Remove this group: ' + st.groups);
+  m = await menu('.grp .grp-lbl', 0); await pick('Delete'); st = await state(); st.groups === '' ? ok() : bad('BL40', 'Remove this group: ' + st.groups);
   // panels: the picture, the empty one, the gutter
   await setup(false);
   m = await menu('.panel-blot .blot-img', 0);
-  ['Size markers…', 'Crop…', 'Quantify…', 'Replace the image…', 'Move panel up', 'Move panel down', 'Add a panel below', 'Remove this panel'].every(n => has(m, n)) && off(m, 'Move panel up') === true && !has(m, 'Add a panel') ? ok() : bad('BL40', 'a picture menu: ' + dump(m));
+  ['Size markers…', 'Crop…', 'Quantify…', 'Replace the image…', 'Move panel up', 'Move panel down', 'Add a panel below', 'Delete'].every(n => has(m, n)) && off(m, 'Move panel up') === true && !has(m, 'Add a panel') ? ok() : bad('BL40', 'a picture menu: ' + dump(m));
   await pick('Add a panel below'); st = await state(); st.panels === 3 ? ok() : bad('BL40', 'Add a panel below: ' + st.panels);
-  m = await menu('.blot-drop', 0); has(m, 'Add an image…') && has(m, 'Remove this panel') ? ok() : bad('BL40', 'an empty panel menu: ' + dump(m));
-  await pick('Remove this panel'); st = await state(); st.panels === 2 ? ok() : bad('BL40', 'Remove this panel: ' + st.panels);
+  m = await menu('.blot-drop', 0); has(m, 'Add an image…') && has(m, 'Delete') ? ok() : bad('BL40', 'an empty panel menu: ' + dump(m));
+  await pick('Delete'); st = await state(); st.panels === 2 ? ok() : bad('BL40', 'Remove this panel: ' + st.panels);
   await p.keyboard.press('Control+z'); await sleep(300); st = await state(); st.panels === 3 ? ok() : bad('BL40', 'undo did not bring the panel back: ' + st.panels);
-  m = await menu('.panel-prot .lbl-in', 0); /^Panel 1/.test(m[0].t) && has(m, 'Edit the text') && has(m, 'Remove this panel') ? ok() : bad('BL40', 'the protein name gutter has no panel menu: ' + dump(m));
+  m = await menu('.panel-prot .lbl-in', 0); /^Panel 1/.test(m[0].t) && has(m, 'Edit text') && has(m, 'Delete') ? ok() : bad('BL40', 'the protein name gutter has no panel menu: ' + dump(m));
   await p.keyboard.press('Escape'); await sleep(100);
   await p.evaluate(() => { FIG.panels = [FIG.panels[0]]; render(); }); await sleep(200);
-  m = await menu('.panel-blot .blot-img', 0); off(m, 'Remove this panel') === true ? ok() : bad('BL40', 'the only panel can be removed from the menu: ' + dump(m));
+  m = await menu('.panel-blot .blot-img', 0); off(m, 'Delete') === true ? ok() : bad('BL40', 'the only panel can be removed from the menu: ' + dump(m));
   p.errs.length ? bad('BL40', 'errors: ' + p.errs.join(' | ')) : ok();
   await p.context().close();
 });
