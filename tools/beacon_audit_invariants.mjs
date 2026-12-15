@@ -23,6 +23,9 @@
 //   BA12 every compound is in the figure  Selecting a compound with no curve ("n.d.") used to leave the Results figure showing only the compounds that had one, so the first good curve read as
 //                                the selected compound's. Now every compound is drawn: a curve where there is one, a dashed tentative curve (no potency) where the optimiser can make one, its readings
 //                                where it cannot; the selected one in colour and named on the figure, the others grey.
+//   BA13 the curve is Prism's      Y = Bottom + (Top − Bottom) / ((IC50 / X)^Hill + 1) is the model (a falling curve is the same with a negative Hill), fitted to every well (not the mean of each dose) with the plateaus
+//                                free of the highest mean: the midpoint matches an unconstrained least-squares fit of the replicates, with replicates left out of some doses too. The top used to be held at
+//                                or above the highest mean and the fit ran on means: EC50 3 % off at the median, 29 % at worst against Prism.
 //   BA7  a reload is not a loss  An empty plate after a reload says which analysis it was on and opens it in one click.
 //
 // Usage (repo root, serve it first: python3 -m http.server 8791):  node tools/beacon_audit_invariants.mjs [--only=BA1,BA2] [--file=path] [--verbose]
@@ -108,7 +111,7 @@ if (run('BA2')) await guard('BA2', async () => {
   })()`));
   check('BA2', 'a vehicle that is not above the baseline is not drawn "relative": corrected mBU, no reference line, and the Prism copy is not relative either', /Corrected/.test(r.flat.y) && !r.flat.ref && r.flat.prism === false && Math.abs(r.flat.v + 20) < 1e-6, r.flat);
   check('BA2', 'with a real window the figure is still relative to the vehicle and the number is (mBU − baseline) / (vehicle − baseline)', /relative/i.test(r.ok.y) && Math.abs(r.ok.v - r.ok.expect) < 1e-6 && r.ok.prism === true, r.ok);
-  check('BA2', 'a compound whose IC50 lies past its top dose is a bound (>) and has no Ki made from the fitted number', r.fits.length === 2 && r.fits.every(f => f[0] === '>' && f[1] === false), r.fits);
+  check('BA2', 'a compound whose IC50 lies past its top dose is a bound (>), none is a measured value, and no Ki is made from a fitted number', r.fits.length === 2 && r.fits[0][0] === '>' && r.fits.every(f => f[1] === false && f[0] !== ''), r.fits);   // A is a bound; B, five doses of one level, is n.d. (it used to read as a bound only because its top was held at its highest mean)
   await ctx.close();
 });
 
@@ -371,6 +374,33 @@ if (run('BA12')) await guard('BA12', async () => {
   check('BA12', 'a flat compound selected: its own dashed curve in colour, the readings, the label, and the good compound only in grey (not a solid curve in the selected colour)', r.dB.dashedInColour === 1 && r.dB.solidInColour === 0 && r.dB.greySolid >= 1 && r.dB.arcs >= 10 && r.dB.texts.some(t => /Tentative curve/.test(t)), r.dB);
   check('BA12', 'a compound with too few doses selected: its readings in colour, no curve at all in colour, the label says readings only', r.dC.dashedInColour === 0 && r.dC.solidInColour === 0 && r.dC.arcs >= 3 && r.dC.texts.some(t => /Readings only/.test(t)), r.dC);
   check('BA12', 'a compound with a curve selected: solid curve in colour, no label', r.dA.solidInColour === 1 && !r.dA.texts.some(t => /Tentative|Readings only/.test(t)), r.dA);
+  await ctx.close();
+});
+
+if (run('BA13')) await guard('BA13', async () => {
+  const { ctx, pg } = await open();
+  const r = await pg.evaluate(W(`(() => {
+    const prism = (X, bot, ic50, h, top) => bot + (top - bot) / (Math.pow(ic50 / X, h) + 1);
+    let model = 0;
+    [[1, 100, 1.3], [37, 250, 0.8], [5000, 40, 2]].forEach(a => { const x = a[0], ec = a[1], h = a[2]; model = Math.max(model, Math.abs(_4plVal4_gain(Math.log10(x), 20, Math.log10(ec), h, 300) - prism(x, 20, ec, h, 300)), Math.abs(_4plVal4(Math.log10(x), 20, Math.log10(ec), h, 300) - prism(x, 20, ec, -h, 300))); });
+    let seed = 20261215; const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+    const doses = [10000, 3333, 1111, 370, 123, 41, 13.7, 4.6, 1.5, 0.5], o = { model, worst: 0, runs: 0 };
+    ['gain', 'displacement'].forEach(mode => {
+      state.assayMode = mode;
+      for (let t = 0; t < 40; t++) {
+        const raw = [];
+        doses.forEach((c, i) => { const reps = i % 3 === 0 ? 2 : 3; for (let k = 0; k < reps; k++) raw.push({ c: c, v: prism(c, 20, 100, mode === 'gain' ? 1.2 : -1.2, 300) + 20 * gauss() }); });
+        const f = bFitPoints(raw).fit; if (!f) continue;
+        const xs = raw.map(p => Math.log10(p.c)), ys = raw.map(p => p.v), W = 1e6;
+        const ref = _lmFit(xs, ys, [Math.min.apply(null, ys), 2, 1, Math.max.apply(null, ys)], [-W, -10, 0.01, -W], [W, 10, 50, W], bValFn(), bJacFn(), 5000);
+        o.worst = Math.max(o.worst, Math.abs(Math.pow(10, f.params[1] - ref.params[1]) - 1)); o.runs++;
+      }
+    });
+    return o;
+  })()`));
+  check('BA13', 'the model is Prism\'s equation in both directions (rising, and falling with a negative Hill)', r.model < 1e-9, r);
+  check('BA13', 'the midpoint of 80 noisy series (unequal replicates, rising and falling) is the unconstrained least-squares fit of the wells, within 0.5 %', r.runs >= 70 && r.worst < 0.005, r);
   await ctx.close();
 });
 

@@ -4944,7 +4944,7 @@ function bGraphDoc(){
   var disp = state.assayMode === 'displacement', first = plates[0];
   return { sig: plates.map(function(pl){ return pl.file + ':' + Object.keys(pl.donor).length + ':' + Object.keys(pl.acceptor).length; }).join('|') + '|' + state.assayMode,
     title: bAnalysisName() ? [bAnalysisName(), disp ? 'Tracer displacement' : 'Protein\u2013protein NanoBRET', ''] : [disp ? 'Tracer displacement' : 'Protein\u2013protein NanoBRET', '', first && first.meta && first.meta['Test Name'] ? String(first.meta['Test Name']) : (first && first.file ? bBaseName(first.file) : '')],   // the analysis name typed in Setup is the title; the kind of assay sits under it
-    table: ChartKitCore.fourPL({ potency: bPotencyName(), effect: state.assayMode === 'gain' ? 'Emax' : 'Span', gain: state.assayMode === 'gain', note: 'Four-parameter logistic fit of the replicate means in the figure \u00b7 ' + (state.assayMode === 'gain' ? 'Emax = top' : 'Span = top \u2212 bottom') + (rel ? ', relative to the vehicle' : ', in mBU') + ' \u00b7 n.d. = no usable curve' }),
+    table: ChartKitCore.fourPL({ potency: bPotencyName(), effect: state.assayMode === 'gain' ? 'Emax' : 'Span', gain: state.assayMode === 'gain', note: 'Four-parameter logistic fit of the replicates in the figure \u00b7 ' + (state.assayMode === 'gain' ? 'Emax = top' : 'Span = top \u2212 bottom') + (rel ? ', relative to the vehicle' : ', in mBU') + ' \u00b7 n.d. = no usable curve' }),
     xTitle: '[compound] (' + u[0] + ')', xUnit: u[0], yTitle: rel ? (bHasRules() ? 'BRET relative to its control' : 'BRET relative to vehicle') : 'Corrected mBRET (mBU)', refLine: rel ? { y: 1 } : null, items: items,
     refit: function(it, points){ var raw = []; points.forEach(function(p){ p.reps.forEach(function(v){ raw.push({ c: p.x * u[1], v: v }); }); }); return fnOf(bFitPoints(raw)); } };
 }
@@ -5049,11 +5049,11 @@ function bLooseFit(pts){
   try {
     var xArr = pts.map(function(p){ return p.logConc; }), yArr = pts.map(function(p){ return p.y; });
     var yMin = Math.min.apply(null, yArr), yMax = Math.max.apply(null, yArr), xMin = Math.min.apply(null, xArr), xMax = Math.max.apply(null, xArr), pad = (yMax - yMin) * 0.25;
-    var fit = _fitBest(xArr, yArr, [yMin, (xMin + xMax) / 2, 1, yMax], [yMin - pad, xMin - 2, 0.1, yMax], [yMax, xMax + 2, 5, yMax + pad], bValFn(), bJacFn(), 1000);
+    var fit = _fitBest(xArr, yArr, [yMin, (xMin + xMax) / 2, 1, yMax], [yMin - pad, xMin - 2, 0.1, yMin], [yMax, xMax + 2, 5, yMax + pad], bValFn(), bJacFn(), 1000);
     return fit && fit.params && fit.params.every(isFinite) ? fit : null;
   } catch (e) { return null; }
 }
-// mean ± SD per concentration, then the 4PL on the means (the fitter is Echo's, byte for byte)
+// mean ± SD per concentration for the points drawn; the 4PL is fitted to every well (the fitter is Echo's, byte for byte)
 function bFitPoints(raw){
   var by = {};
   raw.forEach(function(p){ var k = p.c.toPrecision(6); (by[k] = by[k] || { c: p.c, v: [] }).v.push(p.v); });
@@ -5062,11 +5062,14 @@ function bFitPoints(raw){
   // A flat series has no midpoint: whatever the optimiser lands on is a number nobody measured. Its whole range is no larger than the scatter of its own replicates (or than a thousandth of its own level, for data with no scatter at all).
   var yLo = Math.min.apply(null, pts.map(function(p){ return p.y; })), yHi = Math.max.apply(null, pts.map(function(p){ return p.y; })), sdAvg = meanOf(pts.map(function(p){ return p.sd; }));
   if (yHi - yLo <= Math.max(3 * sdAvg, 1e-3 * Math.max(Math.abs(yHi), Math.abs(yLo)), 1e-9)) return { pts: pts, fit: null, flat: true, loose: bLooseFit(pts) };
-  var xArr = pts.map(function(p){ return p.logConc; }), yArr = pts.map(function(p){ return p.y; });
-  var yMin = Math.min.apply(null, yArr), yMax = Math.max.apply(null, yArr), xMin = Math.min.apply(null, xArr), xMax = Math.max.apply(null, xArr);
+  // The curve is fitted to every well, not to the mean of each dose: the same least squares as Prism (which fits the replicates), so the same numbers when the doses have unequal replicates, and the same R² and 95 % interval (n = wells).
+  var mx = pts.map(function(p){ return p.logConc; }), my = pts.map(function(p){ return p.y; });
+  var xArr = raw.map(function(p){ return Math.log10(p.c); }), yArr = raw.map(function(p){ return p.v; });
+  var yMin = Math.min.apply(null, my), yMax = Math.max.apply(null, my), xMin = Math.min.apply(null, mx), xMax = Math.max.apply(null, mx);
   // A plateau can sit a little beyond the readings (noise), not far beyond them: a quarter of their own range. The old limits let the top reach three times the highest reading.
+  // Either plateau may also fall short of the highest (or rise above the lowest) mean, as it does unconstrained: the top was held at or above the highest mean, which pulled the curve away from Prism's whenever noise put a mean above its plateau (EC50 3 % off at the median, 29 % at worst).
   var pad = (yMax - yMin) * 0.25;
-  var lo = [yMin - pad, xMin - 2, 0.1, yMax], hi = [yMax, xMax + 2, 5, yMax + pad];
+  var lo = [yMin - pad, xMin - 2, 0.1, yMin], hi = [yMax, xMax + 2, 5, yMax + pad];
   var fit = _fitBest(xArr, yArr, [yMin, (xMin + xMax) / 2, 1, yMax], lo, hi, bValFn(), bJacFn(), 1000);
   if (!fit || !isFinite(fit.r2) || !fit.params.every(isFinite)) return { pts: pts, fit: null, failed: true, loose: null };
   // The 4PL returns a sigmoid for anything. Is it better than a horizontal line through the same points? (F test, p < 0.05; see _curveVsFlat.)
@@ -5583,7 +5586,7 @@ function renderResults(){
       cD += '<td class="num">' + f.pts.length + ' × ' + (f.pts.length ? Math.round(f.nW / f.pts.length * 10) / 10 : 0) + '</td><td class="pl" title="' + esc(f.plates.map(bPlateName).join(', ')) + '">' + f.plates.map(function(i){ return esc(bShortPlate(i)); }).join(' + ') + '</td></tr>';
     });
     cD += '</tbody></table></div><div class="rs-keys"><kbd>↑</kbd><kbd>↓</kbd> compound <span class="dot"></span><kbd>C</kbd> curve <span class="dot"></span><kbd>D</kbd> data' + (P > 1 ? ' <span class="dot"></span><kbd>←</kbd><kbd>→</kbd> plate under Controls' : '') + ' <span class="dot"></span><kbd>[</kbd><kbd>]</kbd> tab</div>' +
-      '<p class="rs-foot">' + pn + ' is the midpoint of a 4-parameter curve fitted to the mean of each concentration (Levenberg–Marquardt, multi-start). Points × wells per concentration.' + (disp ? ' Ki = IC50 / (1 + [T]/Kd), from the tracer titration below.' : '') + '</p></div>';
+      '<p class="rs-foot">' + pn + ' is the midpoint of a 4-parameter curve fitted to every well (Levenberg–Marquardt, multi-start). Points × wells per concentration.' + (disp ? ' Ki = IC50 / (1 + [T]/Kd), from the tracer titration below.' : '') + '</p></div>';
     cV = '<div class="card rs-card"><div class="rs-sub"><div class="card-hdr" style="margin:0"><span id="rs-curve-t" class="rs-curve-t">' + rsCurveTitle(sel, pn) + '</span></div><div class="seg" id="rs-view" role="tablist" aria-label="Curve or data"><button role="tab" data-v="curve" class="' + (RS_VIEW === 'curve' ? 'active' : '') + '" aria-selected="' + (RS_VIEW === 'curve') + '" onclick="rsSetView(\'curve\')">Curve</button><button role="tab" data-v="data" class="' + (RS_VIEW === 'data' ? 'active' : '') + '" aria-selected="' + (RS_VIEW === 'data') + '" onclick="rsSetView(\'data\')" title="Every reading of the selected compound in a table, the way Prism lays it out — leave single readings out of the fit">Data</button></div></div><div class="rs-curve"><canvas id="rs-curve" class="rs-canvas" style="height:' + (RS_VIEW === 'data' ? 260 : 340) + 'px"></canvas><div class="cv-hint">The selected compound in colour, the others grey. Bars are the SD across replicate wells; a dashed curve is tentative and has no potency; the grey dot is the vehicle, not in the fit; a grey cross is a reading left out.</div></div><div id="rs-data">' + (RS_VIEW === 'data' ? bDataHtml(sel) : '') + '</div></div>';
   } else {
     cD = '<div class="card rs-card"><div class="card-hdr">Dose–response</div><p class="empty-note">Mark a dose series on the Plate tab — every compound then gets its curve and its ' + bPotencyName() + ' here. <button class="lm-link" style="min-height:0;display:inline" onclick="bGoCompounds()">Mark compounds</button></p></div>';
