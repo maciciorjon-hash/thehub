@@ -27,7 +27,7 @@ HUES = {
     'labbook':'#4a74a8', 'echo':'#b8646a', 'deg':'#7b70b4', 'pd':'#3f7eaa', 'dna':'#4d9468',
     'pt':'#8a70b0', 'spectra':'#3c948c', 'cryo':'#3b93aa', 'cuppa':'#94765f',
     'hitfinder':'#8a9440', 'tempo':'#c26d3a', 'beacon':'#5b6fb0', 'lumina':'#b8923a', 'ribbon':'#b25c92', 'protocols':'#9c6e88',
-    'cellarchive':'#b87a55', 'incubator':'#4b8aa2', 'blot':'#657586',
+    'cellarchive':'#b87a55', 'incubator':'#4b8aa2', 'blot':'#657586', 'results':'#6a9a3f',
 }
 
 ACF = 'class="ac{m}" style="fill:var(--ic-ac,currentColor)" stroke="none"'   # accent, filled
@@ -100,6 +100,11 @@ APP_ICONS = {
                 '<path d="M13.6 13.4v5" stroke-dasharray="1.1 1.9" '+DIM+'/>'
                 '<circle cx="13.6" cy="11.2" r="1.75" '+acf('m1')+'/>'),
     # a stopwatch whose hand is the trace itself: a signal that falls and then holds, and the one accent where it starts (t0)
+    # a results sheet: the axes, three replicate bars with the mean's whisker, and the one value that is the answer
+    'results': ('<path d="M4.5 3.5v15a2 2 0 0 0 2 2h13.5"/>'
+                '<path d="M8.6 17.2v-4.4M12.6 17.2V9.4M16.6 17.2v-6.6"/>'
+                '<path d="M12.6 6.6v5.6M10.9 6.6h3.4" '+DIM+'/>'
+                '<circle cx="16.6" cy="7.4" r="1.7" '+acf('m1')+'/>'),
     'tempo': ('<circle cx="12" cy="13.6" r="7.6"/>'
               '<path class="m2" d="M9.6 2.9h4.8"/><path d="M12 2.9V6"/>'
               '<path d="M18.4 7.5l1.3-1.3" '+DIM+'/>'
@@ -267,7 +272,7 @@ APP_FILES = {
     'hitfinder':'apps/hitfinder/hitfinder.html', 'tempo':'apps/tempo/tempo.html', 'beacon':'apps/beacon/beacon.html', 'lumina':'apps/lumina/lumina.html', 'ribbon':'apps/ribbon/ribbon.html',
     'protocols':'apps/archive/archive.html', 'cellarchive':'apps/cell-archive/cell-archive.html',
     'incubator':'apps/incubator/incubator.html', 'labbook':'apps/labbook/labbook.html',
-    'blot':'apps/western-blot/western-blot.html',
+    'blot':'apps/western-blot/western-blot.html', 'results':'apps/results/results.html',
 }
 SHELL = 'shell/hub-shell.html'
 WS_KEYS = ['planner', 'fold', 'cloud', 'antibody', 'primer', 'plasmid', 'notebook', 'designer', 'experiments', 'meetings', 'cells']

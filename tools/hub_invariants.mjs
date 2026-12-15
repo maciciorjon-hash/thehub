@@ -225,7 +225,7 @@ if (run('S6')) {
     try { backToHub({ plain: true }); } catch (e) {}
     return out;
   });
-  const want = 'notebook,planner,experiments,meetings,designer,analysis,archive,cells,more';
+  const want = 'notebook,planner,experiments,meetings,designer,results,analysis,archive,cells,more';
   if (r.order.join() !== want || r.nav.join() !== want) bad('S6', 'the rail reads ' + r.order.join(', ') + ' (want ' + want + ')'); else ok();
   if (r.tabs.join() !== 'notebook,planner,experiments,analysis,archive,cells') bad('S6', 'the phone bar reads ' + r.tabs.join(', ')); else ok();
   if (!r.icon) bad('S6', 'Experiments has no rail icon'); else ok();

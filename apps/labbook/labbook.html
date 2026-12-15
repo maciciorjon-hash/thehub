@@ -13888,7 +13888,7 @@ document.addEventListener('keydown',function(ev){
 
 // ── Store ──
 var LB={ data:null };
-function lbBlank(){ return {projects:[],generalSections:[],notebooks:[],experiments:{},pages:{},meetings:{},notebook:{},tags:[],presets:{},antibodies:{},attachments:{},trash:{},planner:{tasks:{}},protoDays:{},cellCheck:{},_seeded:false,updated:0}; }
+function lbBlank(){ return {projects:[],generalSections:[],notebooks:[],experiments:{},pages:{},meetings:{},resultPages:{},notebook:{},tags:[],presets:{},antibodies:{},attachments:{},trash:{},planner:{tasks:{}},protoDays:{},cellCheck:{},_seeded:false,updated:0}; }
 // The local cache is the only copy of this notebook until a cloud read lands, so a read that
 // FAILS is the most important thing this app can say — and it used to go into an empty catch.
 // A blank tree here is indistinguishable from a genuinely empty notebook, and four seconds
@@ -13915,7 +13915,7 @@ function _lbMap(v){ var o={}; if(v&&typeof v==='object'&&!Array.isArray(v)) Obje
 function _lbNormTree(d){
   ['projects','generalSections','notebooks'].forEach(function(k){ if(d[k]!=null) d[k]=_lbList(d[k],true); });
   if(d.tags!=null) d.tags=_lbList(d.tags,false);
-  ['experiments','pages','notebook','trash','meetings'].forEach(function(k){ if(d[k]!=null) d[k]=_lbMap(d[k]); });
+  ['experiments','pages','notebook','trash','meetings','resultPages'].forEach(function(k){ if(d[k]!=null) d[k]=_lbMap(d[k]); });
   (d.projects||[]).forEach(function(p){ if(p.sections!=null) p.sections=_lbList(p.sections,true); });
   Object.keys(d.experiments||{}).forEach(function(k){ var e=d.experiments[k]; if(e.blocks!=null){ e.blocks=_lbList(e.blocks,true);
     // Two steps with one id are one step to everything that looks a step up by id (ticking, timers, notes, the
@@ -13941,7 +13941,7 @@ setTimeout(function(){ _onLocalLoaded(_markBootSettled); }, 20000);
 // What every tree gets before anything reads it — the one this browser loaded at boot and one
 // adopted from IndexedDB a moment later alike.
 function _lbBootFix(){
-  ['projects','generalSections','notebooks','experiments','pages','notebook','tags','presets','antibodies','attachments','trash','meetings'].forEach(function(k){ if(!LB.data[k]) LB.data[k]=(k==='projects'||k==='generalSections'||k==='notebooks'||k==='tags')?[]:{}; });
+  ['projects','generalSections','notebooks','experiments','pages','notebook','tags','presets','antibodies','attachments','trash','meetings','resultPages'].forEach(function(k){ if(!LB.data[k]) LB.data[k]=(k==='projects'||k==='generalSections'||k==='notebooks'||k==='tags')?[]:{}; });
   if(!LB.data.planner||typeof LB.data.planner!=='object') LB.data.planner={tasks:{}};
   if(!LB.data.planner.tasks||typeof LB.data.planner.tasks!=='object') LB.data.planner.tasks={};
   LB.data.projects.forEach(function(p,i){ p.sections=p.sections||[]; if(!p.color) p.color=PROJ_COLORS[i%PROJ_COLORS.length]; });
@@ -15591,7 +15591,7 @@ var _CLOUD_ROOTS=['projects','generalSections','notebooks','tags','presets','myM
 // re-set by whichever device pushed last, so two devices attaching pictures on the same day
 // erased each other's cloud copies — and a root has no live listener, so a picture uploaded on
 // the phone only became findable on the laptop after a reload. Per id, it arrives at once.
-var _CLOUD_MAPS=['experiments','notebook','pages','trash','attachments','cellCheck','meetings'];
+var _CLOUD_MAPS=['experiments','notebook','pages','trash','attachments','cellCheck','meetings','resultPages'];
 var _cloudSkipWarned=false;
 // The fingerprint is the record AS THE CLOUD WOULD HAND IT BACK, not as it sits in memory.
 // Firebase returns an object's keys in key order, drops every null, and stores an empty array or
@@ -23694,6 +23694,30 @@ function dHubContextFor(e,extra){ e=e||_curExp(); var cell=(e&&e.cellLines||'').
 // The plate maps another app can lay over its own readings (Beacon and Tempo › Layout from Labbook): every experiment that has
 // one, newest first, as copies. Read only. What a well means in the other app is that app's business, so a well goes
 // out as it is stored, with the names of the plate's own well types (a NanoBRET pair is a type).
+// ── Results (apps/results) ───────────────────────────────────────────────────────────────────
+// The Results app has its own face in the rail, and no store of its own: its pages are `LB.data.resultPages`, a cloud map like the
+// meetings, so they sync, are backed up and come back with the notebook. The app reaches them through the loaded (out of sight) Labbook
+// frame: it reads copies, and writes a whole page back. A page is data only (tools/rbkit/rb.js says what is in it).
+function lbResultsReady(){ return !!_bootSettled; }
+// A short fingerprint of every analysis filed in an experiment (what a followed value reads: potency, effect, left out, flag), so the app asks for the sets only when one changed.
+function lbResultSetsStamp(){ var h=0, n=0, add=function(t){ for(var i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; };
+  Object.keys((LB.data&&LB.data.experiments)||{}).forEach(function(k){ var e=LB.data.experiments[k]; if(!e||e.kind==='note') return; add(String(e.code||'')); ((e.integration&&e.integration.results)||[]).forEach(function(r){ if(!r||!r.id) return; n++; add(String(r.id)+'|'+String(r.assayId||'')); (r.rows||[]).forEach(function(x){ add([x.compound,x.target,x.plate,x.potency,x.effect,x.hill,x.ki,x.excluded?1:0,x.bound?1:0,x.nd?1:0].join(',')); }); }); });
+  return n+':'+h; }
+function lbResultPages(){ return JSON.parse(JSON.stringify(Object.keys(LB.data.resultPages||{}).map(function(k){ return LB.data.resultPages[k]; }).filter(function(x){ return x&&typeof x==='object'&&x.id; }))); }
+function lbResultPut(page){
+  if(!page||typeof page!=='object'||!/^[A-Za-z0-9_-]{4,80}$/.test(String(page.id||''))) return false;
+  var rec=JSON.parse(JSON.stringify(page,function(k,v){ return (typeof v==='number'&&!isFinite(v))?null:v; }));
+  LB.data.resultPages=LB.data.resultPages||{}; LB.data.resultPages[rec.id]=rec; save(); return true; }
+function lbResultRemove(id){ if(LB.data.resultPages&&LB.data.resultPages[id]){ delete LB.data.resultPages[id]; save(); return true; } return false; }
+// Every analysis sent to an experiment (Echo, Lumina, Beacon, Tempo… → Send to Labbook), with where it is filed. The session (the readings,
+// up to 700 KB) stays here; the rows carry their curves, so the page can draw them.
+function lbResultSetsForApps(){
+  var out=[]; Object.keys((LB.data&&LB.data.experiments)||{}).forEach(function(k){ var e=LB.data.experiments[k]; if(!e||e.kind==='note') return;
+    var pj=projById(e.projectId)||{}; ((e.integration&&e.integration.results)||[]).forEach(function(r){ if(!r||!r.id||!(r.rows||[]).length) return;
+      var c=Object.assign({},r); delete c.session; out.push({expId:e.id,code:e.code||'',title:e.title||'',project:pj.name||'',projectId:e.projectId||'',date:e.startDate||'',updated:+e.updated||+e.created||0,archived:!!(e.archived||e.status==='abandoned'),set:c}); }); });
+  return JSON.parse(JSON.stringify(out,function(k,v){ return (typeof v==='number'&&!isFinite(v))?null:v; }));
+}
+function lbExperimentsForApps(){ return Object.keys((LB.data&&LB.data.experiments)||{}).map(function(k){ return LB.data.experiments[k]; }).filter(function(e){ return e&&e.kind!=='note'; }).map(function(e){ var pj=projById(e.projectId)||{}; return {id:e.id,code:e.code||'',title:e.title||'',project:pj.name||'',projectId:e.projectId||''}; }); }
 function lbPlateMapsForApps(){
   return Object.keys((LB.data&&LB.data.experiments)||{}).map(function(k){ return LB.data.experiments[k]; }).filter(function(e){ return e&&e.kind!=='note'; }).map(function(e){
     var plates=expPlateList(e).filter(function(x){ return x.p&&x.p.wells&&Object.keys(x.p.wells).length; });

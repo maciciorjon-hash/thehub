@@ -62,6 +62,7 @@ APPS = [
     ('cellarchive', 'apps/cell-archive/cell-archive.html'),
     ('incubator',   'apps/incubator/incubator.html'),
     ('labbook',     'apps/labbook/labbook.html'),
+    ('results',     'apps/results/results.html'),
     ('blot',        'apps/western-blot/western-blot.html'),
 ]
 

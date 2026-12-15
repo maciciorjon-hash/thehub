@@ -19,7 +19,7 @@ from sync_icons import HUES
 Y, B, P, G, O = '#ffe45c', '#9fd4ff', '#ffb0c8', '#a5e6b6', '#ffc285'
 # app id -> (folder, tape colour of its family): notebook, analysis, design, cells, break
 APPS = {'labbook': ('labbook', Y), 'protocols': ('archive', Y),
-        'echo': ('echo', B), 'deg': ('dora', B), 'spectra': ('bca', B), 'hitfinder': ('hitfinder', B), 'tempo': ('tempo', B), 'beacon': ('beacon', B), 'lumina': ('lumina', B),
+        'echo': ('echo', B), 'deg': ('dora', B), 'spectra': ('bca', B), 'hitfinder': ('hitfinder', B), 'tempo': ('tempo', B), 'results': ('results', G), 'beacon': ('beacon', B), 'lumina': ('lumina', B),
         'pd': ('blueprint', P), 'dna': ('helix', P), 'pt': ('protein-tools', P), 'ribbon': ('ribbon', P), 'blot': ('western-blot', P),
         'cryo': ('iceberg', G), 'cellarchive': ('cell-archive', G), 'incubator': ('incubator', G), 'cuppa': ('cuppa', O)}
 SHELL = 'shell/hub-shell.html'

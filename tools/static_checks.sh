@@ -57,6 +57,7 @@ run "Explanations say what a thing does" "$PY" tools/check_copy.py
 run "Shared Echo blocks"               "$PY" tools/sync_screen_engine.py --check
 run "Archive Methods + mirrored numbers" "$PY" tools/protocol_pub.py --check
 run "Ribbon studio"                   "$PY" tools/ribbon_dev/inject_studio.py --check
+run "Results engine (RBKit)"          "$PY" tools/sync_rbkit.py --check
 
 if [ $fail -ne 0 ]; then
   echo ""

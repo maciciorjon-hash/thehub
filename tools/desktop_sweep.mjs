@@ -130,7 +130,7 @@ await app('lumina', '/apps/lumina/lumina.html', async (page, m) => {
 // this is the empty state and the navigation — the demo-data screens are the phone sweep's job.
 const GENERIC = ['hitfinder/hitfinder', 'tempo/tempo', 'dora/dora', 'blueprint/blueprint', 'helix/helix', 'protein-tools/protein-tools', 'bca/bca',
   'iceberg/iceberg', 'cuppa/cuppa', 'beacon/beacon', 'ribbon/ribbon', 'archive/archive', 'cell-archive/cell-archive',
-  'incubator/incubator', 'labbook/labbook', 'western-blot/western-blot'];
+  'incubator/incubator', 'labbook/labbook', 'western-blot/western-blot', 'results/results'];
 for (const g of GENERIC) {
   const name = g.split('/')[0];
   await app(name, `/apps/${g}.html`, async (page, m) => {
