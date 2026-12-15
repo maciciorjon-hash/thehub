@@ -1,18 +1,19 @@
-// Dotty, the liquid pixel companion (tools/dottykit/), measured in a browser.
+// Dotty, the jelly companion in the bottom-left corner (tools/dottykit/), measured in a browser.
 //   node tools/dotty_invariants.mjs
 //
-// D1  off until it is turned on: no canvas, no hit areas, nothing in the page, and the Settings switch says so
-// D2  on: one drop lands on the bottom of the window and rests there; the frame loop then STOPS (nothing runs at rest)
-// D3  a burst conserves the liquid (total area ±1 %) and the pieces find each other again: one drop, same area, loop stopped
-// D4  a drop falling onto a button lands on its top and stays there; when the button is gone it falls on
-// D5  a gentle fall squashes and bounces, a fall from the top of the window splashes into pieces that join again
-// D6  dragging: the drop follows the pointer and stretches along the way; letting go without moving does not throw it
-// D7  colour: a drop resting on a saturated surface takes its colour; a burst gives each piece its own and the mix settles back
-// D8  turning it off removes the canvas, every hit area, the listeners and the timers; turning it on again starts clean
-// D10 the shell's own toast: a confirmation cheers it up, an error worries it (and it is the error that is never rate-limited)
+// D1  off until it is turned on: no canvas, no hit area, no class on the page, and the Settings switch says so
+// D2  on: one body in the bottom-left corner, feet on the floor line; the frame loop then STOPS (nothing runs at rest); pixels stay on the grid
+// D3  the corner is fixed: a resize moves it with the window, it never leaves the corner at rest, and the rail leaves room for it
+// D4  it watches the pointer: the body leans toward it (also over an open app), looks up/down, and goes back when the pointer is forgotten
+// D5  a hop leaves the floor, comes back, squashes on landing, and the loop stops again
+// D6  dragging: it stretches toward the pointer (taffy), springs back home on release, and a click without moving only pokes it
+// D7  a double poke splashes: droplets fly, find the body again, the mass is back and the loop stops
+// D8  turning it off removes the canvas, the hit area, the class, the listeners and the timers; turning it on again starts clean
+// D9  never a NaN, never outside the window, over a long random run of hops, splashes, drags and resizes
+// D10 the shell's own toast: a confirmation cheers it up, an error worries it
 // D11 what an open app says: a toast inside the app's frame is read from outside (good / bad), a tick cheers, a key in a field makes it look at the field
-// D12 reduced motion: it still shows the face, but nothing hops and nothing bursts
-// D9  never a NaN, never outside the window, over a long random run of hops, bursts, drags and resizes
+// D12 reduced motion: the face still changes, but nothing hops, nothing splashes and the body does not move
+// D13 faces: hovering makes it fond, silence makes it sleep, any input wakes it
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -31,111 +32,148 @@ await page.evaluate(() => { try { localStorage.removeItem('hub_dotty'); localSto
 await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
 const S = () => page.evaluate(() => Dotty.state());
 const step = (n, dt = 1 / 60) => page.evaluate(([n, dt]) => { let b; for (let i = 0; i < n; i++) b = Dotty._t.step(dt); return b; }, [n, dt]);
+const stopped = async (ms = 9000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const q = await S(); if (!q.running) return true; await page.waitForTimeout(200); } return false; };
+const calm = async () => { for (let i = 0; i < 40; i++) { const q = await S(); if (!q.running && !q.emo && !q.glancing) return; await page.waitForTimeout(250); } };
 
 // D1
-check('D1 nothing in the page before it is turned on', await page.evaluate(() => !document.querySelector('.dotty-cv') && !document.querySelector('.dotty-hit') && !Dotty.isOn()));
+check('D1 nothing in the page before it is turned on', await page.evaluate(() => !document.querySelector('.dotty-cv') && !document.querySelector('.dotty-hit') && !document.body.classList.contains('dotty-on') && !Dotty.isOn()));
 await page.evaluate(() => { openSettings('appearance'); });
 check('D1 the Settings switch is there and unticked', await page.evaluate(() => { const c = document.getElementById('dotty-chk'); return !!c && !c.checked; }));
 await page.evaluate(() => closeSettings());
 
 // D2
-await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1200);
+await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1500);
 let s = await S();
-check('D2 one drop, canvas and one hit area', s.on && s.drops.length === 1 && s.hits === 1 && await page.evaluate(() => !!document.querySelector('.dotty-cv')), s);
-check('D2 it rests on the bottom of the window', Math.abs(s.drops[0].y + s.drops[0].r * 0.9 - 800) < 6 && s.drops[0].g, s.drops[0]);
-await page.evaluate(() => { for (let k = 0; k < 4; k++) Dotty._t.step(1 / 60); });
-await page.waitForTimeout(900);
-// the idle behaviours are timers that may hop it; wait for a moment of stillness, then the loop must not be running
-let still = false; for (let i = 0; i < 60 && !still; i++) { await page.waitForTimeout(250); const q = await S(); still = !q.running && q.drops.length === 1 && q.drops[0].g; }
-check('D2 the frame loop stops when everything is still', still);
+check('D2 one body, one canvas, one hit area', s.on && s.hits === 1 && await page.evaluate(() => document.querySelectorAll('.dotty-cv').length === 1 && document.querySelectorAll('.dotty-hit').length === 1), s);
+check('D2 it is in the bottom-left corner, feet on the floor line', Math.abs(s.x - 38) < 1 && Math.abs(s.y + s.b - 790) < 1.5 && s.home.y === 790, [s.x, s.y, s.b, s.home]);
+check('D2 the colour is Clay unless the person chose another', Math.abs(s.col[0] - 217) < 6 && Math.abs(s.col[1] - 119) < 6, s.col);
+check('D2 the frame loop stops when everything is still', await stopped(), await S());
+check('D2 the pixels sit on the grid (size and place are multiples of the cell)', await page.evaluate(() => { const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform || ''); return parseInt(c.style.width) % 3 === 0 && parseInt(c.style.height) % 3 === 0 && !!m && +m[1] % 3 === 0 && +m[2] % 3 === 0; }));
+check('D2 it is drawn: the canvas has pixels in the body colour', await page.evaluate(() => { const c = document.querySelector('.dotty-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && Math.abs(d[i] - 217) < 8 && Math.abs(d[i + 1] - 119) < 8) n++; return n > 60; }));
 
 // D3
-const A0 = (await S()).area;
-await page.evaluate(() => Dotty.burst());
+await page.setViewportSize({ width: 1000, height: 600 }); await page.waitForTimeout(500);
 s = await S();
-check('D3 a burst makes several drops', s.drops.length >= 4, s.drops.length);
-check('D3 the liquid is conserved', Math.abs(s.area - A0) / A0 < 0.01, [s.area, A0]);
-let n = 0; for (let i = 0; i < 70 && (await S()).drops.length > 1; i++) { await step(60); n++; }
-s = await S();
-check('D3 the pieces join again', s.drops.length === 1, s.drops.length);
-check('D3 and the area is the same', Math.abs(s.area - A0) / A0 < 0.01, [s.area, A0]);
-await page.waitForTimeout(500);
+check('D3 a smaller window moves the corner with it', s.home.y === 590 && Math.abs(s.y + s.b - 590) < 1.5 && s.x < 80, [s.home, s.y, s.b, s.x]);
+await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(500);
+check('D3 and back again', (await S()).home.y === 790);
+check('D3 the rail keeps room under its last item while Dotty is on', await page.evaluate(() => { document.body.classList.add('ws'); const r = document.getElementById('ws-rail'), pb = parseFloat(getComputedStyle(r).paddingBottom); document.body.classList.remove('ws'); return pb >= 58; }));
 
 // D4
-await page.evaluate(() => Dotty._t.scan());
-const plat = await page.evaluate(() => { const ps = Dotty._t.plats().filter(p => p.top > 120 && p.top < 500 && p.right - p.left > 70 && !p.floor); const p = ps[0]; return p ? { top: p.top, left: p.left, right: p.right } : null; });
-check('D4 the page has surfaces to stand on', !!plat, await page.evaluate(() => Dotty._t.plats().length));
-if (plat) {
-  await page.evaluate(p => { const d = Dotty._t.drops()[0]; d.x = (p.left + p.right) / 2; d.y = p.top - 200; d.vx = 0; d.vy = 0; d.g = false; d.pl = null; }, plat);
-  await step(120);
-  const r = await page.evaluate(() => { const d = Dotty._t.drops()[0]; return { g: d.g, bottom: d.y + d.r * Math.min(1, Math.max(0.42, d.st)), top: d.pl && d.pl.top }; });
-  check('D4 it lands on the button, not on the floor', r.g && Math.abs(r.bottom - plat.top) < 4 && r.top === plat.top, [r, plat.top]);
-  await page.evaluate(() => { const d = Dotty._t.drops()[0]; d.pl.ok = false; });
-  await step(10);
-  check('D4 a surface that has gone lets it fall', await page.evaluate(() => !Dotty._t.drops()[0].g));
-  await step(240);
-}
+await calm();
+await page.mouse.move(700, 200); await page.waitForTimeout(700);
+s = await S();
+check('D4 it leans toward the pointer and looks up', s.lean.x > 1.5 && s.lean.sh > 1.5 && s.look.y < 0 && s.look.x > 0, s);
+await page.mouse.move(700, 790); await page.waitForTimeout(700);
+s = await S();
+check('D4 a pointer level with it leans it sideways, not up', s.lean.x > 1.5 && s.sq > -0.04, s);
+await page.mouse.move(1000, 400); await page.waitForTimeout(6800);
+s = await S();
+check('D4 a pointer that stopped moving is forgotten, and the body comes back upright', Math.abs(s.lean.x) < 0.3 && Math.abs(s.lean.sh) < 0.3, s);
+check('D4 and the loop stops', await stopped());
+await calm();
+// over an open app
+await page.evaluate(() => {
+  const w = document.createElement('div'); w.className = 'app-view'; w.id = 'dt-app'; w.style.cssText = 'position:fixed;left:100px;top:100px;right:auto;bottom:auto;width:600px;height:400px;z-index:5;background:#fff;display:flex';
+  const f = document.createElement('iframe'); f.id = 'dt-frame'; f.style.cssText = 'width:100%;height:100%;border:0'; w.appendChild(f); document.body.appendChild(w);
+  const d = f.contentDocument; d.open(); d.write('<!doctype html><body style="margin:0"><div id="toast" style="position:fixed;left:20px;bottom:20px;padding:8px;display:none">x</div><input id="ck" type="checkbox" style="position:absolute;left:40px;top:60px;width:24px;height:24px"><input id="tx" style="position:absolute;left:40px;top:120px"></body>'); d.close();
+  Dotty._t.frames();
+});
+await page.mouse.move(500, 200); await page.waitForTimeout(700);
+check('D4 the pointer over an open app is followed too', (await S()).lean.x > 1.5, await S());
+
+// D11 (the frame is open)
+const emo = () => page.evaluate(() => Dotty.state().emo);
+const showToast = (txt) => page.evaluate(t => { const d = document.getElementById('dt-frame').contentDocument, e = d.getElementById('toast'); e.className = ''; e.style.display = 'block'; e.textContent = t; e.className = 'show'; }, txt);
+await calm();
+await showToast('Could not save the plate'); await page.waitForTimeout(250);
+check('D11 an error toast inside the app worries it', (await emo()) === 'worried', await emo());
+await page.waitForTimeout(2500);
+await showToast('Exported the workbook'); await page.waitForTimeout(250);
+check('D11 a success toast inside the app cheers it', (await emo()) === 'cheer', await emo());
+for (let i = 0; i < 40 && (await S()).sats > 0; i++) await page.waitForTimeout(400);
+await page.waitForTimeout(2500);
+await page.mouse.click(152, 172); await page.waitForTimeout(250);
+check('D11 ticking a box makes it glad', ['happy', 'cheer'].includes(await emo()), await emo());
+await page.waitForTimeout(1600);
+await page.mouse.click(160, 232); await page.keyboard.type('a'); await page.waitForTimeout(150);
+check('D11 typing in a field makes it look at the field', await page.evaluate(() => Dotty.state().glancing));
+await page.evaluate(() => document.getElementById('dt-app').remove());
+await calm();
 
 // D5
-await page.evaluate(() => { const d = Dotty._t.drops()[0]; d.x = 600; d.y = 700; d.vy = 0; d.vx = 0; d.g = false; d.pl = null; });
-await step(90);
-check('D5 a short fall does not splash', (await S()).drops.length === 1);
-await page.evaluate(() => { const d = Dotty._t.drops()[0]; d.x = 640; d.y = 20; d.vy = 0; d.vx = 0; d.g = false; d.pl = null; });
-let maxN = 1; for (let i = 0; i < 70; i++) { await step(3); maxN = Math.max(maxN, (await S()).drops.length); }
-check('D5 a fall from the top splashes into pieces', maxN >= 3, maxN);
-for (let i = 0; i < 80 && (await S()).drops.length > 1; i++) await step(60);
-check('D5 and they join again', (await S()).drops.length === 1);
-await step(60);
+const hopped = await page.evaluate(async () => {
+  Dotty._t.hop(480); let maxJ = 0, minSq = 9, maxSq = -9;
+  for (let i = 0; i < 160; i++) { await new Promise(r => setTimeout(r, 16)); const q = Dotty.state(); maxJ = Math.max(maxJ, q.jy); minSq = Math.min(minSq, q.sq); maxSq = Math.max(maxSq, q.sq); }
+  return { maxJ, minSq, maxSq };
+});
+check('D5 a hop leaves the floor', hopped.maxJ > 20, hopped);
+check('D5 and it squashes or stretches on the way', hopped.maxSq > 0.15 || hopped.minSq < -0.15, hopped);
+await page.waitForTimeout(800);
+s = await S();
+check('D5 it lands back on the floor line and the loop stops', s.jy === 0 && Math.abs(s.y + s.b - 790) < 1.5 && await stopped(), s);
 
 // D6
-let pos = await page.evaluate(() => { const d = Dotty._t.drops()[0]; return { x: d.x, y: d.y }; });
-await page.mouse.move(pos.x, pos.y); await page.mouse.down();
-for (let i = 1; i <= 8; i++) { await page.mouse.move(pos.x - i * 50, pos.y - i * 20); await page.waitForTimeout(16); }
-await page.waitForTimeout(100);
-const held = await page.evaluate(() => { const d = Dotty._t.drops()[0]; return { held: Dotty.state().held, st: d.st, x: d.x }; });
-check('D6 the drop is held and follows the pointer', held.held && held.x < pos.x - 150, held);
-check('D6 and it stretches along the way', held.st > 1.15, held.st);
-await page.waitForTimeout(700);
-await page.mouse.up(); await page.waitForTimeout(150);
-const after = await page.evaluate(() => { const d = Dotty._t.drops()[0]; return { vx: Math.hypot(d.vx, d.vy) }; });
-check('D6 letting go after holding still does not throw it', after.vx < 500, after);
-for (let i = 0; i < 20; i++) await step(60);
+await calm();
+await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(250, 650, { steps: 8 }); await page.mouse.move(420, 480, { steps: 8 }); await page.waitForTimeout(500);
+let hd = await S();
+check('D6 the body is held and stretches toward the pointer', hd.held && hd.off > 120 && hd.y < 700, hd);
+check('D6 it looks startled while it is pulled', ['wow', 'ouch'].includes(hd.mood), hd.mood);
+await page.mouse.up(); await page.waitForTimeout(3600);
+s = await S();
+check('D6 let go, it springs back to the corner (only the lean toward the pointer is left)', !s.held && s.off < 6.5 && Math.abs(s.y + s.b - 790) < 2, s);
+check('D6 and the loop stops again', await stopped(9000));
+await calm();
+await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
+s = await S();
+check('D6 a click without moving pokes it (it says ouch) and does not carry it away', s.emo === 'ouch' && s.off < 12, s);
+await page.waitForTimeout(3000); await calm();
 
 // D7
-const red = await page.evaluate(() => { Dotty._t.scan(); const d = Dotty._t.drops()[0]; const el = document.createElement('button'); el.id = 'dotty-red'; el.textContent = 'x'; el.style.cssText = 'position:fixed;left:500px;top:300px;width:200px;height:40px;background:rgb(220,40,40);z-index:50;border:0'; document.body.appendChild(el); Dotty._t.scan(); d.x = 600; d.y = 200; d.vx = 0; d.vy = 0; d.g = false; d.pl = null; return Dotty._t.plats().some(p => p.el === el); });
-check('D7 a new button becomes a surface', red);
-await step(240);
-let c = await page.evaluate(() => Dotty._t.drops()[0].col);
-check('D7 a drop resting on a red button turns red', c[0] > 150 && c[1] < 120, c);
-await page.evaluate(() => document.getElementById('dotty-red').remove());
-await page.evaluate(() => { Dotty._t.scan(); Dotty._t.drops()[0].g = false; });
-await step(180);
-await page.evaluate(() => Dotty.burst());
-const cols = await page.evaluate(() => new Set(Dotty.state().drops.map(d => d.col.join())).size);
-check('D7 a burst gives the pieces colours of their own', cols >= 3, cols);
-for (let i = 0; i < 90 && (await S()).drops.length > 1; i++) await step(60);
-await step(1500);
-c = await page.evaluate(() => Dotty._t.drops()[0].col);
-check('D7 the mixed colour settles back to the page colour', Math.abs(c[0] - 14) < 40 || Math.abs(c[0] - 111) < 40, c);
+const A0 = (await S()).mass;
+await page.mouse.move(38, 775); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
+s = await S();
+check('D7 a double poke splashes into droplets', s.sats >= 5, s);
+let n = 0; for (let i = 0; i < 60 && (await S()).sats > 0; i++) { await page.waitForTimeout(250); n++; }
+await page.waitForTimeout(1500); s = await S();
+check('D7 the droplets find the body again', s.sats === 0, s);
+check('D7 and the mass is back', Math.abs(s.mass - A0) < 0.03, [s.mass, A0]);
+check('D7 and the loop stops', await stopped());
+
+// D13
+await calm(); await page.mouse.move(600, 300); await page.waitForTimeout(300);
+await page.mouse.move(38, 776, { steps: 6 }); await page.waitForTimeout(1900);
+check('D13 hovering on it for a while makes it fond', (await S()).mood === 'love', await S());
+await page.mouse.move(600, 300); await page.waitForTimeout(3200); await calm();
+await page.evaluate(() => Dotty._t.sleep()); await page.waitForTimeout(300);
+check('D13 told to sleep, it sleeps', (await S()).mood === 'sleep', await S());
+check('D13 asleep, the loop is stopped (a nap costs nothing)', await stopped());
+await page.mouse.move(640, 320); await page.waitForTimeout(300);
+check('D13 any input wakes it', !(await S()).asleep, await S());
+await page.waitForTimeout(2600); await calm();
 
 // D8
-await page.evaluate(() => Dotty.set(false)); await page.waitForTimeout(200);
-check('D8 off removes everything', await page.evaluate(() => !document.querySelector('.dotty-cv') && !document.querySelector('.dotty-hit') && !Dotty.isOn() && !Dotty.state().running));
-await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(500);
+await page.evaluate(() => Dotty.set(false));
+check('D8 off removes everything', await page.evaluate(() => !document.querySelector('.dotty-cv') && !document.querySelector('.dotty-hit') && !document.body.classList.contains('dotty-on') && !Dotty.isOn() && !Dotty.state().running));
+await page.mouse.move(500, 300); await page.waitForTimeout(400);
+check('D8 and nothing wakes up after it', !(await S()).running);
+await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1500);
 s = await S();
-check('D8 on again starts with one drop', s.drops.length === 1 && s.hits === 1, s);
+check('D8 on again starts with one body in the corner', s.hits === 1 && s.sats === 0 && Math.abs(s.x - 38) < 2, s);
 
 // D9
+await page.evaluate(() => { Dotty.set(false); Dotty.set(true); }); await page.waitForTimeout(800);
 const bad = await page.evaluate(async () => {
-  const out = [];
-  for (let i = 0; i < 400; i++) {
-    const r = Math.random(), d = Dotty._t.drops()[0];
-    if (r < 0.03 && Dotty._t.drops().length === 1) Dotty._t.burst(d, 2 + (Math.random() * 7 | 0), { party: Math.random() < 0.5 });
-    else if (r < 0.06 && d) { d.vx = (Math.random() - 0.5) * 4000; d.vy = (Math.random() - 0.5) * 4000; d.g = false; d.pl = null; }
-    else if (r < 0.07 && d) Dotty._t.hopTo();
-    Dotty._t.step(1 / 60);
-    for (const q of Dotty._t.drops()) if (![q.x, q.y, q.r, q.st, q.vx, q.vy].every(Number.isFinite) || q.x < -50 || q.x > innerWidth + 50 || q.y > innerHeight + 80) out.push([i, q.x, q.y, q.r, q.st]);
-    if (out.length) break;
+  const out = [], rnd = (a, b) => a + Math.random() * (b - a);
+  for (let i = 0; i < 160; i++) {
+    const r = Math.random();
+    if (r < 0.25) Dotty._t.hop(rnd(300, 600)); else if (r < 0.4) Dotty._t.splash(7, { party: true }); else if (r < 0.55) Dotty._t.poke();
+    else if (r < 0.75) Dotty._t.setLook(rnd(-50, 1400), rnd(-50, 900)); else if (r < 0.85) Dotty.react(['good', 'bad', 'done', 'tick', 'app'][Math.floor(rnd(0, 5))]);
+    for (let k = 0; k < 3; k++) Dotty._t.step(1 / 60, 8);
+    const q = Dotty.state(), vw = innerWidth, vh = innerHeight;
+    const nums = [q.x, q.y, q.a, q.b, q.jy, q.off, q.sq, q.mass].concat(q.col);
+    if (nums.some(v => !Number.isFinite(v))) out.push(['NaN', i, nums]);
+    else if (q.x < -2 || q.x > vw + 2 || q.y > vh + 2 || q.y + q.b > vh + 2) out.push(['outside', i, q.x, q.y, q.b]);
   }
   return out;
 });
@@ -143,8 +181,7 @@ check('D9 no NaN, nothing leaves the window', bad.length === 0, bad.slice(0, 3))
 check('D9 no script errors', errs.filter(e => !/atob|InvalidCharacter/.test(e)).length === 0, errs.slice(0, 3));
 
 // D10
-await page.evaluate(() => Dotty.set(false)); await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(600);
-const emo = () => page.evaluate(() => Dotty.state().emo);
+await page.evaluate(() => Dotty.set(false)); await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1600); await calm();
 await page.evaluate(() => hubToast('Copied', 'ok')); await page.waitForTimeout(200);
 check('D10 a confirmation cheers it', (await emo()) === 'cheer', await emo());
 await page.waitForTimeout(1500);
@@ -152,43 +189,13 @@ await page.evaluate(() => hubToast('Could not reach the server', 'err')); await 
 check('D10 an error worries it', (await emo()) === 'worried', await emo());
 await page.waitForTimeout(2400);
 
-// D11 — an app frame of our own: .app-view iframe, visible, same origin
-await page.evaluate(() => {
-  const w = document.createElement('div'); w.className = 'app-view'; w.style.cssText = 'position:fixed;left:100px;top:100px;right:auto;bottom:auto;width:600px;height:400px;z-index:5;background:#fff;display:flex';
-  const f = document.createElement('iframe'); f.id = 'dt-frame'; f.style.cssText = 'width:100%;height:100%;border:0'; w.appendChild(f); document.body.appendChild(w);
-  const d = f.contentDocument; d.open(); d.write('<!doctype html><body style="margin:0"><div id="toast" style="position:fixed;left:20px;bottom:20px;padding:8px;display:none">x</div><input id="ck" type="checkbox" style="position:absolute;left:40px;top:60px;width:24px;height:24px"><input id="tx" style="position:absolute;left:40px;top:120px"></body>'); d.close();
-  Dotty._t.scan();
-});
-const showToast = (txt) => page.evaluate(t => { const d = document.getElementById('dt-frame').contentDocument, e = d.getElementById('toast'); e.className = ''; e.style.display = 'block'; e.textContent = t; e.className = 'show'; }, txt);
-await showToast('Could not save the plate');
-await page.waitForTimeout(250);
-check('D11 an error toast inside the app worries it', (await emo()) === 'worried', await emo());
-await page.waitForTimeout(2400);
-await showToast('Exported the workbook');
-await page.waitForTimeout(250);
-check('D11 a success toast inside the app cheers it', (await emo()) === 'cheer', await emo());
-await page.waitForTimeout(2400);
-for (let i = 0; i < 40 && (await S()).drops.length > 1; i++) await page.waitForTimeout(500);   // the burst of 'Exported' has to have joined again
-await page.waitForTimeout(1500);
-await page.mouse.click(152, 172); await page.waitForTimeout(250);
-check('D11 ticking a box cheers it', (await emo()) === 'cheer', await emo());
-await page.waitForTimeout(1500);
-await page.mouse.click(160, 232); await page.keyboard.type('a'); await page.waitForTimeout(150);
-check('D11 typing in a field makes it look at the field', await page.evaluate(() => Dotty.state().glancing));
-await page.evaluate(() => document.querySelector('.app-view').remove());
-
 // D12
 const rm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 await rm.goto('file://' + SHELL, { waitUntil: 'load' }); await rm.waitForTimeout(600);
-await rm.evaluate(() => Dotty.set(true)); await rm.waitForTimeout(800);
-await rm.evaluate(() => { Dotty.react('done'); }); await rm.waitForTimeout(300);
-const rs = await rm.evaluate(() => { const s = Dotty.state(); return { n: s.drops.length, g: s.drops[0].g, emo: s.emo }; });
-const fresh = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-await fresh.goto('file://' + SHELL, { waitUntil: 'load' }); await fresh.waitForTimeout(500);
-await fresh.evaluate(() => Dotty.set(true)); await fresh.waitForTimeout(600);
-await fresh.evaluate(() => Dotty.react('done')); await fresh.waitForTimeout(200);
-check('D12 a finished job bursts it into colours even on a page that has just opened', await fresh.evaluate(() => Dotty.state().drops.length) >= 3);
-check('D12 reduced motion: it cheers but does not burst or hop', rs.n === 1 && rs.g && rs.emo === 'cheer', rs);
+await rm.evaluate(() => Dotty.set(true)); await rm.waitForTimeout(1200);
+await rm.evaluate(() => { Dotty.react('done'); Dotty._t.hop(500); Dotty._t.splash(6); Dotty._t.setLook(900, 100); }); await rm.waitForTimeout(500);
+const rs = await rm.evaluate(() => Dotty.state());
+check('D12 reduced motion: it cheers, but does not hop, splash or lean', rs.sats === 0 && rs.jy === 0 && rs.off === 0 && Math.abs(rs.lean.x) < 0.01 && rs.emo === 'cheer', rs);
 
 await browser.close();
 console.log(findings.length ? '\n' + findings.length + ' finding(s), ' + passed + ' passed' : 'dotty: ' + passed + ' checks passed');
