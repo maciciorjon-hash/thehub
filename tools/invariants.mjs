@@ -200,6 +200,7 @@
 //   B75 added from 10x   A compound addition never says how the 10x is made ("Prepare each concentration ... one tube per concentration", tube recipes, "the 10x tubes start at"): the compounds are added from the 10x in the assay medium, the series being the lab's own in DMSO (Jon, 2026-12-12). Old steps still to be done take the new words on load; a ticked step, a finished run and the person's own text keep theirs.
 //   B76 FuGENE one wording   Adding FuGENE HD says "straight into the liquid" in every transfection step and never "not down/onto the tube wall" (Jon, 2026-12-14). Presets and the Archive protocols lose the clause; a run still to be done is reworded on load, a ticked step, a finished run and the person's own text keep theirs.
 //   B77 mix in the cells  A calculator value that is a whole sentence (the series, the untransfected note) is drawn as text, never as an input chip (NB20261214 showed "Give the 8 untransfected wells…" in a box); and the biosensor with the mix spiked into the cells (NB_BIO_CELLS96) writes every number from its calculators: cells for the transfected wells + the mix = one tube, 500 µL of cells without mix for the untransfected, the no-ligand wells seeded before the ligand (Jon, 2026-12-14).
+//   B78 MG132 library step  MG132 pre-treatment is in the step picker (Compounds) as the NanoBRET presets' own step - same spike calculator, 10 mM stock, 10x, an hour - and added before the compounds it leaves them 10 uL more to go onto, the read follows, and a setup answer of no does not take a hand-added one out (Jon, 2026-12-15).
 //   B74 no why-notes     A calculator's recipe is its table and its warnings: no paragraph explaining the arithmetic (.cc-note, .cc-rule) and no "Why these numbers" fold, on any calculator, in any mode (Jon, 2026-12-12: not needed).
 //   B73 table words      No shipped step says "the table below" (the calculator table is drawn above the step text), and no calculator names its reagent with a strength ("Digitonin 500 µg/mL" read as the final concentration).
 //   B72 spike tubes       A transfection mix spiked into the cells names the tubes of cells to make (one per condition, two where the condition also has no-ligand wells): the plate's wells, the cells each takes, the ligand state of those cells and the mix of its row at the volume the mix table makes it to; the step quotes the count; a mix asked for more than its table makes is flagged
@@ -3449,6 +3450,42 @@ async function suite(opts) {
       // a tube too small for the untransfected wells says so in the recipe
       const rc = String(CALC_KINDS.nbsusp.compute(Object.assign({}, CALC_KINDS.nbsusp.defaults, si, { untrUL: 100 }), { exp: e, block: susB }));
       if (!/short by/.test(rc)) bad('B77', 'short tube', 'a tube of 100 µL for ' + nu + ' wells is not flagged');
+    });
+
+    // B78 — MG132 as a library step: the NanoBRET presets' own step (same calculator, same words), and the steps after it read the volume it leaves.
+    if (run('B78')) await guard('B78', 'MG132 library step', async () => {
+      const P = (LB.data.projects || []).find(p => (p.sections || []).length);
+      const key = 'NB_BIO_CELLS96', tpl = LB.data.presets[key];
+      if (!tpl) { bad('B78', key, 'the preset is not in the notebook'); return; }
+      const lib = libSpec('lib:mg132'); tick('B78');
+      if (!lib) { bad('B78', 'library', 'lib:mg132 is not in the step library'); return; }
+      if (!modCats().some(c => c.ids.indexOf('lib:mg132') >= 0)) bad('B78', 'shelf', 'lib:mg132 is on no shelf of the step picker');
+      const own = tpl.blocks.find(b => /^MG132 pre-treatment/.test(b.title));
+      if (!own) { bad('B78', 'preset', 'the preset has no MG132 step to compare with'); return; }
+      const keep = ['name', 'foldX', 'finalUM', 'stockUM', 'excess', 'diluent'];
+      keep.forEach(k => { if (JSON.stringify(lib.inputs[k]) !== JSON.stringify(own.calc.inputs[k])) bad('B78', 'inputs ' + k, 'library ' + JSON.stringify(lib.inputs[k]) + ' vs preset ' + JSON.stringify(own.calc.inputs[k])); });
+      if (lib.html !== own.html || lib.calc !== 'spike' || (+lib.w) !== (+(own.waitMin != null ? own.waitMin : own.w))) bad('B78', 'same step', 'the library step is not the preset step (words, calculator or the hour)');
+      const su = Object.assign({}, setupDefaultsFor(key), JSON.parse(JSON.stringify(tpl.setup || {})), { mg132: false });
+      const before = new Set(Object.keys(LB.data.experiments));
+      buildExperimentFrom({ pid: P.id, sid: P.sections[0].id, key, tpl, startDate: '2026-12-14', type: 'NB', title: 'INV mg132', code: 'INV_B78', setup: su, plate: true });
+      const e = Object.values(LB.data.experiments).find(x => !before.has(x.id)); if (!e) { bad('B78', key, 'no experiment was made'); return; }
+      clean.push(e); SEL.page = e.id;
+      const at = e.blocks.findIndex(b => /^Test compounds/.test(b.title)); if (at < 0) { bad('B78', 'compounds', 'no compound step'); return; }
+      const v0 = +e.blocks[at].calc.inputs.wellVolUL, r0 = e.blocks.find(b => b.calc && b.calc.kind === 'reagent' && /substrate/i.test(b.calc.inputs.name || '')), r0v = r0 ? +r0.calc.inputs.wellVolUL : 0;
+      _libInsert('lib:mg132', at);
+      const m = e.blocks[at]; tick('B78');
+      if (!/^MG132 pre-treatment/.test(m.title) || !m.calc || m.calc.kind !== 'spike' || m.calc.inputs.name !== 'MG132') { bad('B78', 'inserted', 'inserted as ' + m.title + ' / ' + JSON.stringify(m.calc && m.calc.kind)); return; }
+      if (+m.calc.inputs.wellVolUL !== v0) bad('B78', 'starts from', 'MG132 goes onto ' + m.calc.inputs.wellVolUL + ' µL, the compounds were going onto ' + v0);
+      const V = calcValuesChained(m, e), add = v0 / 9;
+      if (Math.abs(parseFloat(V.addUL) - add) > 0.06 || !/10 µM/.test(V.finalConc) || !/10 mM/.test(V.stockConc)) bad('B78', 'numbers', 'add ' + V.addUL + ' (expected ' + add.toFixed(1) + ' µL), final ' + V.finalConc + ', stock ' + V.stockConc);
+      if (!(+m.waitMin >= 60)) bad('B78', 'hour', 'no hour on the cells before the compounds');
+      const c = e.blocks[at + 1], newV = v0 + add;
+      if (Math.abs(+c.calc.inputs.wellVolUL - newV) > 0.2) bad('B78', 'compounds follow', 'the compounds go onto ' + c.calc.inputs.wellVolUL + ' µL, expected ' + newV.toFixed(1));
+      const r1 = e.blocks.find(b => b.calc && b.calc.kind === 'reagent' && /substrate/i.test(b.calc.inputs.name || ''));
+      if (r0 && r1 && !(+r1.calc.inputs.wellVolUL > r0v)) bad('B78', 'read follows', 'the read still starts from ' + r1.calc.inputs.wellVolUL + ' µL (was ' + r0v + ')');
+      // a step the user added is not the preset's: the setup saying no does not take it out at the next load
+      _gatesFromSetup();
+      if (!e.blocks.some(b => b === m)) bad('B78', 'load pass', 'the load pass took a hand-added MG132 step out because the setup says no');
     });
 
     // B61 — SC3 + ISRIB: the same screen with the series running down the rows, two plates carrying the same compounds, ISRIB on one of them.
