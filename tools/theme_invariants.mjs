@@ -79,14 +79,14 @@ await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300)
 const b0 = await look(''), b1 = await look('lumina');
 check('TH4', b0.skin === null && b1.skin === null && !b0.inline, `back to Default: shell ${b0.skin}, lumina ${b1.skin}, inline "${b0.inline}"`);
 check('TH4', b0.accent === d0.accent && b1.accent === d1.accent && b0.tile === d0.tile && b1.tile === d1.tile, `accent/tiles differ from the first visit: ${b0.tile} vs ${d0.tile}`);
-// TH6 — the mark is a "d" on a tile at rest in both themes (no name beside it); the curve and its DC50 dot are drawn over it for the 10 s pass, hover and the breakdown
+// TH6 — the mark is a "d" on a tile at rest in both themes (no name beside it); the curve and its DC50 dot are drawn over it for the 10 s pass, hover and the press-it-over-and-over that brings Dotty out
 const markOf = () => page.evaluate(() => { const l = document.getElementById('hub-logo'), d = l.querySelector('.hl-d'), c = l.querySelector('.hl-curve'), line = l.querySelector('.hl-line');
   const cs = getComputedStyle(l);
   return { d: !!d && getComputedStyle(d).opacity === '1' && d.getBoundingClientRect().width > 0 && d.textContent === 'd', curveHidden: getComputedStyle(c).opacity === '0', dot: !!l.querySelector('.hl-dot'),
     onTop: (function () { const r = d.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && t === d; })(),
     weight: +(parseFloat(getComputedStyle(line).strokeWidth)).toFixed(2), title: !!document.getElementById('nav-title'), tile: cs.backgroundColor !== 'rgba(0, 0, 0, 0)', torn: cs.clipPath !== 'none', hl: l.dataset.hl }; });
 const logo = await markOf();
-check('TH6', logo.d && logo.onTop && logo.curveHidden && logo.dot && logo.weight >= 2.4 && logo.weight <= 3.4 && !logo.title && logo.tile && !logo.torn && logo.hl === 'idle', `Default top bar: d shown ${logo.d}, d is what a point on it hits ${logo.onTop} (the hidden curve must not sit over it), curve hidden ${logo.curveHidden}, line ${logo.weight}, name beside it ${logo.title}, tile ${logo.tile}, state ${logo.hl}`);
+check('TH6', logo.d && logo.onTop && logo.curveHidden && logo.dot && logo.weight >= 2.4 && logo.weight <= 3.4 && !logo.title && logo.tile && !logo.torn, `Default top bar: d shown ${logo.d}, d is what a point on it hits ${logo.onTop} (the hidden curve must not sit over it), curve hidden ${logo.curveHidden}, line ${logo.weight}, name beside it ${logo.title}, tile ${logo.tile}`);
 await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 const logoT = await markOf();
 check('TH6', logoT.d && logoT.onTop && logoT.curveHidden && !logoT.title && logoT.tile && logoT.torn, `Tape top bar: d on a torn tile (${logoT.d}/${logoT.torn}), name beside it ${logoT.title}`);
@@ -102,22 +102,17 @@ await page.hover('#hub-logo'); await page.waitForTimeout(250);
 const hov = await page.evaluate(() => document.getElementById('hub-logo').classList.contains('hl-go'));
 await page.mouse.move(600, 300); await page.waitForTimeout(3700);
 check('TH6', hov && !(await page.evaluate(() => document.getElementById('hub-logo').classList.contains('hl-go'))), `hover starts the pass (${hov}) and it ends on its own`);
-// one click is only a click; mashing cranks, shakes, spins, smokes, breaks off, falls and rebuilds
-const bx = await page.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
-await page.mouse.click(bx[0], bx[1]); await page.waitForTimeout(900);
-const one = await page.evaluate(() => document.getElementById('hub-logo').dataset.hl);
-const seen = { crank: false, over: false, smoke: 0, fall: 0 }; const hit = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? (e.id || e.className || e.tagName) : 'none'; }, bx); const trail = [];
-const run = await page.evaluate(async () => { const l = document.getElementById('hub-logo'), tr = []; for (let i = 0; i < 24; i++) { l.click(); await new Promise(r => setTimeout(r, 90)); tr.push(l.dataset.hl[0]); if (l.dataset.hl === 'over') break; } return tr.join(''); });
-trail.push(run); seen.crank = /c/.test(run); seen.over = /o/.test(run);
-await page.waitForTimeout(1900); seen.smoke = await page.evaluate(() => [...document.body.children].filter(e => e.style.position === 'fixed' && e.style.zIndex === '400').length);
-await page.waitForTimeout(1100); seen.fall = await page.evaluate(() => document.getElementById('hub-fan-cv') ? 3 : 0);   // the fan has come off: one canvas carries it
-const broken = await page.evaluate(() => ({ m: document.getElementById('hub-logo').dataset.hl, gone: getComputedStyle(document.querySelector('#hub-logo .hl-d')).opacity === '0' && getComputedStyle(document.querySelector('#hub-logo .hl-curve')).opacity === '0' }));
-await page.waitForTimeout(5400);
+// one click is only a click; pressing it over and over brings Dotty out from behind it (the fan is gone)
+await page.evaluate(() => { try { localStorage.removeItem('hub_dotty'); } catch (e) {} });
+await boot(); await page.evaluate(() => hubSetSkin('default')); await page.waitForTimeout(300);
+const bx = await page.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });   // a clean home screen: an app's tour laid over the banner is a modal, Dotty stays in
+await page.mouse.click(bx[0], bx[1]); await page.waitForTimeout(500);
+const one = await page.evaluate(() => ({ dotty: !!(window.Dotty && Dotty.isOn()), cv: !!document.querySelector('.dotty-cv') }));
+const mashed = await page.evaluate(async () => { const l = document.getElementById('hub-logo'); for (let i = 0; i < 8; i++) { l.click(); await new Promise(r => setTimeout(r, 90)); } await new Promise(r => setTimeout(r, 1500)); const q = Dotty.state(); return { on: Dotty.isOn(), shown: q.shown, fan: !!document.getElementById('hub-fan-cv'), z: q.zones.map(z => z.kind).join('+'), k: q.kind, app: typeof currentApp === 'undefined' ? '' : currentApp, dbg: [300, 500, 800].map(x => document.elementsFromPoint(x, 29).slice(0, 3).map(e => e.id || e.className || e.tagName).join('/')).join(' | '), cls: document.documentElement.className + ' ' + document.body.className }; });
+await page.mouse.move(600, 300); await page.waitForTimeout(3800);
 const back = await markOf();
-// the fan: falls to the bottom of the screen, bounces, moves right the whole way, leaves wind and lifted leaves, then the canvas is gone
-const fanEnd = await page.evaluate(async () => { const t0 = performance.now(); while (performance.now() - t0 < 9000 && !(window.__fanLog && window.__fanLog.ended)) await new Promise(r => setTimeout(r, 150)); return { L: window.__fanLog, W: innerWidth, H: innerHeight, cv: !!document.getElementById('hub-fan-cv') }; });
-check('TH6', fanEnd.L && fanEnd.L.ended && !fanEnd.cv && fanEnd.L.bounces >= 3 && fanEnd.L.maxVy > fanEnd.H && fanEnd.L.maxX > fanEnd.W && fanEnd.L.lifted > 10 && fanEnd.L.streaks > 60, `the fan after the breakdown: ${JSON.stringify(fanEnd.L)} (needs 3+ bounces, floor hit above ${fanEnd.H} px/s, past x ${fanEnd.W}, leaves lifted, wind streaks, canvas removed ${!fanEnd.cv})`);
-check('TH6', one === 'idle' && seen.crank && seen.over && seen.smoke > 0 && seen.fall >= 3 && broken.m === 'fall' && broken.gone && back.hl === 'idle' && back.d, `at the mark: ${hit}; single click ${one}; trail ${trail.join('')}; mashing: crank ${seen.crank}, overdrive ${seen.over}, smoke ${seen.smoke}, falling pieces ${seen.fall}, empty tile ${broken.gone}; after: ${back.hl}, d back ${back.d}`);
+check('TH6', !one.dotty && !one.cv && mashed.on && mashed.shown && !mashed.fan && back.d && back.curveHidden, `single click: Dotty on ${one.dotty}; mashing: on ${mashed.on}, out ${mashed.shown}, fan ${mashed.fan}; the d is back ${back.d} (zones ${mashed.z}, at ${mashed.k}, app ${mashed.app}; ${mashed.dbg}; ${mashed.cls})`);
+await page.evaluate(() => { Dotty.set(false); try { localStorage.removeItem('hub_dotty'); } catch (e) {} });
 await page.evaluate(() => hubSetSkin('tape')); await page.waitForTimeout(300);
 // TH8 — Tape writes in marker (Caveat Brush) on titles and tabs, labels an experiment's code on tape and draws its progress in ink; the font ships with the build
 const th8 = await page.evaluate(() => { const mk = (tag, cls, txt) => { const e = document.createElement(tag); e.className = cls; e.textContent = txt; document.body.appendChild(e); return e; };

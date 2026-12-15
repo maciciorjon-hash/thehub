@@ -1,20 +1,20 @@
-// Dotty — a small jelly companion. Off until Settings › Appearance turns it on.
+// Dotty — a small jelly companion. It appears the first time the dHUB logo is pressed over and over; Settings › Appearance turns it off and on.
 //
-// Dotty lives on chrome that never changes and never covers a control. Open side rail: it stands in the free gap above the Sync row.
-// Rail folded (or none): there is no room, so it gets a fright, tumbles through the air and moves into the empty stretch of the top
-// banner, standing on the banner's lower edge. Unfolding the rail sends it back. From home it takes short walks along its own floor.
-// There it watches you work: the eyes and the body lean toward the pointer (also over the open app), the face changes with what
-// happens (a toast, a tick, an error, a long silence), and it can be poked, dragged like taffy (it springs back) and double-poked
-// into a splash of droplets that find their way home.
+// Home is the dHUB logo: at rest Dotty is behind it (painted over the page, never over the logo's rectangle) and you see nothing. Now and
+// then it comes out along the safe stretches, the ones that never hold a control: the empty run of the banner (walking out from behind
+// the logo, or flying over what is between) and the gap above the rail's Sync row. It watches the pointer (eyes and body lean, also over
+// the open app), its face changes with what happens (a toast, a tick, an error, a long silence), and it can be poked, dragged like taffy
+// and double-poked into a splash of droplets that find their way home. Let go away from its place and it flies back, in a different way each
+// time (arc, loop, flutter, bounce, glide); shake it too much and it is frightened, pale, and flies home behind the logo.
 //
 // The body is a rounded box with arms and a drop on its head, painted as chunky pixels from one distance field, so every shape that
 // touches another blends into it like a liquid. Everything that moves is a spring (squash, lean, jelly ripples, arms, the drop, hop),
 // so the motion is the physics, not a set of poses. Nothing runs at rest: the frame loop stops when every spring is still.
 //
-//   Dotty.set(true|false)  Dotty.isOn()  Dotty.burst()  Dotty.react(kind, info)  Dotty.state()
+//   Dotty.set(true|false)  Dotty.isOn()  Dotty.summon()  Dotty.burst()  Dotty.react(kind, info)  Dotty.state()
 var Dotty = (function () {
   'use strict';
-  var CELL = 3, A0 = 20, B0 = 15, G = 2600, KEY = 'hub_dotty', KEYC = 'hub_dotty_col', FLOOR_GAP = 10;
+  var CELL = 3, A0 = 15, B0 = 11.5, G = 2600, KEY = 'hub_dotty', KEYC = 'hub_dotty_col', FLOOR_GAP = 10;
   var PAL = [null, [16, 150, 134], [255, 122, 26], [255, 111, 168], [142, 111, 207], [255, 210, 63], [75, 139, 255], [91, 209, 111]];
   var PALN = ['Theme', 'Petrol', 'Orange', 'Pink', 'Violet', 'Yellow', 'Blue', 'Green'];
   var INK = [34, 26, 24];
@@ -24,11 +24,11 @@ var Dotty = (function () {
   var px = sp(), py = sp(), sq = sp(), sh = sp(), jm = [sp(), sp(), sp()], armY = [sp(), sp()], armX = [sp(), sp()], ms = sp(); ms.x = 0.05;
   var jy = 0, vjy = 0, sats = [], held = null, hover = false;
   var spec = { kind: 'banner', hx: 38, floorY: 700, x0: 30, x1: 200 }, leap = null, crX = sp(), crY = sp();
-  var PLACED = false, pendingTo = null;
+  var PLACED = false;
   var Q = { x: 38, y: 700, nx: 0, ny: -1, th: 0, fx: 1, fy: 0 }, th = sp(), walk = { x: 38, tgt: null, v: 0, ph: 0, then: null }, auto = true, awaySince = 0;
   var look = null, lookAt = 0, glance = null, lastInput = 0, asleep = false, emo = '', emoUntil = 0, blinkUntil = 0, wiggleUntil = 0, redUntil = 0;
   var raf = 0, last = 0, runUntil = 0, listeners = [], docs = [], watchers = [], mo = null, mo2 = null, tm = {}, lastPoke = 0, pokes = 0, pokeAt = 0;
-  var lastReact = 0, lastBig = 0, lastType = 0, lastTick = 0, seenText = {}, bd = null;
+  var TOO_MUCH = 2600, lastReact = 0, lastBig = 0, lastType = 0, lastTick = 0, seenText = {}, bd = null;
   var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function sp() { return { x: 0, v: 0 }; }
@@ -57,69 +57,99 @@ var Dotty = (function () {
   function target() { return lock && PAL[palIdx] ? PAL[palIdx] : home; }
   function later(k, fn, ms) { clearTimeout(tm[k]); tm[k] = setTimeout(fn, ms); }
 
-  // ---------------------------------------------------------------- the corner
-  // Where it lives. Open rail with a gap >= 56 px above the Sync row: in the gap. Otherwise: the empty stretch of the banner (#hub-nav),
-  // found by looking at what is under a row of points; the window's bottom-left corner only if there is no such stretch.
-  function homeSpec() {
-    var vw = innerWidth, vh = innerHeight, rail = document.getElementById('ws-rail'), grow = rail && rail.querySelector('.ws-grow');
-    if (rail && grow && rail.offsetWidth >= 150) {
-      var g = grow.getBoundingClientRect();
-      if (g.height >= 56 && g.width > 0) return { kind: 'rail', hx: 40, floorY: Math.round(g.bottom) + 1, x0: 30, x1: Math.max(60, rail.offsetWidth - 30) };
-    }
+  // ---------------------------------------------------------------- the house and the safe stretches
+  // Home is the dHUB logo. Dotty is painted over the page but never over the logo's rectangle, so at home it is behind the logo and
+  // you see nothing. It comes out along the safe stretches, the ones that never hold a control: the empty run of the banner (walking
+  // out from behind the logo when that run touches it, flying over what is between when it does not) and the gap above the rail's Sync
+  // row (flying). Whenever it is away from its place (dragged off, frightened, the rail folded) it flies back, in a different way each time.
+  var zones = [], logoR = null, hom = { x: 40, y: 44 }, HOMEZ = { kind: 'home', floorY: 44, x0: 40, x1: 40 }, cool = 0, stay = 0, grabs = [], base = null;
+  var STYLES = ['arc', 'loop', 'flutter', 'bounce', 'glide'];
+  function layout() {
+    var lg = document.getElementById('hub-logo'), lr = lg ? lg.getBoundingClientRect() : null;
+    if (!lr || lr.width < 8 || document.documentElement.classList.contains('hub-intro')) return null;
+    var H = { x: Math.round((lr.left + lr.right) / 2), y: Math.round(lr.bottom) - 1 }, z = [], vw = innerWidth;
     var nav = document.getElementById('hub-nav');
-    if (nav) {
-      var r = nav.getBoundingClientRect(), y = r.top + r.height * 0.5, run = null, best = null, free = false;
-      for (var x = 0; x <= vw; x += 6) {
+    if (nav) {   // the empty runs of the banner: what is under a row of points at mid-height is the banner itself
+      var r = nav.getBoundingClientRect(), y = r.top + r.height * 0.5, runs = [], run = null, free;
+      for (var x = Math.floor(lr.right); x <= vw; x += 6) {
         free = false;
         if (x < vw) { var els = document.elementsFromPoint(x, y); for (var i = 0; i < els.length; i++) { if (els[i].getAttribute && els[i].getAttribute('data-dotty')) continue; free = els[i] === nav || els[i] === document.body || els[i] === document.documentElement; break; } }
-        if (free) { if (!run) run = { x0: x, x1: x }; run.x1 = x; } else if (run) { if (!best || run.x1 - run.x0 > best.x1 - best.x0) best = run; run = null; }
+        if (free) { if (!run) run = { x0: x, x1: x }; run.x1 = x; } else if (run) { runs.push(run); run = null; }
       }
-      if (best && best.x1 - best.x0 >= 130 && r.height >= 40) {
-        var x0 = best.x0 + 34, x1 = Math.min(best.x1 - 34, x0 + 640);
-        return { kind: 'banner', hx: Math.min(x0 + 34, x1), floorY: Math.round(r.bottom) - 2, x0: x0, x1: Math.max(x1, x0 + 30) };
-      }
+      if (run) runs.push(run);
+      var adj = null, best = null;
+      runs.forEach(function (q) { if (q.x0 <= lr.right + 14) adj = q; else if (!best || q.x1 - q.x0 > best.x1 - best.x0) best = q; });
+      if (adj && adj.x1 - adj.x0 >= 100) z.push({ kind: 'banner', adj: true, floorY: H.y, x0: H.x, x1: Math.min(adj.x1 - 18, H.x + 520) });
+      else if (best && best.x1 - best.x0 >= 110) { var bx0 = best.x0 + 22; z.push({ kind: 'banner', adj: false, floorY: H.y, x0: bx0, x1: Math.max(bx0 + 30, Math.min(best.x1 - 22, bx0 + 520)) }); }
     }
-    return { kind: 'corner', hx: 38, floorY: vh - FLOOR_GAP, x0: 30, x1: 130 };
+    var rail = document.getElementById('ws-rail'), grow = rail && rail.querySelector('.ws-grow');
+    if (rail && grow && rail.offsetWidth >= 150) {
+      var g = grow.getBoundingClientRect();
+      if (g.height >= 56 && g.width > 0) z.push({ kind: 'rail', adj: false, floorY: Math.round(g.bottom) + 1, x0: 30, x1: Math.max(60, rail.offsetWidth - 30) });
+    }
+    logoR = { l: lr.left + 1, r: lr.right - 1, t: lr.top + 1, b: lr.bottom };
+    return { home: H, zones: z };
   }
-  // Read on start, on resize, when the rail changes and now and then. A change of kind is a move house (with a fright).
+  function zoneOf(kind) { for (var i = 0; i < zones.length; i++) if (zones[i].kind === kind) return zones[i]; return null; }
+  function setSpec(z) { spec = z; floorY = z.floorY; }
+  function restX(z) { return clamp(z.adj ? z.x0 + 56 : z.x0 + 24, z.x0, z.x1); }
+  // Read on start, on resize, when the rail changes and now and then.
   function place(quiet) {
-    var n = homeSpec();
-    if (quiet || !PLACED) { spec = n; PLACED = true; syncHome(); return; }
-    if (leap) { leap.to = n; return; }
-    if (pendingTo) { pendingTo = n; return; }
-    if (n.kind !== spec.kind) { migrate(n); return; }
-    if (n.hx !== spec.hx || n.floorY !== spec.floorY || n.x0 !== spec.x0 || n.x1 !== spec.x1) {
-      var off = walk.x - spec.hx; spec = n; syncHome(); walk.x = clamp(hx + off, spec.x0, spec.x1); setPose(); wake(300);
+    var L = layout();
+    if (!L) { logoR = null; zones = []; if (!PLACED) { setSpec(HOMEZ); walk.x = hx; setPose(); } return; }
+    hom = L.home; zones = L.zones; hx = hom.x; HOMEZ = { kind: 'home', floorY: hom.y, x0: hom.x, x1: hom.x };
+    if (quiet || !PLACED) {
+      PLACED = true;
+      if (reduced && zones[0]) { setSpec(zones[0]); walk.x = restX(zones[0]); } else { setSpec(HOMEZ); walk.x = hx; }
+      setPose(); wake(300); return;
     }
+    if (leap) return;
+    if (spec.kind === 'home') { setSpec(HOMEZ); walk.x = hx; setPose(); wake(300); return; }
+    var z = zoneOf(spec.kind);
+    if (!z) { if (reduced) { setSpec(zones[0] || HOMEZ); walk.x = zones[0] ? restX(zones[0]) : hx; setPose(); } else flee(); return; }
+    setSpec(z); walk.x = clamp(walk.x, z.x0, z.x1); setPose(); wake(300);
   }
-  function syncHome() { hx = spec.hx; floorY = spec.floorY; if (!walk.tgt && !leap) walk.x = hx; walk.x = clamp(walk.x, Math.min(spec.x0, hx), Math.max(spec.x1, hx)); setPose(); }
   function setPose() { if (leap) return; Q = { x: walk.x, y: floorY, nx: 0, ny: -1, th: 0, fx: 1, fy: 0 }; }
   // the body's frame: er along the surface, ed toward it (screen y grows down, so on the floor er = (1,0), ed = (0,1))
   function fr() { var c = Math.cos(th.x), n = Math.sin(th.x); return { rx: c, ry: n, dx: -n, dy: c }; }
   function restC() { return { x: Q.x + Q.nx * B0, y: Q.y + Q.ny * B0 }; }
-  function atHome() { return !leap && walk.tgt === null && Math.abs(walk.x - hx) < 3; }
+  function atHome() { return !leap && walk.tgt === null && (spec.kind === 'home' || (spec.kind === 'banner' && spec.adj && Math.abs(walk.x - hx) < 3)); }
+  // true while some of the body is outside the logo's rectangle
+  function showing() { if (!logoR) return false; var c = bodyC(); return c.x + c.a > logoR.r + 1 || c.x - c.a < logoR.l - 1 || c.y - c.b < logoR.t - 1 || c.y + c.b > logoR.b + 2; }
 
-  // Moving house: a fright (the rail was folded, or unfolded), a jump, a tumble through the air, a landing.
-  function migrate(n) {
-    if (!on || reduced) { spec = n; syncHome(); wake(400); return; }
-    var from = { x: Q.x, y: Q.y };
-    clearTimeout(tm.perch); walk.tgt = null; walk.then = null; walk.v = 0; awaySince = 0; pendingTo = n;   // place() keeps pendingTo current while it is on its way
-    setEmo('worried', 1700); redUntil = performance.now() + 1900; later('red', function () { wake(900); }, 2000); jiggle(1.4); sq.v += 9;   // frightened = pale
-    later('leap', function () {
-      if (!on || !pendingTo) return;
-      var T = pendingTo, d = Math.hypot(T.hx - from.x, T.floorY - from.y); pendingTo = null;
-      leap = { t: 0, dur: clamp(d / 850, 0.6, 1.15), A: from, to: T, arc: 70 + Math.min(d * 0.12, 120), dir: T.hx >= from.x ? 1 : -1 }; wake(1500);
-    }, 330);
+  // Flying: from where it is to a place, in one of several ways, always arriving.
+  //   arc: one tumble over a high arc · loop: a loop-the-loop on the way · flutter: wobbling like a leaf · bounce: three hops through the air · glide: low and floating
+  function flyTo(kind, tx, style, durMul) {
+    if (!on) return false;
+    var T, z = null;
+    if (kind === 'home') T = { x: hx, y: hom.y };
+    else { z = zoneOf(kind); if (!z) return false; T = { x: clamp(tx, z.x0, z.x1), y: z.floorY }; }
+    clearTimeout(tm.perch); walk.tgt = null; walk.then = null; walk.v = 0;
+    if (reduced) { setSpec(z || HOMEZ); walk.x = T.x; setPose(); wake(300); if (kind !== 'home') perch(); return true; }
+    var A = { x: Q.x, y: Q.y }, d = Math.hypot(T.x - A.x, T.y - A.y);
+    leap = { t: 0, dur: clamp(d / 700, 0.7, 1.5) * (durMul || 1), A: A, T: T, kind: kind, style: style || STYLES[(Math.random() * STYLES.length) | 0], arc: 60 + Math.min(d * 0.15, 130), dir: T.x >= A.x ? 1 : -1, R: 20 + Math.min(d * 0.05, 16) };
+    wake(2000); return true;
+  }
+  function flightAt(L, t, e) {
+    var x = L.A.x + (L.T.x - L.A.x) * e, y = L.A.y + (L.T.y - L.A.y) * e, s = Math.sin(Math.PI * t), ang = 0, sqz = 0.2 * s, p;
+    if (L.style === 'loop') { p = 2 * Math.PI * t; y -= L.arc * 0.45 * s; x += L.dir * L.R * Math.sin(p); y -= L.R * (1 - Math.cos(p)); ang = L.dir * 2 * Math.PI * t; }
+    else if (L.style === 'flutter') { y -= L.arc * 0.6 * s + 12 * Math.sin(7 * Math.PI * t) * s; x += 12 * Math.sin(5 * Math.PI * t) * s; ang = 0.4 * Math.sin(5 * Math.PI * t) * s; sqz = 0.08 * s; }
+    else if (L.style === 'bounce') { y -= Math.abs(Math.sin(3 * Math.PI * t)) * L.arc * 0.55; sqz = 0.32 * Math.pow(Math.abs(Math.cos(3 * Math.PI * t)), 10); }
+    else if (L.style === 'glide') { y -= L.arc * 0.8 * s; ang = 0.22 * L.dir * Math.sin(2 * Math.PI * t); sqz = 0.05 * s; }
+    else { y -= L.arc * 4 * t * (1 - t); ang = L.dir * 2 * Math.PI * e; }
+    return { x: x, y: Math.max(y, 2 * B0 + 4), ang: ang, sqz: sqz };
   }
   function stepLeap(dt) {
     var L = leap; if (!L) return false;
-    L.t += dt / L.dur; var t = Math.min(L.t, 1), e = t * t * (3 - 2 * t), B_ = L.to;
-    Q = { x: L.A.x + (B_.hx - L.A.x) * e, y: L.A.y + (B_.floorY - L.A.y) * e - L.arc * 4 * t * (1 - t), nx: 0, ny: -1, th: 0, fx: L.dir, fy: 0 };
-    th.x = L.dir * Math.PI * 2 * e; th.v = 0; th.t = 0;
-    sq.s = 0.2 * Math.sin(Math.PI * t);
+    L.t += dt / L.dur; var t = Math.min(L.t, 1), e = t * t * (3 - 2 * t), P = flightAt(L, t, e);
+    Q = { x: P.x, y: P.y, nx: 0, ny: -1, th: 0, fx: L.dir, fy: 0 };
+    th.x = P.ang; th.v = 0; th.t = 0; sq.s = P.sqz;
     if (L.t >= 1) {
-      leap = null; spec = B_; th.x = 0; th.v = 0; walk.x = B_.hx; hx = B_.hx; floorY = B_.floorY; pendingTo = null; setPose();
-      impact(950); jiggle(1.2); setEmo('dizzy', 1100); later('after', function () { if (on) setEmo('happy', 900); }, 1150);
+      leap = null; th.x = th.v = 0; th.t = 0; sq.s = 0; walk.x = L.T.x;
+      var z = L.kind === 'home' ? HOMEZ : zoneOf(L.kind);
+      if (!z) { setSpec({ kind: L.kind, floorY: L.T.y, x0: L.T.x, x1: L.T.x }); setPose(); flee(); return true; }
+      setSpec(z); setPose(); impact(950); jiggle(1.0);
+      if (L.kind === 'home') { awaySince = 0; emo = ''; } else { setEmo('happy', 1000); perch(); }
     }
     return true;
   }
@@ -132,27 +162,67 @@ var Dotty = (function () {
       walk.v += (want - walk.v) * Math.min(1, dt * 5);
       if (dist < 1.5 || (d * walk.v < 0 && dist < 8)) { walk.x = walk.tgt; walk.tgt = null; walk.v = 0; var f = walk.then; walk.then = null; if (f) f(); }
     }
-    walk.x = clamp(walk.x + walk.v * dt, Math.min(spec.x0, hx), Math.max(spec.x1, hx)); walk.ph += Math.abs(walk.v) * dt * 0.115;
+    walk.x = clamp(walk.x + walk.v * dt, spec.x0, spec.x1); walk.ph += Math.abs(walk.v) * dt * 0.115;
     setPose(); tick(th, 0, 150, 16, dt);
   }
   function walkTo(x, then) {
     if (!on || reduced || held || asleep || leap) return false;
-    walk.tgt = clamp(x, Math.min(spec.x0, hx), Math.max(spec.x1, hx)); walk.then = then || null; wake(1200); return true;
+    walk.tgt = clamp(x, spec.x0, spec.x1); walk.then = then || null; wake(1200); return true;
   }
-  function goHome() { clearTimeout(tm.perch); return walkTo(hx, function () { awaySince = 0; setEmo('happy', 700); }); }
-  function stroll() {
-    if (!on || reduced || !auto || held || asleep || leap || walk.tgt !== null || spec.x1 - spec.x0 < 50) return;
-    if (!awaySince) awaySince = performance.now();
-    var x = walk.x, k = 0; do { x = rnd(spec.x0, spec.x1); k++; } while (Math.abs(x - walk.x) < 40 && k < 8);
-    walkTo(x, perch);
+  function chooseZone() { return zones.length ? zones[(Math.random() * zones.length) | 0] : null; }
+  // out of the house: walking from behind the logo when the stretch touches it, flying when it does not
+  function outing(z) {
+    if (!on || held || leap || !z || reduced || !atHome()) return false;
+    awaySince = performance.now();
+    var x = rnd(z.x0 + (z.adj ? 70 : 20), Math.max(z.x1, z.x0 + 71));
+    if (z.adj) { setSpec(z); walk.x = hx; setPose(); return walkTo(x, perch); }
+    return flyTo(z.kind, x);
   }
+  function goHome() {
+    clearTimeout(tm.perch); if (atHome()) { if (spec.kind !== 'home') { setSpec(HOMEZ); walk.x = hx; setPose(); } return true; }
+    if (reduced) return false;
+    if (spec.kind === 'banner' && spec.adj && !leap) return walkTo(hx, function () { setSpec(HOMEZ); walk.x = hx; setPose(); awaySince = 0; });
+    return flyTo('home', 0);
+  }
+  function stroll() { if (!on || reduced || !auto || held || asleep || leap || walk.tgt !== null || performance.now() < cool) return; outing(chooseZone()); }
   function perch() {
-    if (!on) return;
+    if (!on || reduced) return;
     var away = performance.now() - awaySince;
     later('perch', function () {
-      if (!on || held || leap) return;
-      if (away < 40000 && Math.random() < 0.4 && !asleep) walkTo(rnd(spec.x0, spec.x1), perch); else goHome();
-    }, rnd(4000, 10000));
+      if (!on || held || leap || !auto) return;
+      var r = Math.random(), other = null;
+      zones.forEach(function (z) { if (z.kind !== spec.kind) other = z; });
+      if (away < 40000 && r < 0.4 && !asleep && spec.x1 - spec.x0 > 60) walkTo(rnd(spec.x0 + 30, spec.x1), perch);
+      else if (away < 40000 && r < 0.55 && other) flyTo(other.kind, rnd(other.x0 + 20, other.x1));
+      else goHome();
+    }, Math.max(rnd(4000, 10000), stay - performance.now()));
+  }
+  // A fright (the rail folded under it, a shake that was too much): pale, worried, and it flies home behind the logo.
+  function flee() {
+    if (!on) return;
+    clearTimeout(tm.perch); walk.tgt = null; walk.then = null; walk.v = 0; var now = performance.now();
+    cool = now + 30000;
+    if (spec.kind === 'home' && !leap) return;
+    setEmo('worried', 1700); redUntil = now + 1900; later('red', function () { wake(900); }, 2000); jiggle(1.4); sq.v += 9;
+    if (reduced) { setSpec(HOMEZ); walk.x = hx; setPose(); return; }
+    later('flee', function () { if (on && !held) { if (!leap) liftOff(); flyTo('home', 0, 'arc', 0.6); } }, 330);
+  }
+  // Leaves the anchor where the body is drawn now (springs and all), so a flight starts from what you see.
+  function liftOff() {
+    var bc = bodyC(); Q = { x: bc.x, y: bc.y + bc.b, nx: 0, ny: -1, th: 0, fx: 1, fy: 0 };
+    px.x = px.v = py.x = py.v = 0; jy = vjy = 0; th.x = th.v = 0; walk.x = Q.x;
+  }
+  // Called by the logo when it is pressed over and over: Dotty comes out (the first time, it also turns itself on).
+  function summon(tries) {
+    if (!on) set(true);
+    if (!on) return false;
+    if (asleep) wakeUp();
+    if (reduced || leap) return true;
+    if (!atHome()) { react('tick'); setEmo('wow', 900); hop(520); return true; }
+    place(); var z = chooseZone(); cool = 0; stay = performance.now() + 20000;   // called out, it stays a while
+    if (!z) { if ((tries || 0) < 5) later('summon', function () { summon((tries || 0) + 1); }, 600); return false; }   // the page may still be settling: look again
+    later('summon', function () { if (on && !outing(z)) return; setEmo('cheer', 1500); wiggleUntil = performance.now() + 1000; }, 260);
+    return true;
   }
 
   // ---------------------------------------------------------------- the pointer
@@ -190,7 +260,7 @@ var Dotty = (function () {
   // The pointer's pull on the body: it leans toward it, the top most (shear), a little taller when the pointer is above.
   function lean() {
     var tg = lookTarget(), z = { x: 0, sq: 0, sh: 0, dx: 0, dy: 0, L: 0 };
-    if (!tg || asleep) return z;
+    if (!tg || asleep || atHome()) return z;   // behind the logo it only waits
     var rc = restC(), f = fr(), dx = tg.x - rc.x, dy = tg.y - rc.y, L = Math.hypot(dx, dy);
     z.dx = dx; z.dy = dy; z.L = L;
     if (L < 6 || reduced) return z;
@@ -201,7 +271,7 @@ var Dotty = (function () {
   }
   function soft(dx, dy) {
     var L = Math.hypot(dx, dy); if (L < 1) return { x: 0, y: dy };
-    var m = 230 * Math.tanh(L / 230);
+    var m = 380 * Math.tanh(L / 380);
     return { x: dx / L * m, y: dy / L * m };
   }
   function impact(v) {
@@ -213,7 +283,7 @@ var Dotty = (function () {
 
   function step(dt) {
     var now = performance.now(), mood, z, busy = false, i;
-    if (!reduced) stepWalk(dt); else { walk.x = hx; walk.tgt = null; walk.v = 0; th.x = th.v = 0; setPose(); }
+    if (!reduced) stepWalk(dt); else { walk.tgt = null; walk.v = 0; th.x = th.v = 0; setPose(); }
     mood = curMood(now); z = lean();
     if (reduced) { for (i = 0; i < 3; i++) jm[i].x = jm[i].v = 0; px.x = px.v = py.x = py.v = sq.x = sq.v = sh.x = sh.v = 0; jy = vjy = 0; }
     else {
@@ -256,7 +326,7 @@ var Dotty = (function () {
 
   // ---------------------------------------------------------------- droplets (the splash)
   function splash(n, o) {
-    o = o || {}; if (reduced || held || sats.length || !atHome()) return; n = n || 6;
+    o = o || {}; if (reduced || held || sats.length || atHome() || leap) return; n = n || 6;
     var c = bodyC(), h0 = rnd(0, 360);
     for (var i = 0; i < n; i++) {
       var a = -Math.PI / 2 + (i / (n - 1) - 0.5) * 2.4 + rnd(-0.15, 0.15), v = rnd(o.v0 || 420, o.v1 || 760);
@@ -290,11 +360,11 @@ var Dotty = (function () {
     tm.idle = 0; if (!on) return; schedule();
     if (document.hidden || held || asleep || sats.length) return;
     var idle = performance.now() - lastInput;
-    if (idle > 70000) { if (!atHome()) { goHome(); return; } asleep = true; emo = ''; wake(400); return; }   // it goes home to sleep
+    if (idle > 70000) { if (!atHome()) { goHome(); return; } return; }   // a long silence: it goes home and stays behind the logo
     if (walk.tgt !== null) return;
+    if (atHome()) { if (auto && !reduced && !asleep && performance.now() > cool && Math.random() < 0.12) outing(chooseZone()); return; }   // behind the logo there is nothing to show
     var r = Math.random();
     if (performance.now() - lookAt < 5000 || hover) { if (r < 0.5) blink(); return; }   // it is watching the pointer: no wandering looks or antics
-    if (atHome() && auto && !reduced && Math.random() < 0.09) { stroll(); return; }
     if (r < 0.38) blink();
     else if (r < 0.54) glanceAround();
     else if (r < 0.64) hop(rnd(380, 470));
@@ -315,7 +385,7 @@ var Dotty = (function () {
     glance = { x: r.left + o.left + r.width / 2, y: r.top + o.top + r.height / 2, until: performance.now() + 1800 }; wake(1900);
   }
   function react(kind, info) {
-    if (!on || held) return;
+    if (!on || held || atHome()) return;
     var now = performance.now(); if (kind !== 'bad' && now - lastReact < 1200) return;
     lastReact = now;
     if (asleep) { asleep = false; emo = ''; }
@@ -393,7 +463,7 @@ var Dotty = (function () {
 
   // ---------------------------------------------------------------- mood and the face
   function curMood(now) {
-    if (held) return Math.hypot(px.x, py.x) > 90 ? 'ouch' : 'wow';
+    if (held) return held.path > 1000 ? 'dizzy' : Math.hypot(px.x, py.x) > 90 ? 'ouch' : 'wow';
     if (emo && now < emoUntil) return emo;
     if (asleep) return 'sleep';
     if (hover && !reduced) return 'love';
@@ -439,7 +509,8 @@ var Dotty = (function () {
   }
 
   // the face, one cell = CELL px ------------------------------------
-  function put(gi, gj, c) { var i = gi - gi0, j = gj - gj0; if (i >= 0 && i < cw && j >= 0 && j < ch) u32[j * cw + i] = c; }
+  function behind(wx, wy) { return !!logoR && wx > logoR.l && wx < logoR.r && wy > logoR.t && wy < logoR.b; }   // inside the logo's rectangle: Dotty is behind it
+  function put(gi, gj, c) { var i = gi - gi0, j = gj - gj0; if (i >= 0 && i < cw && j >= 0 && j < ch && !behind((gi + 0.5) * CELL, (gj + 0.5) * CELL)) u32[j * cw + i] = c; }
   function rect(gi, gj, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) put(gi + i, gj + j, c); }
   function face(mood, now) {
     var m = B.m; if (m < 0.55) return;
@@ -448,7 +519,7 @@ var Dotty = (function () {
     if (z.L > 6 && mood !== 'sleep') { lx = Math.abs(z.dx / z.L) > 0.3 ? (z.dx > 0 ? 1 : -1) : 0; ly = Math.abs(z.dy / z.L) > 0.4 ? (z.dy > 0 ? 1 : -1) : 0; }
     else if (Math.abs(walk.v) > 10 && mood !== 'sleep') { var sg = walk.v > 0 ? 1 : -1; lx = Math.abs(Q.fx) > 0.5 ? (Q.fx * sg > 0 ? 1 : -1) : 0; ly = Math.abs(Q.fy) > 0.5 ? (Q.fy * sg > 0 ? 1 : -1) : 0; }
     if (mood === 'worried' || mood === 'ouch') { lx = 0; ly = 0; }
-    var fx = Math.round((B.cx + B.sh * 0.45) / CELL + lx * 1.1), fy = Math.round((B.cy - B.b * 0.16) / CELL + ly * 0.9), sp_ = B.a > 16 ? 2 : 1;
+    var fx = Math.round((B.cx + B.sh * 0.45) / CELL + lx * 1.1), fy = Math.round((B.cy - B.b * 0.30) / CELL + ly * 0.9), sp_ = B.a > 16 ? 2 : 1;
     var blink_ = now < blinkUntil && (mood === 'n' || mood === 'wide' || mood === 'happy'), ey = fy - 1;
     for (var s = -1; s <= 1; s += 2) {
       var ex = s < 0 ? fx - sp_ - 2 : fx + sp_;                     // left eye cols fx-sp-2..fx-sp-1, right fx+sp..fx+sp+1
@@ -465,8 +536,8 @@ var Dotty = (function () {
         if (mood === 'worried') { put(ex + (s < 0 ? 1 : 0), ey - 2, ink); put(ex + (s < 0 ? 0 : 1), ey - 1, ink); }
       }
     }
-    if (B.b < 12) return;
-    var my = ey + 5;
+    if (B.b < 8) return;
+    var my = ey + 4;
     if (mood === 'happy') { put(fx - 2, my, ink); rect(fx - 1, my + 1, 2, 1, ink); put(fx + 1, my, ink); }
     else if (mood === 'cheer' || mood === 'wink') { rect(fx - 2, my, 4, 2, ink); rect(fx - 1, my + 1, 2, 1, pink); }
     else if (mood === 'wow') rect(fx - 1, my, 2, 2, ink);
@@ -496,12 +567,12 @@ var Dotty = (function () {
     var sqe = sq.x - (sq.s || 0), sy = clamp(1 - 0.34 * sqe, 0.5, 1.55), sx = clamp(1 / Math.sqrt(sy), 0.8, 1.35);
     var a = A0 * sx * m, b = B0 * sy * m, f_ = fr(), o_ = -jy + py.x - b, cxw = Q.x + f_.rx * px.x + f_.dx * o_, cyw = Q.y + f_.ry * px.x + f_.dy * o_, rc = Math.max(1.5, Math.min(a, b) * 0.58);
     var dist = Math.hypot(px.x, py.x), sb = clamp((dist - 5) / 30, 0, 1);
-    var armR = 4.4 * m, shr = sh.x;
+    var armR = 3.4 * m, shr = sh.x;
     B = { cx: cxw, cy: cyw, a: a, b: b, rc: rc, sh: shr, rx: f_.rx, ry: f_.ry, dx: f_.dx, dy: f_.dy, ax: Q.x, ay: Q.y, nx: Q.nx, ny: Q.ny, m0: jm[0].x * m, m1: jm[1].x * m, m2: jm[2].x * m, m: m,
-          nw: 3.4 * m, nh: 2.7 * m * clamp((sy - 0.72) / 0.28, 0, 1), sb: sb, bw: Math.max(1, A0 * 0.95 * m * sb), rn: Math.max(0.5, a * 0.6 * (1 - clamp(dist / 320, 0, 0.7)) * sb),
-          cr: { x: cxw + 3.4 * m + crX.x, y: cyw - b + 0.6 * m - crY.x, r: 4.4 * m }, arm: [{ x: cxw - a - 1.4 + armX[0].x, y: cyw + 2 + armY[0].x, r: armR }, { x: cxw + a + 1.4 + armX[1].x, y: cyw + 2 + armY[1].x, r: armR }] };
+          nw: 2.6 * m, nh: 2.1 * m * clamp((sy - 0.72) / 0.28, 0, 1), sb: sb, bw: Math.max(1, A0 * 0.95 * m * sb), rn: Math.max(0.5, a * 0.6 * (1 - clamp(dist / 320, 0, 0.7)) * sb),
+          cr: { x: cxw + 2.6 * m + crX.x, y: cyw - b + 0.5 * m - crY.x, r: 3.4 * m }, arm: [{ x: cxw - a - 1.1 + armX[0].x, y: cyw + 1.5 + armY[0].x, r: armR }, { x: cxw + a + 1.1 + armX[1].x, y: cyw + 1.5 + armY[1].x, r: armR }] };
     // extent of everything painted
-    var R = Math.max(a, b) + 24, x0 = Math.min(cxw - R, Q.x - 28), x1 = Math.max(cxw + R, Q.x + 28), y0 = Math.min(cyw - R - 6, Q.y - 28), y1 = Math.max(cyw + R, Q.y + 10), i;
+    var R = Math.max(a, b) + 20, x0 = Math.min(cxw - R, Q.x - 24), x1 = Math.max(cxw + R, Q.x + 24), y0 = Math.min(cyw - R - 6, Q.y - 24), y1 = Math.max(cyw + R, Q.y + 10), i;
     for (i = 0; i < sats.length; i++) { x0 = Math.min(x0, sats[i].x - sats[i].r - 8); x1 = Math.max(x1, sats[i].x + sats[i].r + 8); y0 = Math.min(y0, sats[i].y - sats[i].r - 8); }
     gi0 = Math.floor(x0 / CELL); gj0 = Math.floor(y0 / CELL);
     var W = Math.ceil((x1 - gi0 * CELL) / CELL), H = Math.ceil((y1 - gj0 * CELL) / CELL);
@@ -510,16 +581,17 @@ var Dotty = (function () {
     cv.style.transform = 'translate(' + gi0 * CELL + 'px,' + gj0 * CELL + 'px)';
     var cBase = pack(col), cLight = pack(mix(col, [255, 255, 255], 0.3)), cDark = pack(mix(col, [0, 0, 0], 0.2)), e = CELL * 0.8, j;
     // shadow on the floor
-    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = !leap;
+    var shown = held || sats.length || leap || showing();   // all behind the logo: nothing to paint
+    var sw = A0 * m * 0.95 * (1 - clamp(jy / 80, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = !leap && shown;
     for (j = 0; onFloor && j < H; j++) {
       var wy = (gj0 + j + 0.5) * CELL; if (wy < floorY - 0.5 || wy > floorY + CELL * 1.6) continue;
       var half = sw * Math.sqrt(Math.max(0, 1 - Math.pow((wy - floorY) / (CELL * 1.6), 2)));
-      for (i = 0; i < W; i++) { var wx0 = (gi0 + i + 0.5) * CELL; if (Math.abs(wx0 - scx) < half) u32[j * W + i] = sc; }
+      for (i = 0; i < W; i++) { var wx0 = (gi0 + i + 0.5) * CELL; if (Math.abs(wx0 - scx) < half && !(logoR && wx0 > logoR.l && wx0 < logoR.r)) u32[j * W + i] = sc; }
     }
-    for (j = 0; j < H; j++) {
+    for (j = 0; shown && j < H; j++) {
       var wy2 = (gj0 + j + 0.5) * CELL;
       for (i = 0; i < W; i++) {
-        var wx = (gi0 + i + 0.5) * CELL, f = F(wx, wy2); if (f >= 0) continue;
+        var wx = (gi0 + i + 0.5) * CELL, f = behind(wx, wy2) ? 1 : F(wx, wy2); if (f >= 0) continue;
         var depth = -f, c = cBase;
         if (depth < CELL * 1.7) {
           var nx = F(wx + e, wy2) - F(wx - e, wy2), ny = F(wx, wy2 + e) - F(wx, wy2 - e), L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
@@ -531,9 +603,9 @@ var Dotty = (function () {
         u32[j * W + i] = c;
       }
     }
-    face(mood, now);
+    if (shown) face(mood, now);
     cx.putImageData(img, 0, 0);
-    if (hit) { var hw = Math.round(2 * (Math.abs(f_.rx) * a + Math.abs(f_.dx) * b) + 10), hh = Math.round(2 * (Math.abs(f_.ry) * a + Math.abs(f_.dy) * b) + 6); hit.style.width = hw + 'px'; hit.style.height = hh + 'px'; hit.style.transform = 'translate(' + Math.round(cxw - hw / 2) + 'px,' + Math.round(cyw - hh / 2 + 2) + 'px)'; }
+    if (hit) { hit.style.display = held || (!leap && showing()) ? 'block' : 'none'; var hw = Math.round(2 * (Math.abs(f_.rx) * a + Math.abs(f_.dx) * b) + 10), hh = Math.round(2 * (Math.abs(f_.ry) * a + Math.abs(f_.dy) * b) + 6); hit.style.width = hw + 'px'; hit.style.height = hh + 'px'; hit.style.transform = 'translate(' + Math.round(cxw - hw / 2) + 'px,' + Math.round(cyw - hh / 2 + 2) + 'px)'; }
   }
 
   // ---------------------------------------------------------------- pointer on Dotty
@@ -546,9 +618,10 @@ var Dotty = (function () {
     el.addEventListener('pointerleave', function () { hover = false; clearTimeout(tm.love); wake(300); });
   }
   function down(e) {
-    if (e.button) return; e.preventDefault(); input();
+    if (e.button) return; e.preventDefault(); input(); if (leap) return;
     try { hit.setPointerCapture(e.pointerId); } catch (x) {}
-    var now = performance.now(); held = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, pt: now, vx: 0, vy: 0, moved: false };
+    var now = performance.now(); held = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, pt: now, vx: 0, vy: 0, moved: false, path: 0, rev: 0, scared: false };
+    clearTimeout(tm.perch); walk.tgt = null; walk.then = null; base = { kind: atHome() ? 'home' : spec.kind, x: walk.x };   // its place: where it flies back to
     hit.addEventListener('pointermove', moveH); hit.addEventListener('pointerup', up); hit.addEventListener('pointercancel', up);
     wake(600);
   }
@@ -558,11 +631,31 @@ var Dotty = (function () {
     held.px = e.clientX; held.py = e.clientY; held.pt = now; held.x = e.clientX; held.y = e.clientY;
     if (Math.hypot(e.clientX - held.sx, e.clientY - held.sy) > 5) held.moved = true;
     lastInput = now; wake(300);
+    if (held.lx !== undefined) {   // how much it is being shaken: the way travelled and the turns the pointer makes
+      var ddx = e.clientX - held.lx, ddy = e.clientY - held.ly; held.path += Math.hypot(ddx, ddy);
+      if (Math.abs(ddx) > 7) { var sgx = ddx > 0 ? 1 : -1; if (held.sgx && sgx !== held.sgx) held.rev++; held.sgx = sgx; }
+      if (Math.abs(ddy) > 7) { var sgy = ddy > 0 ? 1 : -1; if (held.sgy && sgy !== held.sgy) held.rev++; held.sgy = sgy; }
+    }
+    held.lx = e.clientX; held.ly = e.clientY;
+    if (!held.scared && (held.path > TOO_MUCH || held.rev >= 10)) { held.scared = true; scare(); }
+  }
+  function release(h) { try { hit.releasePointerCapture(h.id); } catch (x) {} hit.removeEventListener('pointermove', moveH); hit.removeEventListener('pointerup', up); hit.removeEventListener('pointercancel', up); }
+  // Shaken too much: it breaks free, goes pale, and flies home behind the logo; it stays in for a while.
+  function scare() {
+    var h = held; if (h) { held = null; release(h); }
+    var now = performance.now(); grabs = []; cool = now + 30000;
+    setEmo('worried', 2000); redUntil = now + 2200; later('red', function () { wake(900); }, 2300); jiggle(1.6); sq.v += 9;
+    if (reduced) { setSpec(HOMEZ); walk.x = hx; setPose(); return; }
+    liftOff(); flyTo('home', 0, STYLES[(Math.random() * 3) | 0], 0.6);
+  }
+  // Let go away from its place: it wants to go back, and flies, a different way each time.
+  function flyBack() {
+    liftOff(); var k = base && (base.kind === 'home' || zoneOf(base.kind)) ? base.kind : 'home';
+    setEmo('wow', 600); later('glad', function () { if (on && !held) setEmo('happy', 900); }, 1500);
+    flyTo(k, base ? base.x : hx);
   }
   function up(e) {
-    if (!held) return; var h = held; held = null;
-    try { hit.releasePointerCapture(h.id); } catch (x) {}
-    hit.removeEventListener('pointermove', moveH); hit.removeEventListener('pointerup', up); hit.removeEventListener('pointercancel', up);
+    if (!held) return; var h = held; held = null; release(h);
     var now = performance.now();
     if (!h.moved) {
       if (now - lastPoke < 380) { lastPoke = 0; splash(7, { party: true, v0: 480, v1: 860 }); setEmo('wow', 800); }
@@ -570,8 +663,10 @@ var Dotty = (function () {
       pokes = now - pokeAt < 2500 ? pokes + 1 : 1; pokeAt = now;
       if (pokes >= 5) { pokes = 0; setEmo('dizzy', 1500); }
     } else {
-      var far = Math.hypot(px.x, py.x); px.v += clamp(h.vx * 0.12, -300, 300); py.v += clamp(h.vy * 0.12, -300, 300);
-      if (far > 120) setEmo('dizzy', 1300); else setEmo('wow', 500);
+      var far = Math.hypot(px.x, py.x); grabs = grabs.filter(function (t) { return now - t < 15000; }); grabs.push(now);
+      if (grabs.length >= 4) { scare(); wake(2500); return; }   // pulled about again and again
+      if (far > 40 && !reduced) flyBack();
+      else { px.v += clamp(h.vx * 0.12, -300, 300); py.v += clamp(h.vy * 0.12, -300, 300); setEmo('wow', 500); }
     }
     wake(2500);
   }
@@ -581,9 +676,9 @@ var Dotty = (function () {
       { hd: 'Dotty' },
       { label: 'Splash', act: function () { splash(7, { party: true, v0: 480, v1: 860 }); } },
       { label: 'Hop', act: function () { hop(500); } },
+      { label: 'Go home', act: function () { cool = performance.now() + 20000; goHome(); } },
       { label: 'Next colour (' + PALN[(palIdx + 1) % PAL.length] + ')', act: nextColour },
       { label: 'Colour from the page', check: !lock, act: themeColour },
-      { label: asleep ? 'Wake up' : 'Sleep', act: function () { if (asleep) wakeUp(); else { asleep = true; emo = ''; wake(400); } } },
       { sep: true },
       { label: 'Hide Dotty', act: function () { set(false); } }
     ], x, y);
@@ -607,7 +702,7 @@ var Dotty = (function () {
     cv = document.createElement('canvas'); cv.className = 'dotty-cv'; cv.setAttribute('aria-hidden', 'true'); cv.setAttribute('data-dotty', '1');
     document.body.appendChild(cv); document.body.classList.add('dotty-on'); cx = cv.getContext('2d'); img = null; cw = ch = 0; mkHit();
     px = sp(); py = sp(); sq = sp(); sh = sp(); jm = [sp(), sp(), sp()]; armY = [sp(), sp()]; armX = [sp(), sp()]; ms = sp(); ms.x = reduced ? 1 : 0.05;
-    jy = vjy = 0; sats = []; held = null; hover = false; asleep = false; walk = { x: 38, tgt: null, v: 0, ph: 0, then: null }; th = sp(); awaySince = 0; leap = null; pendingTo = null; crX = sp(); crY = sp(); PLACED = false; place(true); emo = ''; look = null; glance = null; lastInput = performance.now();
+    jy = vjy = 0; sats = []; held = null; hover = false; asleep = false; walk = { x: 38, tgt: null, v: 0, ph: 0, then: null }; th = sp(); awaySince = 0; leap = null; base = null; grabs = []; cool = 0; zones = []; crX = sp(); crY = sp(); PLACED = false; place(true); emo = ''; look = null; glance = null; lastInput = performance.now();
     addL(window, 'pointermove', function (e) { setLook(e.clientX, e.clientY); }, { passive: true });
     addL(window, 'pointerdown', function () { input(); }, { passive: true, capture: true });
     addL(window, 'keydown', function () { input(); }, { passive: true });
@@ -615,9 +710,8 @@ var Dotty = (function () {
     addL(document, 'visibilitychange', function () { if (!document.hidden) wake(400); });
     try { mo = new MutationObserver(function () { readHome(); wake(300); }); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin'] }); } catch (e) {}
     try { mo2 = new MutationObserver(function () { later('rail', function () { if (on) place(); }, 300); }); mo2.observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
-    tm.sup = setInterval(function () { if (!on || document.hidden) return; var o = hx + floorY; place(); frames(); if (o !== hx + floorY) wake(300); }, 1500);
+    tm.sup = setInterval(function () { if (!on || document.hidden) return; var o = hx + floorY + zones.length * 1e4; place(); frames(); if (o !== hx + floorY + zones.length * 1e4) wake(300); }, 1500);
     frames(); wake(2200); schedule();
-    later('hello', function () { if (on) { setEmo('happy', 1100); jiggle(0.6); } }, 500);
   }
   function stop() {
     on = false; cancelAnimationFrame(raf); raf = 0;
@@ -632,16 +726,16 @@ var Dotty = (function () {
   }
   function state() {
     var c = bodyC(), now = performance.now(), z = lean();
-    return { on: on, running: !!raf, x: c.x, y: c.y, a: c.a, b: c.b, home: { x: hx, y: floorY }, off: Math.hypot(px.x, py.x), jy: jy, sats: sats.length, asleep: asleep, held: !!held,
+    return { on: on, running: !!raf, x: c.x, y: c.y, a: c.a, b: c.b, home: { x: hx, y: hom.y }, off: Math.hypot(px.x, py.x), jy: jy, sats: sats.length, asleep: asleep, held: !!held,
              hits: hit ? 1 : 0, glancing: !!(glance && now < glance.until), emo: emo && now < emoUntil ? emo : '', mood: on ? curMood(now) : '', lean: { x: px.x, sh: sh.x },
-             look: { x: z.dx, y: z.dy }, walking: walk.tgt !== null || Math.abs(walk.v) > 1, leaping: !!leap, moving: !!pendingTo, kind: spec.kind, spec: spec, theta: th.x, anchor: { x: Q.x, y: Q.y }, away: on ? !atHome() : false, col: col.slice(0, 3).map(Math.round), sq: sq.x, mass: ms.x };
+             look: { x: z.dx, y: z.dy }, walking: walk.tgt !== null || Math.abs(walk.v) > 1, leaping: !!leap, style: leap ? leap.style : null, moving: false, kind: spec.kind, zones: zones, atHome: on ? atHome() : true, shown: on ? !!(held || sats.length || leap || showing()) : false, logo: logoR, spec: spec, theta: th.x, anchor: { x: Q.x, y: Q.y }, away: on ? !atHome() : false, col: col.slice(0, 3).map(Math.round), sq: sq.x, mass: ms.x };
   }
   function init() {
     try { if (localStorage.getItem(KEY) === '1') setTimeout(function () { set(true, true); }, 900); } catch (e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
-    set: set, isOn: function () { return on; }, state: state, react: react, burst: function () { splash(7, { party: true, v0: 480, v1: 860 }); },
-    _t: { springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, poke: function () { lastPoke = 0; setEmo('ouch', 460); jiggle(1.2); }, setLook: setLook, body: bodyC, frames: frames }
+    set: set, isOn: function () { return on; }, summon: summon, state: state, react: react, burst: function () { splash(7, { party: true, v0: 480, v1: 860 }); },
+    _t: { springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, peek: function (dx) { var z = zoneOf('banner'); if (!z || !z.adj) return false; setSpec(z); walk.x = hx + dx; walk.tgt = null; setPose(); wake(300); return true; }, out: function (k) { var z = k ? zoneOf(k) : chooseZone(); return outing(z); }, flyTo: flyTo, flee: flee, scare: scare, poke: function () { lastPoke = 0; setEmo('ouch', 460); jiggle(1.2); }, setLook: setLook, body: bodyC, frames: frames }
   };
 })();
