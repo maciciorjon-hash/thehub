@@ -84,7 +84,7 @@
           '**Export** has the Excel workbook, the analysis file (.json) and **Send to Labbook**. **History › Open file** brings an analysis file back.'],
         ref: [['Sample µL', 'target concentration × target volume ÷ stock concentration.'],
           ['Water µL', 'target volume − sample volume.'],
-          ['Too dilute', 'A sample already below the target cannot be concentrated by adding water.']],
+          ['Too dilute', 'A sample below the target takes the whole volume as sample and 0 µL of water.']],
         steps: [
           { sel: '#norm-target-conc', t: 'One target for every sample', place: 'bottom', miss: MISS_SAMPLES,
             b: 'The concentration and volume you want in every lane.' },
@@ -117,7 +117,7 @@
       ['My R² is low', 'Look for a replicate that is far from its pair — click it once to leave it out — or a mistyped concentration. If the standards span a wide range, try Quadratic.'],
       ['A sample is “Extrapolated”', 'Its absorbance is outside the standards. Dilute it and re-run, or extend the standards.'],
       ['I closed Prepare samples half way', 'Open it again: it starts at the tube you were on while the volumes are the same. **Start again** clears the ticks.'],
-      ['A sample is “too dilute”', 'It is already below the target concentration; water cannot concentrate it. Lower the target or load more volume.'],
+      ['A sample is “too dilute”', 'It is below the target concentration, so its tube is all sample and 0 µL of water. Lower the target to load every lane equally.'],
       ['I started another plate and lost my samples', 'Open the earlier plate from **History**.'],
       ['Does it need a particular plate reader?', 'No. Any export that gives an 8 × 12 block of absorbances can be pasted.']],
     keys: [['⌘V / Ctrl+V', 'Paste the plate (from A1, or from the well you clicked)'], ['→ or Space · ←', 'Prepare samples: next tube · back'], ['[  ]', 'Previous and next tab'], ['Click a painted well', 'Leave it out of its average — again to bring it back'], ['Drag', 'Paint a duplicate pair as a standard or a sample']]

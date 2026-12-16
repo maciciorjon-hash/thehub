@@ -2984,7 +2984,7 @@ function sampleFlags(r, norm){
   if(r.invalid) f.push(['bad', r.belowBlank ? 'below the blank' : r.aboveCurve ? 'above the top standard' : 'no valid concentration']);
   if(r.lowReplicates && !r.invalid) f.push(['warn', 'only 1 well']);
   if(r.extrapolated) f.push(['warn', 'extrapolated']);
-  if(norm && norm.status === 'infeasible') f.push(['bad', 'too dilute']);
+  if(norm && norm.dilute && !r.invalid) f.push(['bad', 'too dilute']);
   return f;
 }
 function drawResultsCurve(results){
@@ -3008,13 +3008,13 @@ function prepItems(){
   var tc = parseFloat($id('norm-target-conc').value), tv = parseFloat($id('norm-target-vol').value);
   if(!(tc > 0 && tv > 0)) return [];
   return computeSampleResults().map(function(r, i){
-    var n = calcNormalizeRow(r.finalConc, tc, tv), ok = n.status === 'ok';   // the table's own numbers
+    var n = calcNormalizeRow(r, tc, tv), ok = n.status === 'ok';   // the table's own numbers
     return { name: r.group.name, colour: smpColor(i), ok: ok, flags: sampleFlags(r, n),
              water: ok ? n.waterVol.toFixed(2) : '', sample: ok ? n.proteinVol.toFixed(2) : '' };
   });
 }
-function prepNeeds(i, round){ var it = BC_PREP.items[i]; return !!it && it.ok && parseFloat(it[round]) > 0; }
-function prepList(round){ return BC_PREP.items.map(function(_, i){ return i; }).filter(function(i){ return prepNeeds(i, round); }); }
+function prepNeeds(i){ var it = BC_PREP.items[i]; return !!it && it.ok; }
+function prepList(round){ return BC_PREP.items.map(function(_, i){ return i; }).filter(prepNeeds); }
 function prepOpenAfter(round, from){   // the next tube still to do, wrapping round; -1 when none is left
   var left = prepList(round).filter(function(i){ return !BC_PREP.done[round][i]; });
   var after = left.filter(function(i){ return i > from; });
@@ -3025,14 +3025,14 @@ function prepSave(){
 }
 function openPrep(){
   var items = prepItems();
-  if(!items.some(function(it){ return it.ok; })){ bcaToast('No sample can be brought to this target.'); return; }
+  if(!items.some(function(it){ return it.ok; })){ bcaToast('No sample has a concentration to prepare from.'); return; }
   var tc = $id('norm-target-conc').value, tv = $id('norm-target-vol').value;
   var sig = JSON.stringify([tc, tv, items.map(function(it){ return [it.name, it.water, it.sample]; })]);
   var kept = null; try{ kept = JSON.parse(localStorage.getItem(BC_PREP_KEY)); }catch(e){}
   if(!kept || kept.sig !== sig || !kept.done || !kept.done.water || !kept.done.sample) kept = null;
   BC_PREP = { items: items, sig: sig, tc: tc, tv: tv, round: kept && kept.round === 'sample' ? 'sample' : 'water', at: -1,
               done: kept ? kept.done : { water: {}, sample: {} }, from: document.activeElement };
-  BC_PREP.at = kept && prepNeeds(kept.at, BC_PREP.round) ? kept.at : prepOpenAfter(BC_PREP.round, -1);
+  BC_PREP.at = kept && prepNeeds(kept.at) ? kept.at : prepOpenAfter(BC_PREP.round, -1);
   MenuKit.closeAll();
   $id('bc-prep').hidden = false;
   window.addEventListener('keydown', prepKey, true);
@@ -3068,7 +3068,7 @@ function prepBack(){   // back takes the tick off the tube it returns to
   delete BC_PREP.done[BC_PREP.round][BC_PREP.at];
   prepSave(); prepDraw();
 }
-function prepGo(i){ if(!BC_PREP || !prepNeeds(i, BC_PREP.round)) return; BC_PREP.at = i; prepSave(); prepDraw(); $id('bp-next').focus(); }
+function prepGo(i){ if(!BC_PREP || !prepNeeds(i)) return; BC_PREP.at = i; prepSave(); prepDraw(); $id('bp-next').focus(); }
 function prepRound(round){
   if(!BC_PREP) return;
   BC_PREP.round = round; BC_PREP.at = prepOpenAfter(round, -1);
@@ -3083,7 +3083,7 @@ function prepDraw(){
   var P = BC_PREP, round = P.round, other = round === 'water' ? 'sample' : 'water', L = prepList(round), at = P.at;
   var word = { water: 'water', sample: 'sample' };
   $id('bc-prep').setAttribute('data-round', round);
-  $id('bp-target').textContent = 'Every tube: ' + P.tv + ' µL at ' + P.tc + ' µg/µL';
+  $id('bp-target').textContent = 'Every tube: ' + P.tv + ' µL · target ' + P.tc + ' µg/µL';
   ['water', 'sample'].forEach(function(r){
     var b = document.querySelector('#bc-prep .bp-rounds button[data-r="' + r + '"]'), l = prepList(r);
     b.setAttribute('aria-pressed', r === round ? 'true' : 'false');
@@ -3101,7 +3101,7 @@ function prepDraw(){
     var out = P.items.filter(function(x){ return !x.ok; }).map(function(x){ return escapeAttr(x.name) + ' (' + x.flags.filter(function(f){ return f[0] === 'bad'; }).map(function(f){ return f[1]; }).join(', ') + ')'; });
     next = more ? 'Start the ' + word[other] + ' round' : 'Close';
     html = '<div class="bp-title">' + (more ? (L.length ? (round === 'water' ? 'Water is in' : 'Sample is in') : 'No ' + word[round] + ' to add') : 'All tubes are ready') + '</div>' +
-      '<div class="bp-note">' + (more ? plural(L.length, 'tube') + ' done in this round.' : plural(P.items.filter(function(x){ return x.ok; }).length, 'tube') + ', ' + P.tv + ' µL at ' + P.tc + ' µg/µL.') + '</div>' +
+      '<div class="bp-note">' + (more ? plural(L.length, 'tube') + ' done in this round.' : plural(P.items.filter(function(x){ return x.ok; }).length, 'tube') + ', ' + P.tv + ' µL each.') + '</div>' +
       (out.length ? '<div class="bp-note">Left out: ' + out.join(', ') + '</div>' : '');
   }
   var card = $id('bp-card');
@@ -3112,8 +3112,8 @@ function prepDraw(){
   var tick = '<span class="bp-tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
   var list = $id('bp-list');
   list.innerHTML = P.items.map(function(x, i){
-    var need = prepNeeds(i, round), done = need && !!P.done[round][i];
-    var v = need ? x[round] + ' µL' : x.ok ? 'none' : x.flags.filter(function(f){ return f[0] === 'bad'; }).map(function(f){ return f[1]; })[0];
+    var need = prepNeeds(i), done = need && !!P.done[round][i];
+    var v = need ? x[round] + ' µL' : x.flags.filter(function(f){ return f[0] === 'bad'; }).map(function(f){ return f[1]; })[0];
     return '<li class="' + (i === at ? 'on' : done ? 'done' : '') + '"><button type="button"' + (need ? ' onclick="prepGo(' + i + ')"' : ' disabled') + (i === at ? ' aria-current="step"' : '') + (done ? ' aria-label="' + escapeAttr(x.name + ', ' + v + ', done') + '"' : '') + '>' +
       tick + '<span class="bp-n">' + (i + 1) + '</span><span class="bp-s">' + escapeAttr(x.name) + '</span><span class="bp-v">' + v + '</span></button></li>';
   }).join('');
@@ -3153,10 +3153,10 @@ function renderSamplesTable(){
     '<th class="num key">Stock' + u('µg/µL') + '</th><th class="num">Sample' + u('µL') + '</th><th class="num">Water' + u('µL') + '</th><th>Flags</th></tr></thead><tbody>';
   var tally = { ready: 0, extrapolated: 0, dilute: 0, none: 0 };
   results.forEach(function(r, i){
-    var norm = validTargets ? calcNormalizeRow(r.finalConc, targetConc, targetVol) : null, ok = !!norm && norm.status === 'ok';
+    var norm = validTargets ? calcNormalizeRow(r, targetConc, targetVol) : null, ok = !!norm && norm.status === 'ok';
     if(ok) tally.ready++;
     if(r.extrapolated) tally.extrapolated++;
-    if(r.invalid) tally.none++; else if(norm && norm.status === 'infeasible') tally.dilute++;
+    if(r.invalid) tally.none++; else if(norm && norm.dilute) tally.dilute++;
     var sel = r.group.id === rsSel;
     html += '<tr data-id="' + r.group.id + '" tabindex="0" aria-selected="' + sel + '"' + (sel ? ' class="sel"' : '') + ' onclick="pickSample(' + r.group.id + ')" onkeydown="pickSampleKey(event,' + r.group.id + ')">' +
       '<td>' + (i+1) + '</td>' +
@@ -3198,8 +3198,8 @@ function sendSamplesToLabbook(){
   var validTargets = targetConc > 0 && targetVol > 0;
   var cols=['Sample','Wells','Avg abs','Assay conc (µg/µL)','Dilution ×','Final conc (µg/µL)'].concat(validTargets?['Protein (µL)','Water (µL)']:[]).concat(['Note']);
   var rows=results.map(function(r){
-    var norm = validTargets ? calcNormalizeRow(r.finalConc, targetConc, targetVol) : null;
-    var note=[]; if(r.extrapolated) note.push('extrapolated'); if(r.lowReplicates && !r.invalid) note.push('only 1 well'); if(norm && norm.status==='infeasible') note.push('too dilute'); if(r.invalid) note.push(r.belowBlank ? 'below the blank' : r.aboveCurve ? 'above the top standard' : 'no valid concentration');
+    var norm = validTargets ? calcNormalizeRow(r, targetConc, targetVol) : null;
+    var note=[]; if(r.extrapolated) note.push('extrapolated'); if(r.lowReplicates && !r.invalid) note.push('only 1 well'); if(norm && norm.dilute && !r.invalid) note.push('too dilute'); if(r.invalid) note.push(r.belowBlank ? 'below the blank' : r.aboveCurve ? 'above the top standard' : 'no valid concentration');
     var row=[r.group.name, r.group.wells.join(' '), isNaN(r.avgAbs)?'':r.avgAbs.toFixed(3), isNaN(r.assayConc)?'':r.assayConc.toFixed(3), r.dilutionFactor, isNaN(r.finalConc)?'':r.finalConc.toFixed(3)];
     if(validTargets) row=row.concat([norm&&norm.status==='ok'?norm.proteinVol.toFixed(2):'', norm&&norm.status==='ok'?norm.waterVol.toFixed(2):'']);
     return row.concat([note.join(', ')]); });
@@ -3215,11 +3215,11 @@ function exportSamplesCSV(){
   var validTargets = targetConc > 0 && targetVol > 0;
   var csv = 'Name,Wells,Avg Abs,Assay conc (ug/uL),Dilution factor,Dilution source,Final conc (ug/uL),Protein (uL),Water (uL),Note\n';
   results.forEach(function(r){
-    var norm = validTargets ? calcNormalizeRow(r.finalConc, targetConc, targetVol) : null;
+    var norm = validTargets ? calcNormalizeRow(r, targetConc, targetVol) : null;
     var note = [];
     if(r.extrapolated) note.push('extrapolated');
     if(r.lowReplicates && !r.invalid) note.push('only 1 well');
-    if(norm && norm.status === 'infeasible') note.push('too dilute');
+    if(norm && norm.dilute && !r.invalid) note.push('too dilute');
     if(r.invalid) note.push(r.belowBlank ? 'below the blank' : r.aboveCurve ? 'above the top standard' : 'no valid concentration');
     csv += [
       escapeCsv(r.group.name),
@@ -3275,9 +3275,9 @@ function exportWorkbook(){
     'Dilution factor','Dilution source','Final conc (µg/µL)','Desired conc (µg/µL)','Target volume (µL)',
     'Lysate / protein (µL)','Water (µL)','Notes']];
   results.forEach(function(r){
-    var norm = validTargets ? calcNormalizeRow(r.finalConc, targetConc, targetVol) : null;
+    var norm = validTargets ? calcNormalizeRow(r, targetConc, targetVol) : null;
     var note=[]; if(r.extrapolated) note.push('extrapolated'); if(r.lowReplicates && !r.invalid) note.push('only 1 well');
-    if(norm && norm.status==='infeasible') note.push('too dilute'); if(r.invalid) note.push(r.belowBlank ? 'below the blank' : r.aboveCurve ? 'above the top standard' : 'no valid concentration');
+    if(norm && norm.dilute && !r.invalid) note.push('too dilute'); if(r.invalid) note.push(r.belowBlank ? 'below the blank' : r.aboveCurve ? 'above the top standard' : 'no valid concentration');
     sAoa.push([
       r.group.name, (r.group.wells||[]).join(' '), (r.group.excluded||[]).join(' '),
       isNaN(r.avgAbs)?'':+r.avgAbs.toFixed(4), isNaN(r.assayConc)?'':+r.assayConc.toFixed(4),
@@ -3294,17 +3294,12 @@ function exportWorkbook(){
 }
 
 /* ─── NORMALIZE (target dilution — folded into the unified Results table) ─── */
-function calcNormalizeRow(finalConc, targetConc, targetVol){
-  if(isNaN(finalConc) || finalConc <= 0){
-    return { status:'invalid', proteinVol:NaN, waterVol:NaN, note:'<span style="color:var(--danger)">No valid concentration</span>' };
-  }
-  if(finalConc < targetConc){
-    return { status:'infeasible', proteinVol:NaN, waterVol:NaN,
-      note:'<span style="color:var(--danger)">Too dilute — max achievable is ' + finalConc.toFixed(3) + ' µg/µL undiluted</span>' };
-  }
-  var proteinVol = (targetConc * targetVol) / finalConc;
-  var waterVol = Math.max(0, targetVol - proteinVol);
-  return { status:'ok', proteinVol:proteinVol, waterVol:waterVol, note:'' };
+function calcNormalizeRow(r, targetConc, targetVol){
+  // Below the target (below the blank included): the tube is all sample, no water, and keeps its flag.
+  var dilute = !!r.belowBlank || r.finalConc < targetConc;
+  if(!dilute && !(r.finalConc > 0)) return { status:'invalid', proteinVol:NaN, waterVol:NaN };
+  var proteinVol = dilute ? targetVol : (targetConc * targetVol) / r.finalConc;
+  return { status:'ok', dilute:dilute, proteinVol:proteinVol, waterVol:Math.max(0, targetVol - proteinVol) };
 }
 
 /* ─── UTILITIES ─── */
@@ -4137,7 +4132,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
       { id: 'target', t: 'Get every sample to the same concentration', group: 'Results', on: ['workflow'],
         q: ['normalize', 'normalise', 'target concentration', 'target volume', 'add water', 'equal loading', 'how much water', 'igualar', 'normalizar', 'concentracion final', 'volumen final', 'cuanta agua', 'carga igual', 'western loading'],
         a: 'On **Results**, set the target concentration (µg/µL) and volume (µL). Each sample is diluted with water to that concentration and volume from its final, dilution-corrected concentration; the table gives the sample and water volumes.',
-        warn: 'A sample already more dilute than the target can’t be concentrated. It is flagged instead of showing a negative water volume.',
+        warn: 'A sample more dilute than the target, or below the blank, takes the whole volume as sample, 0 µL of water, and is flagged.',
         prep: results,
         show: [{ sel: '#norm-target-conc', say: 'Target concentration.', miss: 'This appears once samples are painted.' }, { sel: '#norm-target-vol', say: 'And target volume.', miss: 'This appears once samples are painted.' }, { sel: '#samples-table', say: 'The table says how to prepare each sample.', miss: 'This appears once samples are painted.' }] },
       { id: 'prepare', t: 'Prepare the tubes one at a time', group: 'Results', on: ['workflow'],
@@ -4624,7 +4619,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           '**Export** has the Excel workbook, the analysis file (.json) and **Send to Labbook**. **History › Open file** brings an analysis file back.'],
         ref: [['Sample µL', 'target concentration × target volume ÷ stock concentration.'],
           ['Water µL', 'target volume − sample volume.'],
-          ['Too dilute', 'A sample already below the target cannot be concentrated by adding water.']],
+          ['Too dilute', 'A sample below the target takes the whole volume as sample and 0 µL of water.']],
         steps: [
           { sel: '#norm-target-conc', t: 'One target for every sample', place: 'bottom', miss: MISS_SAMPLES,
             b: 'The concentration and volume you want in every lane.' },
@@ -4657,7 +4652,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       ['My R² is low', 'Look for a replicate that is far from its pair — click it once to leave it out — or a mistyped concentration. If the standards span a wide range, try Quadratic.'],
       ['A sample is “Extrapolated”', 'Its absorbance is outside the standards. Dilute it and re-run, or extend the standards.'],
       ['I closed Prepare samples half way', 'Open it again: it starts at the tube you were on while the volumes are the same. **Start again** clears the ticks.'],
-      ['A sample is “too dilute”', 'It is already below the target concentration; water cannot concentrate it. Lower the target or load more volume.'],
+      ['A sample is “too dilute”', 'It is below the target concentration, so its tube is all sample and 0 µL of water. Lower the target to load every lane equally.'],
       ['I started another plate and lost my samples', 'Open the earlier plate from **History**.'],
       ['Does it need a particular plate reader?', 'No. Any export that gives an 8 × 12 block of absorbances can be pasted.']],
     keys: [['⌘V / Ctrl+V', 'Paste the plate (from A1, or from the well you clicked)'], ['→ or Space · ←', 'Prepare samples: next tube · back'], ['[  ]', 'Previous and next tab'], ['Click a painted well', 'Leave it out of its average — again to bring it back'], ['Drag', 'Paint a duplicate pair as a standard or a sample']]

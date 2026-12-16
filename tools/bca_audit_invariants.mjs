@@ -17,8 +17,10 @@
 //   BC9  beside, not below           at 1440, 1280 and 1024 the panel sits beside the plate, no well's text is cut, nothing scrolls
 //                                   sideways, and the way on is on the first screen (also with wider fonts, as on CI)
 //   BC10 one tube at a time          Prepare samples says the table's volumes, all the water then all the sample; a held key is
-//                                   one tube; back takes the tick off; the place is kept for the same volumes only; a tube that
-//                                   cannot reach the target is left out and named; the tabs underneath get no keys
+//                                   one tube; back takes the tick off; the place is kept for the same volumes only; the tabs
+//                                   underneath get no keys
+//   BC11 no sample is dropped       under the target, or below the blank, a tube is all sample (the volume set) and 0 µL water,
+//                                   flagged, in both rounds and in the CSV; a sample with no answer is left out and named
 //
 //   node tools/bca_audit_invariants.mjs [--only=BC1,BC2] [--file=apps/bca/bca.html]
 import { chromium } from 'playwright';
@@ -265,10 +267,42 @@ if (run('BC10')) await guard('BC10', async () => {
   if (s.name !== 'Sample 2' || s.done[0] !== '1 / 24') bad('BC10', 'the place was not kept: ' + JSON.stringify(s)); else ok();
   await p.keyboard.press('Escape'); await p.fill('#norm-target-conc', '9'); await p.click('#bc-prep-btn'); s = await now();
   if (s.done[0].split(' / ')[0] !== '0') bad('BC10', 'new volumes kept the old ticks: ' + s.done[0]); else ok();
-  const out = await p.evaluate(() => [...document.querySelectorAll('#samples-table tbody tr')].filter(tr => tr.cells[8].textContent === '—').map(tr => tr.cells[1].textContent));
-  for (let n = 0; n < 60; n++) { s = await now(); if (s.hidden || /All tubes are ready/.test(s.card)) break; await p.keyboard.press('ArrowRight'); }
-  if (!out.length || !out.every(n => s.card.includes(n + ' (too dilute)'))) bad('BC10', `left-out tubes ${out.join()} are not named: ${s.card}`); else ok();
   if (p.errs.length) bad('BC10', p.errs[0]); else ok();
+  await p.close();
+});
+
+if (run('BC11')) await guard('BC11', async () => {
+  const p = await open();
+  await p.evaluate(() => { loadTestData(); switchTab('results'); }); await p.waitForTimeout(300);
+  // Sample 2 reads below the blank, Sample 3 has no reading at all; a target between the others leaves some under it.
+  const tc = await p.evaluate(() => {
+    const read = (g, v) => g.wells.forEach(w => { const row = state.plate.find(r => r.label === w[0]); row.vals[+w.slice(1) - 1] = v; });
+    read(state.plateMap.sampleGroups[1], 0); read(state.plateMap.sampleGroups[2], null);
+    const c = computeSampleResults().map(r => r.finalConc).filter(Number.isFinite).sort((a, b) => a - b);
+    return ((c[1] + c[2]) / 2).toFixed(3);
+  });
+  await p.fill('#norm-target-conc', tc); await p.fill('#norm-target-vol', '30');
+  const rows = await p.evaluate(() => [...document.querySelectorAll('#samples-table tbody tr')].map(tr => ({ name: tr.cells[1].textContent, stock: parseFloat(tr.cells[6].textContent), sample: tr.cells[7].textContent, water: tr.cells[8].textContent, flags: tr.cells[9].textContent })));
+  const under = rows.filter((r, i) => i === 1 || r.stock < +tc), none = rows[2];
+  if (under.length < 2 || !under.every(r => r.sample === '30.00' && r.water === '0.00' && /too dilute|below the blank/.test(r.flags))) bad('BC11', 'under the target: ' + JSON.stringify(under)); else ok();
+  if (none.sample !== '—' || none.water !== '—') bad('BC11', 'a sample with no reading was given volumes: ' + JSON.stringify(none)); else ok();
+  await p.click('#bc-prep-btn');
+  const walked = []; let end = '';
+  for (let n = 0; n < rows.length * 2 + 3; n++) {
+    const s = await p.evaluate(() => ({ hidden: document.getElementById('bc-prep').hidden, round: document.getElementById('bc-prep').dataset.round,
+      name: document.querySelector('#bp-card .bp-name b')?.textContent || '', vol: (document.querySelector('#bp-card .bp-vol')?.firstChild || {}).textContent || '', card: document.getElementById('bp-card').textContent }));
+    if (s.hidden) break;
+    if (s.vol) walked.push([s.round, s.name, s.vol].join(' ')); else end = s.card;
+    await p.keyboard.press('ArrowRight');
+  }
+  const lost = under.flatMap(r => [`water ${r.name} 0.00`, `sample ${r.name} 30.00`]).filter(x => !walked.includes(x));
+  if (lost.length) bad('BC11', 'Prepare samples skips: ' + lost.join(', ')); else ok();
+  if (!end.includes(none.name + ' (no valid concentration)')) bad('BC11', 'the sample left out is not named: ' + end); else ok();
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.evaluate(() => exportSamplesCSV())]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8').split('\n');
+  const bare = under.filter(r => !csv.some(l => l.startsWith('"' + r.name + '",') && l.includes(',30.000,0.000,')));
+  if (bare.length) bad('BC11', 'the CSV has no volumes for ' + bare.map(r => r.name).join(', ')); else ok();
+  if (p.errs.length) bad('BC11', p.errs[0]); else ok();
   await p.close();
 });
 
