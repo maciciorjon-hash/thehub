@@ -11,7 +11,8 @@
 <style>
 :root{accent-color:var(--accent);}
 @media screen{:root[data-theme="dark"]{color-scheme:dark;}}
-/* Results: one page per assay, a value for every compound in it, and where each value came from. The Hub's own tokens (docs/UI.md). */
+/* Results: one page per assay, a value for every compound in it, and where each value came from.
+   The Hub's own tokens (docs/UI.md) and Dora's way of working: a pinned frame (header, tabs, filter bar), one scroll region under it, a drawer for one compound. */
 :root{
   --fs-1:10px;--fs-2:11px;--fs-3:12px;--fs-4:13px;--fs-5:15px;--fs-6:17px;--fs-7:20px;--fs-8:26px;--fs-9:38px;
   --r-1:4px;--r-2:6px;--r-3:9px;--r-4:13px;--r-full:999px;
@@ -23,14 +24,17 @@
   --sans:'IBM Plex Sans',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --shadow-xs:0 1px 4px rgba(0,0,0,.04);--shadow-sm:0 2px 8px rgba(0,0,0,.06);--shadow-md:0 6px 24px rgba(0,0,0,.09);--shadow-lg:0 16px 48px rgba(0,0,0,.14);
   --ease:cubic-bezier(.2,.8,.3,1);--ease-out:cubic-bezier(.16,1,.3,1);--dur-1:120ms;--dur-2:200ms;--dur-3:300ms;--modal-backdrop:rgba(10,12,20,.45);
-  /* one colour per series in a plot: the compound's group */
-  --s1:#4b76b5;--s2:#c26d3a;--s3:#3f9a6b;--s4:#9a6fb0;--s5:#b8923a;--s6:#3b93aa;
+  --page-x:clamp(14px,1.8vw,24px);--side-w:clamp(214px,16vw,252px);
+  /* one colour per group of a page: they are data, not interface, and keep their own hue */
+  --col1:#6e58c8;--col2:#c96a3a;--col3:#2e8fb5;--col4:#2d9462;--col5:#a03080;--col6:#b58830;
+  --chart-grid:#e8eaf0;--chart-axis:#5f647e;
 }
 [data-theme="dark"]{
   --bg:#0d0f14;--surface:#13161e;--surface2:#1c2030;--surface3:#252a3a;--border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.13);
   --text:#e8eaf2;--text2:#a8adc4;--text3:#9096ad;--accent:#8aaee0;--accent-dim:rgba(138,174,224,0.16);--accent-soft:rgba(138,174,224,0.26);--accent-ink:#8aaee0;--on-accent:#0d0f14;
   --good:#6ddca8;--good-ink:#6ddca8;--warn:#f0b060;--warn-ink:#f0b060;--danger:#f08a84;
-  --s1:#8aaee0;--s2:#f0a06a;--s3:#6ddca8;--s4:#c9a2de;--s5:#e6c46a;--s6:#7cd0e4;
+  --col1:#b09af8;--col2:#f8a87a;--col3:#7ad4f8;--col4:#6ddca8;--col5:#e080c0;--col6:#f8cc6d;
+  --chart-grid:#1e2130;--chart-axis:#9096ad;
 }
 *{box-sizing:border-box;}
 html,body{height:100%;margin:0;}
@@ -39,121 +43,246 @@ button,input,select,textarea{font:inherit;color:inherit;}
 button{cursor:pointer;}
 :where(button,[role=button],[role=tab],a[href],select,summary,input,textarea,[tabindex]:not([tabindex="-1"])):focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 svg.ic{width:16px;height:16px;flex:none;}
+.ico{width:15px;height:15px;flex:none;}
 
-/* the frame: a list of pages, and the page */
-#app{display:grid;grid-template-columns:clamp(220px,19vw,280px) minmax(0,1fr);height:100%;}
-#side{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0;}
-.side-hd{padding:14px 14px 8px;display:flex;flex-direction:column;gap:10px;}
-.side-hd h1{margin:0;font-size:var(--fs-6);font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;}
-.side-hd .brand{display:flex;align-items:center;gap:10px;}
-.logo{width:32px;height:32px;border-radius:var(--r-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
-#pgsearch{width:100%;padding:7px 10px;border:1px solid var(--border2);border-radius:var(--r-2);background:var(--surface2);font-size:var(--fs-3);}
-#pglist{flex:1;overflow:auto;padding:4px 8px 12px;min-height:0;}
-.pg-grp{font-size:var(--fs-2);font-weight:600;color:var(--text3);padding:12px 8px 4px;letter-spacing:.02em;}
-.pg{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:none;border:0;border-radius:var(--r-2);padding:8px 10px;}
+/* ───── the frame: the pages on the left, the page on the right; nothing scrolls except the one region under the bars ───── */
+#app{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);height:100%;min-height:0;}
+#app[data-side="0"]{grid-template-columns:minmax(0,1fr);}
+#app[data-side="0"] #side{display:none;}
+#side{background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0;min-width:0;}
+.side-hd{padding:12px 12px 8px;display:flex;flex-direction:column;gap:9px;}
+.side-hd h1{margin:0;font-size:var(--fs-5);font-weight:600;letter-spacing:-.01em;}
+.brand{display:flex;align-items:center;gap:10px;}
+.logo{width:30px;height:30px;border-radius:var(--r-2);display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+#pgsearch{width:100%;height:30px;padding:0 10px;border:1px solid var(--border2);border-radius:var(--r-2);background:var(--surface2);font-size:var(--fs-3);}
+#pglist{flex:1;overflow:auto;padding:2px 8px 12px;min-height:0;}
+.pg-grp{font-size:var(--fs-2);font-weight:600;color:var(--text3);padding:12px 8px 4px;}
+.pg{display:grid;grid-template-columns:8px minmax(0,1fr);column-gap:9px;align-items:center;width:100%;text-align:left;background:none;border:0;border-radius:var(--r-2);padding:7px 9px;}
 .pg:hover{background:var(--surface2);}
 .pg[aria-current=true]{background:var(--accent-dim);}
-.pg b{font-weight:600;font-size:var(--fs-4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pg i{width:8px;height:8px;border-radius:50%;background:var(--pgc,var(--brand));grid-row:1/3;}
+.pg b{font-weight:600;font-size:var(--fs-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .pg span{font-size:var(--fs-2);color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .side-ft{border-top:1px solid var(--border);padding:8px 12px;font-size:var(--fs-2);color:var(--text3);display:flex;justify-content:space-between;gap:8px;align-items:center;}
-#main{display:flex;flex-direction:column;min-width:0;min-height:0;}
+#main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;position:relative;overflow:hidden;}
+#page{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;}
 
-/* buttons, chips, segmented */
-.btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:var(--r-2);border:1px solid var(--border2);background:var(--surface);font-size:var(--fs-3);font-weight:500;white-space:nowrap;transition:background var(--dur-1) var(--ease);}
+/* ───── buttons, chips, segmented, selects ───── */
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--r-2);border:1px solid var(--border2);background:var(--surface);font-size:var(--fs-3);font-weight:500;white-space:nowrap;transition:background var(--dur-1) var(--ease),border-color var(--dur-1) var(--ease);}
 .btn:hover{background:var(--surface2);}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
 .btn.pri:hover{filter:brightness(1.07);}
-.btn.sm{padding:3px 8px;font-size:var(--fs-2);}
+.btn.sm{height:28px;padding:0 9px;font-size:var(--fs-2);}
 .btn.ghost{border-color:transparent;background:none;color:var(--text2);}
 .btn.ghost:hover{background:var(--surface2);}
 .btn.dng{color:var(--danger);}
 .btn[disabled]{opacity:.45;pointer-events:none;}
-.seg{display:inline-flex;border:1px solid var(--border2);border-radius:var(--r-2);overflow:hidden;background:var(--surface);}
-.seg button{border:0;background:none;padding:5px 11px;font-size:var(--fs-3);color:var(--text2);border-right:1px solid var(--border);}
+.btn[aria-pressed=true]{background:var(--accent-dim);border-color:transparent;color:var(--accent-ink);font-weight:600;}
+.seg{display:inline-flex;border:1px solid var(--border2);border-radius:var(--r-2);overflow:hidden;background:var(--surface);height:32px;}
+.seg button{border:0;background:none;padding:0 11px;font-size:var(--fs-3);color:var(--text2);border-right:1px solid var(--border);}
 .seg button:last-child{border-right:0;}
+.seg button:hover{background:var(--surface2);}
 .seg button[aria-pressed=true]{background:var(--accent-dim);color:var(--accent-ink);font-weight:600;}
-.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:var(--r-full);background:var(--surface2);border:1px solid var(--border);font-size:var(--fs-2);color:var(--text2);}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:var(--r-full);background:var(--surface2);border:1px solid var(--border);font-size:var(--fs-2);color:var(--text2);white-space:nowrap;}
+button.chip:hover{background:var(--surface3);}
 .chip.on{background:var(--accent-dim);border-color:transparent;color:var(--accent-ink);}
 .chip.warn{background:color-mix(in oklab,var(--warn) 14%,var(--surface));color:var(--warn-ink);border-color:transparent;}
-.menu{position:fixed;z-index:60;min-width:200px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-3);box-shadow:var(--shadow-md);padding:5px;}
+.chip i.gd{width:8px;height:8px;border-radius:50%;background:var(--gc);}
+.chip.off{opacity:.45;}
+.chip .x{margin-left:2px;color:var(--text3);font-weight:600;}
+.sel{height:32px;padding:0 8px;font-size:var(--fs-3);border:1px solid var(--border2);border-radius:var(--r-2);background:var(--surface);color:var(--text);max-width:210px;}
+.fld{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-2);color:var(--text3);white-space:nowrap;}
+.chk{display:inline-flex;align-items:center;gap:6px;height:32px;font-size:var(--fs-3);color:var(--text2);white-space:nowrap;cursor:pointer;}
+.chk input{accent-color:var(--accent);}
+.sep{width:1px;height:18px;background:var(--border);flex:none;}
+.menu{position:fixed;z-index:60;min-width:230px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-3);box-shadow:var(--shadow-md);padding:5px;}
 .menu button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:var(--r-2);font-size:var(--fs-3);}
 .menu button:hover{background:var(--surface2);}
+.menu button[disabled]{opacity:.45;pointer-events:none;}
 .menu small{display:block;color:var(--text3);font-size:var(--fs-2);}
 .menu hr{border:0;border-top:1px solid var(--border);margin:4px 2px;}
+.pop{position:fixed;z-index:60;width:min(420px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-3);box-shadow:var(--shadow-md);padding:12px;display:flex;flex-direction:column;gap:8px;max-height:min(70vh,560px);overflow:auto;}
+.pop h4{margin:0;font-size:var(--fs-3);font-weight:600;}
+.pop .rowline{margin:0;}
 
-/* the page */
-.head{padding:14px 22px 0;display:flex;flex-direction:column;gap:6px;background:var(--surface);border-bottom:1px solid var(--border);}
-.head-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-.title{flex:1;min-width:200px;font-size:var(--fs-7);font-weight:600;letter-spacing:-.01em;border:1px solid transparent;border-radius:var(--r-2);padding:2px 6px;margin-left:-6px;background:none;}
+/* ───── the page: header, tabs, filter bar ───── */
+.head{background:var(--surface);flex:none;padding:10px var(--page-x) 0;}
+.head-row{display:flex;align-items:center;gap:10px;min-width:0;}
+.title{flex:1;min-width:140px;height:32px;font-size:var(--fs-7);font-weight:600;letter-spacing:-.01em;border:1px solid transparent;border-radius:var(--r-2);padding:2px 6px;margin-left:-7px;background:none;text-overflow:ellipsis;}
 .title:hover{border-color:var(--border2);}
 .title:focus{border-color:var(--accent);background:var(--surface2);}
-.conds{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:24px;}
-.tabs{display:flex;gap:2px;margin-top:6px;}
-.tab{border:0;background:none;padding:9px 14px;font-size:var(--fs-4);color:var(--text2);border-bottom:2px solid transparent;margin-bottom:-1px;}
-.tab:hover{color:var(--text);}
-.tab[aria-selected=true]{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:600;}
-.tab small{color:var(--text3);font-weight:400;margin-left:4px;}
-#body{flex:1;overflow:auto;padding:18px 22px 60px;min-height:0;}
-.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;}
-.bar .grow{flex:1;}
+.conds{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:22px;margin-top:4px;}
+.sidebtn{width:32px;height:32px;padding:0;justify-content:center;}
+.tabs{display:flex;align-items:stretch;gap:0;background:var(--surface);border-bottom:1px solid var(--border);flex:none;padding:0 var(--page-x) 0 calc(var(--page-x) - 14px);margin-top:6px;}
+.tab{height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:7px;border:0;border-bottom:2px solid transparent;background:none;font-size:var(--fs-4);font-weight:500;color:var(--text3);white-space:nowrap;}
+.tab:hover{color:var(--text2);}
+.tab[aria-selected=true]{color:var(--text);font-weight:600;border-bottom-color:var(--accent);}
+.tab small{color:var(--text3);font-weight:400;}
+.tab .ico{width:15px;height:15px;}
+.tabs-right{display:flex;align-items:center;gap:10px;margin-left:auto;padding-left:14px;min-width:0;}
+.tab-stat{display:flex;flex-direction:column;align-items:center;line-height:1.2;}
+.tab-stat b{font-size:var(--fs-4);font-weight:700;color:var(--text);font-family:var(--mono);}
+.tab-stat span{font-size:var(--fs-1);color:var(--text3);white-space:nowrap;}
+.fbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px var(--page-x);background:var(--surface);border-bottom:1px solid var(--border);flex:none;}
+.search{height:32px;box-sizing:border-box;width:180px;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r-2);padding:0 10px;font-size:var(--fs-3);}
+.search:focus{border-color:var(--accent);outline:none;}
+.count{font-size:var(--fs-2);color:var(--text3);white-space:nowrap;}
+
+/* every pane is a column: its bars stay, its scroller scrolls */
+#body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;}
+#body.scroll{overflow:auto;}
+.tool{display:flex;align-items:center;justify-content:space-between;gap:8px 14px;flex-wrap:wrap;padding:9px var(--page-x);flex:none;}
+.tool .l,.tool .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
+.scroller{flex:1;min-height:0;overflow:auto;padding:0 var(--page-x) 24px;}
+.scroller.flush{padding:0;}
 .note{color:var(--text3);font-size:var(--fs-3);}
-.banner{display:flex;gap:12px;align-items:center;padding:9px 14px;border-radius:var(--r-3);background:var(--accent-dim);margin-bottom:14px;font-size:var(--fs-3);}
-.empty{max-width:520px;margin:60px auto;text-align:center;color:var(--text2);}
+.banner{display:flex;gap:12px;align-items:center;padding:8px var(--page-x);background:var(--accent-dim);font-size:var(--fs-3);flex:none;}
+.empty{max-width:540px;margin:56px auto;text-align:center;color:var(--text2);padding:0 20px;}
 .empty h2{margin:0 0 8px;font-size:var(--fs-6);color:var(--text);}
 .empty p{margin:0 0 16px;line-height:1.5;}
+.empty .ei{color:var(--text3);opacity:.5;margin-bottom:10px;}
+.empty .ei svg{width:44px;height:44px;}
 
-/* tables */
-table.rk{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;--rk-py:6px;--rk-px:8px;}
-table.rk th{font-size:var(--fs-2);font-weight:600;color:var(--text2);text-align:left;white-space:nowrap;padding:var(--rk-py) var(--rk-px);border-bottom:1px solid var(--border2);background:var(--surface);position:sticky;top:-18px;z-index:2;}
+/* ───── tables ───── */
+table.rk{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;--rk-py:5px;--rk-px:8px;}
+table.rk th{font-size:var(--fs-2);font-weight:600;color:var(--text2);text-align:left;white-space:nowrap;padding:var(--rk-py) var(--rk-px);border-bottom:1px solid var(--border2);background:var(--surface);}
 table.rk td{font-size:var(--fs-3);padding:var(--rk-py) var(--rk-px);border-bottom:1px solid var(--border);vertical-align:middle;}
 table.rk th.num,table.rk td.num{text-align:right;white-space:nowrap;}
 table.rk th.ctr,table.rk td.ctr{text-align:center;}
 table.rk .hu{font-weight:400;color:var(--text3);}
 table.rk td.nm{font-weight:600;}
 table.rk td.nd,.nd{color:var(--text3);font-style:italic;}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-3);}
-.blk{margin-bottom:14px;overflow:hidden;}
-.blk-hd{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--surface2);border-bottom:1px solid var(--border);}
-.blk-hd .cn{font-weight:600;font-size:var(--fs-4);flex:1;min-width:120px;border:1px solid transparent;border-radius:var(--r-1);background:none;padding:2px 5px;margin-left:-5px;}
-.blk-hd .cn:hover{border-color:var(--border2);}
-.blk-hd .cn:focus{border-color:var(--accent);background:var(--surface);}
-.blk-hd .st{display:flex;gap:16px;font-size:var(--fs-3);font-variant-numeric:tabular-nums;}
-.blk-hd .st b{font-weight:600;}
-.blk-hd .st span{color:var(--text3);}
-.rep td{padding-top:3px;padding-bottom:3px;}
-.rep.x td input{color:var(--text3);text-decoration:line-through;}
-.cin{width:84px;padding:4px 7px;border:1px solid transparent;border-radius:var(--r-1);background:none;text-align:right;font-variant-numeric:tabular-nums;font-size:var(--fs-3);}
-.cin:hover{border-color:var(--border2);}
-.cin:focus{border-color:var(--accent);background:var(--surface);}
-.cin.ov{background:color-mix(in oklab,var(--warn) 12%,transparent);}
-.cin.text{text-align:left;width:120px;}
-.cin.wide{width:100%;min-width:140px;text-align:left;}
+.tbl{width:max-content;min-width:100%;}
+.tbl td{white-space:nowrap;}
+.tbl thead th{position:sticky;z-index:3;}
+.tbl thead tr:first-child th{top:0;}
+.tbl thead tr:nth-child(2) th{top:var(--h1,29px);}
+.tbl th.sticky,.tbl td.sticky{position:sticky;left:0;z-index:2;background:var(--surface);}
+.tbl thead th.sticky{z-index:4;}
+.tbl tbody tr{cursor:pointer;}
+.tbl tbody tr:hover td{background:var(--surface2);}
+.tbl tbody tr.sel td{background:var(--accent-dim);}
+.tbl tbody tr.cur td{background:var(--accent-soft);}
+.tbl th.srt{cursor:pointer;user-select:none;}
+.tbl th.srt:hover{background:var(--surface2);}
+.tbl th .ar{display:inline-block;margin-left:3px;color:var(--text3);font-size:var(--fs-1);}
+.tbl th.on{color:var(--text);}
+.tbl th.on .ar{color:var(--accent-ink);}
+.tbl th.grp{text-align:center;border-bottom:2px solid var(--gc,var(--border2));color:var(--text);}
+.tbl th.grp i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gc);margin-right:6px;}
+.tbl th.gl,.tbl td.gl{border-left:1px solid var(--border);}
+td.v{position:relative;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+td.v::before{content:'';position:absolute;inset:3px 0 3px 0;width:var(--w,0%);background:var(--bar,transparent);border-radius:0 var(--r-1) var(--r-1) 0;pointer-events:none;}
+td.v>*{position:relative;}
+td.v .m{font-weight:500;color:var(--text);}
+td.v .s{color:var(--text3);}
+td.v.ok .m{color:var(--good-ink);font-weight:600;}
+td.v.ok{--bar:color-mix(in oklab,var(--good) 24%,transparent);}
+td.v .q{color:var(--warn-ink);font-weight:600;margin-right:2px;cursor:help;}
+td.n{color:var(--text3);text-align:right;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-3);box-shadow:var(--shadow-xs);}
 .lnk{display:inline-flex;align-items:center;gap:4px;color:var(--accent-ink);font-size:var(--fs-2);text-decoration:none;border:0;background:none;padding:2px 4px;border-radius:var(--r-1);}
 .lnk:hover{background:var(--accent-dim);}
-.iconbtn{border:0;background:none;color:var(--text3);padding:3px;border-radius:var(--r-1);display:inline-flex;}
+.iconbtn{border:0;background:none;color:var(--text3);padding:0;width:24px;height:24px;justify-content:center;align-items:center;border-radius:var(--r-1);display:inline-flex;}
 .iconbtn:hover{background:var(--surface3);color:var(--text);}
-.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;}
-.fld>label,.lbl{font-size:var(--fs-2);font-weight:600;color:var(--text2);}
-.inp{padding:7px 10px;border:1px solid var(--border2);border-radius:var(--r-2);background:var(--surface);font-size:var(--fs-4);width:100%;}
-.inp.sm{padding:4px 8px;font-size:var(--fs-3);}
+
+/* values: one table, the compound's name as a band over its replicates */
+.vals{width:100%;table-layout:fixed;}
+.vals thead th{position:sticky;top:0;z-index:3;}
+.vals tr.band td{background:var(--surface2);border-bottom:1px solid var(--border);padding:4px 8px;}
+.vals tr.band:hover td{background:var(--surface2);}
+.band .bw{display:flex;align-items:center;gap:12px;min-width:0;}
+.band .cn{flex:0 1 220px;min-width:90px;font-weight:600;font-size:var(--fs-4);border:1px solid transparent;border-radius:var(--r-1);background:none;padding:2px 5px;margin-left:-5px;}
+.band .cn:hover{border-color:var(--border2);}
+.band .cn:focus{border-color:var(--accent);background:var(--surface);}
+.band .st{display:flex;gap:14px;font-size:var(--fs-2);font-variant-numeric:tabular-nums;flex:1;min-width:0;flex-wrap:wrap;color:var(--text3);}
+.band .st b{color:var(--text);font-weight:600;}
+.band .st .gdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gc);margin-right:4px;}
+.vals tr.rep td{padding-top:2px;padding-bottom:2px;}
+.vals tr.rep.x td input{color:var(--text3);text-decoration:line-through;}
+.vals tbody tr.rep:hover td{background:var(--surface2);}
+.cin{width:100%;height:26px;padding:0 7px;border:1px solid transparent;border-radius:var(--r-1);background:none;text-align:right;font-variant-numeric:tabular-nums;font-size:var(--fs-3);}
+.cin:hover{border-color:var(--border2);}
+.cin:focus{border-color:var(--accent);background:var(--surface);}
+.cin::placeholder{color:transparent;}
+.cin:hover::placeholder,.cin:focus::placeholder{color:var(--text3);}
+.cin.ov{background:color-mix(in oklab,var(--warn) 12%,transparent);}
+.cin.text{text-align:left;}
+.cin.wide{text-align:left;}
+.cin.ok{color:var(--good-ink);font-weight:600;}
+
+/* ───── plots ───── */
+.plot-stage{flex:1;min-height:0;position:relative;margin:0 var(--page-x) 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-3);overflow:hidden;}
+.plot-stage.scrolly{overflow:auto;}
+.plot-host{position:absolute;inset:0;}
+.plot-stage.scrolly .plot-host{position:static;}
+.plot-host svg{display:block;user-select:none;touch-action:none;}
+.plot-host svg .mk{cursor:pointer;}
+.plot-host svg .mk:hover circle:last-of-type{stroke:var(--text);stroke-width:1.5;}
+.plot-host svg .brush{fill:var(--accent);fill-opacity:.12;stroke:var(--accent);stroke-dasharray:4 3;}
+.selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px var(--page-x);background:var(--accent-dim);font-size:var(--fs-3);flex:none;}
+.selbar b{font-weight:600;}
+.axis-hint{font-size:var(--fs-2);color:var(--text3);padding:0 var(--page-x) 10px;flex:none;}
+#tip{position:fixed;z-index:70;pointer-events:none;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-2);box-shadow:var(--shadow-md);padding:8px 10px;font-size:var(--fs-3);min-width:150px;max-width:280px;opacity:0;transform:translateY(2px);transition:opacity var(--dur-1) var(--ease);}
+#tip.on{opacity:1;transform:none;}
+#tip .tp-n{font-weight:600;margin-bottom:3px;}
+#tip .tp-r{display:flex;justify-content:space-between;gap:14px;color:var(--text2);}
+#tip .tp-r b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;}
+.bgchip{width:28px;height:28px;border-radius:var(--r-1);border:1.5px solid var(--border2);font-size:var(--fs-1);font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0;}
+.bgchip:hover{border-color:var(--accent);}
+.bgchip.w{background:#ffffff;color:#4a4f66;}
+.bgchip.b{background:#111111;color:#d0d3e0;}
+.bgchip.t{background:repeating-conic-gradient(#ccc 0% 25%,#fff 0% 50%) 0 0 / 8px 8px;color:#333;}
+.xl{font-size:var(--fs-1);color:var(--text3);}
+
+/* ───── the compound drawer ───── */
+#drawer{position:absolute;top:0;right:0;bottom:0;width:min(430px,100%);background:var(--surface);border-left:1px solid var(--border2);box-shadow:var(--shadow-lg);z-index:30;display:flex;flex-direction:column;transform:translateX(102%);visibility:hidden;transition:transform var(--dur-2) var(--ease-out),visibility 0s linear var(--dur-2);}
+#drawer.open{transform:none;visibility:visible;transition:transform var(--dur-2) var(--ease-out),visibility 0s;}
+.dr-hd{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;flex:none;}
+.dr-hd h3{margin:0;flex:1;min-width:0;font-size:var(--fs-6);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.dr-bd{flex:1;min-height:0;overflow:auto;padding:4px 14px 20px;display:flex;flex-direction:column;gap:12px;}
+.dr-sec{border:1px solid var(--border);border-radius:var(--r-3);padding:10px 12px;}
+.dr-sec h4{margin:0 0 8px;font-size:var(--fs-3);font-weight:600;display:flex;align-items:center;gap:7px;}
+.dr-sec h4 i{width:9px;height:9px;border-radius:50%;background:var(--gc);}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px 12px;}
+.kv div{display:flex;flex-direction:column;gap:1px;}
+.kv span{font-size:var(--fs-2);color:var(--text3);}
+.kv b{font-size:var(--fs-5);font-weight:600;font-variant-numeric:tabular-nums;}
+.kv b small{font-size:var(--fs-2);color:var(--text3);font-weight:400;}
+.kv b.ok{color:var(--good-ink);}
+.reps{width:100%;font-size:var(--fs-2);border-collapse:collapse;margin-top:8px;}
+.reps td,.reps th{padding:3px 4px;text-align:right;border-bottom:1px solid var(--border);}
+.reps th{color:var(--text3);font-weight:500;}
+.reps td:first-child,.reps th:first-child{text-align:left;}
+.reps tr.x td{color:var(--text3);text-decoration:line-through;}
+.dr-sec svg{width:100%;height:auto;display:block;}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:var(--fs-2);color:var(--text2);margin-bottom:6px;}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;}
+
+/* ───── forms and setup ───── */
+.fld2{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;}
+.fld2>label,.lbl{font-size:var(--fs-2);font-weight:600;color:var(--text2);}
+.inp{padding:0 10px;height:32px;border:1px solid var(--border2);border-radius:var(--r-2);background:var(--surface);font-size:var(--fs-4);width:100%;}
+.inp.sm{height:28px;padding:0 8px;font-size:var(--fs-3);}
+textarea.inp{height:auto;padding:7px 10px;font-family:var(--mono);font-size:var(--fs-3);min-height:180px;resize:vertical;}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;}
-.sec{margin-bottom:22px;max-width:860px;}
+.setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px;padding:14px var(--page-x) 40px;align-items:start;}
+.setup .card{padding:14px 16px;}
+.setup .wide{grid-column:1/-1;}
 .sec h3{margin:0 0 4px;font-size:var(--fs-5);font-weight:600;}
 .sec>p{margin:0 0 10px;color:var(--text3);font-size:var(--fs-3);}
 .rowline{display:flex;gap:8px;align-items:center;margin-bottom:6px;}
+.rowline .iconbtn{width:28px;height:28px;}
+.tool .iconbtn{width:32px;height:32px;}
+.fbar .search,.fbar .btn,.fbar .chip{height:28px;box-sizing:border-box;}
 .types{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:14px;}
 .type{border:1px solid var(--border2);border-radius:var(--r-3);padding:10px 12px;text-align:left;background:var(--surface);}
 .type b{display:block;font-size:var(--fs-4);}
 .type span{font-size:var(--fs-2);color:var(--text3);}
 .type[aria-pressed=true]{border-color:var(--accent);background:var(--accent-dim);}
-.plotgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px;}
-.plot{padding:12px 14px;}
-.plot h4{margin:0 0 6px;font-size:var(--fs-3);font-weight:600;}
-.plot svg{width:100%;height:auto;display:block;}
-.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:var(--fs-2);color:var(--text2);margin-bottom:8px;}
-.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;}
+.paper{padding:0 var(--page-x) 24px;}
 
-/* dialogs */
+/* ───── dialogs ───── */
 .dlg-bg{position:fixed;inset:0;background:var(--modal-backdrop);display:flex;align-items:center;justify-content:center;z-index:80;padding:20px;}
 .dlg{background:var(--surface);border-radius:var(--r-4);box-shadow:var(--shadow-lg);width:min(720px,100%);max-height:min(86vh,100%);display:flex;flex-direction:column;}
 .dlg.wide{width:min(980px,100%);}
@@ -168,21 +297,30 @@ table.rk td.nd,.nd{color:var(--text3);font-style:italic;}
 .setrow .mid{flex:1;min-width:0;}
 .setrow .mid b{font-weight:600;}
 .setrow .mid span{display:block;color:var(--text3);font-size:var(--fs-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-textarea.inp{font-family:var(--mono);font-size:var(--fs-3);min-height:180px;resize:vertical;}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;}
+.bar .grow{flex:1;}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(16px);display:flex;align-items:center;gap:12px;background:var(--text);color:var(--surface);padding:9px 14px;border-radius:var(--r-full);font-size:var(--fs-3);box-shadow:var(--shadow-md);opacity:0;pointer-events:none;transition:opacity var(--dur-2) var(--ease),transform var(--dur-2) var(--ease);z-index:99;max-width:80vw;}
 #toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto;}
 #toast button{background:none;border:none;color:var(--surface);font-weight:600;text-decoration:underline;font-size:var(--fs-3);}
 #drop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:var(--accent-dim);border:3px dashed var(--accent);z-index:90;font-size:var(--fs-6);color:var(--accent-ink);font-weight:600;}
 #drop.on{display:flex;}
+@media (max-width:900px){
+  #app{grid-template-columns:minmax(0,1fr);}
+  #side{display:none;}
+  #app[data-side="1"] #side{display:flex;position:absolute;z-index:40;inset:0 auto 0 0;width:min(300px,86vw);box-shadow:var(--shadow-lg);}
+  .tab-stat{display:none;}
+  .search{width:140px;}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;}}
 @media print{
-  body{overflow:visible;background:#fff;color:#000;} #app{display:block;height:auto;} #side,.head,.bar,.banner,#toast{display:none!important;}
-  #main{display:block;} #body{overflow:visible;padding:0;} #print-root{display:block!important;}
+  body{overflow:visible;background:#fff;color:#000;} #app{display:block;height:auto;} #side,#main,.head,.bar,.banner,#toast,#drawer,#tip{display:none!important;}
+  #print-root{display:block!important;}
 }
 #print-root{display:none;font-family:var(--sans);}
 #print-root h1{font-size:18pt;margin:0 0 4pt;} #print-root .pc{color:#444;font-size:9.5pt;margin-bottom:10pt;white-space:pre-line;}
 #print-root table{border-collapse:collapse;font-size:9pt;width:100%;margin-bottom:12pt;} #print-root th,#print-root td{border-bottom:.5pt solid #bbb;padding:3pt 5pt;text-align:left;} #print-root th{border-bottom:1pt solid #000;}
 #print-root svg{max-width:100%;height:auto;margin-bottom:10pt;break-inside:avoid;}
+
 /* ic-tile:begin — generated by the sync_icons tool, do not edit here */
 :root .ic-tile.ic-tile{--ic-ac:var(--dc50,#0e9384);color:var(--text);box-sizing:border-box;background:color-mix(in oklab,var(--text) 5%,var(--surface));border:1px solid var(--border);}
 :root[data-theme="dark"] .ic-tile.ic-tile{--ic-ac:var(--dc50,#6fe3c4);background:color-mix(in oklab,var(--text) 9%,var(--surface));}
@@ -295,7 +433,7 @@ textarea.inp{font-family:var(--mono);font-size:var(--fs-3);min-height:180px;resi
 </script>
 </head>
 <body>
-<div id="app">
+<div id="app" data-side="1">
   <aside id="side" aria-label="Results pages">
     <div class="side-hd">
       <div class="brand"><div class="logo ic-tile" style="--hue:#6a9a3f"><svg class="ic mo-results" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true"><path d="M4.5 3.5v15a2 2 0 0 0 2 2h13.5"/><path d="M8.6 17.2v-4.4M12.6 17.2V9.4M16.6 17.2v-6.6"/><path d="M12.6 6.6v5.6M10.9 6.6h3.4" opacity=".45"/><circle cx="16.6" cy="7.4" r="1.7" class="ac m1" style="fill:var(--ic-ac,currentColor)" stroke="none"/></svg></div><h1>Results</h1></div>
@@ -305,10 +443,11 @@ textarea.inp{font-family:var(--mono);font-size:var(--fs-3);min-height:180px;resi
     <div id="pglist"></div>
     <div class="side-ft"><span id="syncnote">Loading from Labbook…</span><button class="btn ghost sm" id="btn-deleted" hidden>Deleted</button></div>
   </aside>
-  <section id="main"><div id="page"></div></section>
+  <section id="main"><div id="page"></div><aside id="drawer" aria-label="Compound" aria-hidden="true"></aside></section>
 </div>
 <div id="drop">Drop an Excel file to read it</div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="tip" role="tooltip"></div>
 <div id="print-root"></div>
 <input type="file" id="filein" accept=".xlsx,.xls,.csv,.tsv,.txt" hidden>
 <script>
@@ -346,6 +485,10 @@ var RBKit = (function () {
   function unitF(u) { return UNIT_F[u] || null; }
   function kindOfUnit(u) { return UNIT_F[u] ? 'potency' : (u === '%' ? 'effect' : 'plain'); }
 
+  // A measure may carry a target: { op: '<' | '>', v } — a potency at or below 50 nM, an effect at or above 80 %. It colours values and draws the zone in a plot; nothing is invented, the person sets it.
+  function cleanGoal(g) { if (!g || (g.op !== '<' && g.op !== '>')) return null; var v = typeof g.v === 'number' ? g.v : parseFloat(String(g.v).replace(',', '.')); return isFinite(v) ? { op: g.op, v: v } : null; }
+  function meets(m, x) { var g = m && m.goal; if (!g || x == null || !isFinite(x)) return null; return g.op === '<' ? x <= g.v : x >= g.v; }
+
   function blank(type, title) {
     var T = TYPES[type] || TYPES.custom, p = {
       id: uid('rp'), title: title || '', type: TYPES[type] ? type : 'custom', conditions: [], groups: [{ id: uid('g'), name: '' }],
@@ -359,7 +502,7 @@ var RBKit = (function () {
     ['conditions', 'groups', 'measures', 'compounds', 'entries'].forEach(function (k) { if (!Array.isArray(p[k])) p[k] = []; });
     if (!p.groups.length) p.groups.push({ id: uid('g'), name: '' });
     p.groups.forEach(function (g) { g.id = g.id || uid('g'); g.name = String(g.name || ''); });
-    p.measures.forEach(function (m) { m.id = m.id || uid('m'); m.label = String(m.label || ''); m.unit = String(m.unit || ''); m.kind = m.kind || kindOfUnit(m.unit); if (m.dec == null) m.dec = 'auto'; });
+    p.measures.forEach(function (m) { m.id = m.id || uid('m'); m.label = String(m.label || ''); m.unit = String(m.unit || ''); m.kind = m.kind || kindOfUnit(m.unit); if (m.dec == null) m.dec = 'auto'; m.goal = cleanGoal(m.goal); });
     p.compounds.forEach(function (c) { c.id = c.id || uid('c'); c.name = String(c.name || ''); c.alias = String(c.alias || ''); });
     p.entries.forEach(function (e) { e.id = e.id || uid('e'); e.v = e.v || {}; e.code = String(e.code || ''); e.note = String(e.note || ''); });
     p.stats = p.stats || {}; if (p.stats.sd !== 'sample') p.stats.sd = 'pop';
@@ -426,18 +569,22 @@ var RBKit = (function () {
     if (p.groups.length === 1 && !p.groups[0].name && !p.entries.some(function (e) { return e.g === p.groups[0].id; })) { p.groups[0].name = String(name).trim(); return p.groups[0]; }
     var g = { id: uid('g'), name: String(name || '').trim() }; p.groups.push(g); return g; }
   // the entries of one compound in one group, in the order they were added
-  function cell(p, cid, gid) { return p.entries.filter(function (e) { return e.c === cid && e.g === gid; }); }
+  function cell(p, cid, gid, idx) { if (idx) return idx[cid + '\u0001' + gid] || []; return p.entries.filter(function (e) { return e.c === cid && e.g === gid; }); }
+  // every entry under its compound and group, once: a page of a thousand rows is read in one pass, not once per cell
+  function indexOf(p) { var m = Object.create(null); p.entries.forEach(function (e) { var k = e.c + '\u0001' + e.g; (m[k] = m[k] || []).push(e); }); return m; }
   function included(e) { return !e.ex && !e.exSrc; }
   function valuesOf(p, cid, gid, mid) { return cell(p, cid, gid).filter(included).map(function (e) { return e.v[mid]; }); }
   function statOf(p, cid, gid, m) { return stat(valuesOf(p, cid, gid, m.id), p.stats); }
   // the whole summary: one row per compound, per group one stat per measure (and pX50 for a potency in a unit)
   function summary(p) {
+    var idx = indexOf(p);
     return p.compounds.map(function (c) {
       return { c: c, cells: p.groups.map(function (g) {
-        var es = cell(p, c.id, g.id);
-        return { g: g, reps: es.length, used: es.filter(included).length, ms: p.measures.map(function (m) {
-          var vals = valuesOf(p, c.id, g.id, m.id), st = stat(vals, p.stats);
-          return { m: m, st: st, p: m.kind === 'potency' ? pStat(vals, m.unit, p.stats) : null, text: pm(st, m) };
+        var es = cell(p, c.id, g.id, idx), inc = es.filter(included);
+        return { g: g, reps: es.length, used: inc.length, ms: p.measures.map(function (m) {
+          var vals = inc.map(function (e) { return e.v[m.id]; }), st = stat(vals, p.stats);
+          var q = null; for (var i = 0; i < vals.length; i++) if (!blankVal(vals[i]) && num(vals[i]) == null) { q = String(vals[i]); break; }   // ">10000", "n.d.": shown, never averaged
+          return { m: m, st: st, q: q, p: m.kind === 'potency' ? pStat(vals, m.unit, p.stats) : null, text: pm(st, m) };
         }) };
       }) };
     });
@@ -603,6 +750,71 @@ var RBKit = (function () {
       if (code && num(code) != null && c.length <= 1 + nMeasures) { vals = []; for (k = 1; k < 1 + nMeasures; k++) vals.push(parseVal(c[k])); code = ''; }
       out.push({ compound: name, code: code, vals: vals });
     }); return out;
+  }
+
+  /* ───────── what can be plotted, sorted and filtered ───────── */
+  // The letters a name starts with ("RP015" → "RP", "DML-1238" → "DML"): a series, to colour and group by.
+  function seriesOf(name) { var s = String(name || '').trim(), m = /^[A-Za-zµα-ωΑ-Ω]+/.exec(s); if (m) return m[0]; var t = s.split(/[\s\-_.]+/)[0]; return t || '(none)'; }
+  // Fields of a page: numbers (a measure's mean, SD, pX50 — in every group at once, or in one named group) and categories (the group, the series, whether the target is met).
+  // A field with `gi` null is read in the group of the point it belongs to; one with a `gi` is that group's, whatever the point.
+  function fields(p) {
+    var f = [], gs = p.groups, multi = gs.length > 1, anyGoal = p.measures.some(function (m) { return !!m.goal; });
+    function add(o) { f.push(o); }
+    p.measures.forEach(function (m, mi) {
+      var lab = m.label + (m.unit ? ' (' + m.unit + ')' : ''), px = m.kind === 'potency' && !!unitF(m.unit);
+      add({ id: 'mean:' + m.id, label: lab, kind: 'num', t: 'mean', m: m.id, mi: mi, gi: null, grp: m.label, log: m.kind === 'potency' });
+      if (px) add({ id: 'px:' + m.id, label: 'p' + m.label, kind: 'num', t: 'px', m: m.id, mi: mi, gi: null, grp: m.label, log: false });
+      add({ id: 'sd:' + m.id, label: m.label + ' SD', kind: 'num', t: 'sd', m: m.id, mi: mi, gi: null, grp: m.label, log: false });
+      if (multi) gs.forEach(function (g, gi) {
+        var gn = g.name || ('Group ' + (gi + 1));
+        add({ id: 'mean:' + m.id + '|' + gi, label: lab + ' · ' + gn, kind: 'num', t: 'mean', m: m.id, mi: mi, gi: gi, grp: m.label + ' by group', log: m.kind === 'potency' });
+        if (px) add({ id: 'px:' + m.id + '|' + gi, label: 'p' + m.label + ' · ' + gn, kind: 'num', t: 'px', m: m.id, mi: mi, gi: gi, grp: m.label + ' by group', log: false });
+      });
+    });
+    add({ id: 'n', label: 'Replicates in use', kind: 'num', t: 'n', m: null, mi: -1, gi: null, grp: 'Counts', log: false });
+    if (multi) add({ id: 'group', label: 'Group', kind: 'cat', t: 'group', grp: 'Categories' });
+    add({ id: 'series', label: 'Series (name prefix)', kind: 'cat', t: 'series', grp: 'Categories' });
+    if (anyGoal) add({ id: 'goal', label: 'Meets the goal', kind: 'cat', t: 'goal', grp: 'Categories' });
+    return f;
+  }
+  function fieldMap(p) { var o = Object.create(null); fields(p).forEach(function (f) { o[f.id] = f; }); return o; }
+  // The value of a field for one compound's row of summary(p), in group gi (a field of its own group ignores gi). Null when there is none.
+  function fieldVal(p, f, row, gi) {
+    if (!f || !row) return null;
+    if (f.t === 'series') return seriesOf(row.c.name);
+    var g = f.gi != null ? f.gi : gi, c = g == null ? null : row.cells[g];
+    if (f.t === 'group') return c ? (c.g.name || 'Group ' + (g + 1)) : null;
+    if (!c) return null;
+    if (f.t === 'n') return c.used;
+    if (f.t === 'goal') {
+      var got = 0, ok = 0; c.ms.forEach(function (x) { var r = meets(x.m, x.st.mean); if (r != null) { got++; if (r) ok++; } });
+      return !got ? null : ok === got ? 'Meets the goal' : 'Misses the goal';
+    }
+    var x = c.ms[f.mi]; if (!x) return null;
+    return f.t === 'mean' ? x.st.mean : f.t === 'sd' ? x.st.sd : f.t === 'px' ? (x.p ? x.p.fromMean : null) : null;
+  }
+  // The points of a plot. One per compound and group when both axes are read in the point's own group; one per compound when an axis names a group
+  // (a selectivity plot: BRD2 against BRD4). spec = { x, y, color, size, err } field ids; rows = summary rows (already filtered).
+  function points(p, rows, spec) {
+    var F = fieldMap(p), fx = F[spec.x], fy = F[spec.y], fc = spec.color ? F[spec.color] : null, fs = spec.size ? F[spec.size] : null, out = { pts: [], fx: fx, fy: fy, fc: fc, fs: fs, pinned: false };
+    if (!fx || !fy) return out;
+    var pinned = fx.gi != null || fy.gi != null || p.groups.length < 2; out.pinned = pinned && p.groups.length > 1;
+    rows.forEach(function (r, ri) {
+      var gis = pinned ? [null] : r.cells.map(function (c, i) { return c.reps > 0 ? i : -1; }).filter(function (i) { return i >= 0; });
+      if (pinned && p.groups.length < 2) gis = [0];
+      gis.forEach(function (gi) {
+        var x = fieldVal(p, fx, r, gi), y = fieldVal(p, fy, r, gi); if (x == null || y == null) return;
+        var q = { ri: ri, id: r.c.id, name: r.c.alias || r.c.name, gi: gi, x: x, y: y, xs: null, ys: null, cv: null, sv: null };
+        if (fc) q.cv = fieldVal(p, fc, r, gi); if (fs) q.sv = fieldVal(p, fs, r, gi);
+        if (spec.err) {
+          var g1 = fx.gi != null ? fx.gi : gi, g2 = fy.gi != null ? fy.gi : gi;
+          if (fx.t === 'mean' && g1 != null) { var a = r.cells[g1] && r.cells[g1].ms[fx.mi]; q.xs = a && a.st.sd; }
+          if (fy.t === 'mean' && g2 != null) { var b = r.cells[g2] && r.cells[g2].ms[fy.mi]; q.ys = b && b.st.sd; }
+        }
+        out.pts.push(q);
+      });
+    });
+    return out;
   }
 
   /* ───────── tables to copy ───────── */
@@ -778,6 +990,7 @@ var RBKit = (function () {
 
   return {
     TYPES: TYPES, uid: uid, blank: blank, norm: norm, num: num, parseVal: parseVal, fix: fix, stat: stat, pStat: pStat, decOf: decOf, pm: pm, unitF: unitF, tCrit: tCrit,
+    cleanGoal: cleanGoal, meets: meets, indexOf: indexOf, seriesOf: seriesOf, fields: fields, fieldMap: fieldMap, fieldVal: fieldVal, points: points,
     compoundOf: compoundOf, findCompound: findCompound, addCompound: addCompound, addGroup: addGroup, addEntry: addEntry, cell: cell, statOf: statOf, summary: summary, codesOf: codesOf,
     rowOf: function (lookup, src) { var it = findSet(lookup, src); return it ? { item: it, row: findRow(it, src) } : null; }, rowValue: rowValue, refresh: refresh, suggest: suggest, addSet: addSet, setValue: setValue, unlink: unlink, fromWorkbook: fromWorkbook, mergeInto: mergeInto, applyChanges: applyChanges, parsePaste: parsePaste,
     finalRows: finalRows, tableAoa: tableAoa, toTSV: toTSV, workbook: workbook, xlsx: xlsx, zip: zip, colName: colName, esc: esc
@@ -789,7 +1002,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = RBKit;
 <script>
 /* ───────── Results: the app. The engine is RBKit (tools/rbkit/rb.js); the pages live in Labbook (lbResultPages…), so they sync and are backed up. ───────── */
 var RB = RBKit;
-var S = { pages: [], cur: null, tab: 'values', grp: null, q: '', sets: { sets: [] }, setsStamp: '', ready: false, hosted: false, undo: [], redo: [], pageStamp: '', plot: { kind: 'pot', mi: 0, cid: null }, showDeleted: false, cols: { n: true, sem: false, ci: false, geo: false, px: true, rng: false }, cmpOpen: {} };
+var S = { pages: [], cur: null, tab: 'values', grp: null, q: '', sets: { sets: [] }, setsStamp: '', ready: false, hosted: false, undo: [], redo: [], pageStamp: '', showDeleted: false, cols: { n: true, sem: false, ci: false, geo: false, px: true, rng: false }, view: 'analysis', sort: { k: '', dir: 1 }, F: { q: '', ranges: [], goal: false, hideNo: true, ids: null, idsLabel: '' }, sel: new Set(), curC: null, drawer: false, plot: null, vshown: 40, rshown: 120, vq: '', viewId: null, M: null, pg: null, focusKey: null, gd: {}, tshare: false };
 function $(id) { return document.getElementById(id); }
 function esc(s) { return RB.esc(s); }
 function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
@@ -902,122 +1115,241 @@ function openMenu(anchor, items) {
   m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - mw - 8)) + 'px'; m.style.top = (r.bottom + mh + 12 > window.innerHeight ? Math.max(8, r.top - mh - 4) : r.bottom + 4) + 'px'; _menu = m;
   setTimeout(function () { document.addEventListener('mousedown', function f(e) { if (!m.contains(e.target)) { closeMenu(); } document.removeEventListener('mousedown', f, true); }, true); }, 0);
 }
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
 function keepFocus(fn) {
-  var a = document.activeElement, k = a && a.getAttribute && a.getAttribute('data-k'), pos = a && a.selectionStart, body = $('body'), st = body ? body.scrollTop : 0;
-  fn(); var b = $('body'); if (b) b.scrollTop = st; if (k) { var n = document.querySelector('[data-k="' + k.replace(/"/g, '\\"') + '"]'); if (n) { n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); } catch (e) {} } }
+  var a = document.activeElement, k = a && a.getAttribute && a.getAttribute('data-k'), pos = a && a.selectionStart, sc = document.querySelector('#body .scroller'), st = sc ? sc.scrollTop : 0, sl = sc ? sc.scrollLeft : 0, bs = $('body') ? $('body').scrollTop : 0;
+  fn(); var b = $('body'), s2 = document.querySelector('#body .scroller'); if (b) b.scrollTop = bs; if (s2) { s2.scrollTop = st; s2.scrollLeft = sl; }
+  if (S.focusKey) { k = S.focusKey; pos = null; S.focusKey = null; }
+  if (k) { var n = document.querySelector('[data-k="' + k.replace(/"/g, '\\"') + '"]'); if (n) { n.focus(); try { if (pos != null) n.setSelectionRange(pos, pos); else if (n.select) n.select(); } catch (e) {} } }
 }
 
-/* ───────── the frame: list of pages, header, tabs ───────── */
-function render() { keepFocus(function () { renderSide(); renderPage(); }); }
+function render() { keepFocus(function () { renderSide(); renderPage(); renderDrawer(); }); }
 function live() { return S.pages.filter(function (p) { return !p.deleted; }); }
 function pageMatches(p, q) {
   if (!q) return true; q = q.toLowerCase();
   return (p.title + ' ' + (RB.TYPES[p.type] || {}).label + ' ' + p.compounds.map(function (c) { return c.name + ' ' + c.alias; }).join(' ') + ' ' + RB.codesOf(p).join(' ') + ' ' + p.conditions.map(function (c) { return c.v; }).join(' ')).toLowerCase().indexOf(q) >= 0;
 }
+var TYPE_HUE = { degradation: 'var(--col1)', viability: 'var(--col4)', biosensor: 'var(--col3)', binding: 'var(--col2)', ternary: 'var(--col5)', custom: 'var(--col6)' };
 function renderSide() {
   var L = $('pglist'), ps = live().filter(function (p) { return pageMatches(p, S.q); }), by = {}, order = [];
   ps.sort(function (a, b) { return (b.updated || 0) - (a.updated || 0); }).forEach(function (p) { var k = (RB.TYPES[p.type] || RB.TYPES.custom).label; if (!by[k]) { by[k] = []; order.push(k); } by[k].push(p); });
   var h = ''; if (!S.ready) h = '<div class="note" style="padding:14px 10px;">Waiting for the notebook…</div>';
   else if (!ps.length) h = '<div class="note" style="padding:14px 10px;">' + (S.q ? 'No page matches.' : 'No pages yet.') + '</div>';
   order.sort().forEach(function (k) { h += '<div class="pg-grp">' + esc(k) + '</div>'; by[k].forEach(function (p) {
-    h += '<button class="pg" data-act="open" data-id="' + p.id + '" aria-current="' + (p.id === S.cur) + '"><b>' + esc(p.title || 'Untitled') + '</b><span>' + plural(p.compounds.length, 'compound') + ' · ' + plural(RB.codesOf(p).length, 'assay') + '</span></button>'; }); });
+    h += '<button class="pg" data-act="open" data-id="' + p.id + '" aria-current="' + (p.id === S.cur) + '" style="--pgc:' + (TYPE_HUE[p.type] || 'var(--brand)') + '"><i></i><b>' + esc(p.title || 'Untitled') + '</b><span>' + plural(p.compounds.length, 'compound') + ' · ' + plural(RB.codesOf(p).length, 'assay') + '</span></button>'; }); });
   L.innerHTML = h; $('btn-deleted').hidden = !S.pages.some(function (p) { return p.deleted; });
 }
-var TABS = [['values', 'Values'], ['summary', 'Summary'], ['table', 'Table'], ['plots', 'Plots'], ['setup', 'Setup']];
+
+/* ───────── the model: one read of the page, shared by every tab ───────── */
+function model(p) { return { rows: RB.summary(p), F: RB.fieldMap(p), fields: RB.fields(p) }; }
+function gcol(gi) { return 'var(--col' + ((gi % 6) + 1) + ')'; }
+function gname(p, gi) { return p.groups[gi] && p.groups[gi].name ? p.groups[gi].name : (p.groups.length > 1 ? 'Group ' + (gi + 1) : 'All data'); }
+function fv(v) { return v == null ? '' : typeof v === 'number' ? String(+v.toPrecision(6)) : String(v); }
+function measHead(m) { return esc(m.label) + (m.unit ? ' <span class="hu">' + esc(m.unit) + '</span>' : ''); }
+function entryOf(p, id) { return p.entries.filter(function (e) { return e.id === id; })[0]; }
+function ruleText(p) { var a = []; if (p.follow.prefix) a.push('codes starting ' + p.follow.prefix); if (p.follow.assays.length) a.push(p.follow.assays.join(', ')); return a.join(' · '); }
+var ICO = {
+  values: '<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>',
+  results: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/>',
+  plot: '<path d="M4 4v16h16"/><circle cx="9" cy="14" r="1.5"/><circle cx="13" cy="9" r="1.5"/><circle cx="17.5" cy="12" r="1.5"/>',
+  setup: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  side: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>'
+};
+function ico(k) { return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICO[k] + '</svg>'; }
+var TABS = [['values', 'Values'], ['results', 'Results'], ['plot', 'Plot'], ['setup', 'Setup']];
+
+/* ───────── what the filter bar lets through (Results and Plot share it) ───────── */
+function filtersOn() { var F = S.F; return !!(F.q || F.ranges.length || F.goal || F.ids); }
+function rowOk(p, M, r) {
+  var F = S.F;
+  if (F.ids && !F.ids.has(r.c.id)) return false;
+  if (F.q) { var t = (r.c.name + ' ' + r.c.alias).toLowerCase(); if (!F.q.toLowerCase().split(/\s+/).every(function (w) { return t.indexOf(w) >= 0; })) return false; }
+  if (F.hideNo && !r.cells.some(function (c) { return c.reps > 0; })) return false;
+  if (F.goal && !r.cells.some(function (c) { var any = false, all = true; c.ms.forEach(function (x) { var k = RB.meets(x.m, x.st.mean); if (k != null) { any = true; if (!k) all = false; } }); return any && all; })) return false;
+  for (var i = 0; i < F.ranges.length; i++) {
+    var g = F.ranges[i], f = M.F[g.f]; if (!f) continue; var lo = RB.num(g.lo), hi = RB.num(g.hi); if (lo == null && hi == null) continue;
+    var gis = f.gi != null ? [f.gi] : r.cells.map(function (c, k) { return k; }), pass = false;
+    for (var j = 0; j < gis.length; j++) { var v = RB.fieldVal(p, f, r, gis[j]); if (v != null && (lo == null || v >= lo) && (hi == null || v <= hi)) { pass = true; break; } }
+    if (!pass) return false;
+  }
+  return true;
+}
+function filtered(p, M) { return M.rows.filter(function (r) { return rowOk(p, M, r); }); }
+function anyGoal(p) { return p.measures.some(function (m) { return !!m.goal; }); }
+function fbarHtml(p, M, shown, total) {
+  var F = S.F, h = '<div class="fbar"><input class="search" id="fq" data-k="fq" type="search" placeholder="Search compound…" value="' + esc(F.q) + '" aria-label="Search compounds">';
+  if (anyGoal(p)) h += '<button class="chip' + (F.goal ? ' on' : '') + '" data-act="fgoal" aria-pressed="' + !!F.goal + '" title="Compounds that reach every goal in at least one group">Meets the goal</button>';
+  h += '<button class="btn sm" data-act="franges" aria-haspopup="dialog">Filters' + (F.ranges.length ? ' · ' + F.ranges.length : '') + '</button>';
+  h += '<button class="chip' + (F.hideNo ? ' on' : '') + '" data-act="hideno" aria-pressed="' + !!F.hideNo + '" title="Leave out compounds with no value">Hide no data</button>';
+  F.ranges.forEach(function (g, i) { var f = M.F[g.f]; if (!f) return; h += '<span class="chip on">' + esc(f.label) + ' ' + esc((g.lo !== '' && g.lo != null ? '≥ ' + g.lo : '') + (g.lo !== '' && g.lo != null && g.hi !== '' && g.hi != null ? ' · ' : '') + (g.hi !== '' && g.hi != null ? '≤ ' + g.hi : '')) + ' <button class="x iconbtn" style="width:16px;height:16px" data-act="frdel" data-i="' + i + '" aria-label="Remove this filter">×</button></span>'; });
+  if (F.ids) h += '<span class="chip on">' + esc(F.idsLabel || 'Selection') + ' · ' + F.ids.size + ' <button class="x iconbtn" style="width:16px;height:16px" data-act="fidsclear" aria-label="Remove this filter">×</button></span>';
+  if (filtersOn()) h += '<button class="btn sm ghost" data-act="fclear">Clear</button>';
+  return h + '<span class="count" aria-live="polite">' + (shown === total ? plural(total, 'compound') : shown + ' of ' + plural(total, 'compound')) + '</span></div>';
+}
+function rangesPop(btn) {
+  var p = page(); if (!p) return; var M = S.M, nums = M.fields.filter(function (f) { return f.kind === 'num'; }), F = S.F;
+  closeMenu(); var m = el('div', 'pop'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Filters');
+  function draw() {
+    var h = '<h4>Keep compounds whose value is within</h4>';
+    F.ranges.forEach(function (g, i) { h += '<div class="rowline"><select class="sel" data-i="' + i + '" data-r="f" aria-label="Field">' + nums.map(function (f) { return '<option value="' + esc(f.id) + '"' + (f.id === g.f ? ' selected' : '') + '>' + esc(f.label) + '</option>'; }).join('') + '</select><input class="inp sm" style="width:84px" data-i="' + i + '" data-r="lo" value="' + esc(g.lo) + '" placeholder="from" aria-label="From"><input class="inp sm" style="width:84px" data-i="' + i + '" data-r="hi" value="' + esc(g.hi) + '" placeholder="to" aria-label="To"><button class="iconbtn" data-i="' + i + '" data-r="del" aria-label="Remove">×</button></div>'; });
+    h += '<div><button class="btn sm" data-r="add">+ Range</button></div>'; m.innerHTML = h;
+  }
+  draw(); document.body.appendChild(m); var r = btn.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = (r.bottom + 6) + 'px'; _menu = m;
+  m.addEventListener('click', function (e) { var t = e.target.closest('[data-r]'); if (!t) return; if (t.dataset.r === 'add') { F.ranges.push({ f: nums[0].id, lo: '', hi: '' }); draw(); } else if (t.dataset.r === 'del') { F.ranges.splice(+t.dataset.i, 1); draw(); render(); S.keepPop = 1; } });
+  m.addEventListener('change', function (e) { var t = e.target, i = +t.dataset.i; if (!F.ranges[i]) return; F.ranges[i][t.dataset.r] = t.value.trim(); render(); });
+  setTimeout(function () { document.addEventListener('mousedown', function f(e) { if (!m.contains(e.target) && !(e.target.closest && e.target.closest('[data-act=franges]'))) { closeMenu(); document.removeEventListener('mousedown', f, true); } }, true); }, 0);
+  if (!F.ranges.length) { F.ranges.push({ f: nums[0].id, lo: '', hi: '' }); draw(); }
+}
+
+/* ───────── the page ───────── */
+function viewFor(p) {
+  if (S.viewId === p.id) return; S.viewId = p.id;
+  S.F = { q: '', ranges: [], goal: false, hideNo: true, ids: null, idsLabel: '' }; S.sel = new Set(); closeDrawer(true); S.sort = { k: '', dir: 1 }; S.vshown = 40; S.rshown = 120; S.vq = '';
+  S.plot = plotDefaults(p);
+}
 function renderPage() {
   var host = $('page'), p = page();
   if (!p) {
-    host.innerHTML = '<div class="empty"><h2>' + (live().length ? 'Pick a page' : 'Every assay, every compound, in one place') + '</h2><p>' + (live().length ? 'Choose a page on the left, or start a new one.' :
+    host.innerHTML = '<div class="empty"><div class="ei">' + ico('results').replace('class="ico"', 'class="ico" style="width:44px;height:44px"') + '</div><h2>' + (live().length ? 'Pick a page' : 'Every assay, every compound, in one place') + '</h2><p>' + (live().length ? 'Choose a page on the left, or start a new one.' :
       'A page holds one kind of assay: the value each compound gave in every experiment, its replicates, mean ± SD and where each number came from. It follows the analyses you send to Labbook, reads your Excel summaries and writes them back with live formulas.') +
       '</p><div style="display:flex;gap:8px;justify-content:center;"><button class="btn pri" data-act="new">New page</button><button class="btn" data-act="newfile">From an Excel file…</button></div></div>';
-    host.className = ''; return;
+    S.M = null; closeDrawer(true); return;
   }
+  viewFor(p); var M = S.M = model(p); if (S.cur !== p.id) S.cur = p.id;
   var nA = RB.codesOf(p).length, sug = RB.suggest(p, S.sets).length;
   var cond = p.conditions.filter(function (c) { return c.v || c.k; }).map(function (c) { return '<span class="chip">' + (c.k ? '<span style="color:var(--text3)">' + esc(c.k) + '</span> ' : '') + esc(c.v) + '</span>'; }).join('');
-  var h = '<div class="head"><div class="head-row"><input class="title" id="ttl" data-k="title" value="' + esc(p.title) + '" placeholder="Untitled page" aria-label="Page title">' +
-    '<span class="chip">' + esc((RB.TYPES[p.type] || RB.TYPES.custom).label) + '</span>' +
-    '<button class="btn" data-act="addmenu">Add values ▾</button><button class="btn" data-act="exportmenu">Export ▾</button><button class="btn ghost" data-act="moremenu" aria-label="More">⋯</button></div>' +
-    '<div class="conds">' + (cond || '<span class="note">No conditions yet — cell line, incubation time… in Setup.</span>') + '</div>' +
-    '<div class="tabs" role="tablist">' + TABS.map(function (t) { var n = t[0] === 'values' ? p.entries.length : t[0] === 'summary' ? p.compounds.length : ''; return '<button class="tab" role="tab" data-act="tab" data-t="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + (n !== '' ? '<small>' + n + '</small>' : '') + '</button>'; }).join('') + '</div></div>' +
-    '<div id="body">' + (sug && S.tab === 'values' ? '<div class="banner"><span><b>' + plural(sug, 'analysis') + '</b> in Labbook match this page\'s rules (' + esc(ruleText(p)) + ').</span><button class="btn sm" data-act="suggest">Review</button></div>' : '') + bodyHtml(p) + '</div>';
-  host.innerHTML = h;
-  if (S.tab === 'plots') drawPlots(p);
+  var h = '<div class="head"><div class="head-row"><button class="btn ghost sidebtn" data-act="side" aria-label="Show or hide the pages" title="Pages">' + ico('side') + '</button><input class="title" id="ttl" data-k="title" value="' + esc(p.title) + '" placeholder="Untitled page" aria-label="Page title"><span class="chip">' + esc((RB.TYPES[p.type] || RB.TYPES.custom).label) + '</span></div>' +
+    '<div class="conds">' + (cond || '<span class="note">No conditions yet — cell line, incubation time… in Setup.</span>') + '</div></div>' +
+    '<div class="tabs" role="tablist">' + TABS.map(function (t) { var n = t[0] === 'values' ? p.entries.length : t[0] === 'results' ? p.compounds.length : ''; return '<button class="tab" role="tab" data-act="tab" data-t="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + ico(t[0]) + t[1] + (n !== '' ? '<small>' + n + '</small>' : '') + '</button>'; }).join('') +
+    '<div class="tabs-right"><div class="tab-stat"><b>' + p.compounds.length + '</b><span>Compounds</span></div><div class="tab-stat"><b>' + p.entries.length + '</b><span>Replicates</span></div><div class="tab-stat"><b>' + nA + '</b><span>Assays</span></div><span class="sep"></span>' +
+    '<button class="btn" data-act="addmenu" aria-haspopup="menu">Add values ▾</button><button class="btn" data-act="exportmenu" aria-haspopup="menu">Export ▾</button><button class="btn ghost sidebtn" data-act="moremenu" aria-label="More" aria-haspopup="menu">⋯</button></div></div>';
+  var banner = sug && S.tab === 'values' ? '<div class="banner"><span><b>' + plural(sug, 'analysis') + '</b> in Labbook match this page\'s rules (' + esc(ruleText(p)) + ').</span><button class="btn sm" data-act="suggest">Review</button></div>' : '';
+  var cls = S.tab === 'setup' ? ' class="scroll"' : '';
+  var body = S.tab === 'values' ? valuesHtml(p, M) : S.tab === 'results' ? resultsHtml(p, M) : S.tab === 'plot' ? plotHtml(p, M) : setupHtml(p);
+  host.innerHTML = h + banner + '<div id="body"' + cls + ' data-tab="' + S.tab + '">' + body + '</div>';
+  if (S.tab === 'results') fixSticky();
+  if (S.tab === 'plot') plotAfter();
 }
-function ruleText(p) { var a = []; if (p.follow.prefix) a.push('codes starting ' + p.follow.prefix); if (p.follow.assays.length) a.push(p.follow.assays.join(', ')); return a.join(' · '); }
-function bodyHtml(p) {
-  return S.tab === 'values' ? valuesHtml(p) : S.tab === 'summary' ? summaryHtml(p) : S.tab === 'table' ? tableHtml(p) : S.tab === 'plots' ? plotsHtml(p) : setupHtml(p);
-}
-function fv(v) { return v == null ? '' : typeof v === 'number' ? String(+v.toPrecision(6)) : String(v); }
-function measHead(m) { return esc(m.label) + (m.unit ? ' <span class="hu">' + esc(m.unit) + '</span>' : ''); }
-
-/* ───────── Values: a block per compound, a row per replicate ───────── */
+function fixSticky() { var t = document.querySelector('.tbl'); if (!t) return; var r = t.querySelector('thead tr'); if (r) t.style.setProperty('--h1', r.getBoundingClientRect().height + 'px'); }
 function groupSeg(p) {
   if (p.groups.length < 2) return '';
-  return '<div class="seg" role="group" aria-label="Group">' + p.groups.map(function (g) { return '<button data-act="grp" data-id="' + g.id + '" aria-pressed="' + (S.grp === g.id) + '">' + esc(g.name || 'Group') + '</button>'; }).join('') + '<button data-act="grp" data-id="*" aria-pressed="' + (S.grp === '*') + '">All</button></div>';
+  return '<div class="seg" role="group" aria-label="Group">' + p.groups.map(function (g, i) { return '<button data-act="grp" data-id="' + g.id + '" aria-pressed="' + (S.grp === g.id) + '"><i class="gd" style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:' + gcol(i) + '"></i>' + esc(g.name || 'Group') + '</button>'; }).join('') + '<button data-act="grp" data-id="*" aria-pressed="' + (S.grp === '*') + '">All</button></div>';
 }
 function curGroups(p) { if (S.grp === '*') return p.groups; var g = p.groups.filter(function (x) { return x.id === S.grp; })[0] || p.groups[0]; S.grp = g.id; return [g]; }
-function valuesHtml(p) {
-  var gs = curGroups(p), q = (S.vq || '').toLowerCase(), cs = p.compounds.filter(function (c) { return !q || (c.name + ' ' + c.alias).toLowerCase().indexOf(q) >= 0; });
-  var h = '<div class="bar">' + groupSeg(p) + '<input class="inp sm" style="width:200px" id="vq" data-k="vq" placeholder="Find a compound" value="' + esc(S.vq || '') + '" aria-label="Find a compound"><span class="grow"></span>' +
-    '<span class="note">' + plural(p.compounds.length, 'compound') + ' · ' + plural(p.entries.length, 'value row') + ' · SD ' + (p.stats.sd === 'sample' ? 'sample (n−1)' : 'population (n)') + '</span><button class="btn pri" data-act="addcompound">+ Compound</button></div>';
-  if (!p.compounds.length) return h + '<div class="empty"><h2>No compounds yet</h2><p>Add them from the analyses you sent to Labbook, paste values from a sheet, or read an Excel file.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button class="btn pri" data-act="fromsets">From analyses…</button><button class="btn" data-act="paste">Paste values</button><button class="btn" data-act="upload">Excel file…</button><button class="btn" data-act="addcompound">+ Compound</button></div></div>';
-  if (!cs.length) return h + '<p class="note">No compound matches.</p>';
-  cs.forEach(function (c) { h += blockHtml(p, c, gs); }); return h;
+
+/* ───────── Values: every replicate, one table ───────── */
+function valuesHtml(p, M) {
+  var gs = curGroups(p), q = (S.vq || '').toLowerCase(), cs = p.compounds.filter(function (c) { return !q || (c.name + ' ' + c.alias).toLowerCase().indexOf(q) >= 0; }), allG = S.grp === '*' && p.groups.length > 1;
+  var h = '<div class="tool"><div class="l">' + groupSeg(p) + '<input class="search" id="vq" data-k="vq" type="search" placeholder="Find a compound" value="' + esc(S.vq || '') + '" aria-label="Find a compound"><span class="count">' + plural(p.compounds.length, 'compound') + ' · ' + plural(p.entries.length, 'value row') + ' · SD ' + (p.stats.sd === 'sample' ? 'sample (n−1)' : 'population (n)') + '</span></div><div class="r"><button class="btn pri" data-act="addcompound">+ Compound</button></div></div>';
+  if (!p.compounds.length) return h + '<div class="empty"><div class="ei">' + ico('values').replace('class="ico"', 'class="ico" style="width:44px;height:44px"') + '</div><h2>No compounds yet</h2><p>Add them from the analyses you sent to Labbook, paste values from a sheet, or read an Excel file.</p><div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button class="btn pri" data-act="fromsets">From analyses…</button><button class="btn" data-act="paste">Paste values</button><button class="btn" data-act="upload">Excel file…</button><button class="btn" data-act="addcompound">+ Compound</button></div></div>';
+  if (!cs.length) return h + '<p class="note" style="padding:0 var(--page-x)">No compound matches.</p>';
+  var lim = q ? 120 : S.vshown, shown = cs.slice(0, lim), idx = RB.indexOf(p), mi = {}; M.rows.forEach(function (r) { mi[r.c.id] = r; });
+  var nm = p.measures.length, wm = Math.max(78, Math.floor(40 / Math.max(1, nm)));
+  h += '<div class="scroller flush"><table class="rk vals"><colgroup><col style="width:' + (allG ? 150 : 170) + 'px">' + (allG ? '<col style="width:130px">' : '') + p.measures.map(function () { return '<col style="width:110px">'; }).join('') + '<col><col style="width:46px"><col style="width:66px"></colgroup>' +
+    '<thead><tr><th>Assay</th>' + (allG ? '<th>Group</th>' : '') + p.measures.map(function (m) { return '<th class="num">' + measHead(m) + '</th>'; }).join('') + '<th>Note</th><th class="ctr" title="Use in the statistics">Use</th><th></th></tr></thead><tbody>';
+  shown.forEach(function (c) { h += blockRows(p, c, gs, allG, idx, mi[c.id]); });
+  h += '</tbody></table>' + (cs.length > shown.length ? '<div style="padding:12px var(--page-x)"><button class="btn" data-act="vmore">Show ' + Math.min(60, cs.length - shown.length) + ' more · ' + (cs.length - shown.length) + ' left</button></div>' : '') + '</div>';
+  return h;
 }
-function blockHtml(p, c, gs) {
-  var h = '<div class="card blk" data-c="' + c.id + '"><div class="blk-hd"><input class="cn" data-k="cn:' + c.id + '" data-act-change="cname" data-id="' + c.id + '" value="' + esc(c.name) + '" aria-label="Compound name">';
-  gs.forEach(function (g) { var st = '<div class="st">'; p.measures.forEach(function (m) { var s = RB.statOf(p, c.id, g.id, m); st += '<span>' + (gs.length > 1 ? esc(g.name) + ' ' : '') + esc(m.label) + ' <b>' + esc(RB.pm(s, m)) + '</b> <span>n=' + s.n + '</span></span>'; }); h += st + '</div>'; });
-  h += '<button class="iconbtn" data-act="cmenu" data-id="' + c.id + '" aria-label="Compound menu" title="More">⋯</button></div>';
+function blockRows(p, c, gs, allG, idx, row) {
+  var span = p.measures.length + 4 + (allG ? 1 : 0);
+  var h = '<tr class="band"><td colspan="' + span + '"><div class="bw"><input class="cn" data-k="cn:' + c.id + '" data-act-change="cname" data-id="' + c.id + '" value="' + esc(c.name) + '" aria-label="Compound name"><div class="st">';
+  gs.forEach(function (g) { var gi = p.groups.indexOf(g), cl = row && row.cells[gi]; p.measures.forEach(function (m, k) { var x = cl && cl.ms[k]; if (!x) return; var ok = RB.meets(m, x.st.mean); h += '<span>' + (gs.length > 1 ? '<i class="gdot" style="--gc:' + gcol(gi) + '"></i>' : '') + esc(m.label) + ' <b' + (ok ? ' style="color:var(--good-ink)"' : '') + '>' + esc(x.text) + '</b> n=' + x.st.n + '</span>'; }); });
+  h += '</div><button class="iconbtn" data-act="cmenu" data-id="' + c.id + '" aria-label="Compound menu" title="More">⋯</button></div></td></tr>';
   gs.forEach(function (g) {
-    var es = RB.cell(p, c.id, g.id); h += '<table class="rk" style="width:100%"><thead><tr><th style="width:150px">' + (gs.length > 1 ? esc(g.name || 'Group') + ' · ' : '') + 'Assay</th>' + p.measures.map(function (m) { return '<th class="num">' + measHead(m) + '</th>'; }).join('') + '<th>Note</th><th class="ctr" title="Use in the statistics">Use</th><th style="width:60px"></th></tr></thead><tbody>';
+    var es = RB.cell(p, c.id, g.id, idx), gi = p.groups.indexOf(g);
     es.forEach(function (e) {
       var inc = !e.ex && !e.exSrc, anyOv = e.ov && Object.keys(e.ov).some(function (k) { return e.ov[k]; });
-      h += '<tr class="rep' + (inc ? '' : ' x') + '"><td>' + (e.src ? '<button class="lnk" data-act="openexp" data-id="' + esc(e.expId || '') + '" title="Open this experiment in Labbook; its value follows the analysis">' + esc(e.code || 'analysis') + ' ↗</button>' : '<input class="cin text" data-k="cd:' + e.id + '" data-act-change="code" data-id="' + e.id + '" value="' + esc(e.code) + '" placeholder="e.g. HB20261201" aria-label="Assay code">') + '</td>';
-      p.measures.forEach(function (m) { var ov = e.ov && e.ov[m.id]; h += '<td class="num"><input class="cin' + (ov ? ' ov' : '') + '" data-k="v:' + e.id + ':' + m.id + '" data-act-change="val" data-id="' + e.id + '" data-m="' + m.id + '" value="' + esc(fv(e.v[m.id])) + '" inputmode="decimal" aria-label="' + esc(m.label) + '"' + (ov ? ' title="Typed over the analysis"' : '') + '></td>'; });
+      h += '<tr class="rep' + (inc ? '' : ' x') + '"><td>' + (e.src ? '<button class="lnk" data-act="openexp" data-id="' + esc(e.expId || '') + '" title="Open this experiment in Labbook; its value follows the analysis">' + esc(e.code || 'analysis') + ' ↗</button>' : '<input class="cin text" data-k="cd:' + e.id + '" data-act-change="code" data-id="' + e.id + '" value="' + esc(e.code) + '" placeholder="e.g. HB20261201" aria-label="Assay code">') + '</td>' + (allG ? '<td class="note"><i class="gdot" style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:' + gcol(gi) + '"></i>' + esc(g.name || 'Group') + '</td>' : '');
+      p.measures.forEach(function (m) { var ov = e.ov && e.ov[m.id], okc = RB.meets(m, RB.num(e.v[m.id])); h += '<td class="num"><input class="cin' + (ov ? ' ov' : '') + (okc ? ' ok' : '') + '" data-k="v:' + e.id + ':' + m.id + '" data-m="' + m.id + '" data-act-change="val" data-id="' + e.id + '" value="' + esc(fv(e.v[m.id])) + '" inputmode="decimal" aria-label="' + esc(m.label) + '"' + (ov ? ' title="Typed over the analysis"' : '') + '></td>'; });
       h += '<td><input class="cin wide" data-k="nt:' + e.id + '" data-act-change="note" data-id="' + e.id + '" value="' + esc(e.note) + '" placeholder="note" aria-label="Note"></td>' +
         '<td class="ctr"><input type="checkbox" data-act-change="use" data-id="' + e.id + '" ' + (inc ? 'checked' : '') + (e.exSrc ? ' disabled title="Left out in the analysis"' : '') + ' aria-label="Use in the statistics"></td>' +
-        '<td style="white-space:nowrap">' + (anyOv ? '<button class="iconbtn" data-act="refollow" data-id="' + e.id + '" title="Follow the analysis again" aria-label="Follow the analysis again">↺</button>' : '') + '<button class="iconbtn" data-act="delentry" data-id="' + e.id + '" aria-label="Delete this row" title="Delete this row">×</button></td></tr>';
+        '<td style="white-space:nowrap;text-align:right">' + (anyOv ? '<button class="iconbtn" data-act="refollow" data-id="' + e.id + '" title="Follow the analysis again" aria-label="Follow the analysis again">↺</button>' : '') + '<button class="iconbtn" data-act="delentry" data-id="' + e.id + '" aria-label="Delete this row" title="Delete this row">×</button></td></tr>';
     });
-    h += '<tr><td colspan="' + (p.measures.length + 4) + '" style="border-bottom:0"><button class="btn ghost sm" data-act="addrep" data-c="' + c.id + '" data-g="' + g.id + '">+ Replicate</button></td></tr></tbody></table>';
+    h += '<tr class="rep"><td colspan="' + span + '" style="border-bottom:0;padding-bottom:6px"><button class="btn ghost sm" data-act="addrep" data-c="' + c.id + '" data-g="' + g.id + '">+ Replicate' + (allG ? ' · ' + esc(g.name || 'Group') : '') + '</button></td></tr>';
   });
-  return h + '</div>';
+  return h;
 }
-function entryOf(p, id) { return p.entries.filter(function (e) { return e.id === id; })[0]; }
+// arrow keys and Enter walk down a column of values, as in a sheet
+function cinNext(t, d) {
+  var all = [].slice.call(document.querySelectorAll('.vals .cin[data-m="' + (t.dataset.m || '') + '"]')); if (!t.dataset.m) all = [].slice.call(document.querySelectorAll('.vals .cin.text'));
+  var i = all.indexOf(t); return all[i + d] || null;
+}
 
-/* ───────── Summary: n, mean ± SD and the rest of the statistics, per group ───────── */
+/* ───────── Results: the compounds, in every group, as Dora's table ───────── */
 var COLS = [['n', 'n'], ['sem', 'SEM'], ['ci', '95 % interval'], ['geo', 'Geometric mean'], ['px', 'pX50'], ['rng', 'Range']];
-function summaryHtml(p) {
-  var Sm = RB.summary(p), h = '<div class="bar"><span class="lbl">Show</span>' + COLS.map(function (c) { return '<button class="chip' + (S.cols[c[0]] ? ' on' : '') + '" data-act="col" data-k="' + c[0] + '" aria-pressed="' + !!S.cols[c[0]] + '">' + c[1] + '</button>'; }).join('') +
-    '<span class="grow"></span><div class="seg"><button data-act="sort" data-k="order" aria-pressed="' + (S.sort !== 'pot' && S.sort !== 'name') + '">Page order</button><button data-act="sort" data-k="pot" aria-pressed="' + (S.sort === 'pot') + '">Most potent first</button><button data-act="sort" data-k="name" aria-pressed="' + (S.sort === 'name') + '">A–Z</button></div></div>';
-  if (!p.compounds.length) return h + '<p class="note">Nothing to summarise yet.</p>';
+function sortVal(p, M, r, k) {
+  if (k === 'name') return (r.c.alias || r.c.name);
+  var a = k.split('|'), gi = +a[1], mi = +a[2], c = r.cells[gi]; return c && c.ms[mi] ? c.ms[mi].st.mean : null;
+}
+function barScale(p, M) {
+  var o = {}; p.measures.forEach(function (m, mi) {
+    var v = []; M.rows.forEach(function (r) { r.cells.forEach(function (c) { var x = c.ms[mi] && c.ms[mi].st.mean; if (x != null) v.push(x); }); });
+    if (!v.length) { o[mi] = null; return; } var lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
+    o[mi] = m.kind === 'potency' && lo > 0 ? { log: true, lo: Math.log10(lo), hi: Math.log10(hi) } : m.kind === 'effect' ? { lin: true, lo: 0, hi: Math.max(100, hi) } : { lin: true, lo: 0, hi: Math.max(hi, 1e-9) };
+  }); return o;
+}
+function barW(sc, x) {
+  if (!sc || x == null) return 0; if (sc.log) { if (!(x > 0)) return 0; var s = sc.hi - sc.lo || 1; return Math.max(4, Math.min(100, 100 * (sc.hi - Math.log10(x)) / s)); }
+  var t = (x - sc.lo) / (sc.hi - sc.lo || 1); return Math.max(0, Math.min(100, 100 * t));
+}
+function resultsHtml(p, M) {
+  var h = '', rows = filtered(p, M), paper = S.view === 'paper';
+  h += '<div class="tool"><div class="l"><div class="seg" role="group" aria-label="View"><button data-act="view" data-k="analysis" aria-pressed="' + !paper + '">Analysis</button><button data-act="view" data-k="paper" aria-pressed="' + paper + '">Paper table</button></div>';
+  if (!paper) h += '<span class="fld">Show</span>' + COLS.map(function (c) { return '<button class="chip' + (S.cols[c[0]] ? ' on' : '') + '" data-act="col" data-k="' + c[0] + '" aria-pressed="' + !!S.cols[c[0]] + '">' + c[1] + '</button>'; }).join('');
+  h += '</div><div class="r">' + (paper ? '' : '<button class="btn sm" data-act="copyres" title="The rows shown, as text for Excel">Copy table</button>') + '</div></div>';
+  if (paper) return h + '<div class="scroller">' + tableHtml(p) + '</div>';
+  if (!p.compounds.length) return h + '<p class="note" style="padding:0 var(--page-x)">Nothing to show yet.</p>';
+  h = fbarHtml(p, M, rows.length, p.compounds.length) + h;
+  if (S.sort.k) { var k = S.sort.k, d = S.sort.dir; rows = rows.slice().sort(function (a, b) { var x = sortVal(p, M, a, k), y = sortVal(p, M, b, k); if (k === 'name') return d * String(x).localeCompare(String(y), undefined, { numeric: true }); return (x == null) - (y == null) || d * (x - y); }); }
+  var sc = barScale(p, M), nm = p.measures.length, extra = 0; ['n', 'sem', 'ci', 'geo', 'px', 'rng'].forEach(function (k) { if (S.cols[k]) extra++; });
+  var gh = '<th class="sticky" rowspan="2" style="width:170px">' + srt('name', 'Compound') + '</th>', mh = '';
   p.groups.forEach(function (g, gi) {
-    var rows = Sm.filter(function (r) { return r.cells[gi].reps > 0; });
-    if (S.sort === 'name') rows.sort(function (a, b) { return a.c.name.localeCompare(b.c.name, undefined, { numeric: true }); });
-    else if (S.sort === 'pot') { var pi = p.measures.findIndex(function (m) { return m.kind === 'potency'; }); if (pi >= 0) rows.sort(function (a, b) { var x = a.cells[gi].ms[pi].st.mean, y = b.cells[gi].ms[pi].st.mean; return (x == null) - (y == null) || x - y; }); }
-    h += '<div class="sec" style="max-width:none"><h3>' + esc(g.name || 'All data') + '</h3><div class="card" style="overflow:auto"><table class="rk" style="width:100%"><thead><tr><th>Compound</th>';
-    p.measures.forEach(function (m) { h += '<th class="num">' + measHead(m) + ' mean ± SD</th>'; if (S.cols.n) h += '<th class="num">n</th>'; if (S.cols.sem) h += '<th class="num">SEM</th>'; if (S.cols.ci) h += '<th class="num">95 % interval</th>'; if (S.cols.geo && m.kind === 'potency') h += '<th class="num">Geo mean</th>'; if (S.cols.px && m.kind === 'potency' && RB.unitF(m.unit)) h += '<th class="num">p' + esc(m.label) + '</th>'; if (S.cols.rng) h += '<th class="num">Range</th>'; });
-    h += '</tr></thead><tbody>';
-    rows.forEach(function (r) { var c = r.cells[gi]; h += '<tr><td class="nm">' + esc(r.c.name) + '</td>';
-      c.ms.forEach(function (x) { var m = x.m, st = x.st, d = RB.decOf(m, st); h += '<td class="num">' + esc(x.text) + '</td>';
-        if (S.cols.n) h += '<td class="num">' + st.n + (c.reps > c.used || st.N > st.n ? '<span class="hu" title="' + (c.reps - c.used) + ' left out, ' + (st.N - st.n) + ' not a number"> /' + c.reps + '</span>' : '') + '</td>';
-        if (S.cols.sem) h += '<td class="num">' + (st.sem == null ? '<span class="nd">–</span>' : RB.fix(st.sem, d + 1)) + '</td>';
-        if (S.cols.ci) h += '<td class="num">' + (st.ci ? RB.fix(st.ci[0], d) + ' – ' + RB.fix(st.ci[1], d) : '<span class="nd">–</span>') + '</td>';
-        if (S.cols.geo && m.kind === 'potency') h += '<td class="num">' + (st.geo == null ? '<span class="nd">–</span>' : RB.fix(st.geo, d)) + '</td>';
-        if (S.cols.px && m.kind === 'potency' && RB.unitF(m.unit)) h += '<td class="num" title="' + (x.p && x.p.mean != null ? 'mean of each replicate\'s own p' + esc(m.label) + ': ' + RB.fix(x.p.mean, 2) + (x.p.sd != null ? ' ± ' + RB.fix(x.p.sd, 2) : '') : '') + '">' + (x.p ? RB.fix(x.p.fromMean, 2) + (x.p.sdFrom != null ? ' ± ' + RB.fix(x.p.sdFrom, 2) : '') : '<span class="nd">–</span>') + '</td>';
-        if (S.cols.rng) h += '<td class="num">' + (st.min == null ? '<span class="nd">–</span>' : RB.fix(st.min, d) + ' – ' + RB.fix(st.max, d)) + '</td>'; });
-      h += '</tr>'; });
-    h += '</tbody></table></div></div>';
+    var span = 0; p.measures.forEach(function (m, mi) {
+      var n = 1 + (S.cols.n ? 1 : 0) + (S.cols.sem ? 1 : 0) + (S.cols.ci ? 1 : 0) + (S.cols.geo && m.kind === 'potency' ? 1 : 0) + (S.cols.px && m.kind === 'potency' && RB.unitF(m.unit) ? 1 : 0) + (S.cols.rng ? 1 : 0); span += n;
+      mh += '<th class="num srt' + (S.sort.k === 'm|' + gi + '|' + mi ? ' on' : '') + (mi === 0 ? ' gl' : '') + '" data-act="sort" data-k="m|' + gi + '|' + mi + '" style="width:' + (m.kind === 'potency' ? 132 : 104) + 'px">' + measHead(m) + arrow('m|' + gi + '|' + mi) + '</th>';
+      if (S.cols.n) mh += '<th class="num">n</th>'; if (S.cols.sem) mh += '<th class="num">SEM</th>'; if (S.cols.ci) mh += '<th class="num" style="width:120px">95 % interval</th>'; if (S.cols.geo && m.kind === 'potency') mh += '<th class="num">Geo mean</th>';
+      if (S.cols.px && m.kind === 'potency' && RB.unitF(m.unit)) mh += '<th class="num">p' + esc(m.label) + '</th>'; if (S.cols.rng) mh += '<th class="num" style="width:110px">Range</th>';
+    });
+    gh += '<th class="grp gl" colspan="' + span + '" style="--gc:' + gcol(gi) + '">' + (p.groups.length > 1 || g.name ? '<i></i>' : '') + esc(gname(p, gi)) + '</th>';
   });
-  return h + '<p class="note" style="margin-top:6px">pX50 is −log10 of the mean potency in M with SD/(mean·ln 10), as in your sheets; hover a value for the mean of each replicate\'s own pX50. Bounds (">10000") and "n.d." are shown in Values and are not averaged.</p>';
+  var lim = S.rshown, shown = rows.slice(0, lim);
+  h += '<div class="scroller flush"><table class="rk tbl" data-density="compact"><thead><tr>' + gh + '</tr><tr>' + mh + '</tr></thead><tbody>';
+  shown.forEach(function (r) {
+    h += '<tr data-act="row" data-id="' + r.c.id + '" class="' + (S.sel.has(r.c.id) ? 'sel ' : '') + (S.curC === r.c.id ? 'cur' : '') + '"><td class="sticky nm" title="' + esc(r.c.name) + '">' + esc(r.c.alias || r.c.name) + '</td>';
+    r.cells.forEach(function (c, gi) {
+      c.ms.forEach(function (x, mi) {
+        var m = x.m, st = x.st, d = RB.decOf(m, st), ok = RB.meets(m, st.mean), has = st.mean != null;
+        h += '<td class="v' + (mi === 0 ? ' gl' : '') + (ok ? ' ok' : '') + '"' + (has ? ' style="--w:' + barW(sc[mi], st.mean).toFixed(0) + '%;' + (ok ? '' : '--bar:var(--accent-dim)') + '"' : '') + ' title="' + esc(has ? 'n = ' + st.n + (c.reps > c.used || st.N > st.n ? ' of ' + c.reps : '') : '') + '">' +
+          (has ? '<span class="m">' + RB.fix(st.mean, d) + '</span>' + (st.sd != null ? '<span class="s"> ± ' + RB.fix(st.sd, d) + '</span>' : '') : x.q ? '<span class="q" title="Shown as typed, not averaged">' + esc(x.q) + '</span>' : c.reps ? '<span class="nd">–</span>' : '') + '</td>';
+        if (S.cols.n) h += '<td class="n">' + (c.reps ? st.n + (c.reps > c.used || st.N > st.n ? '<span class="hu"> /' + c.reps + '</span>' : '') : '') + '</td>';
+        if (S.cols.sem) h += '<td class="n">' + (st.sem == null ? '' : RB.fix(st.sem, d + 1)) + '</td>';
+        if (S.cols.ci) h += '<td class="n">' + (st.ci ? RB.fix(st.ci[0], d) + ' – ' + RB.fix(st.ci[1], d) : '') + '</td>';
+        if (S.cols.geo && m.kind === 'potency') h += '<td class="n">' + (st.geo == null ? '' : RB.fix(st.geo, d)) + '</td>';
+        if (S.cols.px && m.kind === 'potency' && RB.unitF(m.unit)) h += '<td class="n" title="' + (x.p && x.p.mean != null ? 'mean of each replicate\'s own p' + esc(m.label) + ': ' + RB.fix(x.p.mean, 2) + (x.p.sd != null ? ' ± ' + RB.fix(x.p.sd, 2) : '') : '') + '">' + (x.p ? RB.fix(x.p.fromMean, 2) + (x.p.sdFrom != null ? ' ± ' + RB.fix(x.p.sdFrom, 2) : '') : '') + '</td>';
+        if (S.cols.rng) h += '<td class="n">' + (st.min == null ? '' : RB.fix(st.min, d) + ' – ' + RB.fix(st.max, d)) + '</td>';
+      });
+    });
+    h += '</tr>';
+  });
+  if (!rows.length) h += '<tr><td colspan="99" class="note" style="padding:18px 8px;cursor:default">No compound passes the filters.</td></tr>';
+  h += '</tbody></table>' + (rows.length > shown.length ? '<div style="padding:12px var(--page-x)"><button class="btn" data-act="rmore">Show ' + Math.min(120, rows.length - shown.length) + ' more · ' + (rows.length - shown.length) + ' left</button></div>' : '') +
+    '<p class="note" style="padding:6px var(--page-x) 20px;margin:0">mean ± SD (' + (p.stats.sd === 'sample' ? 'sample, n−1' : 'population, n') + ') of the replicates in use. A bar sits behind each value: longer is more potent, or a larger effect. Click a row for the compound.' + (anyGoal(p) ? ' Green reaches the goal set in Setup.' : '') + '</p></div>';
+  return h;
+}
+function srt(k, label) { return '<span data-act="sort" data-k="' + k + '" class="srt" style="cursor:pointer">' + label + arrow(k) + '</span>'; }
+function arrow(k) { return '<span class="ar">' + (S.sort.k === k ? (S.sort.dir > 0 ? '▲' : '▼') : '↕') + '</span>'; }
+function resultsAoa(p, M) {
+  var rows = filtered(p, M), head1 = ['Compound'], head2 = [''];
+  p.groups.forEach(function (g, gi) { p.measures.forEach(function (m, mi) { head1.push(mi ? '' : gname(p, gi)); head2.push(m.label + (m.unit ? ' (' + m.unit + ')' : '') + ' mean ± SD'); head1.push(''); head2.push('n'); }); });
+  var out = [head1, head2]; rows.forEach(function (r) { var line = [r.c.alias || r.c.name]; r.cells.forEach(function (c) { c.ms.forEach(function (x) { line.push(x.text === '-' && x.q ? x.q : x.text); line.push(c.reps ? x.st.n : ''); }); }); out.push(line); }); return out;
 }
 
 /* ───────── Table: the one you paste into a paper or a slide ───────── */
 function tableHtml(p) {
-  var sh = S.tshare && p.table.share.length, aoa = RB.tableAoa(p, { share: !!sh }), k = p.measures.length, comb = p.table.combine && k >= 2, per = k + (comb ? 1 : 0), ng = p.groups.length;
-  var h = '<div class="bar"><div class="seg"><button data-act="tshare" data-k="0" aria-pressed="' + !sh + '">All compounds</button><button data-act="tshare" data-k="1" aria-pressed="' + !!sh + '">Selection' + (p.table.share.length ? ' (' + p.table.share.length + ')' : '') + '</button></div>' +
+  var sh = S.tshare && p.table.share.length, aoa = RB.tableAoa(p, { share: !!sh }), k = p.measures.length, comb = p.table.combine && k >= 2, per = k + (comb ? 1 : 0);
+  var h = '<div class="bar" style="margin-top:12px"><div class="seg"><button data-act="tshare" data-k="0" aria-pressed="' + !sh + '">All compounds</button><button data-act="tshare" data-k="1" aria-pressed="' + !!sh + '">Selection' + (p.table.share.length ? ' (' + p.table.share.length + ')' : '') + '</button></div>' +
     '<button class="btn" data-act="editshare">' + (p.table.share.length ? 'Edit selection…' : 'Choose compounds and names…') + '</button>' +
-    '<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act-change="combine" ' + (comb ? 'checked' : '') + (k < 2 ? ' disabled' : '') + '> ' + (k >= 2 ? esc(p.measures[0].label) + ' (' + esc(p.measures[1].label) + ') column' : 'one measure') + '</label><span class="grow"></span>' +
+    '<label class="chk"><input type="checkbox" data-act-change="combine" ' + (comb ? 'checked' : '') + (k < 2 ? ' disabled' : '') + '> ' + (k >= 2 ? esc(p.measures[0].label) + ' (' + esc(p.measures[1].label) + ') column' : 'one measure') + '</label><span class="grow"></span>' +
     '<button class="btn" data-act="copytable">Copy table</button><button class="btn" data-act="print">Print / PDF</button></div>';
   if (!p.compounds.length) return h + '<p class="note">Nothing to show yet.</p>';
   h += '<div class="card" style="overflow:auto"><table class="rk" style="width:100%"><thead><tr><th rowspan="2">Compound</th>';
@@ -1026,6 +1358,7 @@ function tableHtml(p) {
   aoa.slice(2).forEach(function (r) { h += '<tr><td class="nm">' + esc(r[0]) + '</td>'; for (var i = 1; i < r.length; i++) h += '<td class="ctr' + (r[i] === '-' ? ' nd' : '') + '">' + esc(r[i]) + '</td>'; h += '</tr>'; });
   return h + '</tbody></table></div><p class="note" style="margin-top:8px">Values are mean ± SD (' + (p.stats.sd === 'sample' ? 'sample SD, n−1' : 'population SD, n') + ') of the replicates marked Use. "Copy table" pastes into Excel, Word and PowerPoint as a table.</p>';
 }
+
 function editShare() {
   var p = page(); if (!p) return; var order = p.table.share.filter(function (id) { return RB.compoundOf(p, id); }), on = {}, alias = {};
   order.forEach(function (id) { on[id] = 1; }); p.compounds.forEach(function (c) { alias[c.id] = c.alias; });
@@ -1041,111 +1374,380 @@ function editShare() {
   dlg({ title: 'Compounds in the table', body: body, foot: [{ label: 'Cancel' }, { label: 'Save', pri: true, fn: function () { mut('Table selection', function (q) { q.table.share = all.filter(function (id) { return on[id]; }); q.compounds.forEach(function (c) { c.alias = alias[c.id] || ''; }); }); S.tshare = true; } }] });
 }
 
-/* ───────── Setup: what the assay is, what is measured, how it is counted — editable at any time ───────── */
-function setupHtml(p) {
-  var T = RB.TYPES, h = '<div class="sec"><h3>Assay</h3><p>The kind of assay decides the measures a new page starts with. Everything below can be changed later.</p><div class="types">';
-  Object.keys(T).forEach(function (k) { h += '<button class="type" data-act="type" data-k="' + k + '" aria-pressed="' + (p.type === k) + '"><b>' + esc(T[k].label) + '</b><span>' + esc(T[k].hint) + '</span></button>'; });
-  h += '</div><div class="fld"><label for="sf-title">Title</label><input class="inp" id="sf-title" data-sf="title" value="' + esc(p.title) + '"></div></div>';
-  h += '<div class="sec"><h3>Conditions</h3><p>Cell line, incubation time, readout… shown under the title and written to the top of the workbook.</p>';
-  p.conditions.forEach(function (c, i) { h += '<div class="rowline"><input class="inp sm" style="width:180px" data-sf="ck" data-i="' + i + '" value="' + esc(c.k) + '" placeholder="e.g. Cell line" aria-label="Condition name"><input class="inp sm" data-sf="cv" data-i="' + i + '" value="' + esc(c.v) + '" placeholder="e.g. HEK293 WT" aria-label="Condition value"><button class="iconbtn" data-act="delcond" data-i="' + i + '" aria-label="Remove">×</button></div>'; });
-  h += '<button class="btn sm" data-act="addcond">+ Condition</button><span class="note" style="margin-left:10px">suggestions: ' + ['Cell line', 'Incubation time', 'Readout', 'Compound treatment', 'Biosensor'].map(function (x) { return '<button class="lnk" data-act="addcond" data-k="' + x + '">' + x + '</button>'; }).join(' ') + '</span></div>';
-  h += '<div class="sec"><h3>' + esc(T[p.type].group) + 's (column groups)</h3><p>One group per ' + esc(T[p.type].group.toLowerCase()) + ' (or cell line and time) — each has its own replicates for every compound.</p>';
-  p.groups.forEach(function (g) { var n = p.entries.filter(function (e) { return e.g === g.id; }).length; h += '<div class="rowline"><input class="inp sm" style="width:280px" data-sf="gn" data-id="' + g.id + '" value="' + esc(g.name) + '" placeholder="Name" aria-label="Group name"><span class="note">' + plural(n, 'row') + '</span>' + (p.groups.length > 1 ? '<button class="iconbtn" data-act="delgroup" data-id="' + g.id + '" aria-label="Remove group">×</button>' : '') + '</div>'; });
-  h += '<button class="btn sm" data-act="addgroup">+ ' + esc(T[p.type].group) + '</button></div>';
-  h += '<div class="sec"><h3>Measures</h3><p>What each assay gives. "Follows" is the field of an analysis a measure reads when it follows one sent from Echo, Lumina, Beacon or Tempo.</p><table class="rk"><thead><tr><th>Name</th><th>Unit</th><th>Kind</th><th>Decimals</th><th>Follows</th><th></th></tr></thead><tbody>';
-  p.measures.forEach(function (m) { h += '<tr><td><input class="inp sm" style="width:130px" data-sf="ml" data-id="' + m.id + '" value="' + esc(m.label) + '" aria-label="Measure name"></td><td><input class="inp sm" style="width:70px" data-sf="mu" data-id="' + m.id + '" value="' + esc(m.unit) + '" aria-label="Unit"></td>' +
-    '<td><select class="inp sm" data-sf="mk" data-id="' + m.id + '" aria-label="Kind">' + [['potency', 'Potency (gets pX50)'], ['effect', 'Effect (%)'], ['ratio', 'Fold change'], ['plain', 'Plain number']].map(function (o) { return '<option value="' + o[0] + '"' + (m.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
-    '<td><select class="inp sm" data-sf="md" data-id="' + m.id + '" aria-label="Decimals">' + ['auto', 0, 1, 2, 3].map(function (o) { return '<option value="' + o + '"' + (String(m.dec) === String(o) ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td>' +
-    '<td><select class="inp sm" data-sf="ms" data-id="' + m.id + '" aria-label="Follows">' + [['', 'nothing (typed)'], ['potency', 'potency (EC50, DC50, IC50)'], ['effect', 'effect (Dmax, span, window)'], ['ki', 'Ki'], ['hill', 'Hill slope'], ['r2', 'R²']].map(function (o) { return '<option value="' + o[0] + '"' + ((m.src || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
-    '<td>' + (p.measures.length > 1 ? '<button class="iconbtn" data-act="delmeasure" data-id="' + m.id + '" aria-label="Remove measure">×</button>' : '') + '</td></tr>'; });
-  h += '</tbody></table><div style="margin-top:8px"><button class="btn sm" data-act="addmeasure">+ Measure</button></div></div>';
-  h += '<div class="sec"><h3>Statistics</h3><p>How the spread of the replicates is counted.</p><div class="seg"><button data-act="sdmode" data-k="pop" aria-pressed="' + (p.stats.sd !== 'sample') + '">Population SD (n) — as in your sheets</button><button data-act="sdmode" data-k="sample" aria-pressed="' + (p.stats.sd === 'sample') + '">Sample SD (n−1)</button></div><p class="note" style="margin-top:8px">With three replicates the population SD is 18 % smaller than the sample SD; the workbook uses STDEVP or STDEV to match.</p></div>';
-  h += '<div class="sec"><h3>Follow analyses</h3><p>Analyses sent to Labbook that match are offered to this page (never added without you). Values already on the page always stay in step with their analysis.</p><div class="fld"><label for="sf-prefix">Assay codes starting with</label><input class="inp" style="max-width:360px" id="sf-prefix" data-sf="prefix" value="' + esc(p.follow.prefix) + '" placeholder="e.g. HB, CTG"></div>' +
-    '<div class="lbl" style="margin-bottom:6px">Or analyses made as</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + assayKinds().map(function (k) { return '<button class="chip' + (p.follow.assays.indexOf(k) >= 0 ? ' on' : '') + '" data-act="fkind" data-k="' + esc(k) + '" aria-pressed="' + (p.follow.assays.indexOf(k) >= 0) + '">' + esc(k) + '</button>'; }).join('') + (assayKinds().length ? '' : '<span class="note">none in Labbook yet</span>') + '</div></div>';
-  h += '<div class="sec"><h3>Page</h3><div style="display:flex;gap:8px"><button class="btn" data-act="dup">Duplicate page</button><button class="btn dng" data-act="delpage">Delete page…</button></div></div>';
+/* ───────── Plot: Dora's scatter and a ranked view, both on the page's own fields ───────── */
+function plotPal(print, bg) {
+  if (print) {
+    var dark = bg === 'b';
+    return { text: dark ? '#eceef5' : '#111', t2: dark ? '#c4c8d8' : '#444', t3: dark ? '#9a9fb5' : '#666', grid: dark ? '#2b2f3f' : '#e3e5ec', bg: bg === 'b' ? '#111' : '#fff', fill: bg === 't' ? null : bg === 'b' ? '#111' : '#fff', good: '#238150', accent: '#2c5aa0', warn: '#a8650f', dark: dark, cols: ['#6e58c8', '#c96a3a', '#2e8fb5', '#2d9462', '#a03080', '#b58830'] };
+  }
+  var cs = getComputedStyle(document.documentElement), g = function (n) { return cs.getPropertyValue(n).trim(); };
+  return { text: g('--text'), t2: g('--text2'), t3: g('--text3'), grid: g('--chart-grid') || g('--border2'), bg: g('--surface'), fill: null, good: g('--good'), accent: g('--accent'), warn: g('--warn'), dark: document.documentElement.getAttribute('data-theme') === 'dark', cols: [1, 2, 3, 4, 5, 6].map(function (i) { return g('--col' + i); }) };
+}
+function niceTicks(lo, hi, n) { var span = hi - lo || 1, step = Math.pow(10, Math.floor(Math.log10(span / n))), err = span / n / step; step *= err >= 7 ? 10 : err >= 3 ? 5 : err >= 1.5 ? 2 : 1; var t = [], v = Math.ceil(lo / step) * step; for (; v <= hi + step * 1e-6; v += step) t.push(+v.toFixed(10)); return t; }
+function tickFmt(v) { var a = Math.abs(v); if (a >= 1e6) return +(v / 1e6).toPrecision(3) + 'M'; if (a >= 1e4) return +(v / 1e3).toPrecision(3) + 'k'; if (a >= 1) return String(+v.toPrecision(4)); if (a === 0) return '0'; return String(+v.toPrecision(2)); }
+function fnum(v) { return v == null || !isFinite(v) ? '–' : String(+Number(v).toPrecision(3)); }
+function catColor(i, P) { return i < 6 ? P.cols[i] : 'hsl(' + ((i * 137.5) % 360).toFixed(0) + ',52%,' + (P.dark ? 66 : 44) + '%)'; }
+function hex2rgb(h) { h = String(h).trim(); if (h[0] === '#') { if (h.length === 4) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3]; return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; } var m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(h); return m ? [+m[1], +m[2], +m[3]] : [100, 100, 100]; }
+function mixHex(a, b, t) { var x = hex2rgb(a), y = hex2rgb(b); return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(x[i] + (y[i] - x[i]) * t); }).join(',') + ')'; }
+
+/* an axis: the data range, linear or decades, and the ticks to draw */
+function mkAxis(vals, log, p0, p1) {
+  var lo = Infinity, hi = -Infinity, raw = Infinity;
+  vals.forEach(function (v) { if (v == null || !isFinite(v) || (log && !(v > 0))) return; raw = Math.min(raw, v); var t = log ? Math.log10(v) : v; if (t < lo) lo = t; if (t > hi) hi = t; });
+  if (!isFinite(lo)) { lo = 0; hi = 1; }
+  var pad = (hi - lo) * 0.06 || (log ? 0.5 : (Math.abs(hi) * 0.1 || 1)); lo -= pad; hi += pad; if (!log && raw >= 0 && lo < 0) lo = 0;
+  var a = { lo: lo, hi: hi, log: log, p0: p0, p1: p1 };
+  a.px = function (v) { var t = a.log ? Math.log10(v) : v; return a.p0 + (t - a.lo) / (a.hi - a.lo) * (a.p1 - a.p0); };
+  a.ticks = function (n) {
+    var out = []; if (a.log) { for (var k = Math.ceil(a.lo - 1e-9); k <= Math.floor(a.hi + 1e-9); k++) { out.push({ v: Math.pow(10, k), major: true }); if (a.hi - a.lo < 4.2) [2, 5].forEach(function (m) { var v = m * Math.pow(10, k); if (Math.log10(v) <= a.hi) out.push({ v: v, major: false }); }); }
+      if (out.filter(function (t) { return t.major; }).length < 2) { var k0 = Math.floor(a.lo); [1, 2, 3, 5, 7].forEach(function (m) { [k0 - 1, k0, k0 + 1].forEach(function (kk) { var v = m * Math.pow(10, kk), t = Math.log10(v); if (t >= a.lo && t <= a.hi && !out.some(function (o) { return Math.abs(o.v - v) < v * 1e-9; })) out.push({ v: v, major: true }); }); }); }
+    } else niceTicks(a.lo, a.hi, n).forEach(function (v) { out.push({ v: v, major: true }); });
+    return out;
+  };
+  return a;
+}
+
+function scatterOk(M) { return M.fields.filter(function (f) { return f.kind === 'num' && f.t === 'mean'; }).length >= 2; }
+function plotDefaults(p) {
+  var fs = RB.fields(p), means = fs.filter(function (f) { return f.t === 'mean' && f.gi == null; });
+  var o = { kind: 'ranked', x: '', y: '', xlog: false, ylog: false, color: '', size: '', dot: 5, names: true, err: false, zone: true, off: {}, rk: { mi: 0, sort: 'best', top: 0, reps: true, log: false } };
+  if (means.length >= 2) { o.kind = 'scatter'; o.x = means[0].id; o.y = means[1].id; o.xlog = !!means[0].log; o.ylog = !!means[1].log; if (p.groups.length > 1) o.color = 'group'; }
+  else if (p.groups.length > 1 && means.length) { var bg = fs.filter(function (f) { return f.t === 'mean' && f.gi != null && f.mi === means[0].mi; }); if (bg.length >= 2) { o.kind = 'scatter'; o.x = bg[0].id; o.y = bg[1].id; o.xlog = !!bg[0].log; o.ylog = !!bg[1].log; } }
+  if (p.measures[0]) o.rk.log = p.measures[0].kind === 'potency';
+  o.names = p.compounds.length * Math.max(1, o.color === 'group' ? p.groups.length : 1) <= 70;
+  return o;
+}
+function plotFix(p, M) {   // a stored plot whose fields no longer exist is put back on fields that do
+  var pl = S.plot, F = M.F;
+  if (pl.kind === 'scatter' && (!F[pl.x] || !F[pl.y])) { var d = plotDefaults(p); S.plot = pl = d; }
+  if (pl.color && !F[pl.color]) pl.color = ''; if (pl.size && !F[pl.size]) pl.size = '';
+  if (pl.kind === 'scatter' && !scatterOk(M) && !(F[pl.x] && F[pl.y] && (F[pl.x].gi != null || F[pl.y].gi != null))) pl.kind = 'ranked';
+  if (pl.rk.mi >= p.measures.length) pl.rk.mi = 0;
+}
+function fieldSel(attr, cur, list, none, label) {
+  var h = '<select class="sel" data-pset="' + attr + '" aria-label="' + esc(label) + '">' + (none ? '<option value="">' + esc(none) + '</option>' : ''), grp = null;
+  list.forEach(function (f) { if (f.grp !== grp) { if (grp !== null) h += '</optgroup>'; h += '<optgroup label="' + esc(f.grp) + '">'; grp = f.grp; } h += '<option value="' + esc(f.id) + '"' + (f.id === cur ? ' selected' : '') + '>' + esc(f.label) + '</option>'; });
+  return h + (grp !== null ? '</optgroup>' : '') + '</select>';
+}
+function visGroups(p) { return p.groups.map(function (g, i) { return i; }).filter(function (i) { return !S.plot.off[i]; }); }
+function plotHtml(p, M) {
+  plotFix(p, M); var pl = S.plot, sc = pl.kind === 'scatter', rows = filtered(p, M), nums = M.fields.filter(function (f) { return f.kind === 'num'; });
+  var h = fbarHtml(p, M, rows.length, p.compounds.length);
+  h += '<div class="tool"><div class="l"><div class="seg" role="group" aria-label="Plot"><button data-act="pkind" data-k="scatter" aria-pressed="' + sc + '"' + (scatterOk(M) || (M.F[pl.x] && M.F[pl.y]) ? '' : ' disabled title="A scatter needs two values: two measures, or one measure in two groups"') + '>Scatter</button><button data-act="pkind" data-k="ranked" aria-pressed="' + !sc + '">Ranked</button></div>';
+  if (sc) {
+    h += '<span class="fld">X</span>' + fieldSel('x', pl.x, nums, '', 'X axis') + '<button class="iconbtn" data-act="pswap" title="Swap X and Y" aria-label="Swap X and Y">⇄</button><span class="fld">Y</span>' + fieldSel('y', pl.y, nums, '', 'Y axis') +
+      '<span class="fld">Colour</span>' + fieldSel('color', pl.color, M.fields.filter(function (f) { return f.t !== 'sd'; }), 'None', 'Colour by') + '<span class="fld">Size</span>' + fieldSel('size', pl.size, nums.filter(function (f) { return f.t !== 'sd'; }), 'None', 'Size by');
+  } else {
+    h += (p.measures.length > 1 ? '<span class="fld">Value</span><select class="sel" data-pset="rkm" aria-label="Value">' + p.measures.map(function (m, i) { return '<option value="' + i + '"' + (i === pl.rk.mi ? ' selected' : '') + '>' + esc(m.label + (m.unit ? ' (' + m.unit + ')' : '')) + '</option>'; }).join('') + '</select>' : '') +
+      '<span class="fld">Order</span><select class="sel" data-pset="rks" aria-label="Order">' + [['best', 'Best first'], ['worst', 'Worst first'], ['az', 'A–Z'], ['page', 'Page order']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === pl.rk.sort ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<span class="fld">Show</span><select class="sel" data-pset="rkt" aria-label="How many">' + [[0, 'All'], [25, 'Top 25'], [50, 'Top 50'], [100, 'Top 100']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === pl.rk.top ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+  }
+  var pinned = sc && ((M.F[pl.x] && M.F[pl.x].gi != null) || (M.F[pl.y] && M.F[pl.y].gi != null));
+  h += '</div><div class="r">';
+  if (p.groups.length > 1 && !pinned) h += p.groups.map(function (g, i) { return '<button class="chip' + (pl.off[i] ? '' : ' on') + '" data-act="pgrp" data-gi="' + i + '" aria-pressed="' + !pl.off[i] + '" title="Show or hide this group"><i class="gd" style="--gc:' + gcol(i) + '"></i>' + esc(g.name || 'Group ' + (i + 1)) + '</button>'; }).join('');
+  if (sc) {
+    var gl = [pl.x, pl.y].some(function (id) { var f = M.F[id]; return f && f.t === 'mean' && p.measures[f.mi].goal; });
+    h += '<button class="chip' + (pl.names ? ' on' : '') + '" data-act="ptog" data-k="names" aria-pressed="' + pl.names + '">Names</button><button class="chip' + (pl.err ? ' on' : '') + '" data-act="ptog" data-k="err" aria-pressed="' + pl.err + '" title="± SD of the replicates">Error bars</button>' +
+      (gl ? '<button class="chip' + (pl.zone ? ' on' : '') + '" data-act="ptog" data-k="zone" aria-pressed="' + pl.zone + '" title="Shade where the goals set in Setup are reached">Goal zone</button>' : '') +
+      '<button class="chip' + (pl.xlog ? ' on' : '') + '" data-act="ptog" data-k="xlog" aria-pressed="' + pl.xlog + '">X log</button><button class="chip' + (pl.ylog ? ' on' : '') + '" data-act="ptog" data-k="ylog" aria-pressed="' + pl.ylog + '">Y log</button>' +
+      '<label class="fld">Dot <input type="range" min="3" max="11" step="1" value="' + pl.dot + '" data-pset="dot" style="width:76px;accent-color:var(--accent)" aria-label="Dot size"></label>';
+  } else h += '<button class="chip' + (pl.rk.reps ? ' on' : '') + '" data-act="ptog" data-k="rkreps" aria-pressed="' + pl.rk.reps + '" title="Each replicate as a small dot">Replicates</button><button class="chip' + (pl.rk.log ? ' on' : '') + '" data-act="ptog" data-k="rklog" aria-pressed="' + pl.rk.log + '">Log scale</button>';
+  h += '<button class="btn sm" data-act="plotexport" aria-haspopup="menu">Image ▾</button></div></div>';
+  h += '<div id="selbarbox">' + selbarHtml() + '</div><div class="legend" id="plegend" style="padding:0 var(--page-x);min-height:0;margin:0"></div>' +
+    '<div class="plot-stage' + (sc ? '' : ' scrolly') + '" id="pstage"><div class="plot-host" id="phost"></div></div>' +
+    '<div class="axis-hint">' + (sc ? 'Drag to select compounds · Shift adds · click a point for the compound · double-click clears' : 'Click a row for the compound · each dot is a group’s mean, the whisker its SD') + '</div>';
   return h;
 }
-function assayKinds() { var o = {}; S.sets.sets.forEach(function (it) { if (it.set.assay) o[it.set.assay] = 1; }); return Object.keys(o).sort(); }
-function setupChange(t) {
-  var f = t.getAttribute('data-sf'), id = t.getAttribute('data-id'), i = +t.getAttribute('data-i'), v = t.value;
-  mut('Setup', function (p) {
-    if (f === 'title') p.title = v; else if (f === 'ck') p.conditions[i].k = v; else if (f === 'cv') p.conditions[i].v = v; else if (f === 'prefix') p.follow.prefix = v;
-    else if (f === 'gn') p.groups.filter(function (g) { return g.id === id; })[0].name = v;
-    else { var m = p.measures.filter(function (x) { return x.id === id; })[0]; if (!m) return;
-      if (f === 'ml') m.label = v; else if (f === 'mu') { m.unit = v; if (RB.unitF(v) && m.kind === 'plain') m.kind = 'potency'; } else if (f === 'mk') m.kind = v; else if (f === 'md') m.dec = v === 'auto' ? 'auto' : +v; else if (f === 'ms') m.src = v || null; }
+function selbarHtml() {
+  var n = S.sel.size; if (!n) return '';
+  return '<div class="selbar"><b>' + plural(n, 'compound') + ' selected</b><button class="btn sm" data-act="selshow">Show in Results</button><button class="btn sm" data-act="selcopy">Copy names</button><button class="btn sm ghost" data-act="selclear">Clear</button></div>';
+}
+function selChanged() { var b = $('selbarbox'); if (b) b.innerHTML = selbarHtml(); plotDraw(); }
+function plotAfter() {
+  if (S.ro) { S.ro.disconnect(); S.ro = null; }
+  var st = $('pstage'); if (!st) return; plotDraw();
+  if (window.ResizeObserver) { S.ro = new ResizeObserver(function () { var d = S.pdim || []; if (st.clientWidth !== d[0] || st.clientHeight !== d[1]) plotDraw(); }); S.ro.observe(st); }
+}
+function legendDraw(leg) {
+  var box = $('plegend'); if (!box) return; if (!leg) { box.innerHTML = ''; box.style.margin = '0'; return; }
+  box.style.margin = '0 0 6px';
+  if (leg.ramp) { box.innerHTML = '<span style="display:inline-flex;align-items:center;gap:8px">' + esc(leg.label) + ' <span style="color:var(--text3)">' + fnum(leg.lo) + '</span><i style="width:110px;height:8px;border-radius:4px;margin:0;background:linear-gradient(90deg,' + leg.c0 + ',' + leg.c1 + ')"></i><span style="color:var(--text3)">' + fnum(leg.hi) + '</span></span>'; return; }
+  var items = leg.cats.slice(0, 16); box.innerHTML = '<span style="color:var(--text3)">' + esc(leg.label) + '</span>' + items.map(function (c) { return '<span><i style="background:' + c[1] + '"></i>' + esc(c[0]) + '</span>'; }).join('') + (leg.cats.length > 16 ? '<span style="color:var(--text3)">+' + (leg.cats.length - 16) + ' more</span>' : '');
+}
+function plotDraw() {
+  var p = page(), M = S.M, host = $('phost'), st = $('pstage'); if (!p || !M || !host || !st || S.tab !== 'plot') return;
+  var W = st.clientWidth, H = st.clientHeight; if (W < 60 || H < 60) return; S.pdim = [W, H]; var P = plotPal(false), r;
+  if (S.plot.kind === 'ranked') { r = rankedSvg(p, M, W, P, { live: true }); } else r = scatterSvg(p, M, W, H, P, { live: true });
+  host.innerHTML = r.svg; S.pg = r; legendDraw(r.legend); plotBind();
+}
+
+/* ───────── scatter (a port of Dora's plot) ───────── */
+function scatterSvg(p, M, W, H, P, o) {
+  var pl = S.plot, rows = filtered(p, M), F = M.F, D = RB.points(p, rows, { x: pl.x, y: pl.y, color: pl.color, size: pl.size, err: pl.err }), fx = D.fx, fy = D.fy, fc = D.fc, fs = D.fs;
+  var pts = D.pts.filter(function (q) { return q.gi == null || !pl.off[q.gi]; }), ex = !!o.print, fam = 'IBM Plex Sans,Arial,sans-serif';
+  var legW = ex ? 170 : 0, L = 64, R = 20 + legW, T = 16, B = 52, s = '', geo = { pts: [], L: L, T: T, R: W - R, B: H - B, W: W, H: H }, legend = null;
+  if (!fx || !fy) return { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '"></svg>', geo: geo, legend: null };
+  var xlog = pl.xlog && pts.every(function (q) { return q.x > 0; }) && pts.length > 0, ylog = pl.ylog && pts.every(function (q) { return q.y > 0; }) && pts.length > 0;
+  var xv = [], yv = [], gx = fx.t === 'mean' && p.measures[fx.mi].goal, gy = fy.t === 'mean' && p.measures[fy.mi].goal;
+  pts.forEach(function (q) { xv.push(q.x); yv.push(q.y); if (pl.err) { if (q.xs != null) { xv.push(q.x + q.xs); if (!xlog || q.x - q.xs > 0) xv.push(q.x - q.xs); } if (q.ys != null) { yv.push(q.y + q.ys); if (!ylog || q.y - q.ys > 0) yv.push(q.y - q.ys); } } });
+  if (pl.zone && gx) xv.push(gx.v); if (pl.zone && gy) yv.push(gy.v);
+  var ax = mkAxis(xv, xlog, L, W - R), ay = mkAxis(yv, ylog, H - B, T);
+  // the grid and the ticks, without two labels on top of each other
+  var xt = ax.ticks(Math.max(3, Math.floor((W - L - R) / 80))), yt = ay.ticks(Math.max(3, Math.floor((H - T - B) / 48))), lastx = -1e9;
+  yt.forEach(function (t) { var y = ay.px(t.v); if (y < T - 1 || y > H - B + 1) return; s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + P.grid + '" stroke-width="' + (t.major ? 1 : .5) + '"/>'; if (t.major) s += '<text x="' + (L - 7) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="' + P.t2 + '">' + tickFmt(t.v) + '</text>'; });
+  xt.forEach(function (t) { var x = ax.px(t.v); if (x < L - 1 || x > W - R + 1) return; s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="' + P.grid + '" stroke-width="' + (t.major ? 1 : .5) + '"/>'; if (t.major && x - lastx > 34) { s += '<text x="' + x.toFixed(1) + '" y="' + (H - B + 16) + '" text-anchor="middle" font-size="10.5" fill="' + P.t2 + '">' + tickFmt(t.v) + '</text>'; lastx = x; } });
+  s += '<line x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (H - B) + '" stroke="' + P.t3 + '"/><line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="' + P.t3 + '"/>';
+  s += '<text x="' + ((L + W - R) / 2).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="12" font-weight="600" fill="' + P.text + '">' + esc(fx.label) + (xlog ? ' · log' : '') + '</text><text transform="translate(15 ' + ((T + H - B) / 2).toFixed(1) + ') rotate(-90)" text-anchor="middle" font-size="12" font-weight="600" fill="' + P.text + '">' + esc(fy.label) + (ylog ? ' · log' : '') + '</text>';
+  // the targets: shaded where both are met, dashed at each
+  if (pl.zone && (gx || gy)) {
+    var x0 = L, x1 = W - R, y0 = T, y1 = H - B;
+    if (gx) { var gxp = ax.px(gx.v); if (gx.op === '<') x1 = Math.min(x1, gxp); else x0 = Math.max(x0, gxp); }
+    if (gy) { var gyp = ay.px(gy.v); if (gy.op === '<') y0 = Math.max(y0, gyp); else y1 = Math.min(y1, gyp); }
+    if (x1 > x0 && y1 > y0) s += '<rect x="' + x0.toFixed(1) + '" y="' + y0.toFixed(1) + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (y1 - y0).toFixed(1) + '" fill="' + P.good + '" fill-opacity=".09"/>';
+    if (gx) s += '<line x1="' + ax.px(gx.v).toFixed(1) + '" x2="' + ax.px(gx.v).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="' + P.good + '" stroke-dasharray="5 4" stroke-opacity=".8"/>';
+    if (gy) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + ay.px(gy.v).toFixed(1) + '" y2="' + ay.px(gy.v).toFixed(1) + '" stroke="' + P.good + '" stroke-dasharray="5 4" stroke-opacity=".8"/>';
+  }
+  // colour and size
+  var colOf = function () { return P.accent; }, szOf = function () { return pl.dot; };
+  if (fc && fc.kind === 'cat') {
+    var cats = []; pts.forEach(function (q) { if (q.cv != null && cats.indexOf(q.cv) < 0) cats.push(q.cv); });
+    if (fc.t === 'group') cats.sort(function (a, b) { return p.groups.findIndex(function (g, i) { return (g.name || 'Group ' + (i + 1)) === a; }) - p.groups.findIndex(function (g, i) { return (g.name || 'Group ' + (i + 1)) === b; }); });
+    else if (fc.t === 'goal') cats.sort().reverse(); else cats.sort(function (a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); });
+    var cmap = {}; cats.forEach(function (c, i) { cmap[c] = fc.t === 'goal' ? (c === 'Meets the goal' ? P.good : P.t3) : fc.t === 'group' ? P.cols[p.groups.findIndex(function (g, k) { return (g.name || 'Group ' + (k + 1)) === c; }) % 6] : catColor(i, P); });
+    colOf = function (q) { return q.cv != null ? cmap[q.cv] : P.t3; }; legend = { label: fc.label, cats: cats.map(function (c) { return [c, cmap[c]]; }) };
+  } else if (fc) {
+    var cv = pts.map(function (q) { return q.cv; }).filter(function (v) { return v != null; }), clo = Math.min.apply(null, cv), chi = Math.max.apply(null, cv), c0 = P.cols[2], c1 = P.cols[1];
+    colOf = function (q) { return q.cv == null ? P.t3 : mixHex(c0, c1, chi > clo ? (q.cv - clo) / (chi - clo) : .5); }; legend = { label: fc.label, ramp: true, lo: clo, hi: chi, c0: c0, c1: c1 };
+  } else if (p.groups.length > 1 && !D.pinned) { colOf = function (q) { return P.cols[(q.gi || 0) % 6]; }; legend = { label: 'Group', cats: visGroups(p).map(function (gi) { return [p.groups[gi].name || 'Group ' + (gi + 1), P.cols[gi % 6]]; }) }; }
+  if (fs) { var sv = pts.map(function (q) { return q.sv; }).filter(function (v) { return v != null; }), slo = Math.min.apply(null, sv), shi = Math.max.apply(null, sv); szOf = function (q) { return q.sv == null ? 3 : 3 + 7 * Math.sqrt(shi > slo ? (q.sv - slo) / (shi - slo) : .5); }; }
+  // error bars
+  if (pl.err) pts.forEach(function (q) { var cx = ax.px(q.x), cy = ay.px(q.y), c = colOf(q);
+    if (q.xs != null) { var a = q.x - q.xs, b = q.x + q.xs; if (!xlog || a > 0) s += '<line x1="' + ax.px(a).toFixed(1) + '" x2="' + ax.px(b).toFixed(1) + '" y1="' + cy.toFixed(1) + '" y2="' + cy.toFixed(1) + '" stroke="' + c + '" stroke-opacity=".45"/>'; else s += '<line x1="' + L + '" x2="' + ax.px(b).toFixed(1) + '" y1="' + cy.toFixed(1) + '" y2="' + cy.toFixed(1) + '" stroke="' + c + '" stroke-opacity=".45"/>'; }
+    if (q.ys != null) { var a2 = q.y - q.ys, b2 = q.y + q.ys; if (!ylog || a2 > 0) s += '<line y1="' + ay.px(a2).toFixed(1) + '" y2="' + ay.px(b2).toFixed(1) + '" x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" stroke="' + c + '" stroke-opacity=".45"/>'; else s += '<line y1="' + (H - B) + '" y2="' + ay.px(b2).toFixed(1) + '" x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" stroke="' + c + '" stroke-opacity=".45"/>'; } });
+  // the points: the selected last, so they sit on top
+  var halo = P.fill || '#fff', anySel = S.sel.size > 0 && !ex, order = pts.map(function (q, i) { return i; }).sort(function (a, b) { return (S.sel.has(pts[a].id) ? 1 : 0) - (S.sel.has(pts[b].id) ? 1 : 0); });
+  order.forEach(function (i) { var q = pts[i], cx = ax.px(q.x), cy = ay.px(q.y), r = szOf(q), sel = !ex && S.sel.has(q.id), cur = !ex && S.curC === q.id, dim = anySel && !sel;
+    var g = { q: q, px: cx, py: cy, r: r }; geo.pts[i] = g;
+    s += '<g' + (o.live ? ' class="mk" data-i="' + i + '"' : '') + '><circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (r + 4).toFixed(1) + '" fill="transparent"/>' + (sel || cur ? '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (r + 3.5).toFixed(1) + '" fill="none" stroke="' + P.text + '" stroke-width="' + (cur ? 2 : 1.4) + '"/>' : '') + '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + colOf(q) + '" fill-opacity="' + (dim ? .28 : .85) + '" stroke="' + halo + '" stroke-width=".8"/></g>'; });
+  // names: right, left, above, below — the first place that touches nothing
+  if (pl.names && pts.length) {
+    var placed = [], fsz = 10.5, many = pts.length > 700, cand = pts.map(function (q, i) { return i; });
+    cand.sort(function (a, b) { var qa = pts[a], qb = pts[b]; return (S.sel.has(qb.id) ? 1 : 0) - (S.sel.has(qa.id) ? 1 : 0) || (qa.name < qb.name ? -1 : 1); });
+    var lab = ''; if (many) cand = cand.filter(function (i) { return S.sel.has(pts[i].id); });
+    cand.forEach(function (i) {
+      var g = geo.pts[i], q = g.q, nm = q.name.length > 22 ? q.name.slice(0, 21) + '…' : q.name, w = nm.length * fsz * 0.56 + 2, h = fsz + 1, r = g.r + 3.5;
+      var opts = [[g.px + r, g.py + 3.5, 'start', g.px + r, g.py - h / 2 - 1], [g.px - r, g.py + 3.5, 'end', g.px - r - w, g.py - h / 2 - 1], [g.px, g.py - r - 2, 'middle', g.px - w / 2, g.py - r - 2 - h], [g.px, g.py + r + h - 1, 'middle', g.px - w / 2, g.py + r]];
+      for (var k = 0; k < opts.length; k++) {
+        var op = opts[k], rx = op[3], ry = op[4]; if (rx < L || rx + w > W - R || ry < T || ry + h > H - B) continue;
+        var hit = placed.some(function (b) { return rx < b[0] + b[2] && rx + w > b[0] && ry < b[1] + b[3] && ry + h > b[1]; });
+        if (!hit && !many) hit = geo.pts.some(function (m, j) { return m && j !== i && m.px + m.r > rx && m.px - m.r < rx + w && m.py + m.r > ry && m.py - m.r < ry + h; });
+        if (hit) continue; placed.push([rx, ry, w, h]);
+        lab += '<text x="' + op[0].toFixed(1) + '" y="' + op[1].toFixed(1) + '" text-anchor="' + op[2] + '" font-size="' + fsz + '" fill="' + P.text + '" stroke="' + halo + '" stroke-width="3" paint-order="stroke" stroke-linejoin="round" pointer-events="none">' + esc(nm) + '</text>'; break;
+      }
+    });
+    s += lab;
+  }
+  if (ex && legend) { var ly = T + 6; s += '<text x="' + (W - legW + 6) + '" y="' + ly + '" font-size="11" font-weight="600" fill="' + P.text + '">' + esc(legend.label) + '</text>'; if (legend.cats) legend.cats.slice(0, 22).forEach(function (c, i) { var y = ly + 18 + i * 17; s += '<circle cx="' + (W - legW + 12) + '" cy="' + (y - 4) + '" r="4.5" fill="' + c[1] + '"/><text x="' + (W - legW + 22) + '" y="' + y + '" font-size="10.5" fill="' + P.t2 + '">' + esc(c[0].length > 22 ? c[0].slice(0, 21) + '…' : c[0]) + '</text>'; }); }
+  if (!pts.length) s += '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" font-size="13" fill="' + P.t3 + '">No compound has a value for both axes' + (filtersOn() ? ' under these filters' : '') + '.</text>';
+  var bgr = ex && P.fill ? '<rect width="' + W + '" height="' + H + '" fill="' + P.fill + '"/>' : '';
+  geo.ax = ax; geo.ay = ay; geo.D = D;
+  return { svg: '<svg id="psvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="' + fam + '" role="img" aria-label="' + esc(fy.label + ' against ' + fx.label) + '">' + bgr + s + '</svg>', geo: geo, legend: legend };
+}
+
+/* ───────── ranked: every compound on one line, best first ───────── */
+function lowerBetter(m) { return m.goal ? m.goal.op === '<' : m.kind === 'potency'; }
+function rankedSvg(p, M, W, P, o) {
+  var pl = S.plot, rk = pl.rk, m = p.measures[Math.min(rk.mi, p.measures.length - 1)], mi = p.measures.indexOf(m), rows = filtered(p, M), idx = RB.indexOf(p), vis = visGroups(p), ex = !!o.print, fam = 'IBM Plex Sans,Arial,sans-serif';
+  var items = []; rows.forEach(function (r, ri) {
+    var cells = []; vis.forEach(function (gi) { var c = r.cells[gi], x = c && c.ms[mi]; if (!x || x.st.mean == null) return; var reps = RB.cell(p, r.c.id, p.groups[gi].id, idx).filter(function (e) { return !e.ex && !e.exSrc; }).map(function (e) { return RB.num(e.v[m.id]); }).filter(function (v) { return v != null; }); cells.push({ gi: gi, mean: x.st.mean, sd: x.st.sd, n: x.st.n, reps: reps, st: x.st }); });
+    if (cells.length) items.push({ r: r, ri: ri, id: r.c.id, name: r.c.alias || r.c.name, cells: cells, key: lowerBetter(m) ? Math.min.apply(null, cells.map(function (c) { return c.mean; })) : Math.max.apply(null, cells.map(function (c) { return c.mean; })) });
+  });
+  var dir = lowerBetter(m) ? 1 : -1; if (rk.sort === 'worst') dir = -dir;
+  if (rk.sort === 'az') items.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); }); else if (rk.sort !== 'page') items.sort(function (a, b) { return dir * (a.key - b.key); });
+  var total = items.length; if (rk.top) items = items.slice(0, rk.top);
+  var lw = Math.min(230, Math.max(90, items.reduce(function (a, it) { return Math.max(a, Math.min(26, it.name.length) * 6.4); }, 0) + 18)), rw = vis.length === 1 ? 104 : 14, rh = 24, TT = 38, BB = 34, L = lw, R = rw + 14, H = TT + BB + Math.max(1, items.length) * rh;
+  var log = rk.log && items.length && items.every(function (it) { return it.cells.every(function (c) { return c.mean > 0 && (!rk.reps || c.reps.every(function (v) { return v > 0; })); }); });
+  var vals = []; items.forEach(function (it) { it.cells.forEach(function (c) { vals.push(c.mean); if (c.sd != null) { vals.push(c.mean + c.sd); if (!log || c.mean - c.sd > 0) vals.push(c.mean - c.sd); } if (rk.reps) c.reps.forEach(function (v) { vals.push(v); }); }); }); if (m.goal) vals.push(m.goal.v);
+  var ax = mkAxis(vals, log, L, W - R), s = '', geo = { items: items, rh: rh, TT: TT, L: L, W: W, H: H, m: m, total: total };
+  var xt = ax.ticks(Math.max(3, Math.floor((W - L - R) / 90))), lastx = -1e9, lab = m.label + (m.unit ? ' (' + m.unit + ')' : '') + (log ? ' · log' : '');
+  xt.forEach(function (t) { var x = ax.px(t.v); if (x < L - 1 || x > W - R + 1) return; s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + (TT - 4) + '" y2="' + (H - BB + 4) + '" stroke="' + P.grid + '" stroke-width="' + (t.major ? 1 : .5) + '"/>'; if (t.major && x - lastx > 40) { s += '<text x="' + x.toFixed(1) + '" y="' + (TT - 10) + '" text-anchor="middle" font-size="10.5" fill="' + P.t2 + '">' + tickFmt(t.v) + '</text><text x="' + x.toFixed(1) + '" y="' + (H - BB + 18) + '" text-anchor="middle" font-size="10.5" fill="' + P.t2 + '">' + tickFmt(t.v) + '</text>'; lastx = x; } });
+  s += '<text x="' + ((L + W - R) / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="12" font-weight="600" fill="' + P.text + '">' + esc(lab) + '</text>';
+  if (m.goal) { var gx = ax.px(m.goal.v); if (gx >= L && gx <= W - R) s += '<rect x="' + (m.goal.op === '<' ? L : gx).toFixed(1) + '" y="' + (TT - 4) + '" width="' + (m.goal.op === '<' ? gx - L : W - R - gx).toFixed(1) + '" height="' + (H - BB - TT + 8) + '" fill="' + P.good + '" fill-opacity=".07"/><line x1="' + gx.toFixed(1) + '" x2="' + gx.toFixed(1) + '" y1="' + (TT - 4) + '" y2="' + (H - BB + 4) + '" stroke="' + P.good + '" stroke-dasharray="5 4"/>'; }
+  var ng = vis.length, many = items.length > 400;
+  items.forEach(function (it, i) {
+    var y = TT + i * rh, cy = y + rh / 2, sel = !ex && S.sel.has(it.id), cur = !ex && S.curC === it.id, ok = it.cells.every(function (c) { return RB.meets(m, c.mean); });
+    if (sel || cur) s += '<rect x="0" y="' + y + '" width="' + W + '" height="' + rh + '" fill="' + P.accent + '" fill-opacity="' + (cur ? .2 : .12) + '"/>'; else if (i % 2) s += '<rect x="0" y="' + y + '" width="' + W + '" height="' + rh + '" fill="' + P.t3 + '" fill-opacity=".06"/>';
+    var nm = it.name.length > 26 ? it.name.slice(0, 25) + '…' : it.name;
+    s += '<text x="' + (L - 10) + '" y="' + (cy + 3.8).toFixed(1) + '" text-anchor="end" font-size="11.5" fill="' + (ok ? P.good : P.text) + '"' + (ok ? ' font-weight="600"' : '') + '>' + esc(nm) + '</text>';
+    it.cells.forEach(function (c) {
+      var col = ng > 1 ? P.cols[c.gi % 6] : P.accent, dy = ng > 1 ? (vis.indexOf(c.gi) - (ng - 1) / 2) * 5 : 0, yy = cy + dy;
+      if (rk.reps && !many) c.reps.forEach(function (v) { s += '<circle cx="' + ax.px(v).toFixed(1) + '" cy="' + yy.toFixed(1) + '" r="2" fill="none" stroke="' + col + '" stroke-opacity=".7"/>'; });
+      if (c.sd != null) { var a = c.mean - c.sd, b = c.mean + c.sd, xa = (!log || a > 0) ? ax.px(a) : L; s += '<line x1="' + xa.toFixed(1) + '" x2="' + ax.px(b).toFixed(1) + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '" stroke="' + col + '" stroke-width="1.5" stroke-opacity=".8"/>'; }
+      s += '<circle cx="' + ax.px(c.mean).toFixed(1) + '" cy="' + yy.toFixed(1) + '" r="4.4" fill="' + col + '" stroke="' + (P.fill || P.bg) + '" stroke-width="1"/>';
+    });
+    if (ng === 1) { var c0 = it.cells[0], d = RB.decOf(m, c0.st); s += '<text x="' + (W - 10) + '" y="' + (cy + 3.8).toFixed(1) + '" text-anchor="end" font-size="11" fill="' + P.t2 + '" font-variant-numeric="tabular-nums">' + RB.fix(c0.mean, d) + (c0.sd != null ? ' ± ' + RB.fix(c0.sd, d) : '') + '</text>'; }
+    if (o.live) s += '<rect class="mk" data-r="' + i + '" x="0" y="' + y + '" width="' + W + '" height="' + rh + '" fill="transparent"/>';
+  });
+  if (!items.length) s += '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" font-size="13" fill="' + P.t3 + '">No compound has a ' + esc(m.label) + ' value' + (filtersOn() ? ' under these filters' : '') + '.</text>';
+  var legend = ng > 1 ? { label: 'Group', cats: vis.map(function (gi) { return [p.groups[gi].name || 'Group ' + (gi + 1), P.cols[gi % 6]]; }) } : null;
+  if (ex && legend) { s += legend.cats.map(function (c, i) { return '<circle cx="' + (L + i * 130 + 4) + '" cy="14" r="4.5" fill="' + c[1] + '"/><text x="' + (L + i * 130 + 14) + '" y="18" font-size="11" fill="' + P.t2 + '">' + esc(c[0]) + '</text>'; }).join(''); }
+  var bgr = ex && P.fill ? '<rect width="' + W + '" height="' + H + '" fill="' + P.fill + '"/>' : '';
+  return { svg: '<svg id="psvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="' + fam + '" role="img" aria-label="' + esc(m.label + ' per compound') + '">' + bgr + s + '</svg>', geo: geo, legend: legend, H: H };
+}
+
+/* ───────── what the pointer does on a plot ───────── */
+function tipShow(html, ev) {
+  var t = $('tip'); t.innerHTML = html; t.classList.add('on'); var w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.max(8, Math.min(ev.clientX + 14, innerWidth - w - 8)) + 'px'; t.style.top = Math.max(8, Math.min(ev.clientY + 14, innerHeight - h - 8)) + 'px';
+}
+function tipHide() { var t = $('tip'); if (t) t.classList.remove('on'); }
+function tipFor(i) {
+  var p = page(), g = S.pg; if (!p || !g) return '';
+  if (S.plot.kind === 'ranked') {
+    var it = g.geo.items[i]; if (!it) return ''; var m = g.geo.m, h = '<div class="tp-n">' + esc(it.name) + '</div>';
+    it.cells.forEach(function (c) { var d = RB.decOf(m, c.st); h += '<div class="tp-r"><span>' + (p.groups.length > 1 ? '<i class="gdot" style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:' + gcol(c.gi) + '"></i>' + esc(p.groups[c.gi].name || 'Group') : esc(m.label)) + '</span><b>' + RB.fix(c.mean, d) + (c.sd != null ? ' ± ' + RB.fix(c.sd, d) : '') + ' <span style="color:var(--text3);font-weight:400">n=' + c.n + '</span></b></div>'; });
+    return h;
+  }
+  var q = g.geo.pts[i] && g.geo.pts[i].q; if (!q) return ''; var D = g.geo.D, h2 = '<div class="tp-n">' + esc(q.name) + '</div>';
+  if (q.gi != null && p.groups.length > 1) h2 += '<div class="tp-r"><span>Group</span><b>' + esc(p.groups[q.gi].name || 'Group ' + (q.gi + 1)) + '</b></div>';
+  h2 += '<div class="tp-r"><span>' + esc(D.fx.label) + '</span><b>' + fnum(q.x) + (q.xs != null ? ' ± ' + fnum(q.xs) : '') + '</b></div><div class="tp-r"><span>' + esc(D.fy.label) + '</span><b>' + fnum(q.y) + (q.ys != null ? ' ± ' + fnum(q.ys) : '') + '</b></div>';
+  if (D.fc) h2 += '<div class="tp-r"><span>' + esc(D.fc.label) + '</span><b>' + esc(typeof q.cv === 'number' ? fnum(q.cv) : q.cv == null ? '–' : q.cv) + '</b></div>';
+  return h2;
+}
+function plotBind() {
+  var svg = $('psvg'), g = S.pg; if (!svg || !g) return; var ranked = S.plot.kind === 'ranked';
+  svg.addEventListener('mousemove', function (ev) { var t = ev.target.closest && ev.target.closest('.mk'); if (!t) { tipHide(); return; } var i = +(ranked ? t.dataset.r : t.dataset.i); tipShow(tipFor(i), ev); });
+  svg.addEventListener('mouseleave', tipHide);
+  svg.addEventListener('click', function (ev) {
+    if (S.brushT && Date.now() - S.brushT < 250) return; var t = ev.target.closest && ev.target.closest('.mk');
+    if (!t) { if (ranked || ev.detail > 1) return; if (S.sel.size && !ev.shiftKey) { S.sel = new Set(); selChanged(); } return; }
+    var i = +(ranked ? t.dataset.r : t.dataset.i), id = ranked ? g.geo.items[i].id : g.geo.pts[i].q.id; tipHide();
+    if (ev.shiftKey) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); selChanged(); } else openDrawer(id);
+  });
+  if (ranked) return;
+  svg.addEventListener('dblclick', function (ev) { if (ev.target.closest && ev.target.closest('.mk')) return; S.sel = new Set(); selChanged(); });
+  svg.addEventListener('pointerdown', function (ev) {
+    if (ev.button !== 0) return; var r = svg.getBoundingClientRect(), x0 = ev.clientX - r.left, y0 = ev.clientY - r.top, box = null, moved = false, add = ev.shiftKey;
+    function mv(e) { var x = e.clientX - r.left, y = e.clientY - r.top; if (!moved && Math.abs(x - x0) + Math.abs(y - y0) < 5) return; if (!moved) { svg.setPointerCapture(ev.pointerId); tipHide(); } moved = true; if (!box) { box = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); box.setAttribute('class', 'brush'); svg.appendChild(box); }
+      box.setAttribute('x', Math.min(x, x0)); box.setAttribute('y', Math.min(y, y0)); box.setAttribute('width', Math.abs(x - x0)); box.setAttribute('height', Math.abs(y - y0)); }
+    function up(e) { svg.removeEventListener('pointermove', mv); svg.removeEventListener('pointerup', up); try { svg.releasePointerCapture(ev.pointerId); } catch (x) {}
+      if (!moved) return; S.brushT = Date.now(); var x = e.clientX - r.left, y = e.clientY - r.top, a = Math.min(x, x0), b = Math.max(x, x0), c = Math.min(y, y0), d = Math.max(y, y0), ids = add ? new Set(S.sel) : new Set();
+      g.geo.pts.forEach(function (m) { if (m && m.px >= a && m.px <= b && m.py >= c && m.py <= d) ids.add(m.q.id); }); S.sel = ids; selChanged(); }
+    svg.addEventListener('pointermove', mv); svg.addEventListener('pointerup', up);
   });
 }
 
-/* ───────── Plots: activity per compound, and the curves behind it ───────── */
-function pal(print) { var cs = getComputedStyle(document.documentElement), g = function (n) { return cs.getPropertyValue(n).trim(); };
-  if (print) return { text: '#111', t2: '#444', t3: '#666', grid: '#ccc', bg: '#fff', series: ['#2c5aa0', '#c2551a', '#2c8a56', '#7d4f9c', '#a8791f', '#217f98'] };
-  return { text: g('--text'), t2: g('--text2'), t3: g('--text3'), grid: g('--border2'), bg: g('--surface'), series: [g('--s1'), g('--s2'), g('--s3'), g('--s4'), g('--s5'), g('--s6')] }; }
-function niceTicks(lo, hi, n) { var span = hi - lo || 1, step = Math.pow(10, Math.floor(Math.log10(span / n))), err = span / n / step; step *= err >= 7 ? 10 : err >= 3 ? 5 : err >= 1.5 ? 2 : 1; var t = [], v = Math.ceil(lo / step) * step; for (; v <= hi + step * 1e-6; v += step) t.push(+v.toFixed(10)); return t; }
-function plotsHtml(p) {
-  var h = '<div class="bar"><div class="seg"><button data-act="plotkind" data-k="pot" aria-pressed="' + (S.plot.kind === 'pot') + '">Activity per compound</button><button data-act="plotkind" data-k="curves" aria-pressed="' + (S.plot.kind === 'curves') + '">Curves behind a value</button></div>';
-  if (S.plot.kind === 'curves') { var cs = p.compounds.filter(function (c) { return p.entries.some(function (e) { return e.c === c.id && e.src; }); }); if (!S.plot.cid || !cs.some(function (c) { return c.id === S.plot.cid; })) S.plot.cid = cs[0] && cs[0].id; h += '<select class="inp sm" style="width:200px" data-act-change="plotc" aria-label="Compound">' + cs.map(function (c) { return '<option value="' + c.id + '"' + (c.id === S.plot.cid ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>'; }
-  return h + '<span class="grow"></span><span class="note">Each dot is one replicate; the line is the mean, the whiskers ± SD.</span></div><div id="plotbox" class="plotgrid"></div>';
+/* ───────── the plot as an image ───────── */
+function plotExportSvg(p, M, bg) {
+  var P = plotPal(true, bg); if (S.plot.kind === 'ranked') return rankedSvg(p, M, 1100, P, { print: true }).svg; return scatterSvg(p, M, 1280, 840, P, { print: true }).svg;
 }
-function dotSvg(p, m, P) {
-  var gs = p.groups, cs = p.compounds.filter(function (c) { return gs.some(function (g) { return RB.statOf(p, c.id, g.id, m).n > 0; }); }); if (!cs.length) return null;
-  var log = m.kind === 'potency', all = []; cs.forEach(function (c) { gs.forEach(function (g) { RB.cell(p, c.id, g.id).forEach(function (e) { if (!e.ex && !e.exSrc) { var x = RB.num(e.v[m.id]); if (x != null && (!log || x > 0)) all.push(x); } }); }); });
-  if (!all.length) return null; var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
-  var gw = 14, cw = gs.length * gw + 14, L = 58, R = 12, T = 12, B = 78, W = Math.max(440, L + R + cs.length * cw), H = 320, PH = H - T - B, ticks = [], y0, y1, Y;
-  if (log) { y0 = Math.pow(10, Math.floor(Math.log10(lo * 0.7))); y1 = Math.pow(10, Math.ceil(Math.log10(hi * 1.4))); for (var k = Math.log10(y0); k <= Math.log10(y1) + 1e-9; k++) ticks.push(Math.pow(10, Math.round(k))); Y = function (v) { return T + PH * (1 - (Math.log10(v) - Math.log10(y0)) / (Math.log10(y1) - Math.log10(y0))); }; }
-  else { y0 = Math.min(0, lo); y1 = hi + (hi - y0) * 0.08; ticks = niceTicks(y0, y1, 5); y1 = Math.max(y1, ticks[ticks.length - 1]); Y = function (v) { return T + PH * (1 - (v - y0) / (y1 - y0)); }; }
-  var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="IBM Plex Sans,Arial,sans-serif" role="img" aria-label="' + esc(m.label) + ' per compound">';
-  s += '<rect width="' + W + '" height="' + H + '" fill="' + P.bg + '"/>';
-  ticks.forEach(function (t) { var y = Y(t); s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + P.grid + '" stroke-width=".6"/><text x="' + (L - 6) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="' + P.t2 + '">' + (log ? (t >= 1000 ? t.toExponential(0).replace('e+', '×10^') : String(t)) : String(+t.toPrecision(3))) + '</text>'; });
-  s += '<text transform="translate(13 ' + (T + PH / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="' + P.t2 + '">' + esc(m.label + (m.unit ? ' (' + m.unit + ')' : '')) + '</text>';
-  cs.forEach(function (c, i) {
-    var cx = L + (i + 0.5) * cw; s += '<text transform="translate(' + (cx + 3).toFixed(1) + ' ' + (T + PH + 10) + ') rotate(-42)" text-anchor="end" font-size="10" fill="' + P.text + '">' + esc((c.alias || c.name).slice(0, 18)) + '</text>';
-    gs.forEach(function (g, gi) {
-      var col = P.series[gi % P.series.length], x0 = cx + (gi - (gs.length - 1) / 2) * gw, es = RB.cell(p, c.id, g.id).filter(function (e) { return !e.ex && !e.exSrc && RB.num(e.v[m.id]) != null && (!log || RB.num(e.v[m.id]) > 0); }); if (!es.length) return;
-      var st = RB.statOf(p, c.id, g.id, m);
-      if (st.sd != null) { var a = st.mean - st.sd, b = st.mean + st.sd; if (log && a <= 0) a = st.mean * 0.2; s += '<line x1="' + x0.toFixed(1) + '" x2="' + x0.toFixed(1) + '" y1="' + Y(Math.max(a, log ? y0 : -Infinity)).toFixed(1) + '" y2="' + Y(b).toFixed(1) + '" stroke="' + col + '" stroke-width="1.2"/><line x1="' + (x0 - 3) + '" x2="' + (x0 + 3) + '" y1="' + Y(Math.max(a, log ? y0 : -Infinity)).toFixed(1) + '" y2="' + Y(Math.max(a, log ? y0 : -Infinity)).toFixed(1) + '" stroke="' + col + '"/><line x1="' + (x0 - 3) + '" x2="' + (x0 + 3) + '" y1="' + Y(b).toFixed(1) + '" y2="' + Y(b).toFixed(1) + '" stroke="' + col + '"/>'; }
-      s += '<line x1="' + (x0 - 6).toFixed(1) + '" x2="' + (x0 + 6).toFixed(1) + '" y1="' + Y(st.mean).toFixed(1) + '" y2="' + Y(st.mean).toFixed(1) + '" stroke="' + col + '" stroke-width="2"/>';
-      es.forEach(function (e, k) { var j = es.length > 1 ? ((k % 5) - 2) * 1.6 : 0; s += '<circle cx="' + (x0 + j + 7).toFixed(1) + '" cy="' + Y(RB.num(e.v[m.id])).toFixed(1) + '" r="2.8" fill="' + col + '" fill-opacity=".75"><title>' + esc(c.name + ' · ' + (e.code || 'replicate') + ' · ' + fv(e.v[m.id])) + '</title></circle>'; });
-    });
+function plotPng(svg, name, bg) {
+  var img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), m = /viewBox="0 0 (\d+) (\d+)"/.exec(svg), w = +m[1], h = +m[2], k = 3;
+  img.onload = function () { var c = el('canvas'); c.width = w * k; c.height = h * k; var g = c.getContext('2d'); if (bg !== 't') { g.fillStyle = bg === 'b' ? '#111' : '#fff'; g.fillRect(0, 0, c.width, c.height); } g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { download(name, b, 'image/png'); }); };
+  img.onerror = function () { toast('Could not draw the image.'); }; img.src = url;
+}
+function plotName(p) { return fname(p, '').replace(/_$/, '') + '_' + (S.plot.kind === 'ranked' ? 'ranked' : 'scatter'); }
+
+
+/* ───────── the compound drawer ───────── */
+function markRows() {
+  document.querySelectorAll('.tbl tbody tr.cur').forEach(function (r) { r.classList.remove('cur'); });
+  if (S.curC) { var r = document.querySelector('.tbl tbody tr[data-id="' + S.curC + '"]'); if (r) r.classList.add('cur'); }
+}
+function openDrawer(id) { S.curC = id; S.drawer = true; renderDrawer(); markRows(); if (S.tab === 'plot') plotDraw(); }
+function closeDrawer(silent) {
+  var had = S.drawer; S.drawer = false; S.curC = null; var d = $('drawer'); if (d) { d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); d.innerHTML = ''; }
+  if (!silent && had) { markRows(); if (S.tab === 'plot') plotDraw(); }
+}
+function stripSvg(es, m, col, P) {
+  var W = 380, H = 46, vals = [], inc = [];
+  es.forEach(function (e) { var v = RB.num(e.v[m.id]); if (v != null) { vals.push(v); inc.push({ v: v, x: !!(e.ex || e.exSrc), code: e.code }); } }); if (!vals.length) return '';
+  var log = m.kind === 'potency' && vals.every(function (v) { return v > 0; }), all = vals.slice(); if (m.goal) all.push(m.goal.v);
+  var ax = mkAxis(all, log, 14, W - 14), s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" font-family="IBM Plex Sans,Arial,sans-serif" role="img" aria-label="' + esc(m.label) + ' replicates">';
+  var lastx = -1e9; ax.ticks(4).forEach(function (t) { var x = ax.px(t.v); if (x < 8 || x > W - 8) return; s += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="6" y2="30" stroke="' + P.grid + '"/>'; if (t.major && x - lastx > 44) { s += '<text x="' + x.toFixed(1) + '" y="43" text-anchor="middle" font-size="9.5" fill="' + P.t3 + '">' + tickFmt(t.v) + '</text>'; lastx = x; } });
+  if (m.goal) { var gx = ax.px(m.goal.v); s += '<line x1="' + gx.toFixed(1) + '" x2="' + gx.toFixed(1) + '" y1="4" y2="32" stroke="' + P.good + '" stroke-dasharray="4 3"/>'; }
+  var use = inc.filter(function (o) { return !o.x; }).map(function (o) { return o.v; });
+  if (use.length) { var mean = use.reduce(function (a, b) { return a + b; }, 0) / use.length, sd = null; if (use.length > 1) { var ss = use.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0); sd = Math.sqrt(ss / (S.M && page() && page().stats.sd === 'sample' ? use.length - 1 : use.length)); }
+    if (sd != null) { var a = mean - sd, xa = (!log || a > 0) ? ax.px(a) : 14; s += '<line x1="' + xa.toFixed(1) + '" x2="' + ax.px(mean + sd).toFixed(1) + '" y1="18" y2="18" stroke="' + col + '" stroke-width="2" stroke-opacity=".45"/>'; }
+    s += '<line x1="' + ax.px(mean).toFixed(1) + '" x2="' + ax.px(mean).toFixed(1) + '" y1="9" y2="27" stroke="' + col + '" stroke-width="2.5"/>'; }
+  inc.forEach(function (o, i) { s += '<circle cx="' + ax.px(o.v).toFixed(1) + '" cy="' + (18 + ((i % 3) - 1) * 4.5) + '" r="3.4" fill="' + (o.x ? 'none' : col) + '" fill-opacity=".85" stroke="' + col + '" stroke-width="1.3"><title>' + esc((o.code || 'replicate') + ' · ' + fv(o.v) + (o.x ? ' (left out)' : '')) + '</title></circle>'; });
+  return s + '</svg>';
+}
+function renderDrawer() {
+  var d = $('drawer'), p = page(), c = p && S.drawer && S.curC ? RB.compoundOf(p, S.curC) : null;
+  if (!d) return; if (!c) { if (S.drawer) { S.drawer = false; S.curC = null; } d.classList.remove('open'); d.setAttribute('aria-hidden', 'true'); d.innerHTML = ''; return; }
+  var keep = d.querySelector('.dr-bd') ? d.querySelector('.dr-bd').scrollTop : 0, M = S.M || model(p), row = M.rows.filter(function (r) { return r.c.id === c.id; })[0], idx = RB.indexOf(p), P = plotPal(false);
+  var h = '<div class="dr-hd"><h3 title="' + esc(c.name) + '">' + esc(c.alias || c.name) + '</h3><button class="iconbtn" data-act="drclose" aria-label="Close" title="Close (Esc)">×</button></div><div class="dr-bd">';
+  p.groups.forEach(function (g, gi) {
+    var cl = row && row.cells[gi], es = RB.cell(p, c.id, g.id, idx); if (p.groups.length > 1 && !es.length) return;
+    h += '<section class="dr-sec" style="--gc:' + gcol(gi) + '"><h4>' + (p.groups.length > 1 || g.name ? '<i></i>' : '') + esc(gname(p, gi)) + '<span class="note" style="margin-left:auto;font-weight:400">' + (cl ? cl.used + (cl.reps > cl.used ? ' of ' + cl.reps : '') : 0) + ' replicates</span></h4>';
+    if (cl) { h += '<div class="kv">'; cl.ms.forEach(function (x) { var dc = RB.decOf(x.m, x.st), ok = RB.meets(x.m, x.st.mean); h += '<div><span>' + esc(x.m.label + (x.m.unit ? ' (' + x.m.unit + ')' : '')) + '</span><b' + (ok ? ' class="ok"' : '') + '>' + (x.st.mean != null ? RB.fix(x.st.mean, dc) + (x.st.sd != null ? ' <small>± ' + RB.fix(x.st.sd, dc) + '</small>' : '') : (x.q ? esc(x.q) : '–')) + '</b></div>'; if (x.p) h += '<div><span>p' + esc(x.m.label) + '</span><b>' + RB.fix(x.p.fromMean, 2) + (x.p.sdFrom != null ? ' <small>± ' + RB.fix(x.p.sdFrom, 2) + '</small>' : '') + '</b></div>'; }); h += '</div>'; }
+    p.measures.forEach(function (m) { var sv = stripSvg(es, m, P.cols[gi % 6], P); if (sv) h += '<div style="margin-top:8px"><div class="xl">' + esc(m.label) + '</div>' + sv + '</div>'; });
+    if (es.length) { h += '<table class="reps"><thead><tr><th>Assay</th>' + p.measures.map(function (m) { return '<th>' + esc(m.label) + '</th>'; }).join('') + '</tr></thead><tbody>';
+      es.forEach(function (e) { var x = e.ex || e.exSrc; h += '<tr' + (x ? ' class="x"' : '') + '><td>' + (e.src ? '<button class="lnk" data-act="openexp" data-id="' + esc(e.expId || '') + '">' + esc(e.code || 'analysis') + ' ↗</button>' : esc(e.code || '–')) + '</td>' + p.measures.map(function (m) { return '<td>' + esc(fv(e.v[m.id])) + '</td>'; }).join('') + '</tr>'; }); h += '</tbody></table>'; }
+    var list = []; es.forEach(function (e) { if (!e.src) return; var r = RB.rowOf(S.sets, e.src); if (r && r.row && r.row.curve && r.row.curve.x && r.row.curve.x.length) list.push({ code: e.code || 'analysis', curve: r.row.curve, ex: e.ex || e.exSrc }); });
+    if (list.length) { list.forEach(function (o, i) { o.col = catColor(i, P); }); h += '<div style="margin-top:10px">' + legendHtml(list.map(function (o) { return [o.code + (o.ex ? ' (left out)' : ''), o.col]; })) + curveSvg(list, P, list[0].curve.yl) + '</div>'; }
+    h += '<div style="margin-top:8px"><button class="btn sm" data-act="addrep" data-c="' + c.id + '" data-g="' + g.id + '">+ Replicate</button></div></section>';
   });
-  s += '<line x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (T + PH) + '" stroke="' + P.t3 + '"/><line x1="' + L + '" x2="' + (W - R) + '" y1="' + (T + PH) + '" y2="' + (T + PH) + '" stroke="' + P.t3 + '"/></svg>'; return s;
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="drshow">Show in Results</button><button class="btn sm dng" data-act="drdel" data-id="' + c.id + '">Delete compound…</button></div></div>';
+  d.innerHTML = h; d.classList.add('open'); d.setAttribute('aria-hidden', 'false'); var bd = d.querySelector('.dr-bd'); if (bd) bd.scrollTop = keep;
 }
 function legendHtml(items) { return '<div class="legend">' + items.map(function (x) { return '<span><i style="background:' + x[1] + '"></i>' + esc(x[0]) + '</span>'; }).join('') + '</div>'; }
 function curveSvg(list, P, ylab) {
   // list: [{code, col, curve}] — x is log10 of the molar dose; drawn in nM so the axis reads like the assay
   var xs = [], ys = []; list.forEach(function (o) { var c = o.curve; c.x.forEach(function (x) { xs.push(x + 9); }); c.y.forEach(function (y) { ys.push(y); }); (c.ex || []).forEach(function (q) { xs.push(q[0] + 9); ys.push(q[1]); }); if (c.p && c.p.length === 4) ys.push(c.p[0], c.p[3]); });
-  if (!xs.length) return null; var x0 = Math.floor(Math.min.apply(null, xs)), x1 = Math.ceil(Math.max.apply(null, xs)), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad;
-  var W = 440, H = 300, L = 52, R = 12, T = 12, B = 40, X = function (x) { return L + (x - x0) / (x1 - x0 || 1) * (W - L - R); }, Y = function (y) { return T + (1 - (y - y0) / (y1 - y0)) * (H - T - B); };
-  var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="IBM Plex Sans,Arial,sans-serif"><rect width="' + W + '" height="' + H + '" fill="' + P.bg + '"/>';
-  niceTicks(y0, y1, 5).forEach(function (t) { s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" stroke="' + P.grid + '" stroke-width=".6"/><text x="' + (L - 6) + '" y="' + (Y(t) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="' + P.t2 + '">' + +t.toPrecision(3) + '</text>'; });
+  if (!xs.length) return ''; var x0 = Math.floor(Math.min.apply(null, xs)), x1 = Math.ceil(Math.max.apply(null, xs)), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad;
+  var W = 440, H = 280, L = 48, R = 12, T = 10, B = 38, X = function (x) { return L + (x - x0) / (x1 - x0 || 1) * (W - L - R); }, Y = function (y) { return T + (1 - (y - y0) / (y1 - y0)) * (H - T - B); };
+  var s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" font-family="IBM Plex Sans,Arial,sans-serif" role="img" aria-label="Dose-response curves">';
+  niceTicks(y0, y1, 5).forEach(function (t) { s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '" stroke="' + P.grid + '"/><text x="' + (L - 6) + '" y="' + (Y(t) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="' + P.t2 + '">' + +t.toPrecision(3) + '</text>'; });
   for (var k = x0; k <= x1; k++) s += '<line x1="' + X(k).toFixed(1) + '" x2="' + X(k).toFixed(1) + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '" stroke="' + P.t3 + '"/><text x="' + X(k).toFixed(1) + '" y="' + (H - B + 16) + '" text-anchor="middle" font-size="10" fill="' + P.t2 + '">' + (k >= 0 && k <= 4 ? Math.pow(10, k) : '10^' + k) + '</text>';
-  s += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="11" fill="' + P.t2 + '">[compound] (nM)</text><text transform="translate(12 ' + ((T + H - B) / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="' + P.t2 + '">' + esc(ylab || 'response') + '</text>';
+  s += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 5) + '" text-anchor="middle" font-size="11" fill="' + P.t2 + '">[compound] (nM)</text><text transform="translate(11 ' + ((T + H - B) / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="' + P.t2 + '">' + esc(ylab || 'response') + '</text>';
   list.forEach(function (o) { var c = o.curve, col = o.col;
     if (c.p && c.p.length === 4) { var b = c.p[0], le = c.p[1], hl = c.p[2], tp = c.p[3], d = ''; for (var i = 0; i <= 80; i++) { var x = x0 + (x1 - x0) * i / 80, y = b + (tp - b) / (1 + Math.pow(10, (le + 9 - x) * hl)); d += (i ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(y).toFixed(1); } s += '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="1.6"/>'; }
     c.x.forEach(function (x, i) { s += '<circle cx="' + X(x + 9).toFixed(1) + '" cy="' + Y(c.y[i]).toFixed(1) + '" r="2.6" fill="' + col + '" fill-opacity=".8"/>'; });
     (c.ex || []).forEach(function (q) { var cx = X(q[0] + 9), cy = Y(q[1]); s += '<path d="M' + (cx - 3) + ' ' + (cy - 3) + 'l6 6m0-6l-6 6" stroke="' + col + '" stroke-width="1.2"/>'; }); });
   return s + '<line x1="' + L + '" x2="' + L + '" y1="' + T + '" y2="' + (H - B) + '" stroke="' + P.t3 + '"/><line x1="' + L + '" x2="' + (W - R) + '" y1="' + (H - B) + '" y2="' + (H - B) + '" stroke="' + P.t3 + '"/></svg>';
 }
-function plotCards(p, P) {
-  var out = [];
-  if (S.plot.kind === 'pot') {
-    var lg = p.groups.length > 1 ? legendHtml(p.groups.map(function (g, i) { return [g.name || 'Group', P.series[i % P.series.length]]; })) : '';
-    p.measures.forEach(function (m) { var s = dotSvg(p, m, P); out.push({ title: m.label + (m.unit ? ' (' + m.unit + ')' : ''), legend: lg, svg: s, empty: 'No numeric ' + m.label + ' values yet.' }); });
-  } else {
-    var c = RB.compoundOf(p, S.plot.cid); if (!c) return [{ title: 'Curves', svg: null, empty: 'Values that follow an analysis from Echo, Lumina or Beacon bring their curves; typed or imported values have none.' }];
-    p.groups.forEach(function (g) { var list = []; RB.cell(p, c.id, g.id).forEach(function (e) { if (!e.src) return; var r = RB.rowOf(S.sets, e.src); if (r && r.row && r.row.curve && r.row.curve.x && r.row.curve.x.length) list.push({ code: e.code || 'analysis', curve: r.row.curve, ex: e.ex || e.exSrc }); });
-      list.forEach(function (o, i) { o.col = P.series[i % P.series.length]; });
-      out.push({ title: c.name + (p.groups.length > 1 ? ' · ' + (g.name || 'Group') : ''), legend: legendHtml(list.map(function (o) { return [o.code + (o.ex ? ' (left out)' : ''), o.col]; })), svg: list.length ? curveSvg(list, P, list[0].curve.yl) : null, empty: 'No curves for ' + c.name + (g.name ? ' in ' + g.name : '') + ' — its values were typed or came from a file.' }); });
-  }
-  return out;
+
+/* ───────── Setup: what the assay is, what is measured, what counts as a good value ───────── */
+function setupHtml(p) {
+  var T = RB.TYPES, h = '<div class="setup">';
+  h += '<div class="card sec"><h3>Assay</h3><p>The kind of assay decides the measures a new page starts with.</p><div class="types">';
+  Object.keys(T).forEach(function (k) { h += '<button class="type" data-act="type" data-k="' + k + '" aria-pressed="' + (p.type === k) + '"><b>' + esc(T[k].label) + '</b><span>' + esc(T[k].hint) + '</span></button>'; });
+  h += '</div><div class="fld2"><label for="sf-title">Title</label><input class="inp" id="sf-title" data-sf="title" value="' + esc(p.title) + '"></div></div>';
+  h += '<div class="card sec"><h3>Conditions</h3><p>Cell line, incubation time, readout… shown under the title and written to the top of the workbook.</p>';
+  p.conditions.forEach(function (c, i) { h += '<div class="rowline"><input class="inp sm" style="width:170px" data-sf="ck" data-i="' + i + '" value="' + esc(c.k) + '" placeholder="e.g. Cell line" aria-label="Condition name"><input class="inp sm" data-sf="cv" data-i="' + i + '" value="' + esc(c.v) + '" placeholder="e.g. HEK293 WT" aria-label="Condition value"><button class="iconbtn" data-act="delcond" data-i="' + i + '" aria-label="Remove">×</button></div>'; });
+  h += '<button class="btn sm" data-act="addcond">+ Condition</button><div class="note" style="margin-top:8px">' + ['Cell line', 'Incubation time', 'Readout', 'Compound treatment', 'Biosensor'].map(function (x) { return '<button class="lnk" data-act="addcond" data-k="' + x + '">' + x + '</button>'; }).join(' ') + '</div></div>';
+  h += '<div class="card sec"><h3>' + esc(T[p.type].group) + 's</h3><p>One group per ' + esc(T[p.type].group.toLowerCase()) + ' (or cell line and time): each has its own replicates for every compound and its own columns.</p>';
+  p.groups.forEach(function (g) { var n = p.entries.filter(function (e) { return e.g === g.id; }).length; h += '<div class="rowline"><input class="inp sm" style="width:260px" data-sf="gn" data-id="' + g.id + '" value="' + esc(g.name) + '" placeholder="Name" aria-label="Group name"><span class="note">' + plural(n, 'row') + '</span>' + (p.groups.length > 1 ? '<button class="iconbtn" data-act="delgroup" data-id="' + g.id + '" aria-label="Remove group">×</button>' : '') + '</div>'; });
+  h += '<button class="btn sm" data-act="addgroup">+ ' + esc(T[p.type].group) + '</button></div>';
+  h += '<div class="card sec wide"><h3>Measures</h3><p>What each assay gives. “Goal” is the value a compound has to reach: it colours the tables and plots green. “Follows” is the field of an analysis a measure reads when it comes from Echo, Lumina, Beacon or Tempo.</p><div style="overflow:auto"><table class="rk"><thead><tr><th>Name</th><th>Unit</th><th>Kind</th><th>Decimals</th><th>Goal</th><th>Follows</th><th></th></tr></thead><tbody>';
+  S.gd = S.gd || {};
+  p.measures.forEach(function (m) { var op = m.goal ? m.goal.op : (S.gd[m.id] || '');
+    h += '<tr><td><input class="inp sm" style="width:130px" data-sf="ml" data-id="' + m.id + '" value="' + esc(m.label) + '" aria-label="Measure name"></td><td><input class="inp sm" style="width:70px" data-sf="mu" data-id="' + m.id + '" value="' + esc(m.unit) + '" aria-label="Unit"></td>' +
+      '<td><select class="inp sm" data-sf="mk" data-id="' + m.id + '" aria-label="Kind">' + [['potency', 'Potency (gets pX50)'], ['effect', 'Effect (%)'], ['ratio', 'Fold change'], ['plain', 'Plain number']].map(function (o) { return '<option value="' + o[0] + '"' + (m.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
+      '<td><select class="inp sm" data-sf="md" data-id="' + m.id + '" aria-label="Decimals">' + ['auto', 0, 1, 2, 3].map(function (o) { return '<option value="' + o + '"' + (String(m.dec) === String(o) ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></td>' +
+      '<td style="white-space:nowrap"><select class="inp sm" style="width:64px" data-sf="mgo" data-id="' + m.id + '" aria-label="Goal kind"><option value="">none</option><option value="&lt;"' + (op === '<' ? ' selected' : '') + '>≤</option><option value="&gt;"' + (op === '>' ? ' selected' : '') + '>≥</option></select> <input class="inp sm" style="width:80px" data-sf="mgv" data-id="' + m.id + '" value="' + (m.goal ? esc(fv(m.goal.v)) : '') + '" placeholder="value" inputmode="decimal" aria-label="Goal value"' + (op ? '' : ' disabled') + '></td>' +
+      '<td><select class="inp sm" data-sf="ms" data-id="' + m.id + '" aria-label="Follows">' + [['', 'nothing (typed)'], ['potency', 'potency (EC50, DC50, IC50)'], ['effect', 'effect (Dmax, span, window)'], ['ki', 'Ki'], ['hill', 'Hill slope'], ['r2', 'R²']].map(function (o) { return '<option value="' + o[0] + '"' + ((m.src || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td>' +
+      '<td>' + (p.measures.length > 1 ? '<button class="iconbtn" data-act="delmeasure" data-id="' + m.id + '" aria-label="Remove measure">×</button>' : '') + '</td></tr>'; });
+  h += '</tbody></table></div><div style="margin-top:8px"><button class="btn sm" data-act="addmeasure">+ Measure</button></div></div>';
+  h += '<div class="card sec"><h3>Statistics</h3><p>How the spread of the replicates is counted.</p><div class="seg"><button data-act="sdmode" data-k="pop" aria-pressed="' + (p.stats.sd !== 'sample') + '">Population SD (n)</button><button data-act="sdmode" data-k="sample" aria-pressed="' + (p.stats.sd === 'sample') + '">Sample SD (n−1)</button></div><p class="note" style="margin:8px 0 0">The workbook writes STDEVP or STDEV to match.</p></div>';
+  h += '<div class="card sec"><h3>Follow analyses</h3><p>Analyses sent to Labbook that match are offered to this page, never added without you. Values already on the page stay in step with their analysis.</p><div class="fld2"><label for="sf-prefix">Assay codes starting with</label><input class="inp" style="max-width:320px" id="sf-prefix" data-sf="prefix" value="' + esc(p.follow.prefix) + '" placeholder="e.g. HB, CTG"></div>' +
+    '<div class="lbl" style="margin-bottom:6px">Or analyses made as</div><div style="display:flex;gap:6px;flex-wrap:wrap">' + assayKinds().map(function (k) { return '<button class="chip' + (p.follow.assays.indexOf(k) >= 0 ? ' on' : '') + '" data-act="fkind" data-k="' + esc(k) + '" aria-pressed="' + (p.follow.assays.indexOf(k) >= 0) + '">' + esc(k) + '</button>'; }).join('') + (assayKinds().length ? '' : '<span class="note">none in Labbook yet</span>') + '</div></div>';
+  h += '<div class="card sec"><h3>Page</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="dup">Duplicate page</button><button class="btn dng" data-act="delpage">Delete page…</button></div></div>';
+  return h + '</div>';
 }
-function drawPlots(p) {
-  var box = $('plotbox'); if (!box) return; var P = pal(false); S.plotCards = plotCards(p, P); box.innerHTML = '';
-  S.plotCards.forEach(function (c, i) { var d = el('div', 'card plot'); d.innerHTML = '<h4>' + esc(c.title) + '</h4>' + (c.legend || '') + (c.svg ? '<div style="overflow:auto">' + c.svg + '</div><div style="margin-top:8px;display:flex;gap:6px"><button class="btn sm" data-act="plotsvg" data-i="' + i + '">SVG</button><button class="btn sm" data-act="plotpng" data-i="' + i + '">PNG</button></div>' : '<p class="note">' + esc(c.empty) + '</p>'); box.appendChild(d); });
-}
-function plotPng(svg, name) {
-  var img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), m = /viewBox="0 0 (\d+) (\d+)"/.exec(svg), w = +m[1], h = +m[2];
-  img.onload = function () { var c = el('canvas'); c.width = w * 2; c.height = h * 2; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { download(name, b, 'image/png'); }); };
-  img.src = url;
+function assayKinds() { var o = {}; S.sets.sets.forEach(function (it) { if (it.set.assay) o[it.set.assay] = 1; }); return Object.keys(o).sort(); }
+function setupChange(t) {
+  var f = t.getAttribute('data-sf'), id = t.getAttribute('data-id'), i = +t.getAttribute('data-i'), v = t.value, goal;
+  if (f === 'mgo' || f === 'mgv') { var tr = t.closest('tr'), op = tr.querySelector('[data-sf=mgo]').value, n = parseFloat(String(tr.querySelector('[data-sf=mgv]').value).replace(',', '.')); S.gd = S.gd || {}; S.gd[id] = op; goal = op && isFinite(n) ? { op: op, v: n } : null; if (f === 'mgo' && op && !isFinite(n)) { render(); S.focusKey = null; var nx = document.querySelector('[data-sf=mgv][data-id="' + id + '"]'); if (nx) nx.focus(); return; } }
+  mut('Setup', function (p) {
+    if (f === 'title') p.title = v; else if (f === 'ck') p.conditions[i].k = v; else if (f === 'cv') p.conditions[i].v = v; else if (f === 'prefix') p.follow.prefix = v;
+    else if (f === 'gn') p.groups.filter(function (g) { return g.id === id; })[0].name = v;
+    else { var m = p.measures.filter(function (x) { return x.id === id; })[0]; if (!m) return;
+      if (f === 'ml') m.label = v; else if (f === 'mu') { m.unit = v; if (RB.unitF(v) && m.kind === 'plain') m.kind = 'potency'; } else if (f === 'mk') m.kind = v; else if (f === 'md') m.dec = v === 'auto' ? 'auto' : +v; else if (f === 'ms') m.src = v || null;
+      else if (f === 'mgo' || f === 'mgv') { if (goal) m.goal = goal; else delete m.goal; } }
+  });
 }
 
 /* ───────── new page ───────── */
@@ -1222,7 +1824,7 @@ function importFile(file, mode) {
   readFileSheets(file).then(function (sheets) {
     var q = RB.fromWorkbook(sheets); if (!q) { toast('No RAW Data layout found: a header row with "Compound" over "Assay" and the measures.'); return; }
     var cur = page(); if (!q.title) q.title = file.name.replace(/\.[^.]+$/, '');
-    if (mode === 'new' || !cur) { q.id = RB.uid('rp'); S.pages.push(q); S.cur = q.id; S.tab = 'summary'; S.grp = null; touch(q); render(); toast('Read ' + plural(q.compounds.length, 'compound') + ' and ' + plural(q.entries.length, 'replicate') + ' from ' + file.name + '.'); return; }
+    if (mode === 'new' || !cur) { q.id = RB.uid('rp'); S.pages.push(q); S.cur = q.id; S.tab = 'results'; S.grp = null; touch(q); render(); toast('Read ' + plural(q.compounds.length, 'compound') + ' and ' + plural(q.entries.length, 'replicate') + ' from ' + file.name + '.'); return; }
     mergeDlg(cur, q, file.name);
   }).catch(function (e) { toast(String(e.message || e)); });
 }
@@ -1237,19 +1839,6 @@ function mergeDlg(cur, q, name) {
     if (!res.added && !res.changed.length) return;
     mut('Update from file', function (p) { var r2 = RB.mergeInto(p, q), keep = []; r2.changed.forEach(function (c, i) { if (pick[i] !== false) keep.push(c); }); RB.applyChanges(p, keep); }); toast('Added ' + plural(res.added, 'replicate') + ', replaced ' + plural(res.changed.filter(function (c, i) { return pick[i] !== false; }).length, 'value') + '.'); } }] });
 }
-/* ───────── exports ───────── */
-function exportXlsx(p, template) {
-  try { var wb = RB.workbook(p, template ? { template: true, spareCompounds: 8, spare: 3 } : { spare: 1 }); download(fname(p, template ? '_template.xlsx' : '.xlsx'), RB.xlsx(wb), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); toast(template ? 'Template downloaded: type the values in RAW Data and the sheets calculate.' : 'Workbook downloaded with live formulas.'); }
-  catch (e) { toast('Could not write the workbook: ' + e.message); }
-}
-function copyTable(p) { var t = RB.toTSV(RB.tableAoa(p, { share: !!(S.tshare && p.table.share.length) })); (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('Table copied. Paste it into Excel, Word or PowerPoint.'); }, function () { var ta = el('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Table copied.'); } catch (e) { toast('Copy failed.'); } ta.remove(); }); }
-function printReport(p) {
-  var share = !!(S.tshare && p.table.share.length), aoa = RB.tableAoa(p, { share: share }), P = pal(true), h = '<h1>' + esc(p.title || 'Results') + '</h1><div class="pc">' + esc(p.conditions.map(function (c) { return (c.k ? c.k + ': ' : '') + c.v; }).join('\n')) + '</div>';
-  h += '<table><thead><tr><th>Compound</th>' + aoa[1].slice(1).map(function (x, i) { var g = p.groups[Math.floor(i / (aoa[1].length - 1) * p.groups.length)]; return '<th>' + esc((g && g.name ? g.name + ' ' : '') + x) + '</th>'; }).join('') + '</tr></thead><tbody>' + aoa.slice(2).map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
-  var cards = (function () { var keep = S.plot.kind; S.plot.kind = 'pot'; var c = plotCards(p, P); S.plot.kind = keep; return c; })(); cards.forEach(function (c) { if (c.svg) h += '<div>' + (c.legend ? c.legend.replace(/class="legend"/, 'style="font-size:8pt"') : '') + c.svg + '</div>'; });
-  h += '<div class="pc">Mean ± SD of the replicates in use (' + (p.stats.sd === 'sample' ? 'sample SD, n−1' : 'population SD, n') + '). ' + fdate() + '</div>';
-  $('print-root').innerHTML = h; setTimeout(function () { window.print(); }, 50);
-}
 /* ───────── deleted pages ───────── */
 function deletedDlg() {
   var body = el('div'); function draw() { var L = S.pages.filter(function (p) { return p.deleted; }); body.innerHTML = L.length ? L.map(function (p) { return '<div class="setrow"><span class="mid"><b>' + esc(p.title || 'Untitled') + '</b><span>deleted ' + fdate(p.deleted) + ' · ' + plural(p.compounds.length, 'compound') + '</span></span><button class="btn sm" data-r="' + p.id + '">Restore</button></div>'; }).join('') : '<p class="note">Nothing deleted. Pages stay here for 30 days.</p>'; }
@@ -1257,11 +1846,50 @@ function deletedDlg() {
   dlg({ title: 'Deleted pages', body: body });
 }
 
+/* ───────── exports ───────── */
+function exportXlsx(p, template) {
+  try { var wb = RB.workbook(p, template ? { template: true, spareCompounds: 8, spare: 3 } : { spare: 1 }); download(fname(p, template ? '_template.xlsx' : '.xlsx'), RB.xlsx(wb), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); toast(template ? 'Template downloaded: type the values in RAW Data and the sheets calculate.' : 'Workbook downloaded with live formulas.'); }
+  catch (e) { toast('Could not write the workbook: ' + e.message); }
+}
+function toClipboard(t, msg) { (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast(msg); }, function () { var ta = el('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg); } catch (e) { toast('Copy failed.'); } ta.remove(); }); }
+function copyTable(p) { toClipboard(RB.toTSV(RB.tableAoa(p, { share: !!(S.tshare && p.table.share.length) })), 'Table copied. Paste it into Excel, Word or PowerPoint.'); }
+function plotExport(p, how) {
+  if (!S.M) return; var nm = plotName(p);
+  if (how === 'svg') { download(nm + '.svg', plotExportSvg(p, S.M, 'w'), 'image/svg+xml'); return; }
+  plotPng(plotExportSvg(p, S.M, how), nm + (how === 't' ? '_transparent' : how === 'b' ? '_dark' : '') + '.png', how);
+}
+function printReport(p) {
+  var M = S.M || model(p), share = !!(S.tshare && p.table.share.length), aoa = RB.tableAoa(p, { share: share }), P = plotPal(true, 'w'), keep = S.plot;
+  var h = '<h1>' + esc(p.title || 'Results') + '</h1><div class="pc">' + esc(p.conditions.map(function (c) { return (c.k ? c.k + ': ' : '') + c.v; }).join('\n')) + '</div>';
+  h += '<table><thead><tr><th>Compound</th>' + aoa[1].slice(1).map(function (x, i) { var per = (aoa[1].length - 1) / p.groups.length, g = p.groups[Math.floor(i / per)]; return '<th>' + esc((g && g.name ? g.name + ' ' : '') + x) + '</th>'; }).join('') + '</tr></thead><tbody>' + aoa.slice(2).map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  try {
+    if (scatterOk(M) && keep && keep.kind === 'scatter') h += '<div>' + scatterSvg(p, M, 900, 600, P, { print: true }).svg + '</div>';
+    p.measures.forEach(function (m, i) { S.plot = Object.assign({}, keep, { kind: 'ranked', rk: { mi: i, sort: 'best', top: 60, reps: true, log: m.kind === 'potency' } }); var r = rankedSvg(p, M, 720, P, { print: true }); if (r.geo.items.length) h += '<div>' + r.svg + '</div>'; });
+  } finally { S.plot = keep; }
+  h += '<div class="pc">Mean ± SD of the replicates in use (' + (p.stats.sd === 'sample' ? 'sample SD, n−1' : 'population SD, n') + '). ' + fdate() + '</div>';
+  $('print-root').innerHTML = h; setTimeout(function () { window.print(); }, 50);
+}
+
+
 /* ───────── events ───────── */
-function selfOk(msg) { return msg; }
+function delCompound(id) {
+  var p = page(), c = p && RB.compoundOf(p, id); if (!c) return;
+  confirmDlg('Delete ' + c.name + '?', 'Its ' + plural(p.entries.filter(function (e) { return e.c === id; }).length, 'value row') + ' go with it. Undo brings them back.', 'Delete', true).then(function (ok) {
+    if (!ok) return; if (S.curC === id) closeDrawer(true); S.sel.delete(id);
+    mut('Delete compound', function (q) { q.compounds = q.compounds.filter(function (x) { return x.id !== id; }); q.entries = q.entries.filter(function (e) { return e.c !== id; }); q.table.share = q.table.share.filter(function (x) { return x !== id; }); });
+  });
+}
+function plotSet(k, v) {
+  var pl = S.plot, F = S.M ? S.M.F : {};
+  if (k === 'x' || k === 'y') { pl[k] = v; pl[k + 'log'] = !!(F[v] && F[v].log); var pin = (F[pl.x] && F[pl.x].gi != null) || (F[pl.y] && F[pl.y].gi != null); if (pin && pl.color === 'group') pl.color = ''; render(); }
+  else if (k === 'color' || k === 'size') { pl[k] = v; render(); }
+  else if (k === 'rkm') { pl.rk.mi = +v; var m = page().measures[+v]; pl.rk.log = !!m && m.kind === 'potency'; render(); }
+  else if (k === 'rks') { pl.rk.sort = v; render(); } else if (k === 'rkt') { pl.rk.top = +v; render(); }
+}
+function setSide(on) { $('app').dataset.side = on ? '1' : '0'; try { localStorage.setItem('results_side', on ? '1' : '0'); } catch (e) {} if (S.tab === 'plot') setTimeout(plotDraw, 230); }
 document.addEventListener('click', function (ev) {
   var t = ev.target.closest('[data-act]'); if (!t) return; var a = t.dataset.act, p = page(), id = t.dataset.id;
-  if (a === 'open') { S.cur = id; S.grp = null; S.vq = ''; render(); }
+  if (a === 'open') { S.cur = id; S.grp = null; S.vq = ''; S.viewId = null; if (innerWidth <= 900) $('app').dataset.side = '0'; render(); }
   else if (a === 'new') newPageDlg();
   else if (a === 'newfile') { S.importMode = 'new'; $('filein').click(); }
   else if (a === 'tab') { S.tab = t.dataset.t; render(); }
@@ -1270,43 +1898,65 @@ document.addEventListener('click', function (ev) {
   else if (a === 'fromsets') fromSetsDlg(false);
   else if (a === 'suggest') fromSetsDlg(true);
   else if (a === 'paste') pasteDlg();
+  else if (a === 'side') setSide($('app').dataset.side !== '1');
   else if (a === 'addmenu') openMenu(t, [{ label: 'From your analyses…', sub: 'Echo, Lumina, Beacon, Tempo results filed in Labbook', fn: function () { fromSetsDlg(false); } }, { label: 'Paste values…', sub: 'compound, assay, values — from a sheet', fn: pasteDlg }, { label: 'Excel file…', sub: 'your RAW Data layout: adds and updates', fn: function () { S.importMode = 'merge'; $('filein').click(); } }, '-', { label: 'A compound', fn: function () { addCompoundDlg(); } }]);
-  else if (a === 'exportmenu') openMenu(t, [{ label: 'Excel workbook', sub: 'RAW Data · Summary · Final table, with live formulas', fn: function () { exportXlsx(page(), false); } }, { label: 'Blank template', sub: 'same layout, empty, formulas ready to fill in', fn: function () { exportXlsx(page(), true); } }, '-', { label: 'Copy the table', sub: 'to paste in Excel, Word, PowerPoint', fn: function () { copyTable(page()); } }, { label: 'Print / PDF report', sub: 'title, conditions, table, plots', fn: function () { printReport(page()); } }]);
+  else if (a === 'exportmenu') openMenu(t, [{ label: 'Excel workbook', sub: 'RAW Data · Summary · Final table, with live formulas', fn: function () { exportXlsx(page(), false); } }, { label: 'Blank template', sub: 'same layout, empty, formulas ready to fill in', fn: function () { exportXlsx(page(), true); } }, '-', { label: 'Copy the paper table', sub: 'to paste in Excel, Word, PowerPoint', fn: function () { copyTable(page()); } }, { label: 'Plot as image', sub: 'PNG, white background', fn: function () { plotExport(page(), 'w'); } }, { label: 'Print / PDF report', sub: 'title, conditions, table, plots', fn: function () { printReport(page()); } }]);
   else if (a === 'moremenu') openMenu(t, [{ label: 'Undo', sub: S.undo.length ? S.undo[S.undo.length - 1].label : '', off: !S.undo.length, fn: undo }, { label: 'Redo', off: !S.redo.length, fn: redo }, '-', { label: 'Duplicate page', fn: dupPage }, { label: 'Delete page…', fn: delPage }]);
   else if (a === 'addcompound') addCompoundDlg();
-  else if (a === 'cmenu') { var c = RB.compoundOf(p, id); openMenu(t, [{ label: 'Add a replicate', fn: function () { mut('Add replicate', function (q) { RB.addEntry(q, id, S.grp !== '*' ? S.grp : q.groups[0].id, ''); }); } }, '-', { label: 'Delete ' + c.name + '…', fn: function () { confirmDlg('Delete ' + c.name + '?', 'Its ' + plural(p.entries.filter(function (e) { return e.c === id; }).length, 'value row') + ' go with it. Undo brings them back.', 'Delete', true).then(function (ok) { if (ok) mut('Delete compound', function (q) { q.compounds = q.compounds.filter(function (x) { return x.id !== id; }); q.entries = q.entries.filter(function (e) { return e.c !== id; }); q.table.share = q.table.share.filter(function (x) { return x !== id; }); }); }); } }]); }
+  else if (a === 'cmenu') { var c = RB.compoundOf(p, id); openMenu(t, [{ label: 'Open the compound', fn: function () { openDrawer(id); } }, { label: 'Add a replicate', fn: function () { mut('Add replicate', function (q) { RB.addEntry(q, id, S.grp !== '*' && S.grp ? S.grp : q.groups[0].id, ''); }); } }, '-', { label: 'Delete ' + c.name + '…', fn: function () { delCompound(id); } }]); }
   else if (a === 'addrep') mut('Add replicate', function (q) { RB.addEntry(q, t.dataset.c, t.dataset.g, ''); });
   else if (a === 'delentry') mut('Delete row', function (q) { q.entries = q.entries.filter(function (e) { return e.id !== id; }); });
   else if (a === 'refollow') mut('Follow the analysis', function (q) { var e = entryOf(q, id); e.ov = {}; RB.refresh(q, S.sets); });
   else if (a === 'openexp') openExp(id);
   else if (a === 'col') { S.cols[t.dataset.k] = !S.cols[t.dataset.k]; render(); }
-  else if (a === 'sort') { S.sort = t.dataset.k; render(); }
+  else if (a === 'sort') { var k = t.dataset.k; if (S.sort.k !== k) S.sort = { k: k, dir: 1 }; else if (S.sort.dir === 1) S.sort = { k: k, dir: -1 }; else S.sort = { k: '', dir: 1 }; render(); }
+  else if (a === 'view') { S.view = t.dataset.k; render(); }
+  else if (a === 'row') { if (ev.shiftKey) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); t.classList.toggle('sel'); } else openDrawer(id); }
+  else if (a === 'vmore') { S.vshown += 60; render(); }
+  else if (a === 'rmore') { S.rshown += 120; render(); }
+  else if (a === 'hideno') { S.F.hideNo = !S.F.hideNo; render(); }
+  else if (a === 'fgoal') { S.F.goal = !S.F.goal; render(); }
+  else if (a === 'franges') rangesPop(t);
+  else if (a === 'frdel') { S.F.ranges.splice(+t.dataset.i, 1); render(); }
+  else if (a === 'fidsclear') { S.F.ids = null; render(); }
+  else if (a === 'fclear') { S.F = { q: '', ranges: [], goal: false, hideNo: S.F.hideNo, ids: null, idsLabel: '' }; render(); }
   else if (a === 'tshare') { S.tshare = t.dataset.k === '1'; if (S.tshare && !p.table.share.length) { editShare(); return; } render(); }
   else if (a === 'editshare') editShare();
   else if (a === 'copytable') copyTable(p);
+  else if (a === 'copyres') toClipboard(RB.toTSV(resultsAoa(p, S.M)), 'Table copied. Paste it into Excel.');
   else if (a === 'print') printReport(p);
-  else if (a === 'plotkind') { S.plot.kind = t.dataset.k; render(); }
-  else if (a === 'plotsvg' || a === 'plotpng') { var card = S.plotCards[+t.dataset.i]; if (card && card.svg) { var nm = fname(p, '').replace(/_$/, '') + '_' + card.title.replace(/[^\w]+/g, '_'); if (a === 'plotsvg') download(nm + '.svg', card.svg, 'image/svg+xml'); else plotPng(card.svg, nm + '.png'); } }
+  else if (a === 'pkind') { S.plot.kind = t.dataset.k; render(); }
+  else if (a === 'pswap') { var pl = S.plot, x = pl.x, xl = pl.xlog; pl.x = pl.y; pl.xlog = pl.ylog; pl.y = x; pl.ylog = xl; render(); }
+  else if (a === 'ptog') { var kk = t.dataset.k; if (kk === 'rkreps') S.plot.rk.reps = !S.plot.rk.reps; else if (kk === 'rklog') S.plot.rk.log = !S.plot.rk.log; else S.plot[kk] = !S.plot[kk]; render(); }
+  else if (a === 'pgrp') { var gi = +t.dataset.gi; S.plot.off[gi] = !S.plot.off[gi]; if (visGroups(p).length === 0) S.plot.off = {}; render(); }
+  else if (a === 'plotexport') openMenu(t, [{ label: 'PNG', sub: 'white background', fn: function () { plotExport(page(), 'w'); } }, { label: 'PNG, transparent', fn: function () { plotExport(page(), 't'); } }, { label: 'PNG, dark', fn: function () { plotExport(page(), 'b'); } }, { label: 'SVG', sub: 'to edit in a vector program', fn: function () { plotExport(page(), 'svg'); } }]);
+  else if (a === 'selshow') { S.F.ids = new Set(S.sel); S.F.idsLabel = 'Selected'; S.tab = 'results'; render(); }
+  else if (a === 'selcopy') { var names = p.compounds.filter(function (c) { return S.sel.has(c.id); }).map(function (c) { return c.alias || c.name; }); toClipboard(names.join('\n'), plural(names.length, 'name') + ' copied.'); }
+  else if (a === 'selclear') { S.sel = new Set(); selChanged(); }
+  else if (a === 'drclose') closeDrawer();
+  else if (a === 'drshow') { var cid = S.curC; S.tab = 'results'; S.F = { q: '', ranges: [], goal: false, hideNo: false, ids: null, idsLabel: '' }; S.sort = { k: '', dir: 1 }; S.rshown = Math.max(S.rshown, p.compounds.length); render(); var tr = document.querySelector('.tbl tbody tr[data-id="' + cid + '"]'); if (tr) tr.scrollIntoView({ block: 'center' }); }
+  else if (a === 'drdel') delCompound(id);
   else if (a === 'type') mut('Assay type', function (q) { q.type = t.dataset.k; if (!q.entries.length) { var T = RB.TYPES[q.type]; q.measures = T.measures.map(function (m) { return { id: RB.uid('m'), label: m.label, unit: m.unit, kind: m.kind, dec: 'auto', src: m.src }; }); } });
   else if (a === 'addcond') mut('Condition', function (q) { q.conditions.push({ k: t.dataset.k || '', v: '' }); });
   else if (a === 'delcond') mut('Condition', function (q) { q.conditions.splice(+t.dataset.i, 1); });
   else if (a === 'addgroup') mut('Add group', function (q) { q.groups.push({ id: RB.uid('g'), name: '' }); });
-  else if (a === 'delgroup') { var n = p.entries.filter(function (e) { return e.g === id; }).length; (n ? confirmDlg('Remove this group?', plural(n, 'value row') + ' belong to it and are removed with it. Undo brings them back.', 'Remove', true) : Promise.resolve(true)).then(function (ok) { if (ok) mut('Remove group', function (q) { q.groups = q.groups.filter(function (g) { return g.id !== id; }); q.entries = q.entries.filter(function (e) { return e.g !== id; }); S.grp = null; }); }); }
+  else if (a === 'delgroup') { var n = p.entries.filter(function (e) { return e.g === id; }).length; (n ? confirmDlg('Remove this group?', plural(n, 'value row') + ' belong to it and are removed with it. Undo brings them back.', 'Remove', true) : Promise.resolve(true)).then(function (ok) { if (ok) { S.grp = null; S.plot.off = {}; mut('Remove group', function (q) { q.groups = q.groups.filter(function (g) { return g.id !== id; }); q.entries = q.entries.filter(function (e) { return e.g !== id; }); }); } }); }
   else if (a === 'addmeasure') mut('Add measure', function (q) { q.measures.push({ id: RB.uid('m'), label: 'Value', unit: '', kind: 'plain', dec: 'auto', src: null }); });
-  else if (a === 'delmeasure') { var m = p.measures.filter(function (x) { return x.id === id; })[0], has = p.entries.some(function (e) { return e.v[id] != null; }); (has ? confirmDlg('Remove ' + m.label + '?', 'Its values are removed with it. Undo brings them back.', 'Remove', true) : Promise.resolve(true)).then(function (ok) { if (ok) mut('Remove measure', function (q) { q.measures = q.measures.filter(function (x) { return x.id !== id; }); q.entries.forEach(function (e) { delete e.v[id]; }); }); }); }
+  else if (a === 'delmeasure') { var m = p.measures.filter(function (x) { return x.id === id; })[0], has = p.entries.some(function (e) { return e.v[id] != null; }); (has ? confirmDlg('Remove ' + m.label + '?', 'Its values are removed with it. Undo brings them back.', 'Remove', true) : Promise.resolve(true)).then(function (ok) { if (ok) { S.plot = plotDefaults(p); mut('Remove measure', function (q) { q.measures = q.measures.filter(function (x) { return x.id !== id; }); q.entries.forEach(function (e) { delete e.v[id]; }); }); } }); }
   else if (a === 'sdmode') mut('Statistics', function (q) { q.stats.sd = t.dataset.k; });
   else if (a === 'fkind') mut('Follow rule', function (q) { var i = q.follow.assays.indexOf(t.dataset.k); if (i < 0) q.follow.assays.push(t.dataset.k); else q.follow.assays.splice(i, 1); });
   else if (a === 'dup') dupPage();
   else if (a === 'delpage') delPage();
 });
 function addCompoundDlg() {
-  var p = page(); if (!p) return; var body = el('div'); body.innerHTML = '<div class="fld"><label for="ac-n">Compound name (or several, one per line)</label><textarea class="inp" id="ac-n" rows="4" style="min-height:90px;font-family:var(--sans)"></textarea></div>';
-  dlg({ title: 'Add compounds', body: body, foot: [{ label: 'Cancel' }, { label: 'Add', pri: true, fn: function () { var ns = body.querySelector('#ac-n').value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean); if (!ns.length) return false; mut('Add compounds', function (q) { ns.forEach(function (n) { var c = RB.addCompound(q, n); if (!RB.cell(q, c.id, (S.grp !== '*' && S.grp) || q.groups[0].id).length) RB.addEntry(q, c.id, (S.grp !== '*' && S.grp) || q.groups[0].id, ''); }); }); } }] });
+  var p = page(); if (!p) return; var body = el('div'); body.innerHTML = '<div class="fld2"><label for="ac-n">Compound name (or several, one per line)</label><textarea class="inp" id="ac-n" rows="4" style="min-height:90px;font-family:var(--sans)"></textarea></div>';
+  dlg({ title: 'Add compounds', body: body, foot: [{ label: 'Cancel' }, { label: 'Add', pri: true, fn: function () { var ns = body.querySelector('#ac-n').value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean); if (!ns.length) return false; mut('Add compounds', function (q) { var gid = (S.grp !== '*' && S.grp) || q.groups[0].id; ns.forEach(function (n) { var c = RB.addCompound(q, n); if (!RB.cell(q, c.id, gid).length) RB.addEntry(q, c.id, gid, ''); }); }); } }] });
 }
 function dupPage() { var p = page(); if (!p) return; var q = RB.norm(JSON.parse(JSON.stringify(p))); q.id = RB.uid('rp'); q.title = (p.title || 'Untitled') + ' (copy)'; q.created = Date.now(); S.pages.push(q); S.cur = q.id; touch(q); render(); toast('Duplicated.'); }
-function delPage() { var p = page(); if (!p) return; confirmDlg('Delete "' + (p.title || 'Untitled') + '"?', 'It moves to Deleted pages and stays there for 30 days.', 'Delete', true).then(function (ok) { if (!ok) return; p.deleted = Date.now(); touch(p); S.cur = null; var nx = live()[0]; S.cur = nx ? nx.id : null; render(); toast('Page deleted.', { label: 'Undo', act: function () { delete p.deleted; touch(p); S.cur = p.id; render(); } }); }); }
+function delPage() { var p = page(); if (!p) return; confirmDlg('Delete "' + (p.title || 'Untitled') + '"?', 'It moves to Deleted pages and stays there for 30 days.', 'Delete', true).then(function (ok) { if (!ok) return; p.deleted = Date.now(); touch(p); S.cur = null; var nx = live()[0]; S.cur = nx ? nx.id : null; S.viewId = null; render(); toast('Page deleted.', { label: 'Undo', act: function () { delete p.deleted; touch(p); S.cur = p.id; S.viewId = null; render(); } }); }); }
 document.addEventListener('change', function (ev) {
   var t = ev.target, a = t.dataset && t.dataset.actChange, p = page(), id = t.dataset && t.dataset.id;
+  if (t.dataset && t.dataset.pset) { if (t.dataset.pset !== 'dot') plotSet(t.dataset.pset, t.value); return; }
   if (t.dataset && t.dataset.sf) { setupChange(t); return; }
   if (t.id === 'ttl') { mut('Title', function (q) { q.title = t.value; }); return; }
   if (!a || !p) return;
@@ -1316,12 +1966,20 @@ document.addEventListener('change', function (ev) {
   else if (a === 'use') mut('Use in statistics', function (q) { entryOf(q, id).ex = t.checked ? 0 : 1; });
   else if (a === 'val') mut('Edit value', function (q) { RB.setValue(q, entryOf(q, id), t.dataset.m, t.value); });
   else if (a === 'combine') mut('Table', function (q) { q.table.combine = t.checked; });
-  else if (a === 'plotc') { S.plot.cid = t.value; render(); }
 });
-document.addEventListener('input', function (ev) { if (ev.target.id === 'vq') { S.vq = ev.target.value; render(); } else if (ev.target.id === 'pgsearch') { S.q = ev.target.value; renderSide(); } });
+document.addEventListener('input', function (ev) {
+  var t = ev.target;
+  if (t.id === 'vq') { S.vq = t.value; render(); } else if (t.id === 'fq') { S.F.q = t.value; render(); } else if (t.id === 'pgsearch') { S.q = t.value; renderSide(); }
+  else if (t.dataset && t.dataset.pset === 'dot') { S.plot.dot = +t.value; plotDraw(); }
+});
 document.addEventListener('keydown', function (ev) {
-  var inField = /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target.tagName || '')); 
-  if (ev.key === 'Enter' && ev.target.tagName === 'INPUT' && ev.target.type !== 'checkbox' && !ev.target.closest('.dlg')) { ev.target.blur(); }
+  var inField = /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target.tagName || '')), t = ev.target;
+  if (ev.key === 'Escape' && !document.querySelector('.dlg-bg')) { if (_menu) closeMenu(); else if (S.drawer) closeDrawer(); else if (S.sel.size && S.tab === 'plot') { S.sel = new Set(); selChanged(); } return; }
+  if (t.classList && t.classList.contains('cin') && (ev.key === 'Enter' || ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+    ev.preventDefault(); var nx = cinNext(t, ev.key === 'ArrowUp' || (ev.key === 'Enter' && ev.shiftKey) ? -1 : 1), k = nx && nx.getAttribute('data-k'); t.blur();
+    if (k) { var n2 = document.querySelector('[data-k="' + k.replace(/"/g, '\\"') + '"]'); if (n2) { n2.focus(); if (n2.select) n2.select(); } } return;
+  }
+  if (ev.key === 'Enter' && t.tagName === 'INPUT' && t.type !== 'checkbox' && !t.closest('.dlg') && !t.closest('.pop')) { t.blur(); }
   if ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && ev.key.toLowerCase() === 'z' && !inField) { ev.preventDefault(); undo(); }
   else if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && ev.key.toLowerCase() === 'z' && !inField) { ev.preventDefault(); redo(); }
 });
@@ -1335,9 +1993,10 @@ $('filein').addEventListener('change', function () { var f = this.files && this.
   document.addEventListener('dragover', function (e) { if (has(e)) e.preventDefault(); });
   document.addEventListener('drop', function (e) { if (!has(e)) return; e.preventDefault(); n = 0; dz.classList.remove('on'); var f = e.dataTransfer.files[0]; if (f) importFile(f, page() ? 'merge' : 'new'); }); })();
 // the Hub sends a theme change to its frames
-window.addEventListener('message', function (e) { if (e.data && e.data.type === 'theme' && e.data.theme) { document.documentElement.setAttribute('data-theme', e.data.theme); if (S.tab === 'plots') render(); } });
+window.addEventListener('message', function (e) { if (e.data && e.data.type === 'theme' && e.data.theme) { document.documentElement.setAttribute('data-theme', e.data.theme); if (S.tab === 'plot') plotDraw(); if (S.drawer) renderDrawer(); } });
 // pages deleted more than 30 days ago are let go
 function purge() { var cut = Date.now() - 30 * 864e5; S.pages.filter(function (p) { return p.deleted && p.deleted < cut; }).forEach(function (p) { Store.remove(p.id); S.pages = S.pages.filter(function (x) { return x !== p; }); }); }
+(function () { var sv = null; try { sv = localStorage.getItem('results_side'); } catch (e) {} $('app').dataset.side = sv != null ? sv : (innerWidth <= 900 ? '0' : '1'); })();
 document.addEventListener('DOMContentLoaded', function () { render(); connect(); setTimeout(purge, 6000); });
 if (document.readyState !== 'loading') { render(); connect(); }
 window.__results = { S: S, RB: RB, render: render, page: page };

@@ -31,6 +31,10 @@ var RBKit = (function () {
   function unitF(u) { return UNIT_F[u] || null; }
   function kindOfUnit(u) { return UNIT_F[u] ? 'potency' : (u === '%' ? 'effect' : 'plain'); }
 
+  // A measure may carry a target: { op: '<' | '>', v } — a potency at or below 50 nM, an effect at or above 80 %. It colours values and draws the zone in a plot; nothing is invented, the person sets it.
+  function cleanGoal(g) { if (!g || (g.op !== '<' && g.op !== '>')) return null; var v = typeof g.v === 'number' ? g.v : parseFloat(String(g.v).replace(',', '.')); return isFinite(v) ? { op: g.op, v: v } : null; }
+  function meets(m, x) { var g = m && m.goal; if (!g || x == null || !isFinite(x)) return null; return g.op === '<' ? x <= g.v : x >= g.v; }
+
   function blank(type, title) {
     var T = TYPES[type] || TYPES.custom, p = {
       id: uid('rp'), title: title || '', type: TYPES[type] ? type : 'custom', conditions: [], groups: [{ id: uid('g'), name: '' }],
@@ -44,7 +48,7 @@ var RBKit = (function () {
     ['conditions', 'groups', 'measures', 'compounds', 'entries'].forEach(function (k) { if (!Array.isArray(p[k])) p[k] = []; });
     if (!p.groups.length) p.groups.push({ id: uid('g'), name: '' });
     p.groups.forEach(function (g) { g.id = g.id || uid('g'); g.name = String(g.name || ''); });
-    p.measures.forEach(function (m) { m.id = m.id || uid('m'); m.label = String(m.label || ''); m.unit = String(m.unit || ''); m.kind = m.kind || kindOfUnit(m.unit); if (m.dec == null) m.dec = 'auto'; });
+    p.measures.forEach(function (m) { m.id = m.id || uid('m'); m.label = String(m.label || ''); m.unit = String(m.unit || ''); m.kind = m.kind || kindOfUnit(m.unit); if (m.dec == null) m.dec = 'auto'; m.goal = cleanGoal(m.goal); });
     p.compounds.forEach(function (c) { c.id = c.id || uid('c'); c.name = String(c.name || ''); c.alias = String(c.alias || ''); });
     p.entries.forEach(function (e) { e.id = e.id || uid('e'); e.v = e.v || {}; e.code = String(e.code || ''); e.note = String(e.note || ''); });
     p.stats = p.stats || {}; if (p.stats.sd !== 'sample') p.stats.sd = 'pop';
@@ -111,18 +115,22 @@ var RBKit = (function () {
     if (p.groups.length === 1 && !p.groups[0].name && !p.entries.some(function (e) { return e.g === p.groups[0].id; })) { p.groups[0].name = String(name).trim(); return p.groups[0]; }
     var g = { id: uid('g'), name: String(name || '').trim() }; p.groups.push(g); return g; }
   // the entries of one compound in one group, in the order they were added
-  function cell(p, cid, gid) { return p.entries.filter(function (e) { return e.c === cid && e.g === gid; }); }
+  function cell(p, cid, gid, idx) { if (idx) return idx[cid + '\u0001' + gid] || []; return p.entries.filter(function (e) { return e.c === cid && e.g === gid; }); }
+  // every entry under its compound and group, once: a page of a thousand rows is read in one pass, not once per cell
+  function indexOf(p) { var m = Object.create(null); p.entries.forEach(function (e) { var k = e.c + '\u0001' + e.g; (m[k] = m[k] || []).push(e); }); return m; }
   function included(e) { return !e.ex && !e.exSrc; }
   function valuesOf(p, cid, gid, mid) { return cell(p, cid, gid).filter(included).map(function (e) { return e.v[mid]; }); }
   function statOf(p, cid, gid, m) { return stat(valuesOf(p, cid, gid, m.id), p.stats); }
   // the whole summary: one row per compound, per group one stat per measure (and pX50 for a potency in a unit)
   function summary(p) {
+    var idx = indexOf(p);
     return p.compounds.map(function (c) {
       return { c: c, cells: p.groups.map(function (g) {
-        var es = cell(p, c.id, g.id);
-        return { g: g, reps: es.length, used: es.filter(included).length, ms: p.measures.map(function (m) {
-          var vals = valuesOf(p, c.id, g.id, m.id), st = stat(vals, p.stats);
-          return { m: m, st: st, p: m.kind === 'potency' ? pStat(vals, m.unit, p.stats) : null, text: pm(st, m) };
+        var es = cell(p, c.id, g.id, idx), inc = es.filter(included);
+        return { g: g, reps: es.length, used: inc.length, ms: p.measures.map(function (m) {
+          var vals = inc.map(function (e) { return e.v[m.id]; }), st = stat(vals, p.stats);
+          var q = null; for (var i = 0; i < vals.length; i++) if (!blankVal(vals[i]) && num(vals[i]) == null) { q = String(vals[i]); break; }   // ">10000", "n.d.": shown, never averaged
+          return { m: m, st: st, q: q, p: m.kind === 'potency' ? pStat(vals, m.unit, p.stats) : null, text: pm(st, m) };
         }) };
       }) };
     });
@@ -288,6 +296,71 @@ var RBKit = (function () {
       if (code && num(code) != null && c.length <= 1 + nMeasures) { vals = []; for (k = 1; k < 1 + nMeasures; k++) vals.push(parseVal(c[k])); code = ''; }
       out.push({ compound: name, code: code, vals: vals });
     }); return out;
+  }
+
+  /* ───────── what can be plotted, sorted and filtered ───────── */
+  // The letters a name starts with ("RP015" → "RP", "DML-1238" → "DML"): a series, to colour and group by.
+  function seriesOf(name) { var s = String(name || '').trim(), m = /^[A-Za-zµα-ωΑ-Ω]+/.exec(s); if (m) return m[0]; var t = s.split(/[\s\-_.]+/)[0]; return t || '(none)'; }
+  // Fields of a page: numbers (a measure's mean, SD, pX50 — in every group at once, or in one named group) and categories (the group, the series, whether the target is met).
+  // A field with `gi` null is read in the group of the point it belongs to; one with a `gi` is that group's, whatever the point.
+  function fields(p) {
+    var f = [], gs = p.groups, multi = gs.length > 1, anyGoal = p.measures.some(function (m) { return !!m.goal; });
+    function add(o) { f.push(o); }
+    p.measures.forEach(function (m, mi) {
+      var lab = m.label + (m.unit ? ' (' + m.unit + ')' : ''), px = m.kind === 'potency' && !!unitF(m.unit);
+      add({ id: 'mean:' + m.id, label: lab, kind: 'num', t: 'mean', m: m.id, mi: mi, gi: null, grp: m.label, log: m.kind === 'potency' });
+      if (px) add({ id: 'px:' + m.id, label: 'p' + m.label, kind: 'num', t: 'px', m: m.id, mi: mi, gi: null, grp: m.label, log: false });
+      add({ id: 'sd:' + m.id, label: m.label + ' SD', kind: 'num', t: 'sd', m: m.id, mi: mi, gi: null, grp: m.label, log: false });
+      if (multi) gs.forEach(function (g, gi) {
+        var gn = g.name || ('Group ' + (gi + 1));
+        add({ id: 'mean:' + m.id + '|' + gi, label: lab + ' · ' + gn, kind: 'num', t: 'mean', m: m.id, mi: mi, gi: gi, grp: m.label + ' by group', log: m.kind === 'potency' });
+        if (px) add({ id: 'px:' + m.id + '|' + gi, label: 'p' + m.label + ' · ' + gn, kind: 'num', t: 'px', m: m.id, mi: mi, gi: gi, grp: m.label + ' by group', log: false });
+      });
+    });
+    add({ id: 'n', label: 'Replicates in use', kind: 'num', t: 'n', m: null, mi: -1, gi: null, grp: 'Counts', log: false });
+    if (multi) add({ id: 'group', label: 'Group', kind: 'cat', t: 'group', grp: 'Categories' });
+    add({ id: 'series', label: 'Series (name prefix)', kind: 'cat', t: 'series', grp: 'Categories' });
+    if (anyGoal) add({ id: 'goal', label: 'Meets the goal', kind: 'cat', t: 'goal', grp: 'Categories' });
+    return f;
+  }
+  function fieldMap(p) { var o = Object.create(null); fields(p).forEach(function (f) { o[f.id] = f; }); return o; }
+  // The value of a field for one compound's row of summary(p), in group gi (a field of its own group ignores gi). Null when there is none.
+  function fieldVal(p, f, row, gi) {
+    if (!f || !row) return null;
+    if (f.t === 'series') return seriesOf(row.c.name);
+    var g = f.gi != null ? f.gi : gi, c = g == null ? null : row.cells[g];
+    if (f.t === 'group') return c ? (c.g.name || 'Group ' + (g + 1)) : null;
+    if (!c) return null;
+    if (f.t === 'n') return c.used;
+    if (f.t === 'goal') {
+      var got = 0, ok = 0; c.ms.forEach(function (x) { var r = meets(x.m, x.st.mean); if (r != null) { got++; if (r) ok++; } });
+      return !got ? null : ok === got ? 'Meets the goal' : 'Misses the goal';
+    }
+    var x = c.ms[f.mi]; if (!x) return null;
+    return f.t === 'mean' ? x.st.mean : f.t === 'sd' ? x.st.sd : f.t === 'px' ? (x.p ? x.p.fromMean : null) : null;
+  }
+  // The points of a plot. One per compound and group when both axes are read in the point's own group; one per compound when an axis names a group
+  // (a selectivity plot: BRD2 against BRD4). spec = { x, y, color, size, err } field ids; rows = summary rows (already filtered).
+  function points(p, rows, spec) {
+    var F = fieldMap(p), fx = F[spec.x], fy = F[spec.y], fc = spec.color ? F[spec.color] : null, fs = spec.size ? F[spec.size] : null, out = { pts: [], fx: fx, fy: fy, fc: fc, fs: fs, pinned: false };
+    if (!fx || !fy) return out;
+    var pinned = fx.gi != null || fy.gi != null || p.groups.length < 2; out.pinned = pinned && p.groups.length > 1;
+    rows.forEach(function (r, ri) {
+      var gis = pinned ? [null] : r.cells.map(function (c, i) { return c.reps > 0 ? i : -1; }).filter(function (i) { return i >= 0; });
+      if (pinned && p.groups.length < 2) gis = [0];
+      gis.forEach(function (gi) {
+        var x = fieldVal(p, fx, r, gi), y = fieldVal(p, fy, r, gi); if (x == null || y == null) return;
+        var q = { ri: ri, id: r.c.id, name: r.c.alias || r.c.name, gi: gi, x: x, y: y, xs: null, ys: null, cv: null, sv: null };
+        if (fc) q.cv = fieldVal(p, fc, r, gi); if (fs) q.sv = fieldVal(p, fs, r, gi);
+        if (spec.err) {
+          var g1 = fx.gi != null ? fx.gi : gi, g2 = fy.gi != null ? fy.gi : gi;
+          if (fx.t === 'mean' && g1 != null) { var a = r.cells[g1] && r.cells[g1].ms[fx.mi]; q.xs = a && a.st.sd; }
+          if (fy.t === 'mean' && g2 != null) { var b = r.cells[g2] && r.cells[g2].ms[fy.mi]; q.ys = b && b.st.sd; }
+        }
+        out.pts.push(q);
+      });
+    });
+    return out;
   }
 
   /* ───────── tables to copy ───────── */
@@ -463,6 +536,7 @@ var RBKit = (function () {
 
   return {
     TYPES: TYPES, uid: uid, blank: blank, norm: norm, num: num, parseVal: parseVal, fix: fix, stat: stat, pStat: pStat, decOf: decOf, pm: pm, unitF: unitF, tCrit: tCrit,
+    cleanGoal: cleanGoal, meets: meets, indexOf: indexOf, seriesOf: seriesOf, fields: fields, fieldMap: fieldMap, fieldVal: fieldVal, points: points,
     compoundOf: compoundOf, findCompound: findCompound, addCompound: addCompound, addGroup: addGroup, addEntry: addEntry, cell: cell, statOf: statOf, summary: summary, codesOf: codesOf,
     rowOf: function (lookup, src) { var it = findSet(lookup, src); return it ? { item: it, row: findRow(it, src) } : null; }, rowValue: rowValue, refresh: refresh, suggest: suggest, addSet: addSet, setValue: setValue, unlink: unlink, fromWorkbook: fromWorkbook, mergeInto: mergeInto, applyChanges: applyChanges, parsePaste: parsePaste,
     finalRows: finalRows, tableAoa: tableAoa, toTSV: toTSV, workbook: workbook, xlsx: xlsx, zip: zip, colName: colName, esc: esc

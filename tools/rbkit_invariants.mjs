@@ -9,6 +9,7 @@
 // R6  following the analyses: a set adds its compounds and groups, an update changes the followed values, a typed value stays, a vanished analysis keeps its last values, rules suggest new sets
 // R7  reading the lab's own workbooks (the files in "Ejemplos excel de resultados", when they are present): the compounds, replicates and the mean ± SD of the Final table match the cached text
 // R8  merging a file into a page: new replicates added, a different value offered (never applied alone), pasted lines parsed
+// R9  what the plots and filters read: the entry index gives the same cells as a filter, goals (never defaulted), fields per measure and group, one point per compound and group (or per compound when an axis names a group), a typed ">10000" kept in the summary
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
@@ -197,7 +198,7 @@ for (const sdm of ['pop', 'sample']) {
 {
   const dir = path.join(ROOT, 'Ejemplos excel de resultados');
   if (!fs.existsSync(dir)) console.log('  (R7 skipped: no "Ejemplos excel de resultados" folder here)');
-  else for (const file of fs.readdirSync(dir).filter(f => /\.xlsx$/.test(f))) {
+  else for (const file of fs.readdirSync(dir).filter(f => /\.xlsx$/.test(f) && !f.startsWith('~$'))) {
     const x = XLSX.read(fs.readFileSync(path.join(dir, file)), { type: 'buffer' }), sheets = x.SheetNames.map(nm => ({ name: nm, aoa: XLSX.utils.sheet_to_json(x.Sheets[nm], { header: 1, defval: null, raw: true }) }));
     const q = RB.fromWorkbook(sheets); check('R7 ' + file + ': read as a page', !!q && q.compounds.length > 2 && q.entries.length > 5, q && { c: q.compounds.length, e: q.entries.length });
     if (!q) continue;
@@ -228,6 +229,35 @@ for (const sdm of ['pop', 'sample']) {
   const L = RB.parsePaste('Compound\tAssay\tDC50\tDmax\nCPD-A\tHB7\t5.5\t97\nCPD-B\tHB7\t>1000\t\n\nCPD-C\t3\t80', 2);
   check('R8 pasted lines: compound, code, one value per measure; a qualified value kept; a header and blank lines skipped', L.length === 3 && L[0].code === 'HB7' && L[0].vals[0] === 5.5 && L[1].vals[0] === '>1000' && L[1].vals[1] === null, L);
   check('R8 a line with no code (compound, value, value) is read too', L[2].code === '' && L[2].vals[0] === 3 && L[2].vals[1] === 80, L[2]);
+}
+
+/* ───────── R9 what the plot reads ───────── */
+{
+  const p = samplePage(), idx = RB.indexOf(p);
+  const same = p.compounds.every(c => p.groups.every(g => JSON.stringify(RB.cell(p, c.id, g.id, idx).map(e => e.id)) === JSON.stringify(RB.cell(p, c.id, g.id).map(e => e.id))));
+  check('R9 the entry index returns the same cells as filtering the entries', same);
+  const [pot, eff] = p.measures;
+  check('R9 a measure has no goal until one is set (nothing is invented)', !pot.goal && RB.meets(pot, 5) === null);
+  pot.goal = { op: '<', v: 10 }; eff.goal = { op: '>', v: 90 };
+  check('R9 a goal says whether a value reaches it (≤ for potency, ≥ for effect)', RB.meets(pot, 5) === true && RB.meets(pot, 20) === false && RB.meets(eff, 95) === true && RB.meets(eff, 50) === false && RB.meets(pot, null) === null);
+  const bad = RB.norm(JSON.parse(JSON.stringify(Object.assign({}, p, { measures: p.measures.map(m => Object.assign({}, m, { goal: { op: '=', v: 'x' } })) }))));
+  check('R9 a goal that is not ≤ or ≥ with a number is dropped when a page is read', bad.measures.every(m => !m.goal));
+  const keep = RB.norm(JSON.parse(JSON.stringify(p)));
+  check('R9 a good goal survives reading a page back', keep.measures[0].goal && keep.measures[0].goal.op === '<' && keep.measures[0].goal.v === 10 && keep.measures[1].goal.op === '>');
+  const F = RB.fieldMap(p), ids = Object.keys(F);
+  check('R9 every measure offers its mean and SD, in every group and for the point\'s own group; a potency in nM offers pX50', ['mean:' + pot.id, 'sd:' + pot.id, 'px:' + pot.id, 'mean:' + pot.id + '|0', 'mean:' + pot.id + '|1', 'px:' + pot.id + '|1', 'mean:' + eff.id, 'n', 'group', 'series', 'goal'].every(k => ids.includes(k)) && !ids.includes('px:' + eff.id), ids);
+  check('R9 the goal category exists only when a goal is set', !Object.keys(RB.fieldMap(RB.norm(samplePage()))).includes('goal'));
+  const S = RB.summary(p), spec = { x: 'mean:' + pot.id, y: 'mean:' + eff.id, color: 'group', size: '', err: true };
+  const D = RB.points(p, S, spec), withBoth = S.reduce((n, r) => n + r.cells.filter(c => c.reps > 0 && c.ms[0].st.mean != null && c.ms[1].st.mean != null).length, 0);
+  check('R9 one point per compound and group that has both values (' + withBoth + ')', D.pts.length === withBoth && !D.pinned, D.pts.length);
+  check('R9 a compound with a typed ">10000" and no number has no point', !D.pts.some(q => q.name === 'CPD-C' && q.gi === 0));
+  check('R9 error bars are the SD of each point (population by default)', D.pts.every(q => q.xs == null || q.xs >= 0) && D.pts.some(q => q.xs != null && q.xs > 0));
+  const P2 = RB.points(p, S, { x: 'mean:' + pot.id + '|0', y: 'mean:' + pot.id + '|1' });
+  const both = S.filter(r => r.cells[0].ms[0].st.mean != null && r.cells[1].ms[0].st.mean != null).length;
+  check('R9 an axis that names a group gives one point per compound (selectivity), ' + both + ' here', P2.pinned && P2.pts.length === both && P2.pts.every(q => q.gi == null), [P2.pts.length, both]);
+  check('R9 the series of a name is its leading letters', RB.seriesOf('RP015') === 'RP' && RB.seriesOf('DML-1238') === 'DML' && RB.seriesOf('123') === '123');
+  const c = S.find(r => r.c.name === 'CPD-C').cells[0].ms[0];
+  check('R9 a typed ">10000" is kept beside the summary, never averaged', c.q === '>10000' && c.st.mean == null, c);
 }
 
 console.log(findings.length ? '\n' + findings.length + ' finding(s)\n' + findings.join('\n') : '\nRBKit invariants: ' + passed + ' checks passed');
