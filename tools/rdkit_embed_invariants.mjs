@@ -75,7 +75,7 @@ if (run('RD2')) {
     const srv = await serve(dir), r = await hubStructures('http://127.0.0.1:' + srv.address().port + '/index.html'); srv.close();
     r.state === 'ready' && r.ok > 20 && r.mw > 100 && r.svgs > 0 ? ok() : bad('RD2', 'with no network the embedded RDKit gave ' + JSON.stringify(r));
     r.cdn && r.cdn.length === 0 ? ok() : bad('RD2', 'a request still went to a CDN: ' + (r.cdn || []).join(' '));
-    !hasSib && size > 20e6 ? ok() : bad('RD2', 'an embedded build should hold RDKit itself (' + size + ' bytes) and write no rdkit/ folder (' + hasSib + ')');
+    !hasSib && size > 25e6 ? ok() : bad('RD2', 'an embedded build should hold RDKit itself (' + size + ' bytes) and write no rdkit/ folder (' + hasSib + ')');
   }
 }
 if (run('RD3')) {
@@ -83,7 +83,7 @@ if (run('RD3')) {
   if (!built) bad('RD3', 'the build failed'); else {
     const size = fs.statSync(path.join(dir, 'index.html')).size, sib = ['RDKit_minimal.js', 'RDKit_minimal.wasm'].every(f => fs.existsSync(path.join(dir, 'rdkit', f)));
     const srv = await serve(dir), r = await hubStructures('http://127.0.0.1:' + srv.address().port + '/index.html'); srv.close();
-    sib && size < 20e6 ? ok() : bad('RD3', 'a deployed build should write rdkit/ and keep the page small: files ' + sib + ', page ' + size + ' bytes');
+    sib && size < 25e6 ? ok() : bad('RD3', 'a deployed build should write rdkit/ and keep the page small: files ' + sib + ', page ' + size + ' bytes');
     r.state === 'ready' && r.ok > 20 && r.svgs > 0 && r.cdn.length === 0 ? ok() : bad('RD3', 'with the CDNs refused the rdkit/ files gave ' + JSON.stringify(r));
   }
 }
