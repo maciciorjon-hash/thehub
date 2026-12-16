@@ -10,7 +10,7 @@
 // D7  it watches the pointer: leans toward it (also over an open app), looks, and comes back upright when the pointer is forgotten
 // D8  a hop, a poke and a double poke (droplets that find the body again, the mass is back)
 // D9  dragging: it is carried freely, the body under the pointer wherever it goes (no tether); let go and it flies back to the very place it was, a different way each time; the loop stops
-// D10 every way of flying arrives on the spot, upright, with no NaN and nothing outside the window
+// D10 every way of flying (jetpack, wings, balloon, parachute, umbrella) arrives on the spot, upright, with no NaN and nothing outside the window
 // D11 shaken too much it gets dizzy, then frightened (pale, worried) and flies home behind the logo, and stays in for a while; pulled about again and again too
 // D12 the toasts: the shell's own and an open app's read from outside (good / bad), a tick cheers, a key in a field makes it look at the field
 // D13 faces: hovering makes it fond, any input wakes it
@@ -36,7 +36,7 @@ await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
 const S = () => page.evaluate(() => Dotty.state());
 const stopped = async (ms = 9000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const q = await S(); if (!q.running) return true; await page.waitForTimeout(200); } return false; };
 const calm = async () => { for (let i = 0; i < 40; i++) { const q = await S(); if (!q.running && !q.emo && !q.glancing) return; await page.waitForTimeout(250); } };
-const settle = async (ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const q = await S(); if (!q.walking && !q.leaping) return q; await page.waitForTimeout(150); } return S(); };
+const settle = async (ms = 25000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const q = await S(); if (!q.walking && !q.leaping) return q; await page.waitForTimeout(150); } return S(); };
 const logoC = () => page.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, r: r.right, t: r.top, b: r.bottom }; });
 const mash = async (n = 8) => { const c = await logoC(); for (let i = 0; i < n; i++) { await page.mouse.click(c.x, c.y); await page.waitForTimeout(90); } };
 const painted = () => page.evaluate(() => { const c = document.querySelector('.dotty-cv'); if (!c) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; });
@@ -51,7 +51,7 @@ const covers = () => page.evaluate(() => {
 // D1
 check('D1 nothing in the page before it is brought out', await page.evaluate(() => !document.querySelector('.dotty-cv') && !document.querySelector('.dotty-hit') && !document.body.classList.contains('dotty-on') && !Dotty.isOn()));
 await page.evaluate(() => { openSettings('appearance'); });
-check('D1 the Settings switch is there and unticked', await page.evaluate(() => { const c = document.getElementById('dotty-chk'); return !!c && !c.checked; }));
+check('D1 Settings has no Dotty switch before it has been found', await page.evaluate(() => { const r = document.getElementById('dotty-set'); return !!r && r.hidden && r.getBoundingClientRect().height === 0; }));
 await page.evaluate(() => closeSettings());
 { const c = await logoC(); await page.mouse.click(c.x, c.y); await page.waitForTimeout(500); }
 check('D1 one press of the logo only presses the logo', !(await page.evaluate(() => Dotty.isOn())));
@@ -60,7 +60,7 @@ check('D1 one press of the logo only presses the logo', !(await page.evaluate(()
 await mash(8); await page.waitForTimeout(500);
 let s = await S();
 check('D2 pressing the logo over and over turns Dotty on', s.on && s.hits === 1 && await page.evaluate(() => document.querySelectorAll('.dotty-cv').length === 1 && document.querySelectorAll('.dotty-hit').length === 1), s);
-check('D2 it is saved, and the Settings switch says so', await page.evaluate(() => { openSettings('appearance'); const ok = localStorage.getItem('hub_dotty') === '1' && document.getElementById('dotty-chk').checked; closeSettings(); return ok; }));
+check('D2 it is saved, and the Settings switch says so', await page.evaluate(() => { openSettings('appearance'); const ok = localStorage.getItem('hub_dotty') === '1' && document.getElementById('dotty-chk').checked && document.getElementById('dotty-set').getBoundingClientRect().height > 0; closeSettings(); return ok; }));
 await page.evaluate(() => Dotty._t.auto(false));
 const L0 = await logoC();
 await page.waitForTimeout(900); s = await S();
@@ -74,12 +74,16 @@ const L = await logoC();
 check('D4 it stands on the logo\'s baseline, clear of the logo, in the empty stretch', Math.abs(s.y + s.b - (L.b - 1)) < 2 && s.x - s.a > L.r && s.kind === 'banner' && await page.evaluate(x => { const e = document.elementsFromPoint(x, 29).find(e => !e.getAttribute('data-dotty')); return !!e && e.id === 'hub-nav'; }, s.x), [s.x, s.y, s.b, L]);
 check('D4 it is small (the body is under 34 px wide and 26 high)', s.a * 2 < 34 && s.b * 2 < 26, [s.a, s.b]);
 check('D4 the face is drawn (dark eye pixels on the canvas)', (await ink()) >= 6, await ink());
-check('D4 the pixels sit on the grid (size and place are multiples of the cell)', await page.evaluate(() => { const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform || ''); return parseInt(c.style.width) % 3 === 0 && parseInt(c.style.height) % 3 === 0 && !!m && +m[1] % 3 === 0 && +m[2] % 3 === 0; }));
+const GRID = () => page.evaluate(() => { const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform || ''), q = Dotty.state(); return { w: parseInt(c.style.width) % 3, h: parseInt(c.style.height) % 3, m: !!m, dx: m ? ((+m[1] - Math.round(q.x)) % 3 + 3) % 3 : -1, dy: m ? ((+m[2] - Math.round(q.y)) % 3 + 3) % 3 : -1 }; });
+{ const g = await GRID(); check('D4 the pixel grid is laid from the body (so it moves a screen pixel at a time, not a cell at a time)', g.w === 0 && g.h === 0 && g.m && g.dx === 0 && g.dy === 0, g); }
 check('D4 it covers no control here', (await covers()).length === 0, await covers());
 const SP = (await S()).spec;
 await page.evaluate(([x]) => Dotty._t.walkTo(x), [SP.x0 + 40]); await settle(); await page.waitForTimeout(500);   // a known start, then the long walk
 await page.evaluate(([x]) => Dotty._t.walkTo(x), [SP.x1]);
 await page.waitForTimeout(600); s = await S();
+const w0 = (await S()).anchor.x; await page.waitForTimeout(1500); const pace = ((await S()).anchor.x - w0) / 1.5;
+check('D4 it walks slowly (20 to 46 px a second)', pace > 20 && pace < 46, pace);
+s = await S();
 check('D4 it walks along its floor line', s.walking && s.running && Math.abs(s.anchor.y - SP.floorY) < 1, s);
 await settle(); await page.waitForTimeout(700); s = await S();
 check('D4 it reaches the far end of its stretch upright, feet on the line, covering nothing', Math.abs(s.anchor.x - SP.x1) < 2 && Math.abs(s.theta) < 0.05 && Math.abs(s.y + s.b - SP.floorY) < 2 && (await covers()).length === 0, s);
@@ -133,7 +137,7 @@ check('D6 it covers neither the Sync row nor the Narrow button', s.y + s.b + 1 <
 await page.evaluate(() => wsToggleRail());
 let fright = false; for (let i = 0; i < 60 && !fright; i++) { if ((await S()).mood === 'worried') fright = true; await page.waitForTimeout(100); }
 check('D6 folding the rail under it frightens it (worried face)', fright, [await S(), await page.evaluate(() => document.getElementById('ws-rail').offsetWidth)]);
-await settle(); await page.waitForTimeout(1200); s = await S();
+await page.waitForTimeout(700); await settle(); await page.waitForTimeout(1200); s = await S();
 check('D6 and it flies home behind the logo', s.atHome && !s.shown, s);
 await page.evaluate(() => { document.body.classList.remove('ws'); }); await page.waitForTimeout(600);
 
@@ -227,13 +231,13 @@ for (let k = 0; k < 8; k++) {
   await page.waitForTimeout(150); const st = await S(); if (st.style) styles.add(st.style);
   await settle(); await page.waitForTimeout(1500);
 }
-check('D9 it does not always fly the same way', styles.size >= 2, [...styles]);
+check('D9 it goes back up with a jetpack, wings or a balloon, and not always the same one', styles.size >= 2 && [...styles].every(k => ['rocket', 'wings', 'balloon'].includes(k)), [...styles]);
 
 // D10 every way of flying
 const ways = await page.evaluate(async () => {
   const out = [], P = Dotty.state().zones.find(z => z.kind === 'banner');
   Dotty._t.out('banner'); for (let i = 0; i < 600 && Dotty.state().walking; i++) Dotty._t.step(1 / 60, 1);
-  for (const st of ['arc', 'loop', 'flutter', 'bounce', 'glide']) {
+  for (const st of ['rocket', 'wings', 'balloon', 'chute', 'umbrella', 'hop']) {
     Dotty._t.flyTo('banner', P.x1 - 20, st, 0.5); let bad = null, maxY = 1e9;
     for (let i = 0; i < 400 && Dotty.state().leaping; i++) { Dotty._t.step(1 / 60, 1); const q = Dotty.state(); if (![q.x, q.y, q.a, q.b, q.theta].every(Number.isFinite)) bad = 'NaN'; else if (q.x < -2 || q.x > innerWidth + 2 || q.y > innerHeight + 2) bad = 'outside ' + q.x + ',' + q.y; maxY = Math.min(maxY, q.y); }
     for (let i = 0; i < 90; i++) Dotty._t.step(1 / 60, 1);
@@ -287,6 +291,7 @@ await page.evaluate(() => Dotty.set(false));
 check('D14 off removes everything', await page.evaluate(() => !document.querySelector('.dotty-cv') && !document.querySelector('.dotty-hit') && !document.body.classList.contains('dotty-on') && !Dotty.isOn() && !Dotty.state().running));
 await page.mouse.move(500, 300); await page.waitForTimeout(400);
 check('D14 and nothing wakes up after it', !(await S()).running);
+check('D14 switched off, its switch stays in Settings', await page.evaluate(() => { openSettings('appearance'); const ok = !document.getElementById('dotty-set').hidden && !document.getElementById('dotty-chk').checked; closeSettings(); return ok; }));
 await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1500);
 s = await S();
 check('D14 on again starts with one body at home, behind the logo', s.hits === 1 && s.sats === 0 && s.atHome && !s.shown, s);
@@ -310,6 +315,47 @@ const bad = await page.evaluate(async () => {
 });
 check('D15 no NaN, nothing leaves the window', bad.length === 0, bad.slice(0, 3));
 check('D15 no script errors', errs.filter(e => !/atob|InvalidCharacter/.test(e)).length === 0, errs.slice(0, 3));
+
+// D17 up and across: something that lifts. Down: something that slows. Slow, painted, put away on landing, and catchable in mid-air.
+const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await gp.addInitScript(() => { const r = window.requestAnimationFrame.bind(window); window.__freeze = false; window.requestAnimationFrame = f => window.__freeze ? 0 : r(f); });
+await gp.goto('file://' + SHELL, { waitUntil: 'load' }); await gp.waitForTimeout(600);
+await gp.evaluate(() => Dotty.set(true)); await gp.waitForTimeout(1500);
+await gp.evaluate(() => { Dotty._t.auto(false); document.body.classList.add('ws'); renderRail(); }); await gp.waitForTimeout(1500);
+if (!(await gp.evaluate(() => { Dotty._t.place(); return Dotty.state().zones.some(z => z.kind === 'rail'); }))) { await gp.evaluate(() => wsToggleRail()); await gp.waitForTimeout(900); await gp.evaluate(() => Dotty._t.place()); }
+const trips = await gp.evaluate(() => {
+  window.__freeze = true;
+  const out = { up: [], down: [] }, T = Dotty._t;
+  const colours = { rocket: ['255,222,80', '255,142,38'], wings: ['255,255,255', '188,208,234'], balloon: ['232,86,70'], chute: ['255,240,214'], umbrella: ['142,111,207', '255,111,168'] };
+  const count = k => { const c = document.querySelector('.dotty-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && colours[k].includes(d[i] + ',' + d[i + 1] + ',' + d[i + 2])) n++; return n; };
+  for (const dir of ['up', 'down']) for (let i = 0; i < 6; i++) {
+    for (let k = 0; k < 300; k++) T.step(1 / 60, 1);
+    if (dir === 'up') { T.lift(700, 560); T.flyTo('banner', 500); } else { T.lift(560, 200); T.flyTo('rail', 90); }
+    const q = Dotty.state(), r = { style: q.style, dur: q.dur };
+    for (let k = 0; k < Math.round(q.dur * 0.55 * 60); k++) T.step(1 / 60, 1);
+    r.gear = Dotty.state().gear; r.paint = r.gear ? count(r.gear) : 0;
+    for (let k = 0; k < 600 && Dotty.state().leaping; k++) T.step(1 / 60, 1);
+    for (let k = 0; k < 120; k++) T.step(1 / 60, 1);
+    r.after = [Dotty.state().gear, Dotty.state().parts]; out[dir].push(r);
+  }
+  return out;
+});
+const lifts = ['rocket', 'wings', 'balloon'], slows = ['chute', 'umbrella'];
+check('D17 going up it takes a jetpack, wings or a balloon, never the same twice running', trips.up.every((t, i) => lifts.includes(t.style) && (!i || t.style !== trips.up[i - 1].style)), trips.up.map(t => t.style));
+check('D17 going down it opens a parachute or an umbrella', trips.down.every(t => slows.includes(t.style)), trips.down.map(t => t.style));
+check('D17 the gadget is on the canvas in mid-flight', [...trips.up, ...trips.down].every(t => t.gear === t.style && t.paint >= 3), [...trips.up, ...trips.down].map(t => [t.style, t.gear, t.paint]));
+check('D17 and it takes its time (1.5 s at the least for a long way)', [...trips.up, ...trips.down].every(t => t.dur >= 1.5), [...trips.up, ...trips.down].map(t => t.dur));
+check('D17 and it is put away after landing, smoke and all', [...trips.up, ...trips.down].every(t => !t.after[0] && !t.after[1]), [...trips.up, ...trips.down].map(t => t.after));
+const mid = await gp.evaluate(() => { Dotty._t.lift(700, 600); Dotty._t.flyTo('banner', 500, 'balloon'); for (let k = 0; k < 90; k++) Dotty._t.step(1 / 60, 1); window.__freeze = false; const q = Dotty.state(); Dotty._t.step(0.016, 1); return { x: q.x, y: q.y, leap: q.leaping }; });
+await gp.mouse.move(mid.x, mid.y); await gp.mouse.down(); await gp.waitForTimeout(250);
+let cq = await gp.evaluate(() => Dotty.state());
+check('D17 it can be caught in mid-air', mid.leap && cq.held && !cq.leaping, [mid, cq.held, cq.leaping]);
+await gp.mouse.up(); await gp.waitForTimeout(200); cq = await gp.evaluate(() => Dotty.state());
+check('D17 let go, it sets off again for where it was going', !cq.held && cq.leaping, [cq.held, cq.leaping]);
+for (let i = 0; i < 80 && (await gp.evaluate(() => Dotty.state().leaping)); i++) await gp.waitForTimeout(150);
+await gp.waitForTimeout(600); cq = await gp.evaluate(() => Dotty.state());
+check('D17 and arrives there', cq.kind === 'banner' && Math.abs(cq.anchor.x - 500) < 2, [cq.kind, cq.anchor]);
+await gp.close();
 
 // D16
 const rm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });

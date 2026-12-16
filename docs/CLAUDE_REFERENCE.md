@@ -10016,3 +10016,13 @@ Jon: many right-click items did nothing (Incubator › Delete removed nothing), 
 **Guard**: `tools/ctx_audit.mjs` (CX1 item does nothing, CX2 too many items, CX4 empty submenu, CX0 menu did not return; `--only=app,app`, `--catalog`, `--maxtop=8`). Items needing data carry `when` (Clear the plate, Clear the sequence, Dora exports, Cuppa Add member/Settings only as admin). Invariants updated for the new shape: L5, BL29/BL40 (`ctxRead`/`ctxPick` helpers drill into submenus), RB16, MT16/MT18, PK3.
 
 **Incident**: `apps/lumina/lumina.html` had a stale 3,366-line duplicate of its own middle (second `ctx-kit-js` block, old kit overriding the new); removed by an asserted slice and re-synced. Cause not found (another session was editing Lumina at the time). A synced file that grows by thousands of lines is worth a `grep -c "ctx-kit-js:begin"`.
+
+## Dotty, slower; gadgets to get back (2026-12-16)
+
+Jon: Settings shows Dotty only after the easter egg; it moved too fast; the drag-and-return should feel like Clawd (parachute, rockets, wings; fly up elegantly, or fall if the place is below).
+
+- **Settings row** `#dotty-set` is `hidden` until `hub_dotty` exists (written by the first summon). `Dotty.sync()` sets row and checkbox; turning it off keeps the row.
+- **Pace**: walk 40 px/s with a waddle and bob, gravity 1200, every spring about half as stiff, longer faces, idle acts every 3.5–9 s.
+- **Flights** (`flyTo`): up or across = jetpack, wings or balloon; down (more than 40 px and not mostly sideways) = parachute or umbrella; under 50 px = a hop. Never the same one twice running. Crouch/sprout/inflate before leaving (`PRE`), average speed per gadget (`SPEED`), gadget folds or pops on landing. The old tumbles (arc, loop, flutter, bounce, glide) are gone. A fright jets home and cannot be caught; any other flight can be caught in mid-air.
+- **Smoothness**: the pixel grid is laid from the body centre and the canvas moves in whole screen pixels (`ox`/`oy`), so slow movement does not step by 3 px cells.
+- Test hooks: `_t.lift(x, y)`; D17 steps the physics with rAF frozen (return 0 from the stub, or `wake()` thinks a frame is pending). `tools/dotty_invariants.mjs` is not in CI.
