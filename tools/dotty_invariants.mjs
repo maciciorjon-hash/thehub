@@ -17,6 +17,11 @@
 // D14 turning it off removes the canvas, the hit area, the class, the listeners and the timers; turning it on again starts clean
 // D15 never a NaN, never outside the window, over a long random run of outings, hops, splashes, drags, flights and resizes
 // D16 reduced motion: it stands beside the logo, the face still changes, but nothing hops, splashes, walks or flies
+// D18 moved about calmly (wide circles) it stays in the hand
+// D19 carried over the logo it is painted in front of it; flung about it stays in one piece; a hop stays inside the window
+// D20 every game runs to its end: back on the banner stretch, upright, its own colour, nothing left behind
+// D21 while a game runs the search box and Settings keep their clicks, and using the banner ends the game
+// D22 Settings or the search panel open: it goes to sit on the card, and leaves when the card closes
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -79,13 +84,13 @@ const GRID = () => page.evaluate(() => { const c = document.querySelector('.dott
 check('D4 it covers no control here', (await covers()).length === 0, await covers());
 const SP = (await S()).spec;
 await page.evaluate(([x]) => Dotty._t.walkTo(x), [SP.x0 + 40]); await settle(); await page.waitForTimeout(500);   // a known start, then the long walk
-await page.evaluate(([x]) => Dotty._t.walkTo(x), [SP.x1]);
+await page.evaluate(([x]) => Dotty._t.walkTo(x), [SP.x1]);   // a long way: the whole banner
 await page.waitForTimeout(600); s = await S();
 const w0 = (await S()).anchor.x; await page.waitForTimeout(1500); const pace = ((await S()).anchor.x - w0) / 1.5;
 check('D4 it walks slowly (20 to 46 px a second)', pace > 20 && pace < 46, pace);
 s = await S();
 check('D4 it walks along its floor line', s.walking && s.running && Math.abs(s.anchor.y - SP.floorY) < 1, s);
-await settle(); await page.waitForTimeout(700); s = await S();
+await settle(60000); await page.waitForTimeout(700); s = await S();
 check('D4 it reaches the far end of its stretch upright, feet on the line, covering nothing', Math.abs(s.anchor.x - SP.x1) < 2 && Math.abs(s.theta) < 0.05 && Math.abs(s.y + s.b - SP.floorY) < 2 && (await covers()).length === 0, s);
 
 // D3 (home): back behind the logo
@@ -266,7 +271,7 @@ check('D11 and it stays in for a while (no outing of its own just after a fright
 await page.evaluate(() => { Dotty._t.auto(false); });
 await page.evaluate(() => Dotty._t.out('banner'));   // the first outing after: you can call it out
 await settle(); await page.waitForTimeout(1200); await calm();
-for (let k = 0; k < 4; k++) {   // pulled about again and again
+for (let k = 0; k < 7; k++) {   // pulled about again and again
   s = await S(); if (s.atHome) break;
   await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 90, s.y + 90, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(200);
   await settle(); await page.waitForTimeout(700);
@@ -356,6 +361,104 @@ for (let i = 0; i < 80 && (await gp.evaluate(() => Dotty.state().leaping)); i++)
 await gp.waitForTimeout(600); cq = await gp.evaluate(() => Dotty.state());
 check('D17 and arrives there', cq.kind === 'banner' && Math.abs(cq.anchor.x - 500) < 2, [cq.kind, cq.anchor]);
 await gp.close();
+
+// D18 – D22 on a page of their own, the clock in our hands
+const pp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const perrs = []; pp.on('pageerror', e => perrs.push(String(e)));
+await pp.addInitScript(() => { const r = window.requestAnimationFrame.bind(window); window.__freeze = false; window.requestAnimationFrame = f => window.__freeze ? 0 : r(f); });
+await pp.goto('file://' + SHELL, { waitUntil: 'load' }); await pp.waitForTimeout(600);
+await pp.evaluate(() => Dotty.set(true)); await pp.waitForTimeout(1500);
+const Q = () => pp.evaluate(() => Dotty.state());
+const stand = () => pp.evaluate(() => { Dotty._t.auto(false); window.__freeze = true; Dotty._t.end(); Dotty._t.peek(320); for (let i = 0; i < 150; i++) Dotty._t.step(1 / 60, 1); window.__freeze = false; Dotty._t.step(0.016, 1); });
+
+// D18
+await stand(); let q = await Q();
+await pp.mouse.move(q.x, q.y); await pp.mouse.down();
+let kept = true;
+for (let i = 0; i <= 120 && kept; i++) { const an = i / 60 * 2 * Math.PI; await pp.mouse.move(640 + 260 * Math.cos(an), 420 + 180 * Math.sin(an)); await pp.waitForTimeout(25); kept = (await Q()).held; }
+check('D18 two wide, calm circles and it is still in the hand', kept, await Q());
+
+// D19 (still held)
+const lc = await pp.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+await pp.mouse.move(lc.x + 4, lc.y + 2, { steps: 20 }); await pp.waitForTimeout(500);
+const overLogo = await pp.evaluate(() => {
+  const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform), lr = document.getElementById('hub-logo').getBoundingClientRect(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let n = 0; for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) if (d[(j * c.width + i) * 4 + 3] > 200) { const x = +m[1] + i * 3 + 1.5, y = +m[2] + j * 3 + 1.5; if (x > lr.left + 2 && x < lr.right - 2 && y > lr.top + 2 && y < lr.bottom - 2) n++; }
+  return n;
+});
+check('D19 carried over the logo it is painted in front of it', overLogo > 30, overLogo);
+// how many separate pieces are on the canvas (the orange "!" beside its head is not part of it)
+const pieces = () => pp.evaluate(() => {
+  const c = document.querySelector('.dotty-cv'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, on = new Uint8Array(W * H), seen = new Uint8Array(W * H); let n = 0;
+  for (let i = 0; i < W * H; i++) on[i] = d[i * 4 + 3] > 200 && !(d[i * 4] === 250 && d[i * 4 + 1] === 170) ? 1 : 0;
+  for (let i = 0; i < W * H; i++) { if (!on[i] || seen[i]) continue; let size = 0; const st = [i]; seen[i] = 1; while (st.length) { const k = st.pop(); size++; const x = k % W, y = (k / W) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = x + dx, b = y + dy, j = b * W + a; if (a >= 0 && a < W && b >= 0 && b < H && on[j] && !seen[j]) { seen[j] = 1; st.push(j); } } } if (size > 0) n++; }
+  return n;
+});
+let broke = [];
+for (let i = 0; i < 24; i++) { await pp.mouse.move(400 + (i % 4 < 2 ? 420 : 0), 300 + (i % 6 < 3 ? 220 : 0)); await pp.waitForTimeout(45); const n = await pieces(); if (n !== 1) broke.push([i, n]); if (!(await Q()).held) break; await pp.waitForTimeout(i % 3 ? 20 : 200); }
+check('D19 flung about, it stays in one piece (nothing drops off it)', broke.length === 0, broke.slice(0, 5));
+await pp.mouse.up(); await pp.waitForTimeout(300);
+await stand();
+const hopTop = await pp.evaluate(() => new Promise(done => { Dotty._t.hop(900); let top = 1e9, n = 0; const f = () => { const s = Dotty.state(); top = Math.min(top, s.y - s.b); if (++n < 90) requestAnimationFrame(f); else done(top); }; f(); }));
+check('D19 a hop stays inside the window', hopTop > -2, hopTop);
+
+// D20
+const acts = await pp.evaluate(() => Dotty._t.acts);
+check('D20 there are ten games', acts.length === 10, acts);
+for (const name of acts) {
+  await stand();
+  const r = await pp.evaluate(n => {
+    window.__freeze = true;
+    const started = Dotty._t.act(n); let bad = null, k = 0, painted = 0, far = 0;
+    const vw = innerWidth;
+    for (; k < 2700 && (Dotty.state().act === n || Dotty.state().leaping); k++) {
+      Dotty._t.step(1 / 60, 1);
+      const s = Dotty.state();
+      if (![s.x, s.y, s.a, s.b, s.theta, s.air].every(Number.isFinite)) bad = 'NaN';
+      else if (s.x < -2 || s.x > vw + 2 || s.y > 120 || s.y < -20) bad = 'out ' + s.x + ',' + s.y;
+      far = Math.max(far, s.x);
+    }
+    for (let i = 0; i < 180; i++) Dotty._t.step(1 / 60, 1);
+    const s = Dotty.state(), sp = Dotty._t.spec();
+    return { started, bad, secs: k / 60, act: s.act, x: s.anchor.x, x0: sp.x0, x1: sp.x1, air: s.air, th: s.theta, fy: s.anchor.y - sp.floorY, col: s.col, gear: document.querySelector('#opts-btn svg').getAttribute('class') || '', balls: document.querySelectorAll('.dotty-ball').length, parts: s.parts };
+  }, name);
+  check('D20 "' + name + '" starts, runs and ends (under 45 s)', r.started && !r.bad && !r.act && r.secs > 2 && r.secs < 45, r);
+  check('D20 "' + name + '" leaves it standing on the banner stretch, upright, its own colour, nothing behind', r.x >= r.x0 - 2 && r.x <= r.x1 + 2 && r.air === 0 && Math.abs(r.th) < 0.12 && Math.abs(r.fy) < 1.5 && Math.abs(r.col[0] - 16) < 14 && Math.abs(r.col[1] - 150) < 14 && !r.gear.includes('dotty-spin') && r.balls === 0 && r.parts === 0, r);
+}
+
+// D21
+const free = () => pp.evaluate(() => ['#hub-search', '#opts-btn'].every(q => { const e = document.querySelector(q), r = e.getBoundingClientRect(); return [0.1, 0.5, 0.9].every(f => { const t = document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2); return !!t && !t.classList.contains('dotty-hit'); }); }));
+for (const name of ['seek', 'gear', 'search', 'ball']) {
+  await stand();
+  const blocked = [];
+  await pp.evaluate(n => { window.__freeze = true; Dotty._t.act(n); }, name);
+  for (let i = 0; i < 100 && (await pp.evaluate(() => !!Dotty.state().act)); i++) { await pp.evaluate(() => { for (let k = 0; k < 15; k++) Dotty._t.step(1 / 60, 1); }); if (!(await free())) blocked.push(i); }
+  check('D21 "' + name + '": the search box and Settings keep their clicks all the way through', blocked.length === 0, blocked.slice(0, 5));
+  await pp.evaluate(() => { window.__freeze = false; });
+}
+await stand(); await pp.evaluate(() => Dotty._t.act('dash')); await pp.waitForTimeout(900);
+check('D21 a game is on', (await Q()).act === 'dash', await Q());
+await pp.click('#hub-search'); await pp.waitForTimeout(200);
+check('D21 a click on the search box opens it and ends the game', (await Q()).act === '' && await pp.evaluate(() => document.getElementById('hub-spot-back').classList.contains('open')));
+
+// D22 (the search panel is open)
+for (let i = 0; i < 40 && ((await Q()).leaping || (await Q()).kind !== 'card'); i++) await pp.waitForTimeout(150);
+const sits = () => pp.evaluate(() => { const s = Dotty.state(), e = document.querySelector('#hub-spot-back.open>div') || document.querySelector('#settings-back:not(.hidden) .set-card'), r = e && e.getBoundingClientRect(); return { kind: s.kind, leap: s.leaping, on: !!r && Math.abs(s.y + s.b - r.top - 1) < 4 && s.x > r.left && s.x < r.right, s: [s.x, s.y + s.b], top: r && r.top }; });
+let sit = await sits();
+check('D22 the search panel open: it sits on its top edge', sit.kind === 'card' && !sit.leap && sit.on, sit);
+await pp.keyboard.press('Escape'); await pp.waitForTimeout(600);
+for (let i = 0; i < 60 && ((await Q()).leaping || !(await Q()).atHome); i++) await pp.waitForTimeout(150);
+check('D22 closed: it goes home', (await Q()).atHome, await Q());
+await pp.evaluate(() => openSettings('appearance')); await pp.waitForTimeout(700);
+for (let i = 0; i < 40 && ((await Q()).leaping || (await Q()).kind !== 'card'); i++) await pp.waitForTimeout(150);
+sit = await sits();
+check('D22 Settings open: it sits on the card', sit.kind === 'card' && !sit.leap && sit.on, sit);
+check('D22 and the close button keeps its click', await pp.evaluate(() => { const e = document.querySelector('#settings-back .set-x'), r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; }));
+await pp.evaluate(() => closeSettings()); await pp.waitForTimeout(600);
+for (let i = 0; i < 60 && ((await Q()).leaping || !(await Q()).atHome); i++) await pp.waitForTimeout(150);
+check('D22 closed: home again', (await Q()).atHome, await Q());
+check('D20 no script errors in the games', perrs.filter(e => !/atob|InvalidCharacter/.test(e)).length === 0, perrs.slice(0, 3));
+await pp.close();
 
 // D16
 const rm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
