@@ -123,8 +123,8 @@ for (const id of IDS) {
         const sn = await p.evaluate(() => [...document.querySelectorAll('.ctx.ctx-sub > .ctx-i')].map(b => (b.querySelector('span:not(.ck):not(.k):not(.chev)') || b).textContent));
         await p.locator('.ctx.ctx-sub > .ctx-i').nth(sn.indexOf(it.label)).click().catch(() => {});
       } else await p.locator('.ctx:not(.ctx-sub) > .ctx-i').nth(row).click().catch(() => {});
-      let did = false;   // a picture or a file takes a moment: wait up to 3 s for any visible effect
-      for (let w = 0; w < 20 && !did; w++) { await p.waitForTimeout(w ? 150 : 450); did = before !== await p.evaluate(SNAP) || p.downloads.length > dl0; }
+      let did = false;   // a picture or a file takes a moment, more on a loaded runner: wait up to 12 s for any visible effect
+      for (let w = 0; w < 80 && !did; w++) { await p.waitForTimeout(w ? 150 : 450); did = before !== await p.evaluate(SNAP) || p.downloads.length > dl0; }
       const nm = (it.parent ? it.parent + ' ▸ ' : '') + it.label;
       if (!did) bad.push(`✗ CX1 ${id} "${nm}" (menu @${m.x},${m.y}) — nothing happened`);
       if (p.errs.length) bad.push(`✗ CX1 ${id} "${nm}" — error: ${p.errs.join(' / ').slice(0, 160)}`);

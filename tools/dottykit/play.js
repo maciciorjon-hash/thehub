@@ -27,7 +27,7 @@
   function startAct(name) {
     if (!on || reduced || held || leap || A || !R[name] || spec.kind !== 'banner' || !fits(name)) return false;
     clearTimeout(tm.perch); walk.tgt = null; walk.then = null; walk.v = 0; asleep = false; emo = ''; redUntil = 0;
-    A = { name: name, mood: '', rot: 0, spin: false, round: false, xray: 0, tint: null, occ: null, noFace: false, noShadow: false, draw: null, box: null, click: null, off: null, t: 0 };
+    A = { name: name, mood: '', rot: 0, spin: false, xray: 0, tint: null, occ: null, noFace: false, noShadow: false, draw: null, box: null, click: null, off: null, t: 0 };
     A.g = R[name](A); A.g.next(0); lastPlay = name; wake(600); return true;
   }
   function runAct(dt) {
@@ -109,15 +109,15 @@
       a.rot = 0; a.mood = 'yawn'; yield* each(1.2, function (u, t) { sq.v += Math.sin(t * 14) * 0.25; });
       a.mood = 'happy'; yield* pause(0.6);
     },
-    // curls up, rolls into the search box, sees stars
+    // tumbles into the search box, sees stars
     roll: function* (a) {
       var S = rectOf('#hub-search-wrap'), wall = S && S.l > spec.x0 + 250 ? S.l : innerWidth - 4, end = wall - 17;
       if (end - walk.x < 200) yield* go(Math.max(spec.x0 + 20, end - 260), 110);
       a.mood = 'wink'; yield* pause(0.5);
-      a.round = true; a.spin = true; a.noShadow = true;
+      a.spin = true; a.noShadow = true;
       var from = walk.x, d = end - from;
       yield* each(clamp(d / 170, 0.9, 2.6), function (u) { var x = from + d * u * u, ang = (x - from) / 13; a.rot = ang; th.x = ang; walk.x = x - B0 * Math.sin(ang); air = B0 * (1 - Math.cos(ang)); });
-      a.round = false; a.spin = false; a.noShadow = false; a.rot = 0; air = 0; th.x = th.v = 0; walk.x = end; setPose();
+      a.spin = false; a.noShadow = false; a.rot = 0; air = 0; th.x = th.v = 0; walk.x = end; setPose();
       a.mood = 'ouch'; jiggle(1.5); sq.v += 6; confetti(wall - 2, floorY - 12, 8); yield* jumpTo(end - 60, 10, 0.42);
       a.mood = 'dizzy'; a.draw = function (front) { if (front) stars(performance.now()); };
       yield* each(1.9, function (u, t) { a.rot = 0.22 * Math.sin(t * 6) * (1 - u); });

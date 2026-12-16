@@ -22,6 +22,9 @@
 // D20 every game runs to its end: back on the banner stretch, upright, its own colour, nothing left behind
 // D21 while a game runs the search box and Settings keep their clicks, and using the banner ends the game
 // D22 Settings or the search panel open: it goes to sit on the card, and leaves when the card closes
+// D23 pressed on and on, the logo keeps its clicks and Dotty comes all the way out; a poke on the way does not stop it
+// D24 out of the door and back quickly
+// D25 turned right over it is drawn in quarter turns only (the front drawing turned), with its front size
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -99,15 +102,13 @@ check('D3 it walks back and is home, behind the logo', s.atHome && !s.shown && M
 check('D3 nothing is painted at home', (await painted()) === 0, await painted());
 check('D3 the hit area is off, so a click reaches the logo', await page.evaluate(() => { const h = document.querySelector('.dotty-hit'), c = document.getElementById('hub-logo').getBoundingClientRect(), e = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return getComputedStyle(h).display === 'none' && !!e && !!e.closest('#hub-logo'); }));
 check('D3 and the loop stops', await stopped());
-// half out: the part over the logo's rectangle is not painted (it is behind the tile), the rest is
+// half out: what is over the logo's rectangle is cut away (it is behind the tile), the rest shows. Measured on the screen.
+const shot = async (x, w) => (await page.screenshot({ clip: { x, y: L.t + 3, width: w, height: L.b - L.t - 5 } })).toString('base64');
+await page.mouse.move(900, 500); await page.waitForTimeout(400);
+const tile0 = await shot(L.l + 3, L.r - L.l - 6), beside0 = await shot(L.r, 30);
 await page.evaluate(() => { Dotty._t.peek(26); Dotty._t.step(1 / 60, 4); });
-const half = await page.evaluate(() => {
-  const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform), ox = +m[1], oy = +m[2], lr = document.getElementById('hub-logo').getBoundingClientRect(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-  let inside = 0, outside = 0;
-  for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) if (d[(j * c.width + i) * 4 + 3] > 0) { const x = ox + i * 3 + 1.5, y = oy + j * 3 + 1.5; if (x > lr.left + 1 && x < lr.right - 1 && y > lr.top + 1 && y < lr.bottom - 1) inside++; else outside++; }
-  return { inside, outside, shown: Dotty.state().shown };
-});
-check('D3 half out, nothing is painted over the logo\'s rectangle and the rest is', half.shown && half.inside === 0 && half.outside > 40, half);
+const tile1 = await shot(L.l + 3, L.r - L.l - 6), beside1 = await shot(L.r, 30);
+check('D3 half out, the logo looks the same as with it at home (nothing over it) and the rest of the body shows beside it', (await S()).shown && tile1 === tile0 && beside1 !== beside0, [tile1 === tile0, beside1 !== beside0]);
 await page.evaluate(() => Dotty._t.goHome()); await settle(); await page.waitForTimeout(900);
 await page.mouse.move(900, 500); await page.waitForTimeout(500); s = await S();
 check('D3 behind the logo it does not lean after the pointer', Math.abs(s.lean.x) < 0.3 && !s.shown, s);
@@ -153,7 +154,8 @@ await page.evaluate(() => Dotty._t.out('banner')); await settle(); await page.wa
 await page.evaluate(() => { const z = Dotty.state().zones.find(z => z.kind === 'banner'); Dotty._t.walkTo(z.x0 + 10); }); await settle(); await calm();
 await page.mouse.move(900, 500); await page.waitForTimeout(700);
 s = await S();
-check('D7 it leans toward the pointer and looks down at it', s.lean.x > 1.5 && s.lean.sh > 1.5 && s.look.y > 0 && s.look.x > 0, s);
+check('D7 it leans toward the pointer and looks down at it', s.lean.x > 1.5 && s.lean.sh > 0.4 && s.look.y > 0 && s.look.x > 0, s);
+check('D7 and keeps its front shape while it does (little shear, the same width and height)', s.lean.sh < 1.6 && Math.abs(s.a - 15) < 0.8 && Math.abs(s.b - 11.5) < 0.8, [s.lean.sh, s.a, s.b]);
 await page.mouse.move(1000, 400); await page.waitForTimeout(6800);
 s = await S();
 for (let i = 0; i < 40 && (s.glancing || Math.abs(s.lean.x) > 0.3 || Math.abs(s.lean.sh) > 0.3); i++) { await page.waitForTimeout(250); s = await S(); }
@@ -192,6 +194,48 @@ await page.waitForTimeout(1500);
 await page.evaluate(() => hubToast('Could not reach the server', 'err')); await page.waitForTimeout(200);
 check('D12 and its own error worries it', (await emo()) === 'worried', await emo());
 await page.waitForTimeout(2600); await calm();
+
+// D23 pressing the logo on and on: every press stays on the logo, and Dotty comes all the way out; a poke on the way does not strand it
+await calm(); await page.evaluate(() => { Dotty._t.goHome(); }); await settle(); await page.waitForTimeout(900); await calm();
+{
+  const c = await logoC(); let taken = 0;
+  for (let i = 0; i < 22; i++) {
+    if (await page.evaluate(([x, y]) => !document.elementFromPoint(x, y).closest('#hub-logo'), [c.x + 5, c.y])) taken++;
+    await page.mouse.click(c.x + 5, c.y); await page.waitForTimeout(110);
+  }
+  await settle(); const q = await S();
+  check('D23 pressed on and on, the logo keeps every click', taken === 0, taken);
+  check('D23 and Dotty ends up clear of the logo, not held, not stuck half behind it', !q.held && !q.atHome && q.x - q.a > c.r, [q.x, q.a, c.r, q.held]);
+  await page.evaluate(() => Dotty._t.walkTo(Dotty._t.spec().x0 + 300)); await page.waitForTimeout(900);
+  const w = await S(); await page.mouse.click(w.x, w.y); await page.waitForTimeout(120);
+  const after = await S(); await settle(); const end = await S();
+  check('D23 poked on the way, it goes on to where it was going', w.walking && after.walking && Math.abs(end.anchor.x - (end.spec.x0 + 300)) < 2, [w.walking, after.walking, end.anchor.x, end.spec.x0 + 300]);
+  await page.evaluate(() => Dotty._t.goHome()); await page.waitForTimeout(200);
+  const t0 = Date.now(); await settle(); 
+  check('D24 the way back through the door is brisk (under 9 s from 300 px)', Date.now() - t0 < 9000, Date.now() - t0);
+  await page.waitForTimeout(600); await page.evaluate(() => Dotty._t.out('banner'));
+  await page.waitForTimeout(650); const o = await S();
+  check('D24 coming out, it is clear of the logo in well under a second', o.x - o.a > c.r, [o.x - o.a, c.r]);
+  await settle(); await page.waitForTimeout(600); await calm();
+}
+
+// D25 a roll: once it is well over, the drawn frame is a quarter turn and the body keeps its front size
+{
+  await calm();
+  const r = await page.evaluate(async () => {
+    if (!Dotty._t.act('roll')) return { started: false };
+    let turned = 0, bad = [], seen = new Set();
+    for (let i = 0; i < 1500 && Dotty.state().act === 'roll'; i++) {
+      await new Promise(f => requestAnimationFrame(f)); Dotty._t.step(0, 1);
+      const q = Dotty.state(); if (Math.abs(q.theta) < 0.75) continue;
+      turned++; const [rx, ry] = q.frame; seen.add(rx + ',' + ry);
+      if (![rx, ry].every(v => v === 0 || Math.abs(v) === 1) && bad.length < 5) bad.push([q.theta, rx, ry]);
+    }
+    return { started: true, turned, bad, seen: seen.size };
+  });
+  check('D25 rolling, it is drawn only in quarter turns, every one of the four', r.started && r.turned > 20 && r.bad.length === 0 && r.seen === 4, r);
+  await settle(); await page.waitForTimeout(900); await calm();
+}
 
 // D8
 await calm(); s = await S();
@@ -395,7 +439,7 @@ const pieces = () => pp.evaluate(() => {
   return n;
 });
 let broke = [];
-for (let i = 0; i < 24; i++) { await pp.mouse.move(400 + (i % 4 < 2 ? 420 : 0), 300 + (i % 6 < 3 ? 220 : 0)); await pp.waitForTimeout(45); const n = await pieces(); if (n !== 1) broke.push([i, n]); if (!(await Q()).held) break; await pp.waitForTimeout(i % 3 ? 20 : 200); }
+for (let i = 0; i < 24; i++) { await pp.mouse.move(400 + (i % 4 < 2 ? 420 : 0), 300 + (i % 6 < 3 ? 220 : 0)); await pp.waitForTimeout(45); const n = await pieces(); if (!(await Q()).held) break; if (n !== 1) broke.push([i, n]);   /* counted only while in the hand: frightened, it has a jetpack and a mark beside it */ await pp.waitForTimeout(i % 3 ? 20 : 200); }
 check('D19 flung about, it stays in one piece (nothing drops off it)', broke.length === 0, broke.slice(0, 5));
 await pp.mouse.up(); await pp.waitForTimeout(300);
 await stand();

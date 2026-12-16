@@ -10056,3 +10056,12 @@ Jon: Dotty broke when moved; wanted it more on the top banner, using the menus o
 - **Pace:** banner stretch now runs the whole empty width; outings from home 0.4 per idle beat (was 0.12); a game 60 % of perches; home after 150 s without input.
 - **Cheaper:** the banner's free runs come from its children's boxes (was `elementsFromPoint` every 6 px every 1.5 s); the distance field is computed only around the body.
 - **Guards** `dotty_invariants.mjs` D18–D22 (121 checks), proven by putting back the travel-based fright, the clipped carry and a detached drop. Still not in CI. Open: Jon has not tried it; phone not checked.
+
+## Dotty: the logo keeps its clicks, smoother doors, front look (2026-12-16, D23–D25)
+
+Jon: appearing and disappearing was laggy; pressing the logo on after it appeared left it stuck (taken as grabbing it); keep the front-facing look, also when it turns.
+
+- **Stuck** (the cause): peeking out, its hit area lay over the logo, so the next press poked it, `down()` dropped the walk and it stayed 3 px out for good. `clear()` now treats the logo as a control, and a poke resumes the walk (`held.was`) or calls `perch()`.
+- **Doors**: the cut behind the logo (and the search box in a game) is a CSS `clip-path` hole (`cut()`), to the screen pixel; culling whole 3 px cells made the edge tremble. While half behind the logo it walks at `DOOR` 95 px/s; a flight home does not ease to a stop; the canvas size is kept in steps of 16 cells.
+- **Front look**: shear, squash, tilt, ripples and the face's sideways shift are about a third of before (`SOFT`); the pointer below no longer squashes it. Past 0.7 rad (roll, gear) it is drawn in quarter turns only, face included (`quarter()`, `flip`), and the roll no longer turns it into a ball.
+- Guards D23–D25 in `dotty_invariants.mjs` (128 checks). D3 half-out is now measured on a screenshot. Still not in CI.
