@@ -166,7 +166,7 @@
     },
     // a live cable comes down, and it has to touch it
     zap: function* (a) {
-      var dir = spec.x1 - walk.x > 110 ? 1 : -1, cx_ = walk.x + dir * 84, len = 0, sway = 0, reach = false, live = false, bolts = 0;
+      var dir = spec.x1 - walk.x > 110 ? 1 : -1, cx_ = walk.x + dir * 84, len = 0, sway = 0, reach = false, live = false, bolts = 0, zapT = 0;
       function tip() { return { x: cx_ + sway, y: len }; }
       function spark(n, f) { var p = tip(); for (var i = 0; i < n; i++) bit(p.x, p.y, rnd(-90, 90) * (f || 1), rnd(-40, 90) * (f || 1), 200, rnd(0.18, 0.42), Math.random() < 0.6 ? [255, 206, 40] : [255, 120, 30], Math.random() < 0.3 ? 2 : 1); }
       a.box = function () { return [Math.min(cx_ - 40, walk.x - 34), -6, Math.max(cx_ + 40, walk.x + 34), floorY + 4]; };
@@ -176,7 +176,7 @@
           return;
         }
         if (reach) line(at(dir * (B.a + 1), 0), tip(), pack(col));
-        if (live) {   // lightning round the body, a new shape every step
+        if (live) {   // lightning round the body, a new shape a few times a second
           var y = pack([255, 232, 60]), o = pack([120, 200, 255]);
           for (var i = 0; i < 5; i++) {
             var an = (i / 5) * 6.283 + (bolts % 7), p0 = { x: B.cx + Math.cos(an) * 15, y: B.cy + Math.sin(an) * 12 }, p1 = { x: B.cx + Math.cos(an + 0.3) * 23, y: B.cy + Math.sin(an + 0.3) * 19 }, p2 = { x: B.cx + Math.cos(an - 0.1) * 29, y: B.cy + Math.sin(an - 0.1) * 24 };
@@ -193,7 +193,11 @@
       reach = true; a.mood = 'wide'; yield* pause(0.45);
       // the shock: the two frames swap under three times a second
       live = true; var x0 = walk.x; a.noShadow = true;
-      yield* each(1.25, function (u, t, dt) { bolts++; a.xray = 1 + (Math.floor(t / 0.2) % 2); a.mood = 'zap'; walk.x = x0 + rnd(-2, 2); air = rnd(0, 3); jm[2].v += (bolts % 2 ? 9 : -9); spark(2, 1.3); });
+      yield* each(1.25, function (u, t, dt) {
+        var beat = 1 + Math.floor(t / 0.16); a.xray = 1 + (Math.floor(t / 0.4) % 2); a.mood = 'zap'; walk.x = x0 + 1.6 * Math.sin(t * 24);
+        if (beat !== bolts) { bolts = beat; jm[2].v += (bolts % 2 ? 9 : -9); }
+        if ((zapT -= dt) <= 0) { zapT = 0.1; spark(3, 1.1); }
+      });
       live = false; reach = false; a.xray = 0; air = 0; walk.x = x0; a.noShadow = false; a.rot = 0;
       a.tint = [96, 98, 110]; a.mood = 'dizzy'; jiggle(0.8);
       var puff = 0;
@@ -299,7 +303,7 @@
       a.draw = function (front) {
         if (!front) return;
         if (bug) {
-          var bx = gx(bug.x), by = gy(bug.y), k = pack([40, 40, 52]), r = pack([222, 70, 60]), f = Math.floor(performance.now() / 90) % 2;
+          var bx = gx(bug.x), by = gy(bug.y), k = pack([40, 40, 52]), r = pack([222, 70, 60]), f = Math.floor(performance.now() / 160) % 2;
           rect(bx - 1, by - 1, 3, 2, r); put(bx, by - 1, k); put(bx + 2, by, k); put(bx - 2 + f, by + 1, k); put(bx + f, by + 1, k); put(bx + 2 - f, by + 1, k);
         }
         if (glass) {

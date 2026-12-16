@@ -25,6 +25,7 @@
 // D23 pressed on and on, the logo keeps its clicks and Dotty comes all the way out; a poke on the way does not stop it
 // D24 out of the door and back quickly
 // D25 turned right over it is drawn in quarter turns only (the front drawing turned), with its front size
+// D26 steady pixels: walking, settling after a poke and leaning to the pointer, cells do not switch off and on again (no strobe)
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -82,7 +83,7 @@ const L = await logoC();
 check('D4 it stands on the logo\'s baseline, clear of the logo, in the empty stretch', Math.abs(s.y + s.b - (L.b - 1)) < 2 && s.x - s.a > L.r && s.kind === 'banner' && await page.evaluate(x => { const e = document.elementsFromPoint(x, 29).find(e => !e.getAttribute('data-dotty')); return !!e && e.id === 'hub-nav'; }, s.x), [s.x, s.y, s.b, L]);
 check('D4 it is small (the body is under 34 px wide and 26 high)', s.a * 2 < 34 && s.b * 2 < 26, [s.a, s.b]);
 check('D4 the face is drawn (dark eye pixels on the canvas)', (await ink()) >= 6, await ink());
-const GRID = () => page.evaluate(() => { const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform || ''), q = Dotty.state(); return { w: parseInt(c.style.width) % 3, h: parseInt(c.style.height) % 3, m: !!m, dx: m ? ((+m[1] - Math.round(q.x)) % 3 + 3) % 3 : -1, dy: m ? ((+m[2] - Math.round(q.y)) % 3 + 3) % 3 : -1 }; });
+const GRID = () => page.evaluate(() => { const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px, ?(-?\d+)px\)/.exec(c.style.transform || ''), q = Dotty._t.drawn(); return { w: parseInt(c.style.width) % 3, h: parseInt(c.style.height) % 3, m: !!m, dx: m ? ((+m[1] - q.cx) % 3 + 3) % 3 : -1, dy: m ? ((+m[2] - q.cy) % 3 + 3) % 3 : -1 }; });
 { const g = await GRID(); check('D4 the pixel grid is laid from the body (so it moves a screen pixel at a time, not a cell at a time)', g.w === 0 && g.h === 0 && g.m && g.dx === 0 && g.dy === 0, g); }
 check('D4 it covers no control here', (await covers()).length === 0, await covers());
 const SP = (await S()).spec;
@@ -503,6 +504,35 @@ for (let i = 0; i < 60 && ((await Q()).leaping || !(await Q()).atHome); i++) awa
 check('D22 closed: home again', (await Q()).atHome, await Q());
 check('D20 no script errors in the games', perrs.filter(e => !/atob|InvalidCharacter/.test(e)).length === 0, perrs.slice(0, 3));
 await pp.close();
+
+// D26 a cell of the body (counted from the body's own centre) that changes and is back within a fifth of a second is a flicker
+const sp_ = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+await sp_.goto('file://' + SHELL, { waitUntil: 'load' }); await sp_.waitForTimeout(600);
+await sp_.evaluate(() => { Dotty.set(true); Dotty._t.auto(false); }); await sp_.waitForTimeout(2500);
+const fl = await sp_.evaluate(async () => {
+  window.requestAnimationFrame = () => 0;   // stepped by hand: sixty drawn frames a second
+  const T = Dotty._t, cv = document.querySelector('.dotty-cv');
+  const snap = () => {
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px/.exec(cv.style.transform), B = T.drawn(), map = new Map();
+    for (let j = 0; j < cv.height; j++) for (let i = 0; i < cv.width; i++) { const q = (j * cv.width + i) * 4; if (d[q + 3] < 200) continue; map.set(Math.round((+m[1] + i * 3 - B.cx) / 3) + ',' + Math.round((+m[2] + j * 3 - B.cy) / 3), (d[q] >> 4) + '.' + (d[q + 1] >> 4) + '.' + (d[q + 2] >> 4)); }
+    return map;
+  };
+  function run(secs, each) {
+    const F = [], keys = new Set(); for (let f = 0; f < secs * 60; f++) { if (each) each(f); T.step(1 / 120, 2); F.push(snap()); }
+    let flips = 0; F.forEach(m => m.forEach((v, k) => keys.add(k)));
+    keys.forEach(k => { let prev = F[0].get(k) || '', was = null, at = 0; for (let f = 1; f < F.length; f++) { const v = F[f].get(k) || ''; if (v !== prev) { if (v === was && f - at <= 12) flips++; was = prev; at = f; prev = v; } } });
+    return { flips: +(flips / secs).toFixed(1), cells: keys.size };
+  }
+  T.peek(200); run(1);
+  T.walkTo(Dotty.state().anchor.x + 150); const walk = run(3);
+  run(1.5); T.poke(); const poke = run(2);
+  run(2); const look = run(3, f => { const c = T.body(); T.setLook(c.x + Math.cos(f / 60) * 150, c.y + 100 + Math.sin(f / 60) * 60); });
+  return { walk, poke, look };
+});
+check('D26 walking, the pixels hold still (only the arms swing)', fl.walk.cells > 60 && fl.walk.flips < 25, fl.walk);
+check('D26 settling after a poke, no boiling edge', fl.poke.flips < 12, fl.poke);
+check('D26 leaning to the pointer, no boiling edge', fl.look.flips < 12, fl.look);
+await sp_.close();
 
 // D16
 const rm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });

@@ -740,8 +740,8 @@ var Dotty = (function () {
         var n = at(i * (B.a + 7), -3), ci = gx(n.x) - 2, cj = gy(n.y) - 3;
         sprite(ci, cj, rows, false);
         if (lit) {   // the flame flickers: yellow at the nozzle, orange, a red tip
-          var len = 3 + ((Math.floor(now / 90) + (i > 0 ? 1 : 0)) % 3);
-          rect(ci + 1, cj + 7, 2, 2, pack([255, 222, 80])); rect(ci + 1, cj + 9, 2, len - 3, pack([255, 142, 38])); put(ci + 1 + (Math.floor(now / 140) % 2), cj + 6 + len, pack([232, 86, 70]));
+          var len = 3 + ((Math.floor(now / 180) + (i > 0 ? 1 : 0)) % 3);
+          rect(ci + 1, cj + 7, 2, 2, pack([255, 222, 80])); rect(ci + 1, cj + 9, 2, len - 3, pack([255, 142, 38])); put(ci + 1 + (Math.floor(now / 360) % 2), cj + 6 + len, pack([232, 86, 70]));
         }
       }
     } else if (k === 'chute') {
@@ -761,21 +761,29 @@ var Dotty = (function () {
   }
 
   // ---------------------------------------------------------------- draw
+  // Steady pixels. A spring moving by fractions of a cell only switched single cells on and off (a strobe), so what shapes the
+  // drawing is held in whole steps: it changes when the spring has gone most of the way to the next one, and does not go back
+  // for less than that. A value at rest is step 0, so the resting drawing is exact.
+  var held_ = {};
+  function still(k, v, step) { var h = held_[k] || 0; if (Math.abs(v - h * step) > step * 0.8) h = held_[k] = Math.round(v / step); return h * step; }
   function room(need, have) { return have >= need && have - need < 32 ? have : Math.ceil(need / 16) * 16; }
   function render() {
     if (!cv) return;
     var now = performance.now(), mood = curMood(now), m = ms.x;
     var sqe = sq.x - (sq.s || 0), sy = clamp(1 - SOFT * sqe, 0.72, 1.3), sx = clamp(1 / Math.sqrt(sy), 0.8, 1.35);
-    var qt = quarter(), tn = qt >= 0, a = A0 * (tn ? 1 : sx) * m, b = B0 * (tn ? 1 : sy) * m, f_ = tn ? { rx: [1, 0, -1, 0][qt], ry: [0, 1, 0, -1][qt], dx: [0, -1, 0, 1][qt], dy: [1, 0, -1, 0][qt] } : fr(), o_ = -jy - bob + py.x - b, cxw = Q.x + f_.rx * px.x + f_.dx * o_, cyw = Q.y + f_.ry * px.x + f_.dy * o_, rc = Math.max(1.5, Math.min(a, b) * 0.58);
+    var qt = quarter(), tn = qt >= 0, a = (A0 + still('a', A0 * ((tn ? 1 : sx) - 1), 1)) * m, b = (B0 + still('b', B0 * ((tn ? 1 : sy) - 1), 1)) * m, o_ = -jy - still('bob', bob, CELL) + py.x - b,
+        an = still('th', th.x, 0.09), f_ = tn ? { rx: [1, 0, -1, 0][qt], ry: [0, 1, 0, -1][qt], dx: [0, -1, 0, 1][qt], dy: [1, 0, -1, 0][qt] } : { rx: Math.cos(an), ry: Math.sin(an), dx: -Math.sin(an), dy: Math.cos(an) }, cxw = Q.x + f_.rx * px.x + f_.dx * o_, cyw = Q.y + f_.ry * px.x + f_.dy * o_, rc = Math.max(1.5, Math.min(a, b) * 0.58);
+    // the shape is worked out about the same whole pixel the grid is laid from: a fraction between the two boiled the edge every frame
+    var fx_ = cxw - Math.round(cxw), fy_ = cyw - Math.round(cyw); cxw -= fx_; cyw -= fy_;
     var dist = Math.hypot(px.x, py.x), sb = clamp((dist - 5) / 30, 0, 1);
-    var armR = 3.4 * m, shr = tn ? 0 : sh.x;
-    B = { cx: cxw, cy: cyw, a: a, b: b, rc: rc, sh: shr, rx: f_.rx, ry: f_.ry, dx: f_.dx, dy: f_.dy, ax: Q.x, ay: Q.y, nx: Q.nx, ny: Q.ny, m0: tn ? 0 : jm[0].x * m * 0.45, m1: tn ? 0 : jm[1].x * m * 0.45, m2: tn ? 0 : jm[2].x * m * 0.45, m: m,
+    var armR = 3.4 * m, shr = tn ? 0 : still('sh', sh.x, 1.5);
+    B = { cx: cxw, cy: cyw, a: a, b: b, rc: rc, sh: shr, rx: f_.rx, ry: f_.ry, dx: f_.dx, dy: f_.dy, ax: Q.x - fx_, ay: Q.y - fy_, nx: Q.nx, ny: Q.ny, m0: tn ? 0 : still('m0', jm[0].x * m * 0.45, 1), m1: tn ? 0 : still('m1', jm[1].x * m * 0.45, 1), m2: tn ? 0 : still('m2', jm[2].x * m * 0.45, 1), m: m,
           nw: 2.6 * m, nh: 2.1 * m * clamp((sy - 0.72) / 0.28, 0, 1), sb: sb, bw: Math.max(1, A0 * 0.95 * m * sb), rn: Math.max(0.5, a * 0.6 * (1 - clamp(dist / 320, 0, 0.7)) * sb),
           cr: null, arm: null };
     // the drop and the arms are parts of the body: they turn with it and their springs never carry them off it
-    var cr_ = at(2.6 * m + clamp(crX.x, -2, 2), -b + 0.5 * m - clamp(crY.x, -3, 2.5));
+    var cr_ = at(2.6 * m + still('crx', clamp(crX.x, -2, 2), 1.5), -b + 0.5 * m - still('cry', clamp(crY.x, -3, 2.5), 1.5));
     B.cr = { x: cr_.x, y: cr_.y, r: 3.4 * m };
-    B.arm = [0, 1].map(function (i) { var h = at((i ? 1 : -1) * (a + 1.1) + clamp(armX[i].x, -1.6, 1.6), 1.5 + clamp(armY[i].x, -8, 5)); return { x: h.x, y: h.y, r: armR }; });
+    B.arm = [0, 1].map(function (i) { var h = at((i ? 1 : -1) * (a + 1.1) + still('ax' + i, clamp(armX[i].x, -1.6, 1.6), 1.5), 1.5 + still('ay' + i, clamp(armY[i].x, -8, 5), CELL)); return { x: h.x, y: h.y, r: armR }; });
     // extent of everything painted
     var R = Math.max(a, b) + 20, x0 = Math.min(cxw - R, Q.x - 24), x1 = Math.max(cxw + R, Q.x + 24), y0 = Math.min(cyw - R - 6, Q.y - 24), y1 = Math.max(cyw + R, Q.y + 10), i;
     for (i = 0; i < sats.length; i++) { x0 = Math.min(x0, sats[i].x - sats[i].r - 8); x1 = Math.max(x1, sats[i].x + sats[i].r + 8); y0 = Math.min(y0, sats[i].y - sats[i].r - 8); }
@@ -799,7 +807,7 @@ var Dotty = (function () {
     if (A && A.draw) A.draw(false);
     var xr = A ? A.xray : 0;   // electrocuted: the skeleton shows in one frame, a white-hot body in the next
     if (xr) { cBase = pack(xr === 1 ? [38, 40, 52] : [255, 244, 150]); cLight = pack(xr === 1 ? [70, 76, 96] : [255, 255, 225]); cDark = pack(xr === 1 ? [20, 20, 28] : [240, 205, 70]); }
-    var sw = A0 * m * 0.95 * (1 - clamp((jy + Math.max(0, air)) / 60, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Q.x + px.x * 0.6, onFloor = !leap && shown && !(held && held.free) && !(A && A.noShadow);
+    var sw = A0 * m * 0.95 * (1 - clamp((jy + Math.max(0, air)) / 60, 0, 0.7)), sc = pack([0, 0, 0], 40), scx = Math.round(cxw) + still('sdw', Q.x + px.x * 0.6 - cxw, CELL), onFloor = !leap && shown && !(held && held.free) && !(A && A.noShadow);
     for (j = 0; onFloor && j < H; j++) {
       var wy = oy + (j + 0.5) * CELL; if (wy < floorY - 0.5 || wy > floorY + CELL * 1.6) continue;
       var half = sw * Math.sqrt(Math.max(0, 1 - Math.pow((wy - floorY) / (CELL * 1.6), 2)));
@@ -1007,6 +1015,6 @@ var Dotty = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
     set: set, isOn: function () { return on; }, sync: sync, summon: summon, state: state, react: react, burst: function () { splash(7, { party: true }); }, play: play,
-    _t: { springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, peek: function (dx) { var z = zoneOf('banner'); if (!z || !z.adj) return false; setSpec(z); walk.x = hx + dx; walk.tgt = null; setPose(); wake(300); return true; }, out: function (k) { var z = k ? zoneOf(k) : chooseZone(); return outing(z); }, flyTo: flyTo, lift: function (x, y) { liftOff(); Q.x = x; Q.y = y; walk.x = x; leap = null; gear = null; }, flee: flee, scare: scare, act: function (n) { return startAct(n); }, acts: ACTS, a: function () { return A; }, end: function () { endAct(false); }, poke: function () { lastPoke = 0; setEmo('ouch', 700); jiggle(1.2); }, setLook: setLook, body: bodyC, frames: frames }
+    _t: { springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, peek: function (dx) { var z = zoneOf('banner'); if (!z || !z.adj) return false; setSpec(z); walk.x = hx + dx; walk.tgt = null; setPose(); wake(300); return true; }, out: function (k) { var z = k ? zoneOf(k) : chooseZone(); return outing(z); }, flyTo: flyTo, lift: function (x, y) { liftOff(); Q.x = x; Q.y = y; walk.x = x; leap = null; gear = null; }, flee: flee, scare: scare, act: function (n) { return startAct(n); }, acts: ACTS, a: function () { return A; }, end: function () { endAct(false); }, poke: function () { lastPoke = 0; setEmo('ouch', 700); jiggle(1.2); }, setLook: setLook, body: bodyC, drawn: function () { return B; }, frames: frames }
   };
 })();
