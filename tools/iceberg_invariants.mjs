@@ -17,9 +17,9 @@
 //                           empty, dark theme), carries every vial's label, and uses its own light tones, not the theme's
 //   F11 tiles, not marbles  the live box draws rounded tiles (never circles), a filled one in its line's tone with its name and
 //                           passage, a free one dashed and naming its position; small tiles (phone, wide box) drop the text
-//   F12 one sheet, many     the rack / storage sheet is one A4 page for 0 … 60 boxes of any size (maps, or a list when there
-//                           are too many for a readable map), does not clip its cards, and every small-map cell carries its
-//                           line's letter (the legend's key) when there are 26 lines or fewer
+//   F12 the printed freezer the storage print holds every vial's position in its index (A to Z) and every box's map with
+//                           its names, on as many A4 pages as that takes — nothing cut, nothing clipped — for 0 … 60 boxes
+//                           of any size; the page has one Print and one add-box button per place, not two
 //   F13 export reads back   the .xlsx export (Overview + one table per storage) imports into an empty freezer with every
 //                           vial, kind, box size and position intact, and the Overview sheet is not mistaken for vials
 //   F14 one position, one   a vial typed, moved, bulk-pasted or imported onto a position that holds another vial never replaces it;
@@ -262,27 +262,53 @@ if (run('F11')) await guard('F11', async () => {
 
 if (run('F12')) await guard('F12', async () => {
   const p = await open(OLD);
-  const cases = [[0, 9, 9, 3], [1, 9, 9, 6], [3, 9, 9, 6], [8, 9, 9, 11], [10, 8, 12, 14], [24, 9, 9, 20], [60, 9, 9, 50], [12, 13, 13, 30]];
+  const cases = [[0, 9, 9, 3], [1, 9, 9, 6], [3, 9, 9, 60], [8, 9, 9, 11], [10, 8, 12, 14], [24, 9, 9, 200], [60, 9, 9, 4], [12, 13, 13, 30]];
   for (const [nb, R, C, L] of cases) {
-    const html = await p.evaluate(([nb, R, C, L]) => {
-      const racks = []; let n = 0;
+    const r = await p.evaluate(([nb, R, C, L]) => {
+      const racks = []; const want = [];
       for (let rk = 0; rk < Math.ceil(nb / 6); rk++) { const boxes = [];
-        for (let i = 0; i < 6 && boxes.length + rk * 6 < nb; i++) { const vials = {};
-          for (let r = 0; r < R; r++) for (let c = 1; c <= C; c++) { if (((r * 13 + c * 7 + i * 5) % 10) / 10 > 0.6) continue; vials[String.fromCharCode(65 + r) + c] = { cellLine: 'Line ' + ((r + c + i) % L), vialCount: 1 }; n++; }
-          boxes.push({ id: 'b' + rk + i, name: 'Box ' + (rk * 6 + i + 1) + ' with a long name', rows: R, cols: C, vials }); }
+        for (let i = 0; i < 6 && boxes.length + rk * 6 < nb; i++) { const vials = {}, name = 'Box ' + (rk * 6 + i + 1);
+          for (let r = 0; r < R; r++) for (let c = 1; c <= C; c++) { if (((r * 13 + c * 7 + i * 5) % 10) / 10 > 0.6) continue;
+            const k = (r * C + c + i * 7 + rk) % L, line = C < 11 && R < 11 && k === 1 ? 'HEK293 Flp-In T-Rex mTurbo-LRRC58 pJM29' : 'Line ' + k, pos = String.fromCharCode(65 + r) + c;
+            vials[pos] = { cellLine: line, vialCount: 1, notes: (r === 0 && c === 1) ? 'note ' + name : '' };
+            want.push(line + '|' + (nb > 6 ? 'Shelf ' + (rk + 1) + ' › ' : '') + name + '|' + pos); }
+          boxes.push({ id: 'b' + rk + i, name, rows: R, cols: C, vials }); }
         racks.push({ id: 'r' + rk, name: 'Shelf ' + (rk + 1), boxes }); }
-      return scopeSheetHTML('-80', 'Storage', racks, '2026-10-12', false);
+      return { html: freezerSheetHTML('-80', racks, '2026-10-12'), want, notes: racks.reduce((a, k) => a + k.boxes.filter(b => b.vials.A1 && b.vials.A1.notes).length, 0) };
     }, [nb, R, C, L]);
-    const q = await p.context().newPage(); await q.setContent(html);
+    const q = await p.context().newPage(); await q.setContent(r.html);
     const pdf = await q.pdf({ preferCSSPageSize: true, printBackground: true });
-    const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
-    const t = await q.evaluate(() => { const pg = document.querySelector('.page'), m = document.querySelector('.map'), f = [...document.querySelectorAll('.mini i:not(.fr)')]; return { over: pg.scrollHeight > pg.clientHeight + 1, clip: m.scrollHeight > m.clientHeight + 1, maps: f.length, lettered: f.filter(x => /^[A-Z]$/.test(x.textContent)).length, key: (document.querySelector('td.lg i') || {}).textContent }; });
+    const pdfPages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+    const t = await q.evaluate(() => {
+      const pages = [...document.querySelectorAll('.page')], got = [], names = [];
+      let line = '';
+      document.querySelectorAll('table[data-title="Where each line is"] tbody tr').forEach(tr => {
+        line = tr.cells[0].childNodes[1].textContent.trim(); names.push(line);
+        tr.querySelectorAll('.at div').forEach(d => d.lastChild.textContent.trim().split(', ').forEach(run => {
+          const [a, b] = run.split('–'), from = +a.slice(1), to = b ? +b.slice(1) : from;
+          for (let c = from; c <= to; c++) got.push(line + '|' + d.querySelector('b').textContent + '|' + a[0] + c); })); });
+      return { pages: pages.length, got, sorted: names.every((n, i) => !i || names[i - 1].localeCompare(n, undefined, { numeric: true, sensitivity: 'base' }) <= 0),
+        over: pages.filter(pg => { const b = pg.querySelector('.pb'); return pg.scrollHeight > pg.clientHeight + 1 || (b && b.scrollHeight > b.clientHeight + 1); }).length,
+        maps: document.querySelectorAll('.map').length, filled: document.querySelectorAll('.map .w:not(.free)').length,
+        named: [...document.querySelectorAll('.map .nm')].filter(x => /^(Line \d+|HEK293 Flp-In T-Rex mTurbo-LRRC58 pJM29)$/.test(x.textContent) && x.getBoundingClientRect().height > 6).length,
+        notes: document.querySelectorAll('table[data-title="Notes"] tbody tr').length,
+        cut: [...document.querySelectorAll('.map .nm')].filter(x => x.scrollHeight > x.clientHeight + 1 || x.getBoundingClientRect().bottom > x.parentNode.getBoundingClientRect().bottom + 1).length,
+        twice: pages.filter(pg => [...pg.querySelectorAll('h2')].some(h => h.textContent === pg.querySelector('h1').textContent)).length };
+    });
     const tag = `${nb} boxes ${R}x${C}/${L} lines`;
-    pages === 1 ? ok() : bad('F12', `${tag}: ${pages} pages`);
-    !t.over && !t.clip ? ok() : bad('F12', `${tag}: overflow ${t.over}, cards clipped ${t.clip}`);
-    if (t.maps && L <= 26 && nb) (t.lettered === t.maps && t.key === 'A') ? ok() : bad('F12', `${tag}: ${t.lettered} of ${t.maps} small-map cells carry their line's letter (legend starts at ${t.key})`);
+    pdfPages === t.pages ? ok() : bad('F12', `${tag}: ${t.pages} sheets on screen, ${pdfPages} printed`);
+    !t.over ? ok() : bad('F12', `${tag}: ${t.over} pages overflow`);
+    JSON.stringify(t.got.sort()) === JSON.stringify(r.want.sort()) && t.sorted ? ok() : bad('F12', `${tag}: the index holds ${t.got.length} of ${r.want.length} positions, sorted ${t.sorted}`);
+    t.maps === nb && t.filled === r.want.length && t.named === t.filled ? ok() : bad('F12', `${tag}: ${t.maps}/${nb} maps, ${t.named}/${r.want.length} named wells`);
+    !t.cut && !t.twice ? ok() : bad('F12', `${tag}: ${t.cut} names cut, ${t.twice} pages titled twice`);
+    t.notes === r.notes ? ok() : bad('F12', `${tag}: ${t.notes} of ${r.notes} notes`);
     await q.close();
   }
+  const ui = await p.evaluate(() => { setView('grid'); const q = s => document.querySelectorAll('.tab-pane.active ' + s);
+    return { print: [...q('button')].filter(b => /print/i.test(b.textContent + ' ' + b.title + ' ' + (b.getAttribute('onclick') || ''))).length,
+      add: [...q('button')].filter(b => /openAddBox/.test(b.getAttribute('onclick') || '')).length, racks: q('.rack').length }; });
+  ui.print === 1 ? ok() : bad('F12', ui.print + ' print buttons on the freezer page');
+  ui.add === ui.racks ? ok() : bad('F12', ui.add + ' add-box buttons for ' + ui.racks + ' racks');
   p.errs.length ? bad('F12', 'errors: ' + p.errs.join(' | ')) : ok();
   await p.context().close();
 });

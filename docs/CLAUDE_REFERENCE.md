@@ -10038,3 +10038,9 @@ Jon: Settings shows Dotty only after the easter egg; it moved too fast; the drag
 - **Flights** (`flyTo`): up or across = jetpack, wings or balloon; down (more than 40 px and not mostly sideways) = parachute or umbrella; under 50 px = a hop. Never the same one twice running. Crouch/sprout/inflate before leaving (`PRE`), average speed per gadget (`SPEED`), gadget folds or pops on landing. The old tumbles (arc, loop, flutter, bounce, glide) are gone. A fright jets home and cannot be caught; any other flight can be caught in mid-air.
 - **Smoothness**: the pixel grid is laid from the body centre and the canvas moves in whole screen pixels (`ox`/`oy`), so slow movement does not step by 3 px cells.
 - Test hooks: `_t.lift(x, y)`; D17 steps the physics with rAF frozen (return 0 from the stub, or `wake()` thinks a frame is pending). `tools/dotty_invariants.mjs` is not in CI.
+
+## Freezer printing: one Print, index then box maps (2026-12-16)
+
+The storage print ("Print sheet") drew every box as a tiny lettered map and cut the legend to stay on one page, and the rack header had a second printer icon doing the same job. Now: **one Print** in the toolbar (and one add-box button, the rack's "+"), and `freezerSheetHTML` makes **Where each line is** (A–Z, every position as runs, passage, month frozen, then the notes; as many pages as needed, dealt into pages by `_SHEET_PAGES`) followed by **box maps**, two per A4 page, names in the wells. The single box's "Print map" is unchanged. `scopeSheetHTML` and `printRackSheet` are gone. F12 guards it: every vial's position is in the index, no page overflows, sheets on screen = pages in the PDF, no name cut, one Print button.
+
+Same day, in the live data: `LRRC58-mTurbo` → `mTurbo-LRRC58` (the tag is N-terminal) on 9 vials of −80 °C Box 2 E1–E9 and that box's `_last` prefill.
