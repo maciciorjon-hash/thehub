@@ -26,6 +26,11 @@
 // D24 out of the door and back quickly
 // D25 turned right over it is drawn in quarter turns only (the front drawing turned), with its front size
 // D26 steady pixels: walking, settling after a poke and leaning to the pointer, cells do not switch off and on again (no strobe)
+// D27 a bench timer: it comes out, stands beside the logo with the countdown next to it, ticking, and does not wander off; a poke or a
+//     drag and it is back there; no timer, no words
+// D28 the timer over: it says done; pressing the words opens that experiment, once, and they go
+// D29 sync down or a backup waiting: words; pressing goes to the rail's own action and then keeps quiet
+// D30 with an app open it stands past the crumb, covering no control; reduced motion shows the words without a walk
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -42,6 +47,7 @@ await page.goto('file://' + SHELL, { waitUntil: 'load' });
 await page.waitForTimeout(600);
 await page.evaluate(() => { try { localStorage.removeItem('hub_dotty'); localStorage.removeItem('hub_dotty_col'); } catch (e) {} });
 await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
+await page.evaluate(() => Dotty._t.needDelay(1e12));   // opened as a file the Hub ends up "Not synced": D29 is where that is checked
 const S = () => page.evaluate(() => Dotty.state());
 const stopped = async (ms = 9000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const q = await S(); if (!q.running) return true; await page.waitForTimeout(200); } return false; };
 const calm = async () => { for (let i = 0; i < 40; i++) { const q = await S(); if (!q.running && !q.emo && !q.glancing) return; await page.waitForTimeout(250); } };
@@ -370,6 +376,7 @@ check('D15 no script errors', errs.filter(e => !/atob|InvalidCharacter/.test(e))
 const gp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await gp.addInitScript(() => { const r = window.requestAnimationFrame.bind(window); window.__freeze = false; window.requestAnimationFrame = f => window.__freeze ? 0 : r(f); });
 await gp.goto('file://' + SHELL, { waitUntil: 'load' }); await gp.waitForTimeout(600);
+await gp.evaluate(() => Dotty._t.needDelay(1e12));   // opened as a file the Hub ends up "Not synced": D29 is where that is checked
 await gp.evaluate(() => Dotty.set(true)); await gp.waitForTimeout(1500);
 await gp.evaluate(() => { Dotty._t.auto(false); document.body.classList.add('ws'); renderRail(); }); await gp.waitForTimeout(1500);
 if (!(await gp.evaluate(() => { Dotty._t.place(); return Dotty.state().zones.some(z => z.kind === 'rail'); }))) { await gp.evaluate(() => wsToggleRail()); await gp.waitForTimeout(900); await gp.evaluate(() => Dotty._t.place()); }
@@ -412,6 +419,7 @@ const pp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const perrs = []; pp.on('pageerror', e => perrs.push(String(e)));
 await pp.addInitScript(() => { const r = window.requestAnimationFrame.bind(window); window.__freeze = false; window.requestAnimationFrame = f => window.__freeze ? 0 : r(f); });
 await pp.goto('file://' + SHELL, { waitUntil: 'load' }); await pp.waitForTimeout(600);
+await pp.evaluate(() => Dotty._t.needDelay(1e12));   // opened as a file the Hub ends up "Not synced": D29 is where that is checked
 await pp.evaluate(() => Dotty.set(true)); await pp.waitForTimeout(1500);
 const Q = () => pp.evaluate(() => Dotty.state());
 const stand = () => pp.evaluate(() => { Dotty._t.auto(false); window.__freeze = true; Dotty._t.end(); Dotty._t.peek(320); for (let i = 0; i < 150; i++) Dotty._t.step(1 / 60, 1); window.__freeze = false; Dotty._t.step(0.016, 1); });
@@ -508,6 +516,7 @@ await pp.close();
 // D26 a cell of the body (counted from the body's own centre) that changes and is back within a fifth of a second is a flicker
 const sp_ = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 await sp_.goto('file://' + SHELL, { waitUntil: 'load' }); await sp_.waitForTimeout(600);
+await sp_.evaluate(() => Dotty._t.needDelay(1e12));   // opened as a file the Hub ends up "Not synced": D29 is where that is checked
 await sp_.evaluate(() => { Dotty.set(true); Dotty._t.auto(false); }); await sp_.waitForTimeout(2500);
 const fl = await sp_.evaluate(async () => {
   window.requestAnimationFrame = () => 0;   // stepped by hand: sixty drawn frames a second
@@ -534,9 +543,69 @@ check('D26 settling after a poke, no boiling edge', fl.poke.flips < 12, fl.poke)
 check('D26 leaning to the pointer, no boiling edge', fl.look.flips < 12, fl.look);
 await sp_.close();
 
+// D27–D30
+{
+  const sw = await browser.newPage({ viewport: { width: 1280, height: 800 } }); sw.on('pageerror', e => errs.push(String(e)));
+  await sw.goto('file://' + SHELL, { waitUntil: 'load' }); await sw.waitForTimeout(600);
+  await sw.evaluate(() => { localStorage.removeItem('lb_timers'); localStorage.removeItem('hub_dotty_seen'); }); await sw.reload({ waitUntil: 'load' }); await sw.waitForTimeout(1500);
+  await sw.evaluate(() => Dotty.set(true)); await sw.waitForTimeout(1500);
+  const q = () => sw.evaluate(() => { const st = Dotty.state(), e = document.querySelector('.dotty-say'), r = e.getBoundingClientRect(), l = document.getElementById('hub-logo').getBoundingClientRect(), bad = [];
+    const words = e.style.display === 'none' ? '' : e.textContent;
+    if (words) for (const c of ['#hub-logo', '#hub-search-wrap', '#opts-btn', '#nav-crumb', '#hub-nav .nav-btn']) document.querySelectorAll(c).forEach(n => { const b = n.getBoundingClientRect(); if (b.width && b.height && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) bad.push(c); });
+    return { words, bad, msg: st.msg, shown: st.shown, x: st.anchor.x, y: st.y, b: st.spec.kind, gap: r.left - (st.x + st.a), walking: st.walking, leaping: st.leaping, act: st.act, held: st.held }; });
+  const posted = async (ms = 20000) => { const t0 = Date.now(); let v = await q(); while (!(v.words && !v.walking && !v.leaping) && Date.now() - t0 < ms) { await sw.waitForTimeout(150); v = await q(); } return v; };
+  check('D27 nothing to say: no words', !(await q()).words && !(await q()).msg, await q());
+  await sw.evaluate(() => { localStorage.setItem('lb_timers', JSON.stringify([{ id: 't1', ends: Date.now() + 90000, label: 'Lysis', expId: 'e1' }])); Dotty._t.refresh(); });
+  let a = await posted(); await sw.waitForTimeout(1200); let b = await q();
+  check('D27 it comes out beside the logo with the countdown next to it', a.shown && /^\d:\d\d · Lysis$/.test(a.words) && a.gap > 0 && a.gap < 34 && !a.bad.length, a);
+  check('D27 the countdown ticks', b.words !== a.words && /Lysis$/.test(b.words), [a.words, b.words]);
+  // watched for longer than it ever waits before going off somewhere (6 s), after a poke, which is what sends it wandering
+  const stays = async (x0, secs) => { const t0 = Date.now(); let far = 0, played = '', off = 0; while (Date.now() - t0 < secs * 1000) { const v = await q(); far = Math.max(far, Math.abs(v.x - x0)); played = v.act || played; if (!v.words) off++; await sw.waitForTimeout(250); } return { far, played, off }; };
+  a = await q(); await sw.mouse.click(a.x, a.y); await sw.waitForTimeout(1500); await posted(); await sw.mouse.move(640, 500);
+  let w = await stays(a.x, 9);
+  check('D27 poked, it does not wander off or play while the timer runs', w.far < 12 && !w.played && w.off < 3, w);
+  a = await q();
+  await sw.mouse.move(a.x, b.y); await sw.mouse.down(); await sw.mouse.move(640, 300, { steps: 12 }); await sw.waitForTimeout(300); const h = await q();
+  await sw.mouse.up(); await sw.waitForTimeout(600); b = await posted();
+  check('D27 carried, the words go; let go, it flies back to them', h.held && !h.words && !!b.words && Math.abs(b.x - a.x) < 12, [h, b]);
+  await sw.mouse.move(640, 500); w = await stays(b.x, 8);
+  check('D27 landed back, it stays', w.far < 12 && !w.played && w.off < 3, w);
+  // D28
+  await sw.evaluate(() => { window.__went = []; window.openApp = id => __went.push(id); window._withLb = f => f({ openExp: id => __went.push(id) });
+    localStorage.setItem('lb_timers', JSON.stringify([{ id: 't1', ends: Date.now() - 1000, label: 'Lysis', expId: 'e1' }])); Dotty._t.refresh(); });
+  await sw.waitForTimeout(3000); a = await posted();
+  check('D28 over, it says done', a.words === 'Lysis · done' && a.shown, a);
+  await sw.click('.dotty-say', { timeout: 3000 }).catch(() => {}); await sw.waitForTimeout(500); b = await q();
+  check('D28 pressing opens that experiment, once, and the words go', !b.words && !b.msg && (await sw.evaluate(() => __went.join())) === 'labbook,e1', [b, await sw.evaluate(() => __went)]);
+  // D29
+  await sw.evaluate(() => { document.body.classList.add('ws'); renderRail(); }); await sw.waitForTimeout(600);
+  for (const [health, folder, text] of [['err', '', 'Not synced'], ['warn', 'prompt', 'Backup waiting']]) {
+    await sw.evaluate(([hl, fo]) => { clearTimeout(window._railHealthT); window.__fixed = 0; window.railHealthClick = () => __fixed++; const e = document.querySelector('#ws-rail .ws-health'); e.dataset.health = hl; e.dataset.folder = fo; Dotty._t.needDelay(0); Dotty._t.refresh(); }, [health, folder]);
+    a = await posted();
+    check('D29 ' + text + ': it says so', a.words === text && !a.bad.length, a);
+    await sw.click('.dotty-say', { timeout: 3000 }).catch(() => {}); await sw.waitForTimeout(500); b = await q();
+    check('D29 ' + text + ': pressing goes to the rail action, then quiet', !b.words && !b.msg && (await sw.evaluate(() => __fixed)) === 1, [b, await sw.evaluate(() => __fixed)]);
+    await sw.evaluate(() => { document.querySelector('#ws-rail .ws-health').dataset.health = 'ok'; Dotty._t.refresh(); });
+  }
+  // D30
+  await sw.reload({ waitUntil: 'load' }); await sw.waitForTimeout(1500);
+  await sw.evaluate(() => { document.querySelector('#nav-crumb') && openApp('echo'); }); await sw.waitForTimeout(2500);
+  await sw.evaluate(() => { localStorage.setItem('lb_timers', JSON.stringify([{ id: 't2', ends: Date.now() + 90000, label: 'Antibody' }])); Dotty._t.refresh(); });
+  await sw.waitForTimeout(1500); a = await posted();
+  check('D30 an app open: past the crumb, covering no control', /Antibody$/.test(a.words) && !a.bad.length, a);
+  await sw.close();
+  const rq = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  await rq.goto('file://' + SHELL, { waitUntil: 'load' }); await rq.waitForTimeout(600);
+  await rq.evaluate(() => { localStorage.setItem('lb_timers', JSON.stringify([{ id: 't3', ends: Date.now() + 60000, label: 'Wash' }])); Dotty.set(true); }); await rq.waitForTimeout(3500);
+  const rv = await rq.evaluate(() => { const st = Dotty.state(), e = document.querySelector('.dotty-say'); return { words: e.style.display === 'none' ? '' : e.textContent, walking: st.walking, leaping: st.leaping, shown: st.shown }; });
+  check('D30 reduced motion: the words, no walk', /Wash$/.test(rv.words) && !rv.walking && !rv.leaping && rv.shown, rv);
+  await rq.evaluate(() => localStorage.removeItem('lb_timers')); await rq.close();
+}
+
 // D16
 const rm = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 await rm.goto('file://' + SHELL, { waitUntil: 'load' }); await rm.waitForTimeout(600);
+await rm.evaluate(() => Dotty._t.needDelay(1e12));   // opened as a file the Hub ends up "Not synced": D29 is where that is checked
 await rm.evaluate(() => Dotty.set(true)); await rm.waitForTimeout(1200);
 await rm.evaluate(() => { Dotty.react('done'); Dotty._t.hop(500); Dotty._t.splash(6); Dotty._t.setLook(900, 100); Dotty._t.stroll(); Dotty._t.walkTo(600); Dotty._t.out(); }); await rm.waitForTimeout(500);
 const rs = await rm.evaluate(() => Dotty.state());

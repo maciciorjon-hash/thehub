@@ -10086,3 +10086,13 @@ Jon saw the flat logo dot live and asked for the previous look ("era mucho más 
 creature. The kit, its sync script and its invariants are those of `7c3ca62`/`b48af52` again (`play.js` and its games
 included). The flat version is in `ee83cc6` (timer countdown, sync/backup words, its own D1–D13). Its CI failure was TH6:
 it stayed in while a tour covered the banner.
+
+## Dotty says when a timer is running or the sync needs you (2026-12-17)
+
+The petrol creature, unchanged to look at, takes over the two useful things of the flat version. With something to say it comes
+out from behind the logo, stands beside it with the words next to it and does not walk off or play until that is over: a Labbook
+bench timer (countdown, then "label · done"; pressing opens the experiment, once, `hub_dotty_seen`), `Not synced` (rail health
+`err` for 20 s) and `Backup waiting` (pressing goes to `railHealthClick`, then quiet). `attend/post/words` in `dotty.js`; D27–D30.
+
+- Opened from `file://` the Hub ends up "Not synced", so the older checks set `Dotty._t.needDelay(1e12)`.
+- The rail (and `.ws-health`) exists only with `body.ws`; D29 sets it and calls `renderRail()`.

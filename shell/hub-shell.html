@@ -1396,10 +1396,13 @@ document.addEventListener('DOMContentLoaded', function(){
 .dotty-cv{position:fixed;left:0;top:0;pointer-events:none;z-index:2147482000;image-rendering:pixelated;}
 .dotty-hit{position:fixed;left:0;top:0;z-index:2147482001;border-radius:var(--r-4);background:transparent;cursor:grab;touch-action:none;}
 .dotty-hit:active{cursor:grabbing;}
+.dotty-say{position:fixed;left:0;top:0;z-index:2147482000;height:20px;padding:0 4px;border:0;background:transparent;font-family:inherit;font-size:var(--fs-3);line-height:20px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-variant-numeric:tabular-nums;}
+.dotty-say.hot{color:var(--text);font-weight:600;}
+.dotty-say:hover{text-decoration:underline;}
 @keyframes dotty-spin{to{transform:rotate(360deg);}}
 .dotty-spin{animation:dotty-spin var(--dspin,1s) linear infinite;transform-origin:50% 50%;}
 .dotty-ball{border-radius:50%;cursor:pointer;}
-@media print{.dotty-cv,.dotty-hit{display:none!important;}}
+@media print{.dotty-cv,.dotty-hit,.dotty-say{display:none!important;}}
 /* dotty-kit:end */
 </style>
 </head>
@@ -6502,6 +6505,9 @@ assistRegister('hub', {
 // Dotty — a small jelly companion. It appears the first time the dHUB logo is pressed over and over; from then on Settings › Appearance
 // has a switch for it (there is none before).
 //
+// With something to say (a Labbook bench timer, sync down, a backup waiting) it comes out, stands beside the logo with the words next to
+// it and stays until that is over; the words are a button that goes there.
+//
 // Home is the dHUB logo: at rest Dotty is behind it (painted over the page, never over the logo's rectangle) and you see nothing. Now and
 // then it comes out along the safe stretches, the ones that never hold a control: the empty run of the banner (walking out from behind
 // the logo, or flying over what is between) and the gap above the rail's Sync row. It watches the pointer (eyes and body lean, also over
@@ -6522,10 +6528,12 @@ assistRegister('hub', {
 //   Dotty.set(true|false)  Dotty.isOn()  Dotty.summon()  Dotty.burst()  Dotty.play(name)  Dotty.react(kind, info)  Dotty.state()
 var Dotty = (function () {
   'use strict';
+  var SEEN = 'hub_dotty_seen';
   var CELL = 3, SOFT = 0.22, A0 = 15, B0 = 11.5, G = 1200, STRIDE = 40, DOOR = 95, KEY = 'hub_dotty', KEYC = 'hub_dotty_col', FLOOR_GAP = 10;
   var PAL = [null, [16, 150, 134], [255, 122, 26], [255, 111, 168], [142, 111, 207], [255, 210, 63], [75, 139, 255], [91, 209, 111]];
   var PALN = ['Theme', 'Petrol', 'Orange', 'Pink', 'Violet', 'Yellow', 'Blue', 'Green'];
   var INK = [34, 26, 24];
+  var msg = null, say = null, errSince = 0, needDelay = 20000, sessionNeed = '';   // sessionNeed: the need already pressed, quiet until it goes away
   var on = false, cv = null, cx = null, cw = 0, ch = 0, img = null, u32 = null, hit = null, ox = 0, oy = 0;   // ox/oy: the screen pixel of the canvas's first cell
   var gear = null, parts = [], lastGear = '', bob = 0, lastCut = '';
   var hx = 38, floorY = 700, col = [16, 150, 134], home = [14, 147, 132], palIdx = 1, lock = true;
@@ -6587,8 +6595,7 @@ var Dotty = (function () {
       busy.sort(function (p, q) { return p[0] - q[0]; }); busy.push([vw, vw]);
       busy.forEach(function (q) {
         if (q[0] - x >= 40) {   // a dialog's backdrop over the banner hides it
-          var e = document.elementFromPoint(x + (q[0] - x) / 2, y);
-          while (e && e.getAttribute && e.getAttribute('data-dotty')) e = null;
+          var e = document.elementsFromPoint(x + (q[0] - x) / 2, y).filter(function (n) { return !n.getAttribute('data-dotty'); })[0];   // what is under Dotty and its words
           if (!e || e === nav || e === document.body || e === document.documentElement) runs.push({ x0: x, x1: q[0] });
         }
         x = Math.max(x, q[1]);
@@ -6770,9 +6777,9 @@ var Dotty = (function () {
     if (spec.kind === 'banner' && spec.adj && !leap) return walkTo(hx, function () { setSpec(HOMEZ); walk.x = hx; setPose(); awaySince = 0; });
     return flyTo('home', 0);
   }
-  function stroll() { if (!on || reduced || !auto || held || asleep || leap || A || walk.tgt !== null || performance.now() < cool) return; outing(chooseZone()); }
+  function stroll() { if (!on || msg || reduced || !auto || held || asleep || leap || A || walk.tgt !== null || performance.now() < cool) return; outing(chooseZone()); }
   function perch() {
-    if (!on || reduced) return;
+    if (!on || reduced || msg) return;
     if (pending) { var n_ = pending; pending = null; later('perch', function () { startAct(n_) || perch(); }, 350); return; }
     var away = performance.now() - awaySince, onBanner = spec.kind === 'banner';
     later('perch', function () {
@@ -6810,6 +6817,7 @@ var Dotty = (function () {
     if (!on) return false;
     if (asleep) wakeUp();
     if (reduced || leap || A) return true;
+    if (msg) { cool = 0; attend(); return true; }
     if (!atHome()) { react('tick'); setEmo('wow', 900); hop(300); return true; }
     place(); var z = chooseZone(); cool = 0; stay = performance.now() + 20000;   // called out, it stays a while
     if (!z) { if ((tries || 0) < 5) later('summon', function () { summon((tries || 0) + 1); }, 600); return false; }   // the page may still be settling: look again
@@ -6959,6 +6967,7 @@ var Dotty = (function () {
   function act() {
     tm.idle = 0; if (!on) return; schedule();
     if (document.hidden || held || asleep || sats.length || A) return;
+    if (msg) { if (Math.random() < 0.5) blink(); else glanceAround(); return; }   // it stays by its words
     var idle = performance.now() - lastInput;
     if (idle > 150000) { if (!atHome()) goHome(); return; }   // a long silence: it goes home and stays behind the logo
     if (walk.tgt !== null) return;
@@ -7342,6 +7351,7 @@ var Dotty = (function () {
     if (A && A.draw) A.draw(true);
     for (i = 0; i < parts.length; i++) { var pt = parts[i]; if (pt.front) rect(Math.floor((pt.x - ox) / CELL), Math.floor((pt.y - oy) / CELL), pt.n, pt.n, pack(pt.col, Math.round(255 * clamp((1 - pt.age / pt.life) * 1.6, 0, 1)))); }
     cx.putImageData(img, 0, 0);
+    words();
     // it can be caught in mid-air, except when it is fleeing
     if (hit) {
       var hw = Math.round(2 * (Math.abs(f_.rx) * a + Math.abs(f_.dx) * b) + 10), hh = Math.round(2 * (Math.abs(f_.ry) * a + Math.abs(f_.dy) * b) + 6);
@@ -7455,6 +7465,88 @@ var Dotty = (function () {
   }
   function nextColour() { palIdx = (palIdx + 1) % PAL.length; lock = palIdx > 0; try { localStorage.setItem(KEYC, String(palIdx)); } catch (e) {} wake(1500); }
   function themeColour() { palIdx = 0; lock = false; try { localStorage.setItem(KEYC, '0'); } catch (e) {} wake(1500); }
+
+  // ---------------------------------------------------------------- what it has to say
+  // Read from where Labbook keeps its bench timers and from the rail's own health row; nothing is written to either.
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
+  function seen() { try { return JSON.parse(store(SEEN) || '{}') || {}; } catch (e) { return {}; } }
+  function markSeen(k) { var s_ = seen(), keys = Object.keys(s_); if (keys.length > 40) delete s_[keys[0]]; s_[k] = 1; store(SEEN, JSON.stringify(s_)); }
+  function clock(ms) {
+    var s_ = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s_ / 3600), m = Math.floor(s_ % 3600 / 60), q = s_ % 60;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (q < 10 ? '0' : '') + q;
+  }
+  function message() {
+    var t = [], s_ = seen(), n = Date.now(), done = null, running = null, i;
+    try { t = JSON.parse(store('lb_timers') || '[]') || []; } catch (e) {}
+    for (i = 0; i < t.length; i++) {
+      var q = t[i]; if (!q || !q.ends) continue;
+      if (q.ends <= n) { if (!s_[q.id] && n - q.ends < 864e5 && (!done || q.ends > done.ends)) done = q; }
+      else if (!running || q.ends < running.ends) running = q;
+    }
+    if (done) return { type: 'done', key: done.id, text: (done.label || 'Timer') + ' · done', tip: done.sub || '', exp: done.expId };
+    var el = document.querySelector('#ws-rail .ws-health'), need = null;
+    if (el && el.dataset.health === 'err') {
+      if (!errSince) errSince = n;
+      if (n - errSince >= needDelay) need = { type: 'need', key: 'err', text: 'Not synced', tip: el.title };
+    } else errSince = 0;
+    if (el && el.dataset.health === 'warn' && el.dataset.folder === 'prompt') need = { type: 'need', key: 'prompt', text: 'Backup waiting', tip: el.title };
+    if (!need) sessionNeed = '';
+    else if (need.key !== sessionNeed) return need;
+    if (running) return { type: 'timer', key: running.id, text: clock(running.ends - n) + ' · ' + (running.label || 'Timer'), tip: running.sub || '', exp: running.expId };
+    return null;
+  }
+  // where it stands while it has something to say: beside the logo, else in the gap above Sync
+  function post() { var z = zoneOf('banner') || zoneOf('rail'); return z ? { z: z, x: restX(z) } : null; }
+  function atPost() { var z = spec.kind === 'banner' || spec.kind === 'rail' ? zoneOf(spec.kind) : null; return !!z && !held && !leap && !A && walk.tgt === null && Math.abs(walk.x - restX(z)) < 3; }
+  function attend() {
+    if (!on || !msg || held || leap || A || walk.tgt !== null || performance.now() < cool) return;
+    var p = post(); if (!p || (spec.kind === p.z.kind && Math.abs(walk.x - p.x) < 3)) return;
+    if (asleep) wakeUp();
+    clearTimeout(tm.perch); pending = null; awaySince = performance.now();
+    if (reduced) { setSpec(p.z); walk.x = p.x; setPose(); wake(300); }
+    else if (atHome() && p.z.adj) { setSpec(p.z); walk.x = hx; setPose(); walkTo(p.x, words); }
+    else if (spec.kind === p.z.kind && Math.abs(walk.x - p.x) < 160) walkTo(p.x, words);
+    else flyTo(p.z.kind, p.x);
+  }
+  function refresh() {
+    if (!on) return;
+    var was = msg; msg = message();
+    var news = msg && (!was || was.type !== msg.type || was.key !== msg.key);
+    if (news) {
+      clearTimeout(tm.perch); pending = null; endAct(false);
+      if (msg.type !== 'timer') later('news', function () { if (on && msg) react(msg.type === 'done' ? 'done' : 'bad'); }, 1800);   // once it is out
+    }
+    attend();
+    if (was && !msg && !atHome()) perch();   // on with its life
+    words();
+    // the countdown ticks only while there is one
+    if (msg && msg.type === 'timer') later('tick', refresh, 1000); else clearTimeout(tm.tick);
+  }
+  function words() {
+    if (!say) return;
+    var z = msg && atPost() ? zoneOf(spec.kind) : null, x = z ? Math.round(restX(z)) + 30 : 0, room = z ? z.x1 + 16 - x : 0;
+    say.style.display = room >= 60 ? '' : 'none';
+    if (hit) hit.title = msg ? msg.text + (msg.tip ? '\n' + msg.tip : '') : '';
+    if (room < 60) return;
+    if (say.textContent !== msg.text) say.textContent = msg.text;
+    say.title = hit ? hit.title : '';
+    say.classList.toggle('hot', msg.type !== 'timer');
+    say.style.maxWidth = room + 'px';
+    say.style.transform = 'translate(' + x + 'px,' + (z.floorY - 23) + 'px)';
+  }
+  function goThere() {
+    var m = msg; if (!m) return false;
+    if (m.type === 'need') { sessionNeed = m.key; try { if (typeof railHealthClick === 'function') railHealthClick(); } catch (e) {} }
+    else {
+      if (m.type === 'done') markSeen(m.key);
+      try {
+        if (typeof openApp === 'function') openApp('labbook');
+        if (m.exp && typeof _withLb === 'function') _withLb(function (w) { if (w.openExp) w.openExp(m.exp); });
+      } catch (e) {}
+    }
+    later('after', refresh, 60);
+    return true;
+  }
 
   // ---------------------------------------------------------------- games (tools/dottykit/play.js)
   // A game is a generator: each `yield` is one physics step and hands back its dt, so a game runs on the same clock as the body and
@@ -7857,6 +7949,9 @@ var Dotty = (function () {
     palIdx = sv === null ? 1 : (parseInt(sv, 10) || 0); lock = palIdx > 0 && !!PAL[palIdx]; col = target().slice();
     cv = document.createElement('canvas'); cv.className = 'dotty-cv'; cv.setAttribute('aria-hidden', 'true'); cv.setAttribute('data-dotty', '1');
     document.body.appendChild(cv); document.body.classList.add('dotty-on'); cx = cv.getContext('2d'); img = null; cw = ch = 0; mkHit();
+    say = document.createElement('button'); say.type = 'button'; say.className = 'dotty-say'; say.setAttribute('data-dotty', '1'); say.style.display = 'none';
+    say.addEventListener('click', goThere); document.body.appendChild(say); msg = null; errSince = 0; sessionNeed = '';
+    addL(window, 'storage', function (e) { if (e.key === 'lb_timers') refresh(); });
     px = sp(); py = sp(); sq = sp(); sh = sp(); jm = [sp(), sp(), sp()]; armY = [sp(), sp()]; armX = [sp(), sp()]; ms = sp(); ms.x = reduced ? 1 : 0.05;
     jy = vjy = 0; air = 0; A = null; pending = null; lastPlay = ''; sats = []; held = null; hover = false; asleep = false; walk = { x: 38, tgt: null, v: 0, ph: 0, then: null }; th = sp(); awaySince = 0; leap = null; gear = null; parts = []; bob = 0; base = null; grabs = []; cool = 0; zones = []; crX = sp(); crY = sp(); PLACED = false; place(true); emo = ''; look = null; glance = null; lastInput = performance.now();
     addL(window, 'pointermove', function (e) { setLook(e.clientX, e.clientY); }, { passive: true });
@@ -7867,7 +7962,7 @@ var Dotty = (function () {
     addL(document, 'visibilitychange', function () { if (!document.hidden) wake(400); });
     try { mo = new MutationObserver(function () { readHome(); wake(300); }); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin'] }); } catch (e) {}
     try { mo2 = new MutationObserver(function () { later('rail', function () { if (on) place(); }, 300); }); mo2.observe(document.body, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
-    tm.sup = setInterval(function () { if (!on || document.hidden) return; var o = hx + floorY + zones.length * 1e4; place(); frames(); if (o !== hx + floorY + zones.length * 1e4) wake(300); }, 1500);
+    tm.sup = setInterval(function () { if (!on || document.hidden) return; var o = hx + floorY + zones.length * 1e4; place(); frames(); refresh(); if (o !== hx + floorY + zones.length * 1e4) wake(300); }, 1500);
     frames(); wake(2200); schedule();
   }
   function stop() {
@@ -7877,13 +7972,13 @@ var Dotty = (function () {
     docs.forEach(function (doc) { try { delete doc.__dotty; } catch (e) {} }); docs = [];
     if (mo) { mo.disconnect(); mo = null; } if (mo2) { mo2.disconnect(); mo2 = null; }
     watchers.forEach(function (o) { try { o.disconnect(); } catch (e) {} }); watchers = [];
-    if (hit) { hit.remove(); hit = null; } if (cv) { cv.remove(); cv = null; }
+    if (hit) { hit.remove(); hit = null; } if (say) { say.remove(); say = null; } msg = null; if (cv) { cv.remove(); cv = null; }
     document.body.classList.remove('dotty-on'); sats = []; gear = null; parts = []; leap = null; held = null; hover = false; img = null;
     try { if (typeof ctxClose === 'function') ctxClose(); } catch (e) {}
   }
   function state() {
     var c = bodyC(), now = performance.now(), z = lean();
-    return { on: on, running: !!raf, x: c.x, y: c.y, a: c.a, b: c.b, home: { x: hx, y: hom.y }, off: Math.hypot(px.x, py.x), jy: jy, sats: sats.length, asleep: asleep, held: !!held,
+    return { msg: msg ? { type: msg.type, text: msg.text } : null, on: on, running: !!raf, x: c.x, y: c.y, a: c.a, b: c.b, home: { x: hx, y: hom.y }, off: Math.hypot(px.x, py.x), jy: jy, sats: sats.length, asleep: asleep, held: !!held,
              hits: hit ? 1 : 0, glancing: !!(glance && now < glance.until), emo: emo && now < emoUntil ? emo : '', mood: on ? curMood(now) : '', lean: { x: px.x, sh: sh.x },
              look: { x: z.dx, y: z.dy }, walking: walk.tgt !== null || Math.abs(walk.v) > 1, act: A ? A.name : '', air: air, leaping: !!leap, style: leap ? leap.style : null, dur: leap ? leap.pre + leap.dur : 0, gear: gear ? gear.kind : null, gearOpen: gear ? gear.open : 0, parts: parts.length, moving: false, kind: spec.kind, zones: zones, atHome: on ? atHome() : true, frame: B ? [B.rx, B.ry] : null, shown: on ? !!(held || sats.length || leap || showing()) : false, logo: logoR, spec: spec, theta: th.x, anchor: { x: Q.x, y: Q.y }, away: on ? !atHome() : false, col: col.slice(0, 3).map(Math.round), sq: sq.x, mass: ms.x };
   }
@@ -7894,7 +7989,7 @@ var Dotty = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
     set: set, isOn: function () { return on; }, sync: sync, summon: summon, state: state, react: react, burst: function () { splash(7, { party: true }); }, play: play,
-    _t: { springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, peek: function (dx) { var z = zoneOf('banner'); if (!z || !z.adj) return false; setSpec(z); walk.x = hx + dx; walk.tgt = null; setPose(); wake(300); return true; }, out: function (k) { var z = k ? zoneOf(k) : chooseZone(); return outing(z); }, flyTo: flyTo, lift: function (x, y) { liftOff(); Q.x = x; Q.y = y; walk.x = x; leap = null; gear = null; }, flee: flee, scare: scare, act: function (n) { return startAct(n); }, acts: ACTS, a: function () { return A; }, end: function () { endAct(false); }, poke: function () { lastPoke = 0; setEmo('ouch', 700); jiggle(1.2); }, setLook: setLook, body: bodyC, drawn: function () { return B; }, frames: frames }
+    _t: { refresh: refresh, needDelay: function (ms) { needDelay = ms; }, springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, peek: function (dx) { var z = zoneOf('banner'); if (!z || !z.adj) return false; setSpec(z); walk.x = hx + dx; walk.tgt = null; setPose(); wake(300); return true; }, out: function (k) { var z = k ? zoneOf(k) : chooseZone(); return outing(z); }, flyTo: flyTo, lift: function (x, y) { liftOff(); Q.x = x; Q.y = y; walk.x = x; leap = null; gear = null; }, flee: flee, scare: scare, act: function (n) { return startAct(n); }, acts: ACTS, a: function () { return A; }, end: function () { endAct(false); }, poke: function () { lastPoke = 0; setEmo('ouch', 700); jiggle(1.2); }, setLook: setLook, body: bodyC, drawn: function () { return B; }, frames: frames }
   };
 })();
 /* dotty-kit-js:end */
