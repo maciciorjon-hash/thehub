@@ -10079,3 +10079,10 @@ Jon: appearing and disappearing was laggy; pressing the logo on after it appeare
 ## Dotty, steady pixels (2026-12-16)
 
 Jon: single pixels moved too much, a strobe. Measured as cells (counted from the body's centre) that change and are back within 0.2 s: walking ~960 a second, now ~4 (the arms). Two causes: the grid was laid from the rounded centre while the shape was evaluated at the fractional one, so the edge boiled every frame (`render`: `fx_`/`fy_`); and springs moving fractions of a cell toggled single cells (`still(key, v, step)`: size, tilt, shear, ripples, drop, arms, bob are held in whole steps with hysteresis). The shock lightning changed shape every step: now 6 a second, sparks every 0.1 s, the shake is a sine; flame and bug legs slower. Guard D26 in `tools/dotty_invariants.mjs` (not in CI). Not done: a game's fixed props (cable, monkey-bar hands) still share the body's grid, so they can shift by a pixel while the body moves.
+
+## Dotty: back to the petrol creature (2026-12-17; the flat dot section above is withdrawn)
+
+Jon saw the flat logo dot live and asked for the previous look ("era mucho más bonito así"), with a screenshot of the petrol
+creature. The kit, its sync script and its invariants are those of `7c3ca62`/`b48af52` again (`play.js` and its games
+included). The flat version is in `ee83cc6` (timer countdown, sync/backup words, its own D1–D13). Its CI failure was TH6:
+it stayed in while a tour covered the banner.
