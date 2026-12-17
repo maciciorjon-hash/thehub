@@ -198,7 +198,7 @@
       ['n.d.', 'No midpoint — the curve barely moves. Its fitted number is kept in the data and left off potency plots.'],
       ['Hook', 'Signal that comes back at the highest doses. It is left out of the fit; Dmax is the effect without it.'],
       ['Productive window', 'The last productive dose divided by the DC50: how forgiving the dose range is.'],
-      ['Viability window', 'The viability IC50 divided by the primary DC50: how far from toxicity the compound degrades.'],
+      ['Viability window', 'The viability GI50 divided by the primary DC50: how far from toxicity the compound degrades.'],
       ['Independent runs (n)', 'Separate runs of the same screen. Their potencies are combined as geometric means.'],
       ['Your call', 'Hit, Maybe or Reject with a note, kept beside the tier.'],
       ['Step', 'How far Sensitivity moves a gate: ×1.4 on a potency or a ratio, a fixed amount on a linear gate, one unit on a count.'],

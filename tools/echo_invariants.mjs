@@ -128,6 +128,7 @@
 //   E47 hook and coverage     The engine's hook rule is Echo's own (same concentrations on real fits); onset, last productive concentration, depth,
 //       are derived           recovery and the observed Dmax are the arithmetic of the replicate means; a re-included hook is still a hook; no hook is
 //                             'none' only when the test ran; a half curve is not 'complete'.
+//   E49 the potency's name   Viability is GI50, displacement IC50, degradation DC50, gain EC50 (sent to Labbook and exported).
 //   E48 a screen says what    Role / target / cell line / time point reach the run, every Screen row and the History run; a corrected target name is
 //       it is                 not a new version; opening the run from History brings them back; the role defaults from the assay type.
 //   E49 not fitted is a       A compound left with fewer than four readings is listed (few-points), exported as a row of its own, kept in History and
@@ -226,6 +227,7 @@
 //   E83 the wrong box says so  An Echo transfer CSV dropped in the reader box (or a reader workbook in the Echo box) is left out and a small notice says which file is
 //                             in the wrong place and where it goes; both swapped is one notice; a right drop shows nothing; a reader's own CSV is not mistaken for the Echo report; Esc/Got it closes it.
 //
+//   E95 n.d. explains itself  Every n.d. (table, intervals, Properties) says why on hover, in the app's instant tooltip.
 //   E94 one Plots toolbar     The plot type, the view's controls and its downloads share one wrapping row: a line breaks only when the
 //                             next control does not fit, and no button is left under the plot.
 // Usage (repo root):  node tools/echo_invariants.mjs [--only=E1,E7] [--file=path/to/echo.html] [--verbose]
@@ -1812,6 +1814,13 @@ if (run('E48')) await guard('E48', async () => {
   check('E48', 'the role defaults from the assay type; a time point is a number or nothing', d.ctg.role === 'viability' && d.hib.role === 'degradation' && d.t1 === 6.5 && d.t2 === null && d.t3 === 'BRD2', d);
 });
 
+// E-names what a number is called: viability GI50, displacement IC50, degradation DC50, gain EC50 — in the table labels sent to
+// Labbook and in the export columns
+if (run('E49')) await guard('E49', async () => {
+  const n = await E(() => { const o = {}; ['hibit', 'ctg', 'displacement', 'gain'].forEach(t => { o[t] = ECHO_ASSAY_LABELS[t].potency; }); return o; });
+  check('E49', 'the potency is named by the assay type: viability GI50, displacement IC50, degradation DC50, gain EC50', JSON.stringify(n) === JSON.stringify({ hibit: 'DC50 (nM)', ctg: 'GI50 (nM)', displacement: 'IC50 (nM)', gain: 'EC50 (nM)' }), n);
+});
+
 if (run('E49')) await guard('E49', async () => {
   await BACK_TO_ANALYSIS();
   await runWith({ 'p-assay': 'E49-NF' });
@@ -2336,7 +2345,7 @@ if (run('E58')) await guard('E58', async () => {
   });
   check('E58', 'each column block names its assay and its group', r.heads.some(h => /HiBiT · BRD2/.test(h)) && r.heads.some(h => /Viability · BRD3/.test(h)), r.heads);
   check('E58', 'the normalisation banners name the assay type', r.banners.length === 2 && r.banners.every(b => /^(HiBiT|Viability)$/.test(b)), r.banners);
-  check('E58', 'Labbook gets one set per assay, each with its own potency name and id', r.sets.length === 2 && r.sets.some(s => s.assay === 'hibit' && /DC50/.test(s.pot)) && r.sets.some(s => s.assay === 'ctg' && /IC50/.test(s.pot)) && new Set(r.sets.map(s => s.id)).size === 2 && r.sets.every(s => s.n > 0), r.sets);
+  check('E58', 'Labbook gets one set per assay, each with its own potency name and id', r.sets.length === 2 && r.sets.some(s => s.assay === 'hibit' && /DC50/.test(s.pot)) && r.sets.some(s => s.assay === 'ctg' && /GI50/.test(s.pot)) && new Set(r.sets.map(s => s.id)).size === 2 && r.sets.every(s => s.n > 0), r.sets);
   check('E58', 'the Raw data sheet says which assay each row is', r.rawA.length === 2 && r.rawA.every(a => /^(HiBiT|Viability)$/.test(a)), r.rawA);
   check('E58', 'no tab prints NaN or undefined, and nothing throws', !r.bad.length && !errs.length, { bad: r.bad, errs });
   await c.close();
@@ -3783,6 +3792,34 @@ if (run('E94')) await guard('E94', async () => {
   await q.evaluate(() => switchPlotType('scatter')); await q.waitForTimeout(250);
   const names = await q.evaluate(() => ['sc-xunit', 'sc-x', 'sc-y', 'sc-prot'].map(id => document.getElementById(id).getAttribute('aria-label')));
   check('E94', 'the scatter menus are named by their own labels', names.join('|') === 'Unit|X|Y|Group', names);
+});
+
+// E95 — every n.d. explains itself on hover, with the app's own instant tooltip, in every column and view that prints one.
+if (run('E95')) await guard('E95', async () => {
+  await BACK_TO_ANALYSIS();
+  await runWith({});
+  const r = await E(() => {
+    document.querySelectorAll('.csv-col-cb').forEach(c => { if (/^CI_/.test(c.dataset.col)) c.checked = true; });
+    document.querySelector('.tab[data-tab="results"]').click(); renderResults(_lastResultsData);
+    const read = sel => [...document.querySelectorAll(sel)].filter(c => c.textContent.trim() === 'n.d.').map(c => c.dataset.tip || '');
+    const table = read('.results-tbl-scroll tbody td');
+    const nd0 = _lastResultsData.find(x => /No effect/.test(x.Flag_Reason || ''));
+    const cd = {}; cd[nd0.Sample_ID] = { smiles: 'C', MW: 1, logP: 1, HBA: 1, HBD: 1, TPSA: 1, RotBonds: 1, ArRings: 1, svg: '' };
+    renderProperties(_lastResultsData, cd);
+    return { table, props: read('#props-panel .pp-aff-r span') };
+  });
+  const said = a => a.length > 0 && a.every(t => /^n\.d\. = not determined/.test(t) && /No effect/.test(t));
+  check('E95', 'every n.d. cell of the table carries why, the intervals too', r.table.length >= 7 && said(r.table), r.table);
+  check('E95', 'the DC50 cell says where the fit stopped', r.table.some(t => /The fit stopped at \d/.test(t)), r.table);
+  check('E95', 'Properties says it too', said(r.props), r.props);
+  await E(() => document.querySelector('.tab[data-tab="results"]').click());
+  const cell = pg.locator('.results-tbl-scroll tbody td.c-ci.nd').first();
+  await cell.scrollIntoViewIfNeeded(); await cell.hover(); await pg.waitForTimeout(60);
+  const tip = await E(() => { const t = document.getElementById('pinfo-tip'); return t.style.display === 'block' ? t.textContent : ''; });
+  check('E95', 'hovering it shows the words at once', /not determined/.test(tip), tip);
+  if (args.shot) await pg.screenshot({ path: args.shot });
+  await pg.mouse.move(2, 2); await pg.waitForTimeout(60);
+  check('E95', 'and they go away with the pointer', await E(() => document.getElementById('pinfo-tip').style.display === 'none'));
 });
 
 await browser.close();

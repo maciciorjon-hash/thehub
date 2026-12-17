@@ -475,7 +475,7 @@ var RBKit = (function () {
   /* ───────── assay types: what each one measures, so a new page starts with the right columns ───────── */
   var TYPES = {
     degradation: { label: 'Degradation', group: 'Target', measures: [{ label: 'DC50', unit: 'nM', kind: 'potency', src: 'potency' }, { label: 'Dmax', unit: '%', kind: 'effect', src: 'effect' }], hint: 'HiBiT, Western, proteomics' },
-    viability: { label: 'Cell viability', group: 'Cell line', measures: [{ label: 'IC50', unit: 'nM', kind: 'potency', src: 'potency' }, { label: 'Span', unit: '%', kind: 'effect', src: 'effect' }], hint: 'CellTiter-Glo, resazurin' },
+    viability: { label: 'Cell viability', group: 'Cell line', measures: [{ label: 'GI50', unit: 'nM', kind: 'potency', src: 'potency' }, { label: 'Span', unit: '%', kind: 'effect', src: 'effect' }], hint: 'CellTiter-Glo, resazurin' },
     biosensor: { label: 'NanoBRET biosensor', group: 'Biosensor', measures: [{ label: 'EC50', unit: 'nM', kind: 'potency', src: 'potency' }, { label: 'Fold change', unit: '', kind: 'ratio', src: 'effect' }], hint: 'proximity / conformation sensors' },
     binding: { label: 'Binding / displacement', group: 'Target', measures: [{ label: 'IC50', unit: 'nM', kind: 'potency', src: 'potency' }, { label: 'Ki', unit: 'nM', kind: 'potency', src: 'ki' }], hint: 'NanoBRET TE, TR-FRET, FP, SPR' },
     ternary: { label: 'Ternary complex', group: 'Pair', measures: [{ label: 'EC50', unit: 'nM', kind: 'potency', src: 'potency' }, { label: 'Max signal', unit: '', kind: 'plain', src: 'effect' }], hint: 'AlphaLISA, NanoBRET pairs' },
@@ -502,7 +502,7 @@ var RBKit = (function () {
     ['conditions', 'groups', 'measures', 'compounds', 'entries'].forEach(function (k) { if (!Array.isArray(p[k])) p[k] = []; });
     if (!p.groups.length) p.groups.push({ id: uid('g'), name: '' });
     p.groups.forEach(function (g) { g.id = g.id || uid('g'); g.name = String(g.name || ''); });
-    p.measures.forEach(function (m) { m.id = m.id || uid('m'); m.label = String(m.label || ''); m.unit = String(m.unit || ''); m.kind = m.kind || kindOfUnit(m.unit); if (m.dec == null) m.dec = 'auto'; m.goal = cleanGoal(m.goal); });
+    p.measures.forEach(function (m) { m.id = m.id || uid('m'); m.label = String(m.label || ''); if (p.type === 'viability' && m.label === 'IC50') m.label = 'GI50'; m.unit = String(m.unit || ''); m.kind = m.kind || kindOfUnit(m.unit); if (m.dec == null) m.dec = 'auto'; m.goal = cleanGoal(m.goal); });
     p.compounds.forEach(function (c) { c.id = c.id || uid('c'); c.name = String(c.name || ''); c.alias = String(c.alias || ''); });
     p.entries.forEach(function (e) { e.id = e.id || uid('e'); e.v = e.v || {}; e.code = String(e.code || ''); e.note = String(e.note || ''); });
     p.stats = p.stats || {}; if (p.stats.sd !== 'sample') p.stats.sd = 'pop';
@@ -667,7 +667,7 @@ var RBKit = (function () {
   }
   function guessType(ms) {
     var l = ms.map(function (m) { return m.label.toLowerCase(); }).join(' ');
-    return /dc50|dmax/.test(l) ? 'degradation' : /ic50|span/.test(l) ? (/ki/.test(l) ? 'binding' : 'viability') : /fold|ec50/.test(l) ? 'biosensor' : 'custom';
+    return /dc50|dmax/.test(l) ? 'degradation' : /gi50/.test(l) ? 'viability' : /ic50|span/.test(l) ? (/ki/.test(l) || /ic50/.test(l) ? 'binding' : 'viability') : /fold|ec50/.test(l) ? 'biosensor' : 'custom';
   }
   var SRC_OF_KIND = { potency: 'potency', effect: 'effect', ratio: 'effect', plain: 'effect' };
   // sheets: [{ name, aoa }] (values as the cells show them). Returns a page, or null when no sheet has the RAW Data shape (a "Compound" header over an "Assay" header).

@@ -260,7 +260,7 @@
             b: 'Open it to see the wells to pre-fill, the DMSO backfill, and what each source well will have left — red when it will not be enough.' }] }
     ],
     words: [
-      ['DC50 · EC50 · IC50', 'The concentration giving half of the maximal effect. Echo Dose Response reports it as DC50 for degradation and IC50 or EC50 for other assays.'],
+      ['DC50 · EC50 · IC50', 'The concentration giving half of the maximal effect. Echo Dose Response reports it as DC50 for degradation, GI50 for viability, IC50 for inhibition and EC50 otherwise.'],
       ['Dmax', 'The span of the curve (top − bottom): how much of the signal the compound removes at most.'],
       ['4PL', 'The 4-parameter logistic curve: bottom, top, midpoint and Hill slope.'],
       ['Hook', 'Signal that comes back at the highest concentrations. Those points are left out of the fit.'],

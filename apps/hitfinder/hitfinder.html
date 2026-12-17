@@ -1880,7 +1880,7 @@ const SCREEN_ROLE_DEFAULT = { hibit: 'degradation', ctg: 'viability', displaceme
 const ROLE_COLOR = { degradation: 'var(--accent)', viability: 'var(--warn)', 'counter-screen': 'var(--danger)', rescue: 'var(--good)', binding: 'var(--text2)', other: 'var(--text2)' };
 const ROLES = ['degradation', 'viability', 'counter-screen', 'rescue', 'binding', 'other'];
 const ASSAY_NAME = { hibit: 'HiBiT', ctg: 'CellTiter-Glo', displacement: 'Displacement', gain: 'Gain-of-signal' };
-// A slot is what a screen is FOR in this triage. The criteria speak in slots ("viability window = viability IC50 / primary DC50"),
+// A slot is what a screen is FOR in this triage. The criteria speak in slots ("viability window = viability GI50 / primary DC50"),
 // never in file names, so a new run of the same experiment drops into the same place.
 const SLOTS = {
   primary: { label: 'Primary', hint: 'The screen being triaged: compounds are judged on it' },
@@ -2207,8 +2207,8 @@ const HF_UNIT = { pm: 1e-3, nm: 1, um: 1e3, mm: 1e6, m: 1e9 };
 function hfNorm(h) { return String(h == null ? '' : h).toLowerCase().replace(/µ/g, 'u').replace(/[^a-z0-9]/g, ''); }
 function hfFindCols(head) {
   const n = head.map(hfNorm), find = (list, rx) => { for (const k of list) { const i = n.indexOf(k); if (i >= 0) return i; } if (rx) { const i = n.findIndex(x => rx.test(x)); if (i >= 0) return i; } return -1; };
-  const pot = n.findIndex(x => /^(dc50|ic50|ec50|d50)(pm|nm|um|mm|m)?$/.test(x));
-  const pre = pot >= 0 ? n[pot].match(/^(dc50|ic50|ec50|d50)/)[1] : '', unit = pot >= 0 ? (n[pot].replace(/^(dc50|ic50|ec50|d50)/, '') || 'nm') : 'nm';
+  const pot = n.findIndex(x => /^(dc50|gi50|ic50|ec50|d50)(pm|nm|um|mm|m)?$/.test(x));
+  const pre = pot >= 0 ? n[pot].match(/^(dc50|gi50|ic50|ec50|d50)/)[1] : '', unit = pot >= 0 ? (n[pot].replace(/^(dc50|gi50|ic50|ec50|d50)/, '') || 'nm') : 'nm';
   const ci = (rx) => n.findIndex(x => x.indexOf(pre) === 0 && /ci/.test(x) && rx.test(x));
   return { cpd: find(['sampleid', 'compound', 'compoundid', 'cpd', 'name', 'id', 'sample', 'molecule']), grp: find(['protein', 'group', 'plate', 'condition']), pot, pre, unit,
     eff: find(['dmaxpct', 'dmax', 'spanpct', 'span', 'emax', 'emaxcounts', 'effect']), hill: find(['hillslope', 'hill']), r2: find(['r2', 'rsquared']),
@@ -2222,7 +2222,7 @@ function hfParseLegacyTable(rows, fileName) {
   const base = fileName.replace(/\.[^.]+$/, ''), recs = [];
   for (let k = 1; k < rows.length; k++) {
     const row = rows[k], id = row[c.cpd] == null ? '' : String(row[c.cpd]).trim(); if (!id) continue;
-    const cell = row[c.pot], txt = typeof cell === 'string' ? cell.trim() : '', why = (c.why >= 0 && row[c.why] != null ? String(row[c.why]) : '').replace(/\b(DC50|IC50|D50)(?=[<>]range)/g, 'EC50');   // Echo's engine knows the flag as EC50; Lumina names it after the assay
+    const cell = row[c.pot], txt = typeof cell === 'string' ? cell.trim() : '', why = (c.why >= 0 && row[c.why] != null ? String(row[c.why]) : '').replace(/\b(DC50|GI50|IC50|D50)(?=[<>]range)/g, 'EC50');   // Echo's engine knows the flag as EC50; Lumina names it after the assay
     const fl = scrFlags({ Flag_Reason: why }), num = hfNum(typeof cell === 'string' ? cell.replace(/^[<>≥≤~]\s*/, '') : cell);
     let q = 'exact', val = num == null ? null : num * f;
     if (/^(n\.?d\.?|nd|n\/?a|no effect)$/i.test(txt) || fl.noEffect) { q = 'n.d.'; val = null; }
@@ -2706,7 +2706,7 @@ function hfRenderScreens() {
   });
   const rec = hfReconcile();
   host.innerHTML = '<div class="card src-bar"><div class="src-btns">' + HF_SRC_BTNS + '</div><div class="src-hint">or drop CSV / Excel files or a saved analysis file anywhere</div></div>'
-    + (guessed ? '<div class="note"><span><b>Check the slots.</b> Criteria use slots (e.g. viability window = viability IC50 ÷ primary DC50), guessed from each screen’s role and size.</span><button class="btn" onclick="hfConfirmSlots()">Looks right</button></div>' : '')
+    + (guessed ? '<div class="note"><span><b>Check the slots.</b> Criteria use slots (e.g. viability window = viability GI50 ÷ primary DC50), guessed from each screen’s role and size.</span><button class="btn" onclick="hfConfirmSlots()">Looks right</button></div>' : '')
     + '<div class="sec-hd"><h2>Screens</h2><span class="sec-sub">' + HF.screens.size + ' loaded · what each group is for</span></div>'
     + '<div class="card" id="hf-slots" style="padding:6px 8px"><div class="tbl-wrap"><table class="tbl scr-tbl"><thead><tr><th>Screen / group</th><th>Role</th><th>Target</th><th>Cells</th><th>Time (h)</th><th>Assay</th><th>Slot</th><th class="num">Curves</th><th class="num">Not fitted</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>'
     + hfReconcileHtml(rec);
@@ -2817,7 +2817,7 @@ function hfMapGo() {
   try { localStorage.setItem(hfOpenMapper._sig, JSON.stringify(m)); } catch (e) {}
   // the mapped file goes through the same reader as an older Echo file: give it the headers that reader looks for
   const nm = { cpd: 'Sample_ID', grp: 'Group', eff: m.assay === 'ctg' ? 'Span_pct' : m.assay === 'gain' ? 'Emax' : 'Dmax_pct', hill: 'HillSlope', r2: 'R2', why: 'Flag_Reason' };
-  const pre = m.assay === 'hibit' ? 'DC50' : m.assay === 'gain' ? 'EC50' : 'IC50', out = [['Sample_ID', 'Group', pre + '_' + ({ pm: 'pM', nm: 'nM', um: 'uM', mm: 'mM', m: 'M' })[m.unit], nm.eff, 'HillSlope', 'R2', 'Flag_Reason']];
+  const pre = m.assay === 'hibit' ? 'DC50' : m.assay === 'gain' ? 'EC50' : m.assay === 'ctg' ? 'GI50' : 'IC50', out = [['Sample_ID', 'Group', pre + '_' + ({ pm: 'pM', nm: 'nM', um: 'uM', mm: 'mM', m: 'M' })[m.unit], nm.eff, 'HillSlope', 'R2', 'Flag_Reason']];
   const at = i => i < 0 ? null : undefined;
   for (let k = 1; k < rows.length; k++) { const r = rows[k]; out.push([r[m.cpd], m.grp < 0 ? null : r[m.grp], r[m.pot], m.eff < 0 ? null : r[m.eff], m.hill < 0 ? null : r[m.hill], m.r2 < 0 ? null : r[m.r2], m.why < 0 ? null : r[m.why]]); }
   hfCloseDialog();
@@ -3387,7 +3387,7 @@ function hfPlotSpecs() {
   specs.push({ id: 'window', title: 'Productive window', sub: 'How far above its DC50 the compound still degrades before the hook (or the top dose). Wider is better. Diamonds mark hooks.', xl: 'Potency, DC50 (nM)', yl: 'Window: last productive dose ÷ DC50', xlog: true, ylog: true, xfmt: v => fmtNM(v).replace(' ', ''), yfmt: v => '×' + v,
     zones: (W3 != null ? [{ k: 'p', x0: null, x1: P != null ? P : null, y0: W3, y1: null }] : []),
     pts: HF.uni.map(ck => { const g = hfPrimOf(ck), pl = hfPlace(g); if (!pl || g.window == null) return null; return Object.assign(base(ck), { x: pl.x, xb: pl.b, y: g.window }); }).filter(Boolean), cols: ['Compound', 'Tier', 'Potency (nM)', 'Qualifier', 'Window (×)'] });
-  [['anti', 'Selectivity', 'Potency in the anti-target (nM)'], ['viability', 'Viability window', 'Viability IC50 (nM)'], ['counter', 'Counter-screen window', 'Potency in the counter-screen (nM)']].forEach(([sl, title, yl]) => {
+  [['anti', 'Selectivity', 'Potency in the anti-target (nM)'], ['viability', 'Viability window', 'Viability GI50 (nM)'], ['counter', 'Counter-screen window', 'Potency in the counter-screen (nM)']].forEach(([sl, title, yl]) => {
     if (!have(sl)) return; const X = hfContrastEdge(sl, 'pass'), XF = hfContrastEdge(sl, 'fail');
     specs.push({ id: sl, title, sub: 'Below the dashed line the compound is as potent on the other screen as on the primary; each line up is ×10 less potent there. The shaded area is what your criteria ask for.', xl: 'Potency in the primary screen (nM)', yl, xlog: true, ylog: true, xfmt: v => fmtNM(v).replace(' ', ''), yfmt: v => fmtNM(v).replace(' ', ''),
       lines: [{ f: x => x, label: '×1' }, { f: x => x * 10, label: '×10' }, { f: x => x * 100, label: '×100' }],
@@ -5630,7 +5630,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       ['n.d.', 'No midpoint — the curve barely moves. Its fitted number is kept in the data and left off potency plots.'],
       ['Hook', 'Signal that comes back at the highest doses. It is left out of the fit; Dmax is the effect without it.'],
       ['Productive window', 'The last productive dose divided by the DC50: how forgiving the dose range is.'],
-      ['Viability window', 'The viability IC50 divided by the primary DC50: how far from toxicity the compound degrades.'],
+      ['Viability window', 'The viability GI50 divided by the primary DC50: how far from toxicity the compound degrades.'],
       ['Independent runs (n)', 'Separate runs of the same screen. Their potencies are combined as geometric means.'],
       ['Your call', 'Hit, Maybe or Reject with a note, kept beside the tier.'],
       ['Step', 'How far Sensitivity moves a gate: ×1.4 on a potency or a ratio, a fixed amount on a linear gate, one unit on a count.'],

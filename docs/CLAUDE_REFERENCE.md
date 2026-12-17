@@ -10147,3 +10147,12 @@ Jon asked for both exports to be redone and approved: a landscape study report f
 - Guards: R10 (bench = step), R11 (units keep their case), R12 (a day a page, maps fit), R2 (no sentence with a hole), R8 (curves: colour in the report, grey in the record), PV bench + report margins.
 - Open: no university logo on the cover (IP question); a CTG analysed in Lumina as "hibit" prints DC50/Dmax.
 - CI: `results_invariants` U5 failed once on both attempts (the re-read workbook matched no replicate) and passed on rerun, and passes locally: intermittent, cause not found.
+
+## Potency names, cover and fonts (2026-12-18)
+
+- **Names**: viability GI50 (effect Span), inhibition/displacement IC50, degradation DC50 (Dmax), anything else EC50. Tables: Echo `ECHO_ASSAY_LABELS` and the column maps, Lumina `LUM_ASSAY_LABELS`/`assayFitLabels`, Hit Finder, Results (`tools/rbkit/rb.js`: viability measure GI50, a viability page's old IC50 label is renamed in `norm`, `guessType` reads gi50 as viability and ic50 as binding), Labbook `RESULT_LABELS`. Echo's internal keys (`DC50_nM`, `LogIC50_M`) stay; only labels and export columns change (`GI50_nM`, `pGI50`).
+- **Stored data**: a CTG experiment whose sets were analysed under Lumina's first assay (HiBiT) read DC50/Dmax and "% Signal"; `_viabWords`/`_viabSet` rename them (set, rows, session assay, curve axis) on load, after a cloud adopt and when another device writes the experiment (`_applyRemote`). No number is touched. Guards: R13 (Labbook), L49 (Lumina), E49 (Echo).
+- **Cover** of the study report: white page, dHUB mark and word top left, title, a plain table (Prepared for/by, period, date). No filled panel, no letter-spaced capitals.
+- **Fonts**: IBM Plex Sans for all text, IBM Plex Mono only for codes; one rule (`RP_BASE`) sets the family with `!important`, and the document `@import`s the fonts itself because the preview frame does not have the page's (otherwise preview and print break pages differently).
+- The bench sheet's preview comparison checks pages, sheet and footer, not the words of each page (CI's wider fonts move a break inside a day that spills).
+- `tools/tour_invariants.mjs` crashes locally on this Mac ("page closed" in `cardState`), also on HEAD: environment, not this change.
