@@ -352,8 +352,13 @@ const k18 = await ev(() => {
   const sc = C.build({ items: [{ id: 'a', name: 'A', points: [{ x: 1, reps: [{ id: 'r', v: 1 }] }, { x: 10, reps: [{ id: 'r2', v: 2 }] }] }, { id: 'b', name: 'B', points: [{ x: 1, reps: [{ id: 'r3', v: 1 }] }] }] }, { kind: 'xy' }); o.colours = [...new Set(sc.prims.filter(p => p.t === 'marker').map(p => p.fill))];
   return o;
 });
-check('K18 the default palette is a blue ramp: 2, 4, 8 and 12 compounds share one hue (within 6°) and neighbouring steps differ in lightness', k18.pal === 'blue' && k18.ramps.every(r => r.hueSpan < 6 && (r.n > 8 ? r.minStep > 0.02 : r.minStep > 0.04)), JSON.stringify(k18.ramps));
-check('K18 default markers (r ≤ 3.2 pt), lines (≤ 1.6 pt), error caps (≤ 3.5 pt) and replicate points (≤ 2.2 pt) are small, and the figure draws two blues', k18.msize <= 3.2 && k18.lw <= 1.6 && k18.cap <= 3.5 && k18.ptsize <= 2.2 && k18.colours.length === 2, JSON.stringify(k18));
+check('K18 the Blue palette is a ramp: 2, 4, 8 and 12 compounds share one hue (within 6°) and neighbouring steps differ in lightness', k18.ramps.every(r => r.hueSpan < 6 && (r.n > 8 ? r.minStep > 0.02 : r.minStep > 0.04)), JSON.stringify(k18.ramps));
+const nat = await ev(() => { const C = ChartKitCore, p = C.PALETTES[0], col = (s, i, own) => C.itemColor(s, { id: 'c' + i, color: own }, i, 4);
+  return { def: C.defaults().palette, first: p.id + ' ' + p.name, four: [0, 1, 2, 3].map(i => col(C.withDefaults(null), i)), n: new Set(p.c).size,
+    stored: C.withDefaults({ palette: 'blue' }).palette, chosen: C.withDefaults({ palette: 'blue', pn: 1 }).palette, other: C.withDefaults({ palette: 'okabe' }).palette, own: col(C.withDefaults(null), 0, '#2d9462') }; });
+check('K18 the default palette is Nature, listed first: four compounds are blue, coral, purple and teal, twelve colours differ, an app\'s own colour stands', nat.def === 'nature' && nat.first === 'nature Nature' && nat.four.join() === '#5f87c5,#e46d69,#826cb0,#52c3ce' && nat.n === 12 && nat.own === '#2d9462', JSON.stringify(nat));
+check('K18 a style stored before Nature (the old default, Blue) opens in Nature; Blue chosen since, or another palette, stays', nat.stored === 'nature' && nat.chosen === 'blue' && nat.other === 'okabe', JSON.stringify(nat));
+check('K18 default markers (r ≤ 3.2 pt), lines (≤ 1.6 pt), error caps (≤ 3.5 pt) and replicate points (≤ 2.2 pt) are small, and the figure draws two colours', k18.msize <= 3.2 && k18.lw <= 1.6 && k18.cap <= 3.5 && k18.ptsize <= 2.2 && k18.colours.length === 2, JSON.stringify(k18));
 
 // K14 — a run of decades is labelled one way (the editor's own core, three data ranges)
 await open('xy');

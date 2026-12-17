@@ -27,8 +27,8 @@
   --border:rgba(0,0,0,0.07); --border2:rgba(0,0,0,0.13);
   --text:#1a1d2e; --text2:#4f5470; --text3:#5f647e; --accent-ink:#36609f;--good-ink:#176c42;--warn-ink:#8a4f08;
   --brand:#7c6fd4; --accent:#4b76b5;--on-accent:#ffffff; --accent-dim:rgba(75,118,181,0.12); --accent-soft:rgba(75,118,181,0.22);
-  --col1:#6e58c8; --col2:#c96a3a; --col3:#2e8fb5;
-  --col4:#2d9462; --col5:#a03080; --col6:#b58830;
+  --col1:#5f87c5; --col2:#e46d69; --col3:#826cb0;
+  --col4:#52c3ce; --col5:#e5a265; --col6:#30b590;
   --good:#238150; --mid:#b58830; --poor:#b84545; --none:#c8c4d8;
   --warn:#a8650f; --danger:#c04040;
   --sel-bg:var(--accent-dim); --hover-bg:var(--surface2);
@@ -44,8 +44,8 @@
   --border:rgba(255,255,255,0.07); --border2:rgba(255,255,255,0.13);
   --text:#e8eaf2; --text2:#a8adc4; --text3:#9096ad; --accent-ink:var(--accent);--good-ink:var(--good);--warn-ink:var(--warn);
   --brand:#9d92e8; --accent:#8aaee0;--on-accent:#0d0f14; --accent-dim:rgba(138,174,224,0.16); --accent-soft:rgba(138,174,224,0.26);
-  --col1:#b09af8; --col2:#f8a87a; --col3:#7ad4f8;
-  --col4:#6ddca8; --col5:#e080c0; --col6:#f8cc6d;
+  --col1:#8aaae0; --col2:#f0928f; --col3:#ab97d4;
+  --col4:#74d2dc; --col5:#f0b880; --col6:#52cfa8;
   --good:#6ddca8; --mid:#f8cc6d; --poor:#f89090; --none:#38344e;
   --warn:#f0b060; --danger:#f08a84;
   --chart-grid:#1e2130; --chart-axis:#9096ad;
@@ -1419,7 +1419,7 @@ function getColor(idx) {
   return getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 }
 function txtCol(col) { return `color-mix(in srgb,${col} 62%,var(--text))`; }   // a series colour as TEXT: the hue is kept, the contrast is the page's
-const CAT_HEX = ['#6e58c8', '#c96a3a', '#2e8fb5', '#2d9462', '#a03080', '#b58830', '#4b76b5', '#8a8f45', '#b84545', '#6b7280'];   // categorical marks: fixed, readable on white and on dark
+const CAT_HEX = ['#5f87c5', '#e46d69', '#826cb0', '#52c3ce', '#e5a265', '#30b590', '#70c8f1', '#929497', '#beafa7', '#a94743'];   // categorical marks (Nature): fixed, readable on white and on dark
 
 // ─── THEME ────────────────────────────────────────────────────────────────────
 function toggleOpts(){var o=document.getElementById('opts-panel').classList.toggle('open'),b=document.getElementById('opts-btn');if(b)b.setAttribute('aria-expanded',String(o));}
@@ -4312,8 +4312,8 @@ function exportTable(bg) {
   const P = useDark
     ? { surface:'#151222', surface2:'#1c192e', text:'#e0daf2', text2:'#8c88aa', text3:'#8c88aa', border:'#272340', good:'#6ddca8', mid:'#f8cc6d', poor:'#f89090', none:'#38344e' }
     : { surface:'#ffffff', surface2:'#edeaf6', text:'#1b1630', text2:'#58527a', text3:'#6a6488', border:'#e0daf0', good:'#2d9462', mid:'#b58830', poor:'#b84545', none:'#c8c4d8' };
-  const PC = useDark ? ['#b09af8','#f8a87a','#7ad4f8','#6ddca8','#e080c0','#f8cc6d']
-                     : ['#6e58c8','#c96a3a','#2e8fb5','#2d9462','#a03080','#b58830'];
+  const PC = useDark ? ['#8aaae0','#f0928f','#ab97d4','#74d2dc','#f0b880','#52cfa8']
+                     : ['#5f87c5','#e46d69','#826cb0','#52c3ce','#e5a265','#30b590'];
   const F="system-ui,-apple-system,'Segoe UI',sans-serif";
   const CW=150, DCW=88, DMW=100, RH=27, H1=22, H2=26, nT=TARGETS.length;
   const TW = CW + nT*(DCW+DMW);
@@ -5476,11 +5476,15 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
  * of every mean, error bar and fit — it is drawn as a ghost point so it is clear it was omitted.
  */
 var ChartKitCore = (function(){
-  // One hue, from dark to light: the default. A ramp has no list of colours — each compound takes its step of however many there
+  // Nature, the default: the categorical colours of the figures in Hsia et al., Nature 627, 204 (2024) — blue, coral, purple, teal, orange,
+  // green, sky, black, warm grey, then a darker blue, coral and purple.
+  var NATURE = ['#5f87c5', '#e46d69', '#826cb0', '#52c3ce', '#e5a265', '#30b590', '#70c8f1', '#2a2a2a', '#beafa7', '#3b5c94', '#a94743', '#554279'];
+  // Blue: one hue, from dark to light. A ramp has no list of colours — each compound takes its step of however many there
   // are (blueRamp), so two compounds are far apart and twelve are still told apart; `c` is only the strip drawn on the palette button.
   function hsl(h, s, l){ s /= 100; l /= 100; var a = s * Math.min(l, 1 - l), f = function(n){ var k = (n + h / 30) % 12, c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(255 * c); }; return '#' + [f(0), f(8), f(4)].map(function(x){ return (x < 16 ? '0' : '') + x.toString(16); }).join(''); }
   function blueRamp(i, n){ var t = n <= 1 ? 0.3 : i / (n - 1); return hsl(215, 64 - 8 * t, 26 + 40 * t); }
   var PALETTES = [
+    { id: 'nature',  name: 'Nature',              c: NATURE },
     { id: 'blue',    name: 'Blue',                ramp: true, c: [0, 1, 2, 3, 4, 5, 6, 7].map(function(i){ return blueRamp(i, 8); }) },
     { id: 'prism',   name: 'Prism',               c: ['#4b2991', '#872b4f', '#215d3a', '#4c7fc0', '#8e6fc5', '#d77bd6', '#8cbf4f', '#2f8fb0', '#6e4ea0', '#c46a2c', '#2c2c2c', '#9a9a9a'] },
     { id: 'okabe',   name: 'Colour-blind safe',   c: ['#0072b2', '#d55e00', '#009e73', '#cc79a7', '#e69f00', '#56b4e9', '#f0e442', '#000000', '#7f7f7f', '#8c564b', '#17becf', '#bcbd22'] },
@@ -5508,7 +5512,7 @@ var ChartKitCore = (function(){
       xTitle: { text: null, size: 11, bold: false, italic: false }, yTitle: { text: null, size: 11, bold: false, italic: false },
       x: { size: 9, rot: 45, labels: true, order: 'given', min: null, max: null, unit: 'auto', fmt: 'auto' }, y: { size: 9, min: null, max: null, major: null, log: false, dec: null },
       axisW: 1.1, tick: 3.5, box: false, grid: false,
-      palette: 'blue', colors: {}, fill: 'solid',
+      palette: 'nature', pn: 1, colors: {}, fill: 'solid',
       bar: { width: 1, gap: 1.1, inner: 0.12, border: 1, shade: false },
       err: { type: 'sd', cap: 3, w: 1, dir: 'up' },
       pts: { show: false, size: 1.8 },
@@ -5546,7 +5550,8 @@ var ChartKitCore = (function(){
     if (['auto', 'plain', 'pow', 'log'].indexOf(s.x.fmt) < 0) s.x.fmt = 'auto';
     return s;
   }
-  function withDefaults(s){ var d = defaults(); if (s && typeof s === 'object') { merge(d, JSON.parse(JSON.stringify(s))); delete d.title0; delete d.title1; delete d.title2; if (Array.isArray(s.title)) d.title = s.title.map(function(t, i){ return merge(JSON.parse(JSON.stringify(defaults().title[i] || defaults().title[2])), t); }); } return sanitize(d); }
+  function withDefaults(s){ var d = defaults(); if (s && typeof s === 'object') { merge(d, JSON.parse(JSON.stringify(s))); if (!s.pn && d.palette === 'blue') d.palette = 'nature';   // a style stored before Nature holds the old default
+      delete d.title0; delete d.title1; delete d.title2; if (Array.isArray(s.title)) d.title = s.title.map(function(t, i){ return merge(JSON.parse(JSON.stringify(defaults().title[i] || defaults().title[2])), t); }); } return sanitize(d); }
 
   // ── numbers ─────────────────────────────────────────────────
   function fin(v){ return typeof v === 'number' && isFinite(v); }
@@ -5635,7 +5640,7 @@ var ChartKitCore = (function(){
 
   function itemColor(spec, it, idx, n){
     var pal = PALETTES.filter(function(p){ return p.id === spec.palette; })[0] || PALETTES[0];
-    return spec.colors[it.id] || (it.color && spec.palette === 'blue' ? it.color : (pal.ramp ? blueRamp(idx, n || 6) : pal.c[idx % pal.c.length]));   // an app's own colour for a series (a tier, a target) is its default; another palette replaces it
+    return spec.colors[it.id] || (it.color && spec.palette === 'nature' ? it.color : (pal.ramp ? blueRamp(idx, n || 6) : pal.c[idx % pal.c.length]));   // an app's own colour for a series (a tier, a target) is its default; another palette replaces it
   }
 
   // R² of a curve against the replicates that are in the figure (the ones left out are not): 1 - SSres / SStot, over every replicate

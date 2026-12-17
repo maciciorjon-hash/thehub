@@ -3983,19 +3983,19 @@ setupDrop('smiles-zone','smiles-input', files => {
 });
 
 // ===== PROTEIN COLORS =====
-const PCOLORS = [
-  {bg:'rgba(220,30,30,.12)',  fg:'#dc1e1e'},
-  {bg:'rgba(20,90,210,.12)',  fg:'#145ad2'},
-  {bg:'rgba(10,160,80,.12)',  fg:'#0aa050'},
-  {bg:'rgba(140,50,210,.12)', fg:'#8c32d2'},
-  {bg:'rgba(0,180,200,.12)',  fg:'#00b4c8'},
-  {bg:'rgba(190,50,130,.12)', fg:'#be3282'},
-  {bg:'rgba(30,160,100,.12)', fg:'#1ea064'},
-  {bg:'rgba(30,50,180,.12)',  fg:'#1e32b4'},
-  {bg:'rgba(180,30,80,.12)',  fg:'#b41e50'},
-  {bg:'rgba(0,140,160,.12)',  fg:'#008ca0'},
-  {bg:'rgba(100,160,30,.12)', fg:'#64a01e'},
-  {bg:'rgba(80,30,160,.12)',  fg:'#501ea0'},
+const PCOLORS = [   // Nature: fg is the shade that reads as text, mark the colour drawn in a graph
+  {bg:'rgba(95,135,197,.14)', fg:'#4a72b0', mark:'#5f87c5'},
+  {bg:'rgba(228,109,105,.14)', fg:'#c94c48', mark:'#e46d69'},
+  {bg:'rgba(130,108,176,.14)', fg:'#73599f', mark:'#826cb0'},
+  {bg:'rgba(82,195,206,.14)', fg:'#23858f', mark:'#52c3ce'},
+  {bg:'rgba(229,162,101,.14)', fg:'#a9692a', mark:'#e5a265'},
+  {bg:'rgba(48,181,144,.14)', fg:'#1f8a6c', mark:'#30b590'},
+  {bg:'rgba(112,200,241,.14)', fg:'#2a7fac', mark:'#70c8f1'},
+  {bg:'rgba(146,148,151,.14)', fg:'#6d7075', mark:'#929497'},
+  {bg:'rgba(190,175,167,.14)', fg:'#84726a', mark:'#beafa7'},
+  {bg:'rgba(59,92,148,.14)', fg:'#4668a8', mark:'#3b5c94'},
+  {bg:'rgba(169,71,67,.14)', fg:'#a94743', mark:'#a94743'},
+  {bg:'rgba(85,66,121,.14)', fg:'#72599e', mark:'#554279'},
 ];
 const pcolorMap = {};
 let _pNameCounts = {}, _pCanonical = {};
@@ -8360,7 +8360,7 @@ function vioBuild(rows, st, V) {
   const cats = X ? X.vals.map(v => ({ label: v, rows: rows.filter(r => X.val(r) === v) })).filter(c => c.rows.length)
                  : st.groups.map(g => ({ label: g.name, id: g.id, rows: rows.filter(r => vioMatch(r, g.conds, V)) })).filter(c => c.rows.length || !st.filtered);
   const sv = S ? S.vals.filter(v => cats.some(c => c.rows.some(r => S.val(r) === v))) : [];
-  const colOf = (V0, v, i) => V0 && V0.key === 'group' ? pcolor(v).fg : PCOLORS[i % PCOLORS.length].fg;
+  const colOf = (V0, v, i) => V0 && V0.key === 'group' ? pcolor(v).mark : PCOLORS[i % PCOLORS.length].mark;
   cats.forEach((c, i) => {
     c.items = S ? sv.map((v, j) => ({ split: v, rows: c.rows.filter(r => S.val(r) === v), color: colOf(S, v, j) })).filter(it => it.rows.length) : [];
     if (!c.items.length) c.items = [{ split: null, rows: c.rows, color: colOf(X, c.label, i) }];
@@ -10959,16 +10959,16 @@ async function generateCurvePDFs(results) {
 // CURVES TAB  — v5.2  compare + customisation
 // ═══════════════════════════════════════════════════════
 
-// Palette used for multi-curve overlay
+// Nature palette (as ChartKit), for the scatter and the multi-curve overlay
 const SCATTER_PALETTE=[
-  '#e87878','#7baed4','#72c896','#c098d4',
-  '#6ac0cc','#e094b8','#88c880','#8aaad8',
-  '#e0a87a','#70beca','#b0cc78','#a888d0'
+  '#5f87c5','#e46d69','#826cb0','#52c3ce',
+  '#e5a265','#30b590','#70c8f1','#929497',
+  '#beafa7','#8fa9d6','#ee9a97','#a995c9'
 ];
 const CV_PALETTE = [
-  '#e36c69','#5e87c5','#51c3ce','#ffbf7b',
-  '#9b59b6','#e67e22','#16a085','#c0392b',
-  '#2980b9','#27ae60','#f39c12','#8e44ad'
+  '#5f87c5','#e46d69','#826cb0','#52c3ce',
+  '#e5a265','#30b590','#70c8f1','#929497',
+  '#beafa7','#8fa9d6','#ee9a97','#a995c9'
 ];
 const CV_LINE_STYLES = {solid:[],dashed:[8,4],dotted:[2,3],dashdot:[8,4,2,4]};
 const CV_POINT_SHAPES = ['circle','square','diamond','triangle','cross'];
@@ -18654,11 +18654,15 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
  * of every mean, error bar and fit — it is drawn as a ghost point so it is clear it was omitted.
  */
 var ChartKitCore = (function(){
-  // One hue, from dark to light: the default. A ramp has no list of colours — each compound takes its step of however many there
+  // Nature, the default: the categorical colours of the figures in Hsia et al., Nature 627, 204 (2024) — blue, coral, purple, teal, orange,
+  // green, sky, black, warm grey, then a darker blue, coral and purple.
+  var NATURE = ['#5f87c5', '#e46d69', '#826cb0', '#52c3ce', '#e5a265', '#30b590', '#70c8f1', '#2a2a2a', '#beafa7', '#3b5c94', '#a94743', '#554279'];
+  // Blue: one hue, from dark to light. A ramp has no list of colours — each compound takes its step of however many there
   // are (blueRamp), so two compounds are far apart and twelve are still told apart; `c` is only the strip drawn on the palette button.
   function hsl(h, s, l){ s /= 100; l /= 100; var a = s * Math.min(l, 1 - l), f = function(n){ var k = (n + h / 30) % 12, c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(255 * c); }; return '#' + [f(0), f(8), f(4)].map(function(x){ return (x < 16 ? '0' : '') + x.toString(16); }).join(''); }
   function blueRamp(i, n){ var t = n <= 1 ? 0.3 : i / (n - 1); return hsl(215, 64 - 8 * t, 26 + 40 * t); }
   var PALETTES = [
+    { id: 'nature',  name: 'Nature',              c: NATURE },
     { id: 'blue',    name: 'Blue',                ramp: true, c: [0, 1, 2, 3, 4, 5, 6, 7].map(function(i){ return blueRamp(i, 8); }) },
     { id: 'prism',   name: 'Prism',               c: ['#4b2991', '#872b4f', '#215d3a', '#4c7fc0', '#8e6fc5', '#d77bd6', '#8cbf4f', '#2f8fb0', '#6e4ea0', '#c46a2c', '#2c2c2c', '#9a9a9a'] },
     { id: 'okabe',   name: 'Colour-blind safe',   c: ['#0072b2', '#d55e00', '#009e73', '#cc79a7', '#e69f00', '#56b4e9', '#f0e442', '#000000', '#7f7f7f', '#8c564b', '#17becf', '#bcbd22'] },
@@ -18686,7 +18690,7 @@ var ChartKitCore = (function(){
       xTitle: { text: null, size: 11, bold: false, italic: false }, yTitle: { text: null, size: 11, bold: false, italic: false },
       x: { size: 9, rot: 45, labels: true, order: 'given', min: null, max: null, unit: 'auto', fmt: 'auto' }, y: { size: 9, min: null, max: null, major: null, log: false, dec: null },
       axisW: 1.1, tick: 3.5, box: false, grid: false,
-      palette: 'blue', colors: {}, fill: 'solid',
+      palette: 'nature', pn: 1, colors: {}, fill: 'solid',
       bar: { width: 1, gap: 1.1, inner: 0.12, border: 1, shade: false },
       err: { type: 'sd', cap: 3, w: 1, dir: 'up' },
       pts: { show: false, size: 1.8 },
@@ -18724,7 +18728,8 @@ var ChartKitCore = (function(){
     if (['auto', 'plain', 'pow', 'log'].indexOf(s.x.fmt) < 0) s.x.fmt = 'auto';
     return s;
   }
-  function withDefaults(s){ var d = defaults(); if (s && typeof s === 'object') { merge(d, JSON.parse(JSON.stringify(s))); delete d.title0; delete d.title1; delete d.title2; if (Array.isArray(s.title)) d.title = s.title.map(function(t, i){ return merge(JSON.parse(JSON.stringify(defaults().title[i] || defaults().title[2])), t); }); } return sanitize(d); }
+  function withDefaults(s){ var d = defaults(); if (s && typeof s === 'object') { merge(d, JSON.parse(JSON.stringify(s))); if (!s.pn && d.palette === 'blue') d.palette = 'nature';   // a style stored before Nature holds the old default
+      delete d.title0; delete d.title1; delete d.title2; if (Array.isArray(s.title)) d.title = s.title.map(function(t, i){ return merge(JSON.parse(JSON.stringify(defaults().title[i] || defaults().title[2])), t); }); } return sanitize(d); }
 
   // ── numbers ─────────────────────────────────────────────────
   function fin(v){ return typeof v === 'number' && isFinite(v); }
@@ -18813,7 +18818,7 @@ var ChartKitCore = (function(){
 
   function itemColor(spec, it, idx, n){
     var pal = PALETTES.filter(function(p){ return p.id === spec.palette; })[0] || PALETTES[0];
-    return spec.colors[it.id] || (it.color && spec.palette === 'blue' ? it.color : (pal.ramp ? blueRamp(idx, n || 6) : pal.c[idx % pal.c.length]));   // an app's own colour for a series (a tier, a target) is its default; another palette replaces it
+    return spec.colors[it.id] || (it.color && spec.palette === 'nature' ? it.color : (pal.ramp ? blueRamp(idx, n || 6) : pal.c[idx % pal.c.length]));   // an app's own colour for a series (a tier, a target) is its default; another palette replaces it
   }
 
   // R² of a curve against the replicates that are in the figure (the ones left out are not): 1 - SSres / SStot, over every replicate

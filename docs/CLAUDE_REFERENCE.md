@@ -10111,3 +10111,7 @@ Bug found on the way, older than this: `loop()` cleared `raf` while the frame ra
 
 Jon ticked two plates in Lumina's Curve PDFs and got one. Each plate was its own file, saved 350 ms apart, and a browser lets one click download one (Playwright allows all, so L35 passed on two files). Same shape in Beacon, Tempo and Echo. Now one PDF, each plate (Echo: group) starting its own page: `ChartKitExport.curvePDF({ sections })`; Echo builds one jsPDF document. In Lumina and Beacon a compound read on two plates is headed `Plate 1 + Plate 2` (it was filed under the first). Guards: Lumina L35, Beacon BA14, Tempo K37, Echo E2.
 Orientation: curve PDFs stay A4 portrait. 2×3 portrait gives a 255×183 pt cell; 3×2 landscape gives 246×182 pt, the same six a page.
+
+## Nature palette (2026-12-17)
+
+The default series colours everywhere compounds are told apart, from Hsia et al., *Nature* 627, 204 (2024): `#5f87c5 #e46d69 #826cb0 #52c3ce #e5a265 #30b590 #70c8f1 #2a2a2a #beafa7`, then darker blue, coral, purple. ChartKit `nature` (first, default; a stored style with the old default `blue` and no `pn` opens in Nature; K18). Same colours in Echo (curves, scatter, violins, protein chips — grey instead of black on themed canvases), Tempo (Compare figure and group colours), Dora and Results (`--col1..6`, categorical marks), Lumina's curve, and Ribbon (chain palette "Nature", with the structure khaki `#e4df9e`). Plate-map colours (Blueprint, Labbook, BCA) are unchanged.
