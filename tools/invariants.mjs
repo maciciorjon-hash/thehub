@@ -116,6 +116,8 @@
 //                            folder bundle carries every experiment in the folder.
 //   R6 CSV = record          Results and steps CSVs parse back to the record's rows, quotes and
 //                            commas included.
+//   R10 bench = the step     Every action of every step is a box on the bench sheet, with the values the experiment works
+//                            out (the sheet once printed "—" for a volume an earlier step set).
 //   R8 curves                Only an experiment that holds a fitted dose response has curves (a Western blot or an MS run with a
 //                            results table gets none — no heading, switch or export box); one that does gets them in the Report and
 //                            the PDF once per non-excluded measurement, in grey ink, as pictures for Word, never in the Methods sheet.
@@ -1442,7 +1444,7 @@ async function suite(opts) {
   // result table with a flagged row, an excluded row and a compound whose name carries a comma
   // and quotes, an observation, an outcome, a file, a plate well, a deviation — each carrying a
   // marker. Then every way the experiment leaves the notebook is asked whether it says so.
-  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9'].some(run);
+  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10'].some(run);
   if (RUN_R) {
     const DL = [];                                      // everything _dl was handed
     const origDl = window._dl, origPrint = window.print;
@@ -1531,6 +1533,22 @@ async function suite(opts) {
       if (d.ticked) { d.ticked.log = 'INV-LIVE-3'; if (!pubIsStale(e)) bad('R1', key, 'the record changed under hand-written wording and the Report does not say it is stale'); }
       if (text(pubText(e)).indexOf('INV-MINE') < 0) bad('R1', key, 'hand-written wording was not kept');
       e.pubEdited = false; delete e.pubSrcSig; if (d.ticked) d.ticked.log = 'INV-LOG happened'; e.aim = 'INV-AIM does it work';
+    });
+
+    // ── R10 the bench sheet says what the step says ──
+    // Every box carries its whole action, with the values the experiment works out (a volume an earlier step set, the lane
+    // table of the western set-up). The sheet once filled a step without its experiment and printed "—" for those.
+    if (run('R10')) for (const { key, e } of made) await guard('R10', key, async () => {
+      const flat = n => (n.textContent || '').replace(/\s+/g, '');
+      const sheet = document.createElement('div'); sheet.innerHTML = buildLabSheet(e);
+      const boxes = [...sheet.querySelectorAll('.lb-ck > li')].map(li => { const c = li.cloneNode(true); c.querySelectorAll('.lb-ckn').forEach(x => x.remove()); return flat(c); });
+      for (const b of stepBlocks(e.blocks)) {
+        const d = document.createElement('div'); d.innerHTML = fillCalc(b.html, b, e); d.querySelectorAll('.lb-fn,.pub-skip,.cv-e').forEach(x => x.remove());
+        for (const li of d.querySelectorAll(':scope > ol > li, ul.lb-check > li')) {
+          const want = flat(li); if (!want) continue; tick('R10');
+          if (!boxes.includes(want)) bad('R10', key, `the bench sheet does not print "${li.textContent.trim().slice(0, 90)}" of ${b.title}`);
+        }
+      }
     });
 
     // ── R2 nothing leaks: tokens, undefined, NaN, double escapes ──
