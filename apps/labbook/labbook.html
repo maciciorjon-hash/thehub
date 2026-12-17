@@ -523,6 +523,9 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 .pdfx-scope{display:flex;flex-direction:column;gap:6px;padding:0 8px 10px;margin-bottom:6px;border-bottom:1px solid var(--border);}
 .pdfx-scope select,.pdfx-when{width:100%;height:32px;font-size:var(--fs-3);}
 .pdfx-lbl{font-size:var(--fs-3);font-weight:600;color:var(--text3);padding:6px 8px 2px;}
+.pdfx-rf{display:flex;flex-direction:column;gap:8px;padding:0 8px 10px;margin-bottom:6px;border-bottom:1px solid var(--border);}
+.pdfx-rf label{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-2);color:var(--text2);}
+.pdfx-rf input,.pdfx-rf textarea{width:100%;box-sizing:border-box;font:inherit;font-size:var(--fs-3);color:var(--text);background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-2);padding:6px 8px;resize:vertical;}
 .pdfx-cap{font-size:var(--fs-2);color:var(--text2);line-height:1.35;min-height:1em;}
 .pdfx-cap:empty{display:none;}
 .pdfx-row{display:flex;gap:10px;align-items:flex-start;padding:7px 8px;border-radius:var(--r-1);cursor:pointer;font-size:var(--fs-3);}
@@ -18086,10 +18089,10 @@ function _pubSetupText(e, said){
     else if(f.t==='format') x=x+'-well';
     // Named somewhere in the Methods already — the reagent, the ligand, the target. Only for
     // values distinctive enough to match on: "4" appears in every Methods section ever written.
-    var xs=String(x);
+    var lst=/\n/.test(String(x).trim()), xs=String(x).trim().replace(/\s*\n+\s*/g,', ');
     try{ if(new RegExp('(^|[^\\w.])'+xs.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\w]|\\.\\d)').test(said)) return; }
     catch(_e){ if(said.indexOf(xs)>=0) return; }
-    rest.push(f.lbl+' '+String(x));
+    rest.push(f.lbl+(lst?': ':' ')+xs);
   });
   if(rest.length) out.push(rest.join('; ')+'.');
   return out.join(' ');
@@ -18111,13 +18114,19 @@ function _pubPlateText(p,label){
   if(!body) return '';
   return 'In the '+String(p.format||'')+'-well plate'+(label?(' ('+label.toLowerCase()+')'):'')+': '+body+'.';
 }
+// A value the run asks for and nobody entered leaves a hole in a sentence ("transferred at for ."): it says so instead.
+function _pubAsked(html,b,e){
+  if(!html||html.indexOf('{{c.')<0) return html||'';
+  var vals=calcValuesChained(b,e)||{};
+  return String(html).replace(/\{\{c\.(\w+)\}\}/g,function(m,k){ return (CV_ASKED.indexOf(k)>=0&&vals[k]==='')?'[not recorded]':m; });
+}
 // Returns HTML: a calculator's Methods sentence keeps its bold, and anything derived from your
 // own writing is escaped as it goes in.
 function pubSentence(b,e){
   // A curated preset can state its own Methods sentence. It is the one place the past-tense,
   // no-rationale version of a prose-only step can live, and it beats everything else: the bench
   // text is written to be followed, not to be published.
-  if(b.pub && String(b.pub).trim()) return fillCalcText(String(b.pub).trim(),b,e);
+  if(b.pub && String(b.pub).trim()) return fillCalcText(_pubAsked(String(b.pub).trim(),b,e),b,e);
   // A reference stage — how to read a PAE plot, which PyMOL selections are useful — is not a
   // step anybody performed. It belongs on the bench page and nowhere in a Methods section.
   if(b.noPub) return '';
@@ -18130,7 +18139,7 @@ function pubSentence(b,e){
     else { var f=CALC_PUB[b.calc.kind]; if(f){ try{ calcText=f(b.calc.inputs||{}); }catch(e){} } }
   }
   if(calcText) parts.push(calcText);
-  var body=_pubText(fillCalcText(b.html,b,e));
+  var body=_pubText(fillCalcText(_pubAsked(b.html,b,e),b,e));
   if(/^results\s*$/i.test(body)) body='';
   // b.tpl is the preset's text before the setup was substituted into it. If the block still
   // says exactly that, it is the template's bench instructions — "Add DNA to Opti-MEM, then
@@ -20020,22 +20029,27 @@ function applySetupEdit(){
   e.updated=Date.now(); save(); closeSetupEditor(); renderAll();
   toast('Setup applied.'+(cpdRes&&cpdRes.added?(' '+cpdRes.added+' plate'+(cpdRes.added===1?'':'s')+' added with the same layout for the compounds.'):''));
 }
-function setupSummaryHtml(e){
-  // The preset's own questions (setupAdd) are answers on the record too, so they are chips; so are the ones the steps call for (a seeding
-  // step has a cell line and a number of cells whether or not the type asked), read off the steps, so an older run shows them too.
-  var V=_expSetupView(e), S=setupSchema(e.type); var parts=V.qs.map(function(f){
-    var v=V.su[f.f]; if(v==null||v==='') return '';
+function _setupPairs(e){
+  var V=_expSetupView(e), out=V.qs.map(function(f){
+    var v=V.su[f.f]; if(v==null||v==='') return null;
     if(f.t==='cellline') v=cellLineLabel(v);
     else if(f.t==='format') v=v+'-well';
     else if(f.t==='check') v=v?'yes':'no';
     // A list typed into a box (the compounds of a viability run) is a sentence, not a value: it takes the row and flows.
-    return '<div class="exh-setup-i'+(String(v).length>48?' wide':'')+'"><b>'+esc(f.lbl)+'</b><span>'+esc(String(v))+'</span></div>';
-  }).filter(Boolean).join('');
+    v=String(v).trim().replace(/\s*\n+\s*/g,', ');
+    return {l:f.lbl, v:v, wide:v.length>48, f:f.f, check:f.t==='check'};
+  }).filter(Boolean);
   // Compounds the plate map names and the setup does not list (every older run: the list was typed once, if at all)
   if(!_cpdSetupField(e)&&String(e.cpdList||'').trim())
-    parts+='<div class="exh-setup-i wide"><b>Compounds ('+_cpdNames(e.cpdList).length+')</b><span>'+esc(_cpdNames(e.cpdList).join(', '))+'</span></div>';
+    out.push({l:'Compounds ('+_cpdNames(e.cpdList).length+')', v:_cpdNames(e.cpdList).join(', '), wide:true});
   else if(!String(V.su.compounds||'').trim()&&_plateCompounds(e).length)
-    parts+='<div class="exh-setup-i wide"><b>Compounds on the plate map ('+_plateCompounds(e).length+')</b><span>'+esc(_plateCompoundsLine(e))+'</span></div>';
+    out.push({l:'Compounds on the plate map ('+_plateCompounds(e).length+')', v:String(_plateCompoundsLine(e)), wide:true});
+  return out;
+}
+function setupSummaryHtml(e){
+  // The preset's own questions (setupAdd) are answers on the record too, so they are chips; so are the ones the steps call for (a seeding
+  // step has a cell line and a number of cells whether or not the type asked), read off the steps, so an older run shows them too.
+  var parts=_setupPairs(e).map(function(x){ return '<div class="exh-setup-i'+(x.wide?' wide':'')+'"><b>'+esc(x.l)+'</b><span>'+esc(x.v)+'</span></div>'; }).join('');
   // The chips were read-only, which is where the dead end was: you could see the setup and
   // not change it.
   var edit='<button class="lean-tog exp-sec-tog exh-setup-edit" title="Change these and re-apply them to the steps" onclick="openSetupEditor(\''+e.id+'\')">Edit</button>';
@@ -20120,6 +20134,7 @@ function rcvSvg(c,o){
     fit:'fill="none" stroke="#000" stroke-width="1.5"',mid:'stroke="#777" stroke-width=".9" stroke-dasharray="3 3"',pt:'fill="#222" stroke="#fff" stroke-width=".6"',
     x:'fill="none" stroke="#777" stroke-width="1.5" stroke-linecap="round"'};
   var CLS={g:'class="rcv-g"',t:'class="rcv-t"',f:'class="rcv-f"',fit:'class="rcv-fit"',mid:'class="rcv-mid"',pt:'class="rcv-pt"',x:'class="rcv-x"'};
+  if(o.color){ INK.fit='fill="none" stroke="'+o.color+'" stroke-width="2"'; INK.pt='fill="'+o.color+'" stroke="#fff" stroke-width=".6"'; }
   var K=function(r){ return mono?INK[r]:CLS[r]; };
   var g='';
   if(!mini){
@@ -20185,7 +20200,7 @@ function rcvOverlaySvg(items,o){
     +'<text transform="translate(12,'+(P.t+PH/2)+') rotate(-90)" '+K('t')+' text-anchor="middle">'+esc((items[0].curve.yl||'Signal').slice(0,40))+'</text>';
   var body='', key='';
   items.forEach(function(it,i){
-    var S=RCV_SER[i%RCV_SER.length], col=mono?S.g:S.c, c=it.curve, fit=(c.p&&c.p.length===4&&c.p.every(isFinite))?c.p:null;
+    var S=RCV_SER[i%RCV_SER.length], col=o.cols?o.cols[i%o.cols.length]:(mono?S.g:S.c), c=it.curve, fit=(c.p&&c.p.length===4&&c.p.every(isFinite))?c.p:null;
     var dash=S.d?(' stroke-dasharray="'+S.d+'"'):'', ink='fill="none" stroke="'+col+'" stroke-width="'+(mono?1.4:1.8)+'"'+dash+' stroke-linejoin="round"';
     if(fit){ var pts=[], cx=c.x.concat((c.ex||[]).map(function(q){ return q[0]; })), fa=Math.max(x0,Math.min.apply(null,cx)), fb=Math.min(x1,Math.max.apply(null,cx)); for(var k=0;k<=80;k++){ var xv=fa+(fb-fa)*k/80; pts.push(px(xv).toFixed(1)+','+py(Math.max(yLo,Math.min(yHi,_rcv4(xv,fit,c.gain)))).toFixed(1)); }
       body+='<polyline points="'+pts.join(' ')+'" '+ink+'/>';
@@ -20242,14 +20257,14 @@ function curvesHtml(e,mode,opt){
       var names=rows.map(function(x){ return String(x.compound||''); }), dupe=names.some(function(nm,i){ return names.indexOf(nm)!==i; });
       var items=rows.map(function(x){ return {name:(dupe&&x.target)?(x.compound+' \u00b7 '+x.target):String(x.compound||''), detail:bitsOf(x).join(' \u00b7 '), curve:x.curve}; });
       return '<div class="'+C.set+'"><div class="'+C.hd+'">'+esc(head)+'</div>'
-        +'<figure class="'+C.cv+' '+C.ov+'"'+(mode==='screen'?'':' style="margin:0;width:78%"')+'>'+rcvOverlaySvg(items,{mono:mono})+'</figure>'
+        +'<figure class="'+C.cv+' '+C.ov+'"'+(mode==='screen'?'':' style="margin:0;width:'+(opt.report?58:78)+'%"')+'>'+rcvOverlaySvg(items,{mono:mono,cols:opt.report?RP_SER:null})+'</figure>'
         +'<div class="'+C.cap+'">Each symbol is one well; a cross is a well left out of the fit. Lines are the four-parameter logistic fits and the tick on the dose axis marks each fit\u2019s midpoint. Dose in molar, log scale; y is '
         +esc(gr.yl||'the signal')+'.'+skipTxt+'</div></div>'; }
-    var panels=rows.map(function(x){
+    var panels=rows.map(function(x,pi){
       var c=x.curve, bits=bitsOf(x);
-      return '<figure class="'+C.cv+'"'+(mode==='screen'?'':' style="display:inline-block;vertical-align:top;width:'+(cols===4?'24':'32.3')+'%;margin:0 .4% 8px;padding:0"')+'>'
+      return '<figure class="'+C.cv+'"'+(mode==='screen'?'':' style="display:inline-block;vertical-align:top;width:'+(opt.report?'49':(cols===4?'24':'32.3'))+'%;margin:0 .4% 8px;padding:0"')+'>'
         +'<figcaption><b>'+esc(x.compound||'')+'</b>'+(x.target?' <i>'+esc(x.target)+'</i>':'')+'<span>'+esc(bits.join(' \u00b7 '))+'</span></figcaption>'
-        +rcvSvg(c,{small:true,mono:mono,xr:R.xr,yr:R.yr})+'</figure>'; }).join('');
+        +rcvSvg(c,opt.report?{mono:true,xr:R.xr,yr:R.yr,w:500,h:262,color:RP_SER[pi%RP_SER.length]}:{small:true,mono:mono,xr:R.xr,yr:R.yr})+'</figure>'; }).join('');
     return '<div class="'+C.set+'"><div class="'+C.hd+'">'+esc(head)+'</div>'
       +'<div class="'+C.grid+'">'+panels+'</div>'
       +'<div class="'+C.cap+'">Each point is one well; a cross is a well left out of the fit. The line is the four-parameter logistic fit and the dashed line its midpoint. Dose in molar, log scale; y is '
@@ -28816,9 +28831,10 @@ var PLATE_PRINT_CSS=
 // chips, boxed cards). A document is set at 10pt, breaks are avoided only after a heading and
 // inside a table row, and the chrome is rules and small caps rather than cards and pills.
 // Chrome 131+ prints the page numbers from the @page margin boxes; older engines print none.
-var PRINT_CSS='<style>@page{size:A4;margin:16mm 15mm 17mm}'
+var PRINT_PAGE='@page{size:A4;margin:16mm 15mm 17mm}'
  +'@page{@bottom-left{content:"'+_brand().replace(/"/g,'')+'";font:400 7.5pt/1 ui-sans-serif,system-ui,sans-serif;color:#666;vertical-align:top;padding-top:5mm}'
- +'@bottom-right{content:"Page " counter(page) " of " counter(pages);font:400 7.5pt/1 ui-sans-serif,system-ui,sans-serif;color:#666;vertical-align:top;padding-top:5mm}}'
+ +'@bottom-right{content:"Page " counter(page) " of " counter(pages);font:400 7.5pt/1 ui-sans-serif,system-ui,sans-serif;color:#666;vertical-align:top;padding-top:5mm}}';
+var PRINT_CSS='<style>'+PRINT_PAGE
  +PLATE_PRINT_CSS
  +'#print-root{padding:0;color:#111;font:400 9.5pt/1.42 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;'
  +'-webkit-print-color-adjust:exact;print-color-adjust:exact;orphans:3;widows:3}'
@@ -28832,7 +28848,7 @@ var PRINT_CSS='<style>@page{size:A4;margin:16mm 15mm 17mm}'
  +'#print-root h1,#print-root h2,#print-root h3,#print-root h4{break-after:avoid}'
  +'#print-root .pd-tbl{width:100%;border-collapse:collapse;margin:5px 0 10px}'
  +'#print-root .pd-tbl th,#print-root .pd-tbl td{border-bottom:.5pt solid #bbb;padding:3px 6px;text-align:left;vertical-align:top;font-size:8.5pt}'
- +'#print-root .pd-tbl th{border-bottom:1pt solid #333;font-weight:700;color:#000;font-size:7.5pt;text-transform:uppercase;letter-spacing:.4px}'
+ +'#print-root .pd-tbl th{border-bottom:1pt solid #333;font-weight:700;color:#000;font-size:7.5pt}'
  +'#print-root .pd-res{margin-bottom:8px}'
  +'#print-root .pd-res-hd{font-weight:700;margin-bottom:2px;font-size:10pt;break-after:avoid}'
  +'#print-root .pd-res-when{float:right;font-weight:400;color:#555;font-size:8.5pt}'
@@ -28896,7 +28912,7 @@ var PRINT_CSS='<style>@page{size:A4;margin:16mm 15mm 17mm}'
  +'#print-root .pd-pub .pub-h:first-child{margin-top:0}#print-root .pd-pub p{margin:0 0 6px}'
  // The computed recipe is a table with a lead line: a thin blue rule, not a tinted card.
  +'#print-root .pd-recipe{font:400 8.5pt/1.4 sans-serif;color:#1a1a1a;padding:2px 0 0;margin:4px 0 8px;border:0;border-radius:0;background:none!important}#print-root .pd-recipe b{color:#000}'
- +'#print-root .pd-recipe .cc-tbl{border-collapse:collapse;margin:4px 0 0;width:100%}#print-root .pd-recipe .cc-tbl th{font-size:7pt;text-transform:uppercase;letter-spacing:.4px;color:#000;border:0;border-bottom:1pt solid #333;padding:2px 6px 2px 0;text-align:left;background:none!important}#print-root .pd-recipe .cc-tbl td{border:0;border-bottom:.5pt solid #ccc;padding:2px 6px 2px 0;vertical-align:top;background:none!important}'
+ +'#print-root .pd-recipe .cc-tbl{border-collapse:collapse;margin:4px 0 0;width:100%}#print-root .pd-recipe .cc-tbl th{font-size:7.5pt;color:#000;border:0;border-bottom:1pt solid #333;padding:2px 6px 2px 0;text-align:left;background:none!important}#print-root .pd-recipe .cc-tbl td{border:0;border-bottom:.5pt solid #ccc;padding:2px 6px 2px 0;vertical-align:top;background:none!important}'
  +'#print-root .pd-recipe .cc-tblwrap{overflow:visible}#print-root .pd-recipe .cc-dim{color:#666}#print-root .pd-recipe .cc-fix{display:none}#print-root .pd-recipe .cc-no{color:#666;padding-right:4px}'
  +'#print-root .pd-daygroup{margin-top:10px}#print-root .pd-dayhd{display:flex;align-items:baseline;gap:8px;margin:12px 0 4px;border-bottom:1pt solid #111;padding-bottom:3px;break-after:avoid}#print-root .pd-dayhd .pd-day{font:700 9pt/1 sans-serif;color:#000}#print-root .pd-dayhd .pd-bdate{font:400 8.5pt/1 sans-serif;color:#555}'
  +'#print-root .pd-foot{margin-top:18px;padding-top:6px;border-top:.5pt solid #bbb;font:400 7.5pt/1.4 sans-serif;color:#666;break-before:avoid;break-inside:avoid}'
@@ -28961,8 +28977,8 @@ function pdRecipe(b){ var r=expCalcRecipe(b); if(!r||_recipeRedundant(b,r)) retu
 // Static plate grid for the PDF — same colours, no interaction.
 // An empty map is a grid of 96 empty boxes saying "nothing here"; it does not print. The
 // well-by-well list under the map is off by default — a legible map says it already.
-function pdPlate(p,o,noValues){ o=o||pdfOpts(); if(!p||!Object.keys(p.wells||{}).some(function(k){ var w=p.wells[k]; return w&&w.typeId&&w.typeId!=='blank'; })) return '';
-  return printPlateHtml(p,(p&&p.title)||'Plate map',{summary:!!o.plateText, note:!!o.plateNote, values:!noValues}); }
+function pdPlate(p,o,noValues,px){ o=o||pdfOpts(); if(!p||!Object.keys(p.wells||{}).some(function(k){ var w=p.wells[k]; return w&&w.typeId&&w.typeId!=='blank'; })) return '';
+  return printPlateHtml(p,(p&&p.title)||'Plate map',{summary:!!o.plateText, note:!!o.plateNote, values:!noValues, px:px}); }
 function printExpByDay(e,o){ o=o||pdfOpts(); var groups=dayGroups(e); if(!groups.length) return '';
   var no=0;
   return groups.map(function(g){
@@ -29271,6 +29287,221 @@ function _pdExpHtml(e,o){ o=o||pdfOpts(); var h='';
   // protocol — the two things a reviewer, or you in a year, actually asks for.
   return _pdPost(h+obs+steps+(o.results?pdResults(e):'')+((o.curves&&expHasCurves(e))?pdCurves(e,o):'')+(o.deviations?pdDeviations(e):'')+pub+(o.files?pdFiles(e.files):''), o);
 }
+// ── The study report ────────────────────────────────────────────────────────────────────────
+// One experiment, handed to somebody outside: what was tested, what came out, and exactly what was done. Landscape, a cover, then
+// Summary, Study design, Results, Materials and methods, Quality control. Everything is read off the record; the three things only a
+// person knows (who it is for, who prepared it, the conclusion) are typed in the export dialog.
+var RP_SER=['#5f87c5','#e46d69','#826cb0','#52c3ce','#e5a265','#30b590','#70c8f1','#2a2a2a','#beafa7','#3b5c94','#a94743','#554279'];
+function repMeta(e){ return (e&&e.report&&typeof e.report==='object')?e.report:{}; }
+function repBy(){ return String((LB.data.settings&&LB.data.settings.reportBy)||''); }
+var RP_CSS='<style>'
+ +'#print-root .rp-cover{height:178mm;background:#0c3b41!important;color:#fff;padding:20mm 18mm 14mm;display:flex;flex-direction:column;break-inside:avoid;border-radius:3mm}'
+ +'#print-root .rp-cv-k{font:700 9pt/1.2 sans-serif;letter-spacing:3px;text-transform:uppercase;color:#6fe3c4}'
+ +'#print-root .rp-cv-t{font:700 30pt/1.14 sans-serif;color:#fff;margin-top:12mm;max-width:220mm;letter-spacing:-.4px}'
+ +'#print-root .rp-cv-id{font:600 11pt/1.4 ui-monospace,Menlo,monospace;color:#bfe3dd;margin-top:6mm}'
+ +'#print-root .rp-cv-g{margin-top:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8mm;border-top:.6pt solid #3f7378;padding-top:6mm}'
+ +'#print-root .rp-cv-g b{display:block;font:700 7.5pt/1.6 sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:#6fe3c4}'
+ +'#print-root .rp-cv-g span{font:400 11pt/1.35 sans-serif;color:#fff}'
+ +'#print-root .rp-brk{break-before:page}'
+ +'#print-root .rp-h{display:flex;align-items:baseline;gap:10px;font:700 17pt/1.2 sans-serif;text-transform:none;letter-spacing:-.2px;color:#0c3b41;border-bottom:2pt solid #0b6e75;margin:0 0 10px;padding:0 0 4px;break-after:avoid}'
+ +'#print-root .rp-hn{font:700 10pt/1 ui-monospace,Menlo,monospace;color:#0b6e75}'
+ +'#print-root .pd-sec-hd:not(.rp-h){color:#0b6e75;border-bottom:.8pt solid #9cc5c4;font-size:8.5pt;margin:14px 0 7px}'
+ +'#print-root .rp-take{font:400 11.5pt/1.5 sans-serif;color:#111;border-left:3pt solid #0b6e75;padding:2px 0 2px 12px;margin:0 0 12px;break-inside:avoid;white-space:pre-line}'
+ +'#print-root .rp-kv{display:grid;grid-template-columns:26mm 1fr;gap:3px 10px;margin:0 0 10px;font:400 10pt/1.45 sans-serif}#print-root .rp-kv b{font:700 7.5pt/2 sans-serif;letter-spacing:1px;text-transform:uppercase;color:#0b6e75}'
+ +'#print-root svg.rp-dots{display:block;width:100%;height:auto;margin:2px 0 6px;break-inside:avoid}#print-root svg.rp-dots text{font-size:12.5px;font-family:Arial,Helvetica,sans-serif}#print-root svg.rp-dots text.b{font-weight:700}#print-root svg.rp-dots text.s{font-size:10.5px}'
+ +'#print-root .rp-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 14px;margin:0 0 12px;break-inside:avoid}'
+ +'#print-root .rp-facts div{border-top:.6pt solid #9cc5c4;padding-top:3px;font:400 10pt/1.4 sans-serif;overflow-wrap:anywhere}#print-root .rp-facts div.w{grid-column:1/-1}'
+ +'#print-root .rp-facts b{display:block;font:700 7pt/1.5 sans-serif;letter-spacing:1px;text-transform:uppercase;color:#555}'
+ +'#print-root .rp-tbl{width:100%;border-collapse:collapse;margin:0 0 10px;font:400 9.5pt/1.4 sans-serif}'
+ +'#print-root .rp-tbl th{font:700 7.5pt/1.3 sans-serif;text-transform:uppercase;letter-spacing:.6px;text-align:left;color:#0c3b41;border-bottom:1pt solid #0b6e75;padding:3px 8px 3px 0}'
+ +'#print-root .rp-tbl td{border-bottom:.5pt solid #ccd9d9;padding:3.5px 8px 3.5px 0;vertical-align:top}#print-root .rp-tbl td.n{white-space:nowrap}'
+ +'#print-root .rp-plates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;align-items:start}#print-root .rp-plates>.pk-p{margin-top:0;break-inside:avoid}'
+ +'#print-root .pd-tbl th{color:#0c3b41;border-bottom-color:#0b6e75}#print-root .pd-tbl th,#print-root .pd-tbl td{font-size:9.5pt;padding:4px 8px}#print-root .pd-tbl th{font-size:7.5pt}'
+ +'#print-root .pd-cv figcaption{font-size:9pt}#print-root .pd-cv figcaption b{font-size:10.5pt}'
+ +'#print-root .pd-pub{max-width:215mm;border-left:0;padding-left:0;font-size:10pt;columns:auto}'
+ +'#print-root .rp-steps .pd-block{display:grid;grid-template-columns:52mm minmax(0,1fr);gap:0 12px;margin-top:0;padding:7px 0;border-bottom:.5pt solid #ccd9d9}'
+ +'#print-root .rp-steps .pd-bhd{border:0;margin:0;padding:0;align-items:baseline;align-self:start}#print-root .rp-steps .pd-body{max-width:200mm}'
+ +'#print-root .rp-steps .pd-recipe{max-width:170mm}'
+ +'#print-root .rp-facts b,#print-root .rp-kv b,#print-root .rp-tbl th,#print-root .pd-sec-hd,#print-root .pd-tbl th{text-transform:none;letter-spacing:0}#print-root .rp-facts b,#print-root .rp-kv b{font-size:8pt}#print-root .pd-sec-hd:not(.rp-h){font-size:9.5pt}#print-root .rp-tbl th{font-size:8.5pt}'
+ +'#print-root .rp-keep{break-inside:avoid}'
+ +'#print-root .rp-end{margin-top:16px;padding-top:6px;border-top:1pt solid #0b6e75;font:700 8pt/1.4 sans-serif;letter-spacing:1.4px;text-transform:uppercase;color:#0c3b41;break-inside:avoid}'
+ +'#print-root .cv-ask{font-weight:400;color:#555;font-style:italic}'
+ +'</style>';
+function _rpStem(set,L){ return String(set.potencyLabel||L.p).split(' ')[0]; }
+// The numbers of one result set as a ranked plot: a row per compound, the fitted potency on a log axis with its interval.
+function _rpDots(set,e){
+  var L=resultLabels(e), pot=_rpStem(set,L), pu=set.potencyUnit||'nM', eff=String(set.effectLabel||L.e).split(' ')[0], eu=set.effectUnit||'';
+  var rows=(set.rows||[]).filter(function(x){ return x&&!x.excluded; }).map(function(x,i){
+    var v=parseFloat(x.potency), ci=x.curve&&x.curve.ci; return {x:x, i:i, v:(isFinite(v)&&v>0)?v:null, ci:(ci&&ci[0]>0&&ci[1]>0)?ci:null}; });
+  if(!rows.length||!rows.some(function(r){ return r.v!=null; })) return '';
+  rows.sort(function(a,b){ return (a.v==null?Infinity:a.v)-(b.v==null?Infinity:b.v); });
+  var all=[]; rows.forEach(function(r){ if(r.v!=null){ all.push(r.v); if(r.ci&&r.ci[1]/r.v<100&&r.v/r.ci[0]<100) all.push(r.ci[0],r.ci[1]); } });
+  var lo=Math.floor(Math.log10(Math.min.apply(null,all))), hi=Math.ceil(Math.log10(Math.max.apply(null,all))); if(hi<=lo) hi=lo+1;
+  var W=1000, x0=190, x1=660, RH=23, TOP=20, px=function(v){ return x0+(Math.max(lo,Math.min(hi,Math.log10(v)))-lo)/(hi-lo)*(x1-x0); };
+  var chunks=[]; for(var c=0;c<rows.length;c+=20) chunks.push(rows.slice(c,c+20));
+  return chunks.map(function(ch){
+    var H=TOP+ch.length*RH+34, g='';
+    g+='<text class="b s" x="'+(x1+18)+'" y="12" fill="#0c3b41">'+esc(pot+' ('+pu+')')+'</text><text class="b s" x="'+(x1+108)+'" y="12" fill="#0c3b41">95% interval</text><text class="b s" x="'+(W-4)+'" y="12" text-anchor="end" fill="#0c3b41">'+esc(eff+(eu?(' ('+eu+')'):''))+'</text>';
+    for(var t=lo;t<=hi;t++) g+='<line x1="'+px(Math.pow(10,t))+'" x2="'+px(Math.pow(10,t))+'" y1="'+TOP+'" y2="'+(H-32)+'" stroke="#dbe6e6" stroke-width="1"/><text class="s" x="'+px(Math.pow(10,t))+'" y="'+(H-19)+'" text-anchor="middle" fill="#555">'+esc(String(+Math.pow(10,t).toPrecision(1)))+'</text>';
+    g+='<text class="s" x="'+((x0+x1)/2)+'" y="'+(H-3)+'" text-anchor="middle" fill="#555">'+esc(pot+' ('+pu+'), log scale')+'</text>';
+    ch.forEach(function(r,j){ var y=TOP+j*RH+RH/2, x=r.x, fl=x.flag;
+      g+='<line x1="0" x2="'+W+'" y1="'+(y+RH/2)+'" y2="'+(y+RH/2)+'" stroke="#e8efef" stroke-width="1"/>';
+      g+='<text class="b" x="0" y="'+(y+4)+'" fill="#111">'+esc(String(x.compound||'').slice(0,24))+(fl?' *':'')+'</text>';
+      if(r.v!=null){
+        if(r.ci) g+='<line x1="'+px(r.ci[0])+'" x2="'+px(r.ci[1])+'" y1="'+y+'" y2="'+y+'" stroke="#0b6e75" stroke-width="2.5" stroke-linecap="round"/>';
+        g+='<circle cx="'+px(r.v)+'" cy="'+y+'" r="5.5" fill="'+(fl?'#fff':'#0b6e75')+'" stroke="#0b6e75" stroke-width="2"/>';
+      }
+      g+='<text class="b" x="'+(x1+18)+'" y="'+(y+4)+'" fill="#111">'+esc(r.v==null?'n.d.':_rnp(x))+'</text>'
+        +'<text x="'+(x1+108)+'" y="'+(y+4)+'" fill="#444">'+esc(r.ci?(_rn(r.ci[0])+' – '+_rn(r.ci[1])):'—')+'</text>'
+        +'<text x="'+(W-4)+'" y="'+(y+4)+'" text-anchor="end" fill="#111">'+esc(_rn(x.effect))+'</text>'; });
+    return '<svg class="rp-dots" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Potency by compound">'+g+'</svg>';
+  }).join('')+(rows.some(function(r){ return r.x.flag; })?'<div class="pd-note">* '+esc(_rpFlagged(rows.map(function(r){ return r.x; })))+'</div>':'');
+}
+// Why each flagged row is flagged, the compounds that share a reason named together.
+function _rpFlagged(rows){
+  var by={}, order=[];
+  rows.forEach(function(x){ if(!x.flag) return; var r=String(x.flagReason||'').trim()||'flagged'; if(!by[r]){ by[r]=[]; order.push(r); } by[r].push(x.compound||'?'); });
+  return order.map(function(r){ return by[r].join(', ')+': '+r.replace(/\.$/,''); }).join('. ')+'.';
+}
+// What the numbers say, in one or two sentences nobody has to type.
+function _rpAuto(e){
+  var sets=(e.integration&&e.integration.results)||[], L=resultLabels(e), out=[];
+  var cl=String(e.cellLines||(e.setup&&e.setup.cellLine&&cellLineLabel(e.setup.cellLine))||'').replace(/\s*\(.*\)$/,'');
+  sets.forEach(function(set){
+    var rows=(set.rows||[]).filter(function(x){ return x&&!x.excluded; }); if(!rows.length) return;
+    var fit=rows.filter(function(x){ var v=parseFloat(x.potency); return isFinite(v)&&!x.bound; }).sort(function(a,b){ return a.potency-b.potency; });
+    var pot=_rpStem(set,L), pu=set.potencyUnit||'nM';
+    var t=rows.length+' compound'+(rows.length===1?' was':'s were')+' tested'+(cl?(' in '+cl+' cells'):'')+'; '+(fit.length===rows.length?(rows.length===1?'it':'all'):String(fit.length))+' gave a fitted '+pot+(rows.some(function(x){ return x.bound; })?' within the dose range':'')+'.';
+    if(fit.length>1) t+=' The most potent was '+(fit[0].compound||'?')+' ('+pot+' '+_rnp(fit[0])+' '+pu+').';
+    else if(fit.length===1) t+=' '+(fit[0].compound||'?')+': '+pot+' '+_rnp(fit[0])+' '+pu+'.';
+    out.push(t); });
+  return out.join('\n');
+}
+// The vehicle wells of a plate, as read: how much the untreated signal moves is how much a difference has to beat.
+function _rpVehicle(set){
+  var S=set&&set.session, ctrl=S&&S.ctrl, plates=S&&S.plates; if(!ctrl||!ctrl.length||!plates) return [];
+  var out=[];
+  plates.forEach(function(pl,i){ var sig=pl&&pl.signal; if(!sig) return;
+    var v=ctrl.map(function(w){ return +sig[w]; }).filter(function(x){ return isFinite(x); }); if(v.length<3) return;
+    var m=v.reduce(function(a,b){ return a+b; },0)/v.length, sd=Math.sqrt(v.reduce(function(a,b){ return a+(b-m)*(b-m); },0)/(v.length-1));
+    if(m) out.push({name:pl.name||('Plate '+(i+1)), n:v.length, mean:m, cv:100*sd/m}); });
+  return out;
+}
+function _rpQc(e){
+  var sets=(e.integration&&e.integration.results)||[], veh=[], fits=[], src=[];
+  sets.forEach(function(set){
+    var rows=(set.rows||[]).filter(function(x){ return x&&x.curve; });
+    _rpVehicle(set).forEach(function(v){ veh.push(v); });
+    if(rows.length){ var r2=rows.map(function(x){ return parseFloat(x.r2); }).filter(isFinite);
+      fits.push({label:set.label||set.source||'result', n:rows.length, r2:r2.length?(_rn(Math.min.apply(null,r2))+' – '+_rn(Math.max.apply(null,r2))):'—',
+        ex:rows.reduce(function(a,x){ return a+((x.curve.ex||[]).length); },0), fl:rows.filter(function(x){ return x.flag; }).length}); }
+    var files=((set.session&&set.session.plates)||[]).map(function(p){ return p&&p.file; }).filter(Boolean);
+    src.push({who:String(set.source||'').replace(/^./,function(m){ return m.toUpperCase(); }), label:set.label||'', at:String(set.createdAt||'').slice(0,10), files:files});
+  });
+  var h='';
+  if(veh.length) h+='<div class="pd-sec-hd">Vehicle wells, raw signal</div><table class="rp-tbl"><thead><tr><th>Plate</th><th>Wells</th><th>Mean signal</th><th>CV (%)</th></tr></thead><tbody>'
+    +veh.map(function(v){ return '<tr><td>'+esc(v.name)+'</td><td>'+v.n+'</td><td>'+esc(Math.round(v.mean).toLocaleString('en-GB'))+'</td><td>'+esc(v.cv.toFixed(1))+'</td></tr>'; }).join('')+'</tbody></table>';
+  if(fits.length) h+='<div class="pd-sec-hd">Curve fits</div><table class="rp-tbl"><thead><tr><th>Analysis</th><th>Curves</th><th>R&sup2; range</th><th>Wells left out</th><th>Flagged</th></tr></thead><tbody>'
+    +fits.map(function(f){ return '<tr><td>'+esc(f.label)+'</td><td>'+f.n+'</td><td class="n">'+esc(f.r2)+'</td><td>'+f.ex+'</td><td>'+f.fl+'</td></tr>'; }).join('')+'</tbody></table>';
+  if(src.length) h+='<div class="pd-sec-hd">Source data</div><table class="rp-tbl"><thead><tr><th>Software</th><th>Analysis</th><th>Date</th><th>Files</th></tr></thead><tbody>'
+    +src.map(function(x){ return '<tr><td>'+esc(x.who)+'</td><td>'+esc(x.label)+'</td><td class="n">'+esc(x.at?fmtDate(x.at):'')+'</td><td>'+esc(x.files.join(', '))+'</td></tr>'; }).join('')+'</tbody></table>';
+  return h;
+}
+function _rpMaterials(e){
+  var items=prepNeeds(stepBlocks(e.blocks).map(function(b){ return {exp:{id:e.id}, block:b}; })).filter(function(it){ return it.k!=='protocol'&&it.k!=='unknown'; });
+  if(!items.length) return '';
+  var order={}; PREP_GROUPS.forEach(function(g,i){ order[g[0]]=i; });
+  items.sort(function(x,y){ return (order[x.k]||0)-(order[y.k]||0); });
+  var lbl={cells:'Cells', plasmid:'Plasmid', compound:'Compound', antibody:'Antibody', reagent:'Reagent', plastic:'Plastics'};
+  return '<div class="pd-sec-hd">Materials</div><table class="rp-tbl"><thead><tr><th>Kind</th><th>Material</th><th>Detail</th><th>Used in all</th></tr></thead><tbody>'
+    +items.map(function(it){ var q=_prepQty(it); return '<tr><td>'+esc(lbl[it.k]||it.k)+'</td><td>'+esc(it.name)+'</td><td>'+esc((it.notes||[]).filter(Boolean).join(' · '))+'</td><td class="n">'+esc(q&&q!=='—'?q:'')+'</td></tr>'; }).join('')+'</tbody></table>';
+}
+// A column nobody filled (no target, no flag) is not printed.
+function _rpDropEmptyCols(html){
+  var d=document.createElement('div'); d.innerHTML=html;
+  Array.prototype.forEach.call(d.querySelectorAll('table.pd-tbl,table.rp-tbl'),function(t){
+    var head=t.tHead&&t.tHead.rows[0], body=t.tBodies[0]; if(!head||!body) return;
+    for(var c=head.cells.length-1;c>=0;c--){
+      var used=Array.prototype.some.call(body.rows,function(r){ return r.cells[c]&&r.cells[c].textContent.trim(); });
+      if(!used){ head.deleteCell(c); Array.prototype.forEach.call(body.rows,function(r){ if(r.cells[c]) r.deleteCell(c); }); }
+    }
+  });
+  return d.innerHTML;
+}
+function _rpCover(e){
+  var m=repMeta(e), ds=(e.blocks||[]).map(function(b){ return b.date; }).filter(Boolean).sort();
+  if(!ds.length&&e.startDate) ds=[e.startDate];
+  var period=ds.length?(fmtDate(ds[0])+(ds[ds.length-1]!==ds[0]?(' – '+fmtDate(ds[ds.length-1])):'')):'';
+  var cells=[['Prepared for',m.to],['Prepared by',repBy()],['Study period',period],['Report date',fmtDate(todayStr())]].filter(function(x){ return String(x[1]||'').trim(); });
+  var tn=((EXP_TYPES.filter(function(t){ return t.id===e.type; })[0]||{}).name)||'';
+  return '<div class="rp-cover"><div class="rp-cv-k">Study report</div><div class="rp-cv-t">'+esc(e.title||e.code||'')+'</div>'
+    +'<div class="rp-cv-id">'+esc([e.code,tn].filter(Boolean).join('  ·  '))+'</div>'
+    +'<div class="rp-cv-g">'+cells.map(function(c){ return '<div><b>'+esc(c[0])+'</b><span>'+esc(String(c[1]))+'</span></div>'; }).join('')+'</div></div>';
+}
+function buildStudyReport(e,o){
+  o=o||pdfOpts();
+  var code=e.code||e.title||'experiment';
+  var ft=String(code+(e.title&&e.title!==code?(' · '+e.title):'')).slice(0,110).replace(/[\\"<>]/g,'');
+  var css=PRINT_CSS.replace(PRINT_PAGE,'@page{size:A4 landscape;margin:13mm 14mm 15mm}'
+    +'@page{@bottom-left{content:"'+ft+'";font:400 7.5pt/1 ui-sans-serif,system-ui,sans-serif;color:#666;vertical-align:top;padding-top:4mm}'
+    +'@bottom-right{content:"Page " counter(page) " of " counter(pages);font:400 7.5pt/1 ui-sans-serif,system-ui,sans-serif;color:#666;vertical-align:top;padding-top:4mm}}')+RP_CSS;
+  var secs=[], n=0;
+  function sec(title,body){ if(!body) return; n++;
+    secs.push({title:title, body:body, n:n}); }
+  // 1 Summary
+  var sum='', kv='';
+  if(o.aim&&e.aim) kv+='<b>Aim</b><span>'+esc(e.aim)+'</span>';
+  if(o.aim&&e.outcome&&(e.outcome.verdict||e.outcome.text)) kv+='<b>Outcome</b><span>'+esc([e.outcome.verdict,e.outcome.text].filter(Boolean).join(' — '))+'</span>';
+  if(kv) sum+='<div class="rp-kv">'+kv+'</div>';
+  if(o.keyres){
+    var concl=String(repMeta(e).conclusion||'').trim(), auto=o.results?_rpAuto(e):'';
+    var take=[auto,concl].filter(Boolean).join('\n');
+    if(take) sum+='<div class="rp-take">'+esc(take)+'</div>';
+    (o.results?((e.integration&&e.integration.results)||[]):[]).forEach(function(set){ var d=_rpDots(set,e); if(d) sum+='<div class="pd-sec-hd">'+esc(set.label||set.source||'Result')+'</div>'+d; });
+  }
+  sec('Summary',sum);
+  // 2 Study design
+  var des='';
+  if(o.design){
+    var skip=(setupSchema(e.type).pubSkip||[]);
+    var pairs=_setupPairs(e).filter(function(x){ return !x.check&&skip.indexOf(x.f)<0; }).sort(function(a,b){ return (a.wide?1:0)-(b.wide?1:0); });
+    if(pairs.length) des+='<div class="rp-facts">'+pairs.map(function(x){ return '<div'+(x.wide?' class="w"':'')+'><b>'+esc(x.l)+'</b>'+esc(x.v)+'</div>'; }).join('')+'</div>';
+    var days=dayGroups(e).map(function(g){ return {g:g, s:stepBlocks(g.blocks)}; }).filter(function(x){ return x.s.length; });
+    if(days.length) des+='<div class="pd-sec-hd">Timeline</div><table class="rp-tbl"><thead><tr><th>Day</th><th>Date</th><th>Work done</th></tr></thead><tbody>'
+      +days.map(function(x){ return '<tr><td class="n">'+(x.g.day==null?'—':('Day '+x.g.day))+'</td><td class="n">'+esc(x.g.key?(_dayShort(x.g.key)+' '+fmtDate(x.g.key)):'')+'</td><td>'+x.s.map(function(b){ return esc(b.title||'Step'); }).join(' · ')+'</td></tr>'; }).join('')+'</tbody></table>';
+  }
+  if(o.plate){ var list=expPlateList(e), two=list.length>1&&!list.some(function(x){ return (+x.p.format||96)>96; })&&!o.plateText;
+    var pl=list.map(function(x){ return pdPlate(x.p,o,false,two?495:0); }).filter(Boolean);
+    if(pl.length){
+      des+='<div class="pd-sec-hd">Plate layout</div>'+(two?('<div class="rp-plates">'+pl.join('')+'</div>'):pl.join('')); } }
+  sec('Study design',des);
+  // 3 Results
+  var res='';
+  if(o.results) res+=_rpDropEmptyCols(pdResults(e).replace('<div class="pd-sec-hd">Results</div>',''));
+  if(o.curves&&expHasCurves(e)){ var cv=curvesHtml(e,'print',{split:!!o.curvesSplit, report:true}); if(cv) res+='<div class="pd-sec-hd">Dose–response curves</div>'+cv; }
+  if(o.obs&&e.html&&e.html.replace(/<[^>]+>/g,'').trim()) res+='<div class="pd-sec-hd">Observations</div><div class="pd-body" data-ctx="expfree:'+e.id+'">'+e.html+'</div>';
+  if(o.deviations) res+=pdDeviations(e);
+  sec('Results',res);
+  // 4 Materials and methods
+  var met='';
+  if(o.materials) met+=_rpMaterials(e);
+  if(o.methods){ var _pt=(e.pubEdited&&e.pubReady)?e.pubReady:buildPubReadyFromExp(e,{setup:1,methods:1,plate:1});
+    if(_pt&&_pt.replace(/<[^>]+>/g,'').trim()) met+='<div class="pd-sec-hd">Methods</div><div class="pd-pub">'+_pt.replace(/^\s*<h4 class="pub-h">Methods<\/h4>/,'')+'</div>'; }
+  if(o.steps&&e.blocks&&e.blocks.length) met+='<div class="pd-sec-hd">Protocol — step by step</div><div class="rp-steps">'+printExpByDay(e,o)+'</div>';
+  sec('Materials and methods',met);
+  // 5 Quality control, then what is attached
+  sec('Quality control',(o.qc&&o.results)?_rpDropEmptyCols(_rpQc(e)):'');
+  if(o.files){ var f=pdFiles(e.files).replace('<div class="pd-sec-hd">Attached data</div>',''); sec('Attached data',f); }
+  var h=o.cover?_rpCover(e):'';
+  h+=secs.map(function(x,i){
+    // Each section starts its own page; quality control and the attachments follow where the text ends.
+    var brk=(i>0||o.cover)&&x.title!=='Quality control'&&x.title!=='Attached data';
+    var sh='<div class="pd-sec-hd rp-h'+(brk?' rp-brk':'')+'"'+(brk?'':(i?' style="margin-top:16px"':''))+'><span class="rp-hn">'+('0'+x.n).slice(-2)+'</span>'+esc(x.title)+'</div>'+x.body;
+    return x.title==='Quality control'?('<div class="rp-keep">'+sh+'</div>'):sh; }).join('');
+  h+='<div class="rp-end">End of report · '+esc(code)+'</div>';
+  var d=document.createElement('div'); d.innerHTML=_pdPost(h,o); _blankAsked(d,'not recorded');
+  return css+d.innerHTML;
+}
 function buildPrintDoc(o,scope,opts){
   o=o||pdfOpts(); scope=scope||pdfScopeDefault(); opts=opts||{};
   var h=PRINT_CSS;
@@ -29283,7 +29514,7 @@ function buildPrintDoc(o,scope,opts){
     else h+='<div class="pd-head"><div class="pd-kicker">Note</div><div class="pd-title">'+esc(p2.title||'')+'</div></div>';
     return h+'<div class="pd-body" data-ctx="page:'+p2.id+'">'+(p2.html||'')+'</div>'+foot();
   }
-  if(scope.kind==='exp'){ var e=LB.data.experiments[scope.id]||_curExp(); if(!e) return h; return h+_pdExpHtml(e,o)+foot(); }
+  if(scope.kind==='exp'){ var e=LB.data.experiments[scope.id]||_curExp(); if(!e) return h; return (e.kind!=='note'&&!opts.record)?buildStudyReport(e,o):(h+_pdExpHtml(e,o)+foot()); }
   return h+_pdBulkHtml(scope,o,opts)+foot();
 }
 // ── What goes in the PDF ─────────────────────────────────────────────────────────────────
@@ -29291,11 +29522,13 @@ function buildPrintDoc(o,scope,opts){
 // someone to repeat the experiment. Not a to-do list (no ticks), not the rationale under every
 // recipe, not the well-by-well list under a map that already shows the wells. Each of those is a
 // box in the export dialog, off by default; the dialog previews the page as the boxes change.
-var PDF_DEFAULTS={mSummary:1,mPeople:1,mAgenda:1,mNotes:1,mDecisions:1,mActions:1,mCarry:1,mExps:1,mNext:1,mCustom:1,summary:0,aim:1,obs:1,plate:1,plateText:0,plateNote:0,steps:1,recipes:1,why:0,ticks:0,log:1,results:1,curves:1,curvesSplit:0,deviations:1,methods:1,files:1};
+var PDF_DEFAULTS={mSummary:1,mPeople:1,mAgenda:1,mNotes:1,mDecisions:1,mActions:1,mCarry:1,mExps:1,mNext:1,mCustom:1,summary:0,aim:1,obs:1,plate:1,plateText:0,plateNote:0,steps:1,recipes:1,why:0,ticks:0,log:1,results:1,curves:1,curvesSplit:0,deviations:1,methods:1,files:1,cover:1,keyres:1,design:1,materials:1,qc:1};
 // The fourth entry says which scopes the box applies to: an experiment's sections mean nothing
 // on a Journal day, so the dialog hides them there rather than offering a box that does nothing.
 var PDF_FIELDS=[
   ['summary','A summary, not the full records','one table, then each experiment\u2019s aim, outcome, results and deviations','bulk'],
+  ['cover','Cover page','','report'],['keyres','Summary','the conclusion and the potencies ranked','report'],['design','Study design','conditions and timeline','report'],
+  ['materials','Materials','everything the steps used','report'],['qc','Quality control','vehicle wells, curve fits and source files','report'],
   ['aim','Aim and outcome','','exp'],['obs','Observations','','exp'],
   ['plate','Plate maps','the grid, with the compound on each block and the concentration in each well','exp'],
   ['plateText','Plate maps as text','the well-by-well list under each map','exp'],['plateNote','Plate map notes','the layout\u2019s own description','exp'],
@@ -29349,6 +29582,7 @@ function openPdfExport(scope,over){
     +'<input type="month" id="pdfx-month" class="pdfx-when" value="'+esc(scope.month||(scope.date||todayStr()).slice(0,7))+'" onchange="_pdfxChange()">'
     +'<span class="pdfx-range" id="pdfx-range"><input type="date" id="pdfx-from" class="pdfx-when" value="'+esc(scope.from||addDays(todayStr(),-30))+'" onchange="_pdfxChange()"><span>to</span><input type="date" id="pdfx-to" class="pdfx-when" value="'+esc(scope.to||todayStr())+'" onchange="_pdfxChange()"></span>'
     +'<div class="pdfx-cap" id="pdfx-cap"></div></div>'
+    +_pdfxReportFields(scope)
     +'<div class="pdfx-lbl">What it carries</div>'
     +PDF_FIELDS.map(function(f){
         return '<label class="pdfx-row'+(f[2]?' has-sub':'')+'" data-for="'+f[3]+'"><input type="checkbox" data-k="'+f[0]+'"'+(o[f[0]]?' checked':'')+' onchange="_pdfxChange()"><span><b>'+esc(f[1])+'</b>'+(f[2]?'<small>'+f[2]+'</small>':'')+'</span></label>'; }).join('')
@@ -29357,6 +29591,22 @@ function openPdfExport(scope,over){
   d._onCancel=_lbDlgClose; d.classList.add('open');
   _pdfxFit();
   _pdfxScopeChange(true);
+}
+// Who it is for and what it concludes are kept on the experiment; who prepared it, once for the notebook.
+function _pdfxReportFields(scope){
+  var e=(scope&&scope.kind==='exp'&&LB.data.experiments[scope.id])||_curExp(); if(!e||e.kind==='note') return '';
+  var m=repMeta(e);
+  return '<div class="pdfx-rf" data-exp="'+esc(e.id)+'">'
+    +'<label><span>Prepared for</span><input type="text" data-rf="to" value="'+esc(m.to||'')+'" oninput="_pdfxReportType(this)"></label>'
+    +'<label><span>Prepared by</span><input type="text" data-rf="by" value="'+esc(repBy())+'" oninput="_pdfxReportType(this)"></label>'
+    +'<label><span>Conclusion</span><textarea rows="3" data-rf="conclusion" oninput="_pdfxReportType(this)">'+esc(m.conclusion||'')+'</textarea></label></div>';
+}
+function _pdfxReportType(inp){
+  var box=inp.closest('.pdfx-rf'), e=box&&LB.data.experiments[box.getAttribute('data-exp')]; if(!e) return;
+  var k=inp.getAttribute('data-rf');
+  if(k==='by'){ LB.data.settings=LB.data.settings||{}; LB.data.settings.reportBy=inp.value; }
+  else { var m=Object.assign({},repMeta(e)); if(inp.value) m[k]=inp.value; else delete m[k]; e.report=m; e.updated=Date.now(); }
+  save(); clearTimeout(_pdfxChange._t); _pdfxChange._t=setTimeout(_pdfxRender,500);
 }
 function _pdfxFit(){ var card=el('lb-dialog-card'); if(!card||!/pdfx|pvw/.test(card.className)||!el('lb-dialog')||!el('lb-dialog').classList.contains('open')) return;
   card.style.setProperty('--px-bodyh', _dlgRoom(card,240)+'px'); }
@@ -29417,7 +29667,8 @@ function _pdfxScopeChange(first){
   if(mI) mI.style.display=sc.kind==='month'?'':'none';
   var _cv=_pdfxScopeHasCurves(sc);
   Array.prototype.forEach.call(document.querySelectorAll('#lb-dialog-card .pdfx-row[data-for]'),function(r){
-    var f=r.getAttribute('data-for'); r.style.display=((mt&&f!=='mtg')||(!mt&&f==='mtg')||(jr&&f==='exp')||(f==='bulk'&&!_pdfScopeIsBulk(sc))||(!_cv&&r.querySelector('input[data-k=curves]'))||(!_pdfxScopeHasOverlay(sc)&&r.querySelector('input[data-k=curvesSplit]')))?'none':''; });
+    var f=r.getAttribute('data-for'); r.style.display=((mt&&f!=='mtg')||(!mt&&f==='mtg')||(jr&&f==='exp')||(f==='report'&&sc.kind!=='exp')||(f==='bulk'&&!_pdfScopeIsBulk(sc))||(!_cv&&r.querySelector('input[data-k=curves]'))||(!_pdfxScopeHasOverlay(sc)&&r.querySelector('input[data-k=curvesSplit]')))?'none':''; });
+  var rf=document.querySelector('#lb-dialog-card .pdfx-rf'); if(rf) rf.style.display=sc.kind==='exp'?'':'none';
   var rg=el('pdfx-range'); if(rg) rg.style.display=(sc.kind==='range'||sc.kind==='meetings')?'':'none';
   if(first===true) _pdfxRender(); else _pdfxChange();
 }
@@ -29492,7 +29743,8 @@ function _printName(scope){
 // own size, its own colour or its own background, and the whole sheet rendered at the root 15pt
 // in one flat grey — a heading, a table cell and a footnote all identical. The rules are scoped
 // to the print root now, so they outrank the reset and the sheet has typography again.
-var LAB_CSS='<style>@page{size:A4;margin:14mm 14mm 16mm}'
+var LAB_PAGE='@page{size:A4;margin:14mm 14mm 16mm}';
+var LAB_CSS='<style>'+LAB_PAGE
  +'@page{@bottom-right{content:"Page " counter(page) " of " counter(pages);font:400 7.5pt/1 ui-sans-serif,system-ui,sans-serif;color:#777;vertical-align:top;padding-top:5mm}}'
  +PLATE_PRINT_CSS
  +'#print-root{color:#111;font:400 9.5pt/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;'
@@ -29568,7 +29820,8 @@ function _labCalcHtml(b){
 }
 // The checklist is the reason this is a sheet and not a screen: it becomes real boxes.
 function _labBodyHtml(b,bench,no){
-  var d=document.createElement('div'); d.innerHTML=fillCalc(b.html,b,_expOfBlock(b));
+  var d=document.createElement('div'); d.innerHTML=fillCalc(b.html,b,_expOfBlock(b)); _blankAsked(d,'______');
+  Array.prototype.forEach.call(d.querySelectorAll('.cv-none[data-c=wait]'),function(n){ n.classList.add('cv-ask'); n.textContent='______'; });
   var checks=[];
   // The step's actions are its numbered list (a tick list, in an older experiment); on the
   // sheet each one is a box. The footnotes are the why and stay behind.
@@ -29751,7 +30004,7 @@ function printPlateHtml(p,title,opts){
   cg+='<col style="width:'+rhW+'px">'; for(var q2=0;q2<d.c;q2++) cg+='<col>';
   for(var q3=0;q3<nR;q3++){ var wr=tierW('r',q3); lead+=wr+5.3; cg+='<col style="width:4pt"><col style="width:'+wr+'px">'; }
   cg+='</colgroup>';
-  var colW=(PK_TABLE_PX-lead)/d.c;
+  var colW=(((opts&&opts.px)||PK_TABLE_PX)-lead)/d.c;
   // ── headers: the concentrations all level or all upright, then the column numbers ────────
   var corner=(hasRL?'<th class="pk-rl"></th>':'')+'<th class="pk-rh"></th>';
   var head='<tr>'+corner;
@@ -29855,7 +30108,25 @@ function _plateTitleTrue(p,ttl){
   }catch(e){ return ttl; }
 }
 // An empty map is a grid of empty boxes; it does not go to the bench.
-function _labPlateHtml(p,title){ if(!p||!Object.keys(p.wells||{}).some(function(k){ var w=p.wells[k]; return w&&w.typeId&&w.typeId!=='blank'; })) return ''; return printPlateHtml(p,title,{note:false}); }
+// Hyphenated names (a construct, a compound code) stay on one line inside a map cell.
+function _wholeNames(html){
+  if(!html) return '';
+  var d=document.createElement('div'); d.innerHTML=html;
+  Array.prototype.forEach.call(d.querySelectorAll('td.pk-gl'),function(td){
+    var w=document.createTreeWalker(td,NodeFilter.SHOW_TEXT), n, list=[];
+    while((n=w.nextNode())) if(/\S-\S/.test(n.nodeValue)&&!(td.colSpan===1&&td.parentNode.cells.length>8&&n.parentNode.closest('.pk-cap'))) list.push(n);
+    list.forEach(function(t){
+      var f=document.createDocumentFragment();
+      t.nodeValue.split(/(\s+)/).forEach(function(part){
+        if(/\S-\S/.test(part)&&part.length<=18){ var sp=document.createElement('span'); sp.style.whiteSpace='nowrap'; sp.textContent=part; f.appendChild(sp); }
+        else f.appendChild(document.createTextNode(part));
+      });
+      t.parentNode.replaceChild(f,t);
+    });
+  });
+  return d.innerHTML;
+}
+function _labPlateHtml(p,title,px){ if(!p||!Object.keys(p.wells||{}).some(function(k){ var w=p.wells[k]; return w&&w.typeId&&w.typeId!=='blank'; })) return ''; return printPlateHtml(p,title,{note:false, px:px}); }
 // What a day of an experiment needs, from that day's steps alone: the calculators say how much,
 // the plate map says which compound and which line. The experiment's own header names (cells,
 // plasmids) are on the sheet's head already, so the pairs carry a bare stub of the experiment
@@ -29880,10 +30151,37 @@ function _labNeedsHtml(e,blocks,title){
 // its place in the day's clock. The prose stays behind, which is why it fits and can be read at
 // arm's length. The clock is relative — "start + 2 h 15" — because the sheet is printed before
 // the day starts; a day already anchored on a real tick prints its wall-clock times instead.
+// A value nobody typed (the voltage of an iBlot, say) is a line to write on at the bench, not a sentence with a hole in it.
+var CV_ASKED=['wbTrV','wbTrMin','wbRunV','wbRunMin','wbBlock'];
+function _blankAsked(root,txt){ Array.prototype.forEach.call(root.querySelectorAll('.cv-e'),function(n){
+  if(CV_ASKED.indexOf(n.getAttribute('data-c'))<0) return; n.classList.remove('cv-e'); n.classList.add('cv-ask'); n.textContent=txt; }); }
+var BENCH_CSS='<style>'
+ +'#print-root .lb-run .lb-h{margin-bottom:8px}'
+ +'#print-root .lb-run .lb-day+.lb-day{break-before:page;margin-top:0}'
+ +'#print-root .lb-run .lb-daybar{margin:0 0 8px}#print-root .lb-run .lb-dayl{font-size:14pt}'
+ +'#print-root .lb-cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 16px;align-items:start}'
+ +'#print-root .lb-main{min-width:0}#print-root .lb-aside{min-width:0;border-left:.5pt solid #999;padding-left:12px}'
+ +'#print-root .lb-wide{margin-bottom:8px}'
+ +'#print-root .lb-maps .pk-g td{padding:1px 0;word-break:normal;line-height:1.1;height:16px}#print-root .lb-maps .pk-g td .pk-v{font-size:6.5pt}#print-root .lb-maps .pk-leg{margin-top:3px}'
+ +'#print-root .lb-run .lb-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding-bottom:4px;margin-bottom:6px}#print-root .lb-run .lb-h .lb-meta,#print-root .lb-run .lb-h .lb-aim{flex-basis:100%;margin-top:0}'
+ +'#print-root .lb-one{grid-template-columns:1fr}#print-root .lb-one .lb-aside{border-left:0;padding-left:0}#print-root .lb-one .lb-main{max-width:215mm}'
+ +'#print-root .lb-dense .lb-body,#print-root .lb-dense .lb-ck li{font-size:8.8pt;line-height:1.28}#print-root .lb-dense .lb-ck li{margin:1px 0}#print-root .lb-dense .lb-step{margin-top:4px}#print-root .lb-dense .lb-wait{margin-top:3px}#print-root .lb-dense .lb-needs{margin-bottom:4px;padding:3px 0}#print-root .lb-dense .lb-daybar{margin-bottom:5px}#print-root .lb-dense .lb-mix{margin-bottom:6px}'
+ +'#print-root .lb-tight .lb-maps .pk-g td{height:13px}#print-root .lb-tight .lb-maps .pk-leg{display:none}'
+ +'#print-root .lb-mapgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;align-items:start}#print-root .lb-mapgrid .pk-p{break-inside:avoid}#print-root .lb-mapsee{font-size:8.5pt;color:#555}#print-root .lb-mapgrid.lb-mapwide{grid-template-columns:minmax(0,1fr)}'
+ +'#print-root .lb-tbl th{text-transform:none;letter-spacing:0}'
+ +'#print-root .lb-aside .lb-plate:first-child{margin-top:0}#print-root .lb-aside .pk-t{font-size:9pt}'
+ +'#print-root .lb-mix{margin:0 0 10px;break-inside:avoid}'
+ +'#print-root .lb-mix-t{font:700 9pt/1.3 sans-serif;border-bottom:1pt solid #111;padding-bottom:2px;margin-bottom:3px;break-after:avoid}'
+ +'#print-root .lb-mix .lb-body{font-size:9pt}#print-root .lb-mix .lb-tbl{font-size:8.5pt;margin-bottom:0}'
+ +'#print-root .cv-ask{font-weight:400;color:#555;letter-spacing:-.5px}'
+ +'</style>';
 function buildLabSheet(e){
-  var h=LAB_CSS;
+  var code=e.code||e.title||'Experiment';
+  var foot=String(code+(e.title&&e.title!==code?(' · '+e.title):'')).slice(0,90).replace(/[\\"<>]/g,'')+' \u00b7 printed '+fmtDate(todayStr());
+  var h=LAB_CSS.replace(LAB_PAGE,'@page{size:A4 landscape;margin:11mm 12mm 13mm}'
+      +'@page{@bottom-left{content:"'+foot+'";font:400 7.5pt/1 ui-sans-serif,system-ui,sans-serif;color:#666;vertical-align:top;padding-top:4mm}}')+BENCH_CSS;
   var crumb=projCrumb(e);
-  h+='<div class="lb-h"><div class="lb-h1">'+esc(e.code||e.title||'Experiment')+'</div>'
+  var head='<div class="lb-h"><div class="lb-h1">'+esc(code)+'</div>'
     +(e.title?('<div class="lb-h2">'+esc(e.title)+'</div>'):'')
     +'<div class="lb-meta">'
       +(crumb?'<span>'+esc(crumb)+'</span>':'')
@@ -29891,30 +30189,40 @@ function buildLabSheet(e){
       +(e.cellLines?'<span>Cells: '+esc(e.cellLines)+'</span>':'')
       +(e.plasmids?'<span>Plasmids: '+esc(e.plasmids)+'</span>':'')
     +'</div>'+(e.aim?('<div class="lb-aim">'+esc(e.aim)+'</div>'):'')+'</div>';
-  expPlateList(e).forEach(function(x){ h+=_labPlateHtml(x.p,plateLabel(x.key,x.p)); });
+  // The maps go beside the steps on every day: they are what the hands follow. A 384 is too fine for half a page, so it takes the width.
+  var plates=expPlateList(e), wide=plates.some(function(x){ return (+x.p.format||96)>96; });
+  var maps=plates.map(function(x){ return _labPlateHtml(x.p,plateLabel(x.key,x.p),wide?0:450); }).join('');
+  if(maps) maps='<div class="lb-maps">'+_wholeNames(maps)+'</div>';
   var no=0;
-  dayGroups(e).forEach(function(g){
+  h+='<div class="lb-run">';
+  var days=dayGroups(e);
+  if(!days.length) h+=head+maps;
+  days.forEach(function(g,di){
     // Jon (2026-09-17): no start time on the sheet. The day says how many steps and how much
     // waiting it holds; the waits themselves sit between the steps they separate.
     var waits=g.blocks.reduce(function(a,b){ return a+(_waitBridges(e,b)?0:(+b.waitMin||0)); },0);
     var steps=stepBlocks(g.blocks);
     var right=steps.length+' step'+(steps.length===1?'':'s')+(waits>0?(' · '+esc(_waitTxt(waits))+' of waits'):'');
-    h+='<div class="lb-day"><div class="lb-daybar"><span class="lb-dayl">Day '+(g.day==null?'—':g.day)
+    h+='<div class="lb-day">'+(di===0?head:'')+'<div class="lb-daybar"><span class="lb-dayl">Day '+(g.day==null?'—':g.day)
       +(g.key?(' · '+esc(_dayShort(g.key))+' '+esc(fmtDate(g.key))):'')+(g.key&&_isWeekend(g.key)?'<span class="lb-wkend">weekend</span>':'')+'</span>'
       +'<span class="lb-dayr">'+right+'</span></div>';
-    h+=_labNeedsHtml(e,g.blocks);
+    var main='', mix='';
     steps.forEach(function(b,i){
       no++;
-      h+='<div class="lb-step"><div class="lb-sn"><span class="lb-no">'+no+'</span></div><div class="lb-sb">'
+      main+='<div class="lb-step"><div class="lb-sn"><span class="lb-no">'+no+'</span></div><div class="lb-sb">'
         +'<div class="lb-stt"><span class="lb-stept">'+esc(b.title||'Step')+'</span></div>'
-        +_labBodyHtml(b,true,no)+_labCalcHtml(b)+_labPlateHtml(b.plate,'Plate map for this step')+'</div></div>';
+        +_labBodyHtml(b,true,no)+'</div></div>';
+      var calc=_labCalcHtml(b)+_wholeNames(_labPlateHtml(b.plate,'Plate map for this step',450));
+      if(calc) mix+='<div class="lb-mix"><div class="lb-mix-t">'+no+' · '+esc(b.title||'Step')+'</div>'+calc+'</div>';
       var bw=blkWait(e,b), w=bw.min;
       if(w>0){ var nx=steps[i+1]||bw.next;
-        h+='<div class="lb-wait">'+(bw.implied?'overnight':'wait')+' <b>'+esc(_waitTxt(w))+'</b>'+(nx?(' &rarr; '+esc(nx.title||'next step')+(steps[i+1]?'':(' ('+esc(_dayShort(nx.date))+' '+esc(fmtDate(nx.date))+')'))):'')+'</div>'; }
+        main+='<div class="lb-wait">'+(bw.implied?'overnight':'wait')+' <b>'+esc(_waitTxt(w))+'</b>'+(nx?(' &rarr; '+esc(nx.title||'next step')+(steps[i+1]?'':(' ('+esc(_dayShort(nx.date))+' '+esc(fmtDate(nx.date))+')'))):'')+'</div>'; }
     });
-    h+='</div>';
+    var aside=mix+(wide?'':maps);
+    h+=_labNeedsHtml(e,g.blocks)+(wide&&maps?('<div class="lb-wide">'+maps+'</div>'):'')
+      +(aside?('<div class="lb-cols"><div class="lb-main">'+main+'</div><div class="lb-aside">'+aside+'</div></div>'):main)+'</div>';
   });
-  h+='<div class="lb-foot">'+esc(_brand())+' &middot; '+esc(e.code||'')+' &middot; printed '+esc(fmtDate(todayStr()))+'</div>';
+  h+='</div>';
   return h;
 }
 function exportLab(id){
@@ -30415,6 +30723,31 @@ function exportMethods(id){
 // in order the way the printer will, and a block gets `pk-keep` (break-inside:avoid) only when it
 // would cross a page edge, is shorter than a page, and moving it wastes less than WASTE of one. A longer
 // step, or one that would leave a big hole, flows on as before. Every export goes through _printTitled.
+// The run sheet is a day a page. Where the maps beside the steps would spill the day over, they are drawn tighter; where even that is
+// not enough they move to one page of their own at the end, so the day stays whole.
+function _benchFit(pr,pageH){
+  var run=pr.querySelector('.lb-run'); if(!run) return;
+  var moved='';
+  Array.prototype.forEach.call(run.querySelectorAll('.lb-day'),function(day){
+    function over(){ return day.getBoundingClientRect().height>pageH; }
+    if(!over()) return;
+    var maps=day.querySelector('.lb-maps');
+    if(maps){
+      day.classList.add('lb-tight'); if(!over()) return; day.classList.remove('lb-tight');
+      if(!moved) moved=maps.innerHTML;
+      maps.innerHTML='<div class="lb-mapsee">Plate maps: last page</div>';
+      var cols=day.querySelector('.lb-cols'); if(cols&&!cols.querySelector('.lb-mix')) cols.classList.add('lb-one');
+      if(!over()) return;
+    }
+    // a long day is set a size smaller; if it is still two pages, it keeps the normal size
+    day.classList.add('lb-dense'); if(over()) day.classList.remove('lb-dense');
+  });
+  if(!moved) return;
+  var d=document.createElement('div'); d.className='lb-day lb-mapday';
+  d.innerHTML='<div class="lb-daybar"><span class="lb-dayl">Plate maps</span></div><div class="lb-mapgrid">'+moved+'</div>';
+  if(Array.prototype.some.call(d.querySelectorAll('.pk-g tr'),function(tr){ return tr.cells.length>14; })) d.querySelector('.lb-mapgrid').classList.add('lb-mapwide');
+  run.appendChild(d);
+}
 var PRINT_KEEP_SEL='.ds-step,.lb-step,.pd-block,.pd-res', PRINT_KEEP_WASTE=.4;
 function _printKeep(pr){
   if(!pr) return;
@@ -30427,6 +30760,7 @@ function _printKeep(pr){
     var K=96/25.4, pageH=((land?210:297)-mt-mb)*K, pageW=((land?297:210)-mr-ml);
     pr.style.cssText='display:block;position:absolute;left:-99999px;top:0;width:'+pageW+'mm;visibility:hidden';
     [].forEach.call(pr.querySelectorAll('.pk-keep'),function(b){ b.classList.remove('pk-keep'); });
+    _benchFit(pr,pageH);
     var base=pr.getBoundingClientRect().top;
     var blocks=[].filter.call(pr.querySelectorAll(PRINT_KEEP_SEL),function(b){ return !b.parentElement.closest(PRINT_KEEP_SEL); })
       .map(function(b){ var r=b.getBoundingClientRect(); return {b:b,t:r.top-base,h:r.height}; });
@@ -30545,7 +30879,7 @@ function buildOneNoteHtml(){
   stage.id='onenote-stage';
   stage.style.cssText='position:fixed;left:-10000px;top:0;width:820px;background:#fff;color:#111;'
     +"font-family:'IBM Plex Sans',sans-serif;";
-  stage.innerHTML=buildPrintDoc().split('#print-root').join('#onenote-stage');
+  stage.innerHTML=buildPrintDoc(null,null,{record:true}).split('#print-root').join('#onenote-stage');
   document.body.appendChild(stage);
   return Promise.all([hydrateAtt(stage), printFloatLayers(stage), _rasterCurves(stage)]).then(function(){
     return new Promise(function(res){ setTimeout(function(){
@@ -30570,7 +30904,7 @@ function copyRendered(){
   // Off-screen, never display:none — an unlaid-out tree has no formatting for a copy to carry.
   stage.style.cssText='position:fixed;left:-10000px;top:0;width:820px;background:#fff;color:#111;'
     +"font-family:'IBM Plex Sans',sans-serif;";
-  stage.innerHTML=buildPrintDoc().split('#print-root').join('#copy-stage');
+  stage.innerHTML=buildPrintDoc(null,null,{record:true}).split('#print-root').join('#copy-stage');
   document.body.appendChild(stage);
   // The stylesheet has to keep applying — it is what the copy is carrying — but it must not be
   // *inside* the selection, or the whole of PRINT_CSS arrives as a paragraph of literal CSS at

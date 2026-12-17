@@ -10135,3 +10135,15 @@ over a cyberpunk backdrop that blends with the banner.
 - **Laser tag** (`R.laser`): a rival at the far right, three hits each; bolts high (duck) or low (jump). `neon()` is a canvas
   appended to `#hub-nav` at `z-index:-1` (inside the nav's stacking context, so behind logo, search and Settings), 3 px cells,
   light and dark palettes from the banner's own colour, removed by `a.off`. `layout()` skips `[data-dotty]` children of the nav.
+
+## Labbook PDF exports: bench sheet and study report (2026-12-17)
+
+Jon asked for both exports to be redone and approved: a landscape study report for a collaborator, and a landscape bench sheet, one day per page.
+
+- **Bench sheet** (`buildLabSheet`, `BENCH_CSS`): steps left, mix tables and plate maps right, black and white. `_benchFit` (called by `_printKeep`, so preview and print agree) draws the maps tighter where a day spills, then moves them to one maps page, then sets the day a size smaller. A map beside the steps is sized for its column (`printPlateHtml` `opts.px`); hyphenated construct names are kept on one line (`_wholeNames`). Asked values nobody entered (`CV_ASKED`) print as a line to fill.
+- **Study report** (`buildStudyReport`): the export of ONE experiment. Cover, Summary (ranked potency figure `_rpDots`), Study design, Results (curves four to a page in the Nature palette), Materials and methods, Quality control (`_rpQc`: vehicle wells CV, fits, source files). Dialog fields Prepared for / Prepared by / Conclusion (`e.report`, `settings.reportBy`). "Results" off also takes the numbers out of Summary and QC. The old portrait layout stays for bulk exports, and `{record:true}` gives it for OneNote and Copy.
+- **Capitals and units**: CSS `text-transform:uppercase` turns µ into capital Mu, so "µL" reads mL and "nM" reads NM. No printed header that can carry a unit is uppercased (R11).
+- **Methods**: an asked value left empty says "[not recorded]" instead of "at for ." (`_pubAsked`).
+- Guards: R10 (bench = step), R11 (units keep their case), R12 (a day a page, maps fit), R2 (no sentence with a hole), R8 (curves: colour in the report, grey in the record), PV bench + report margins.
+- Open: no university logo on the cover (IP question); a CTG analysed in Lumina as "hibit" prints DC50/Dmax.
+- CI: `results_invariants` U5 failed once on both attempts (the re-read workbook matched no replicate) and passed on rerun, and passes locally: intermittent, cause not found.

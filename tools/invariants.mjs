@@ -118,6 +118,10 @@
 //                            commas included.
 //   R10 bench = the step     Every action of every step is a box on the bench sheet, with the values the experiment works
 //                            out (the sheet once printed "—" for a volume an earlier step set).
+//   R11 units keep their case No printed label with a unit in it is set in capitals (CSS capitals turn µL into something read as
+//                            mL, and nM into NM).
+//   R12 a day a page         The run sheet is days only (no trailing line on a page of its own); a day that still spills over has
+//                            handed its plate maps to the maps page; every plate is on the sheet and its headings fit their cells.
 //   R8 curves                Only an experiment that holds a fitted dose response has curves (a Western blot or an MS run with a
 //                            results table gets none — no heading, switch or export box); one that does gets them in the Report and
 //                            the PDF once per non-excluded measurement, in grey ink, as pictures for Word, never in the Methods sheet.
@@ -1444,7 +1448,7 @@ async function suite(opts) {
   // result table with a flagged row, an excluded row and a compound whose name carries a comma
   // and quotes, an observation, an outcome, a file, a plate well, a deviation — each carrying a
   // marker. Then every way the experiment leaves the notebook is asked whether it says so.
-  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10'].some(run);
+  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12'].some(run);
   if (RUN_R) {
     const DL = [];                                      // everything _dl was handed
     const origDl = window._dl, origPrint = window.print;
@@ -1460,7 +1464,7 @@ async function suite(opts) {
     }
     // What must never reach anything that leaves the notebook.
     const LEAKS = [[/\{\{/, 'a raw {{token}}'], [/\bundefined\b/, '"undefined"'], [/\bNaN\b/, '"NaN"'], [/\[object /, '"[object …]"'],
-      [/&(amp|lt|gt|quot|nbsp|ndash|mdash|minus|deg|times);/, 'a double-escaped entity'], [/\bInfinity\b/, '"Infinity"']];
+      [/&(amp|lt|gt|quot|nbsp|ndash|mdash|minus|deg|times);/, 'a double-escaped entity'], [/\bInfinity\b/, '"Infinity"'], [/ (at|for) (for\b|\.(\s|$))/, 'a sentence with a value missing']];
     function leaks(inv, cs, where, t) { LEAKS.forEach(([re, what]) => { const m = t.match(re); if (m) bad(inv, cs, `${where} contains ${what}: …${t.slice(Math.max(0, m.index - 50), m.index + 40)}…`); }); }
     function parseCSV(t) {
       t = t.replace(/^﻿/, ''); const rows = []; let row = [], f = '', q = false;
@@ -1552,6 +1556,14 @@ async function suite(opts) {
     });
 
     // ── R2 nothing leaks: tokens, undefined, NaN, double escapes ──
+    // a western whose transfer nobody wrote down: the Methods sentence says so, it does not stop at "at for ."
+    if (run('R2')) await guard('R2', 'a transfer with no voltage or time', async () => {
+      const gel = { id: 'inv-gel', type: 'step', title: 'Gel and transfer', html: '<ol><li>Transfer at {{c.wbTrV}} for {{c.wbTrMin}}.</li></ol>',
+        pub: 'Samples were transferred at {{c.wbTrV}} for {{c.wbTrMin}}.', calc: { kind: 'wbsetup', inputs: { trV: '', trMin: '', lanes: [], prim: [], sec: [] } } };
+      const t = text(pubSentence(gel, { id: 'inv-e', setup: {}, blocks: [gel] })); tick('R2');
+      if (!/transferred at/.test(t)) bad('R2', 'a transfer with no voltage or time', 'the Methods sentence was not built: ' + t);
+      leaks('R2', 'a transfer with no voltage or time', 'the Methods sentence', t);
+    });
     if (run('R2')) for (const { key, e } of made) await guard('R2', key, async () => {
       tick('R2');
       leaks('R2', key, 'the Report', text(pubText(e)));
@@ -1745,6 +1757,43 @@ async function suite(opts) {
       });
     }
 
+    // ── R11 units keep their case · R12 the run sheet is a day a page ──
+    if (run('R11') || run('R12')) {
+      const UNIT = /[µμ]|\bn[Mg]\b|\bpM\b|\bmL\b/;
+      const lay = html => { const pr = el('print-root'); pr.innerHTML = html; _printKeep(pr); return pr; };
+      const show = (pr, mm) => { pr.style.cssText = `display:block;position:absolute;left:-9999px;top:0;width:${mm}mm`; return pr; };
+      const clear = pr => { pr.innerHTML = ''; pr.removeAttribute('style'); };
+      const cases = made.map(x => ({ key: x.key, e: x.e }));
+      // a day too long for one page even before its plate maps
+      const mapped = made.find(x => expPlateList(x.e).length && stepBlocks(x.e.blocks).length);
+      if (mapped) { const c = JSON.parse(JSON.stringify(mapped.e)); const st = stepBlocks(c.blocks)[0];
+        st.html = (st.html || '') + '<ol>' + '<li>Wash the plate once and add fresh medium to every well of it.</li>'.repeat(45) + '</ol>';
+        cases.push({ key: mapped.key + ' · a long day', e: c }); }
+      for (const { key, e } of cases) {
+        if (run('R11')) await guard('R11', key, async () => {
+          for (const [what, html] of [['report', buildPrintDoc(ALLON, { kind: 'exp', id: e.id })], ['record PDF', buildPrintDoc(ALLON, { kind: 'exp', id: e.id }, { record: true })], ['bench sheet', buildLabSheet(e)]]) {
+            const pr = show(lay(html), 180); tick('R11');
+            const up = [...pr.querySelectorAll('*')].filter(n => getComputedStyle(n).textTransform === 'uppercase' && [...n.childNodes].some(t => t.nodeType === 3 && UNIT.test(t.nodeValue)));
+            if (up.length) bad('R11', key + ' · ' + what, 'a label with a unit is set in capitals: ' + [...new Set(up.map(n => n.textContent.trim().slice(0, 40)))].slice(0, 3).join(' | '));
+            clear(pr);
+          }
+        });
+        if (run('R12')) await guard('R12', key, async () => {
+          const pr = show(lay(buildLabSheet(e)), 273); tick('R12');
+          const sheet = pr.querySelector('.lb-run'), PAGE = (210 - 11 - 13) * 96 / 25.4;
+          const stray = [...sheet.children].filter(n => !n.matches('.lb-day')).map(n => n.className || n.tagName);
+          if (stray.length) bad('R12', key, 'something outside the days takes a page of its own: ' + stray.join(', '));
+          for (const d of sheet.querySelectorAll('.lb-day:not(.lb-mapday)')) if (d.getBoundingClientRect().height > PAGE && d.querySelector('.lb-maps .pk-p'))
+            bad('R12', key, 'a day spills over its page and still carries its plate maps');
+          const n = expPlateList(e).length, drawn = sheet.querySelectorAll('.pk-p').length;
+          if (n && drawn < n) bad('R12', key, `${n} plates and ${drawn} maps on the sheet`);
+          const tight = [...sheet.querySelectorAll('.lb-aside .pk-g th, .lb-aside .pk-g td, .lb-mapgrid .pk-g th, .lb-mapgrid .pk-g td')].filter(c => c.clientWidth && c.scrollWidth > c.clientWidth + 1).map(c => c.textContent.trim());
+          if (tight.length) bad('R12', key, 'a heading or name does not fit its cell in a plate map: ' + [...new Set(tight)].slice(0, 4).join(', '));
+          clear(pr);
+        });
+      }
+    }
+
     if (run('R8')) {
       const xs = [-5, -5.5, -6, -6.5, -7, -7.5, -8, -8.5, -9, -9.5];
       const mkCurve = (ec50, left) => { const x = [], y = []; xs.forEach(v => [0, 1].forEach(k => { x.push(v); y.push(+(5 + 95 / (1 + Math.pow(10, 1.1 * (v - Math.log10(ec50)))) + (k ? 2 : -2)).toFixed(2)); }));
@@ -1797,15 +1846,17 @@ async function suite(opts) {
         rows[1].curve = mkCurve(4.5e-8, false);
         if ((_pubCurvesFill(pubText(e), e).match(/rcv-x/g) || []).length !== 0) bad('R8', key, 'a hand-written Report shows curves as they were, not as they are');
         e.pubEdited = false; delete e.pubReady; delete e.pubSrcSig; rows[1].curve = mkCurve(4.5e-8, true);
-        // the PDF
-        const pdf = buildPrintDoc(ALLON, { kind: 'exp', id: e.id }), dd = document.createElement('div'); dd.innerHTML = pdf;   // ALLON has "Curves apart" on
-        if (dd.querySelectorAll('figure.pd-cv').length !== 2) bad('R8', key, `the record PDF with Curves apart draws ${dd.querySelectorAll('figure.pd-cv').length} panels, expected 2`);
-        const pdo = document.createElement('div'); pdo.innerHTML = buildPrintDoc(Object.assign({}, ALLON, { curvesSplit: 0 }), { kind: 'exp', id: e.id });
-        if (pdo.querySelectorAll('figure.pd-cvov').length !== 1 || pdo.querySelectorAll('svg.rcv-ov').length !== 1) bad('R8', key, 'the record PDF does not overlay two curves by default');
-        if (dd.querySelectorAll('svg.rcv-svg').length !== 2 || dd.querySelector('svg.rcv-svg [class*="rcv-"]') || pdo.querySelector('svg.rcv-svg [class*="rcv-"]')) bad('R8', key, 'the PDF panels lean on the app stylesheet instead of carrying their own ink');
-        if (!/stroke="#000"/.test(pdf)) bad('R8', key, 'the fitted line on paper is not black');
-        if (/var\(--/.test(dd.querySelector('.pd-cvset') ? dd.querySelector('.pd-cvset').innerHTML : '')) bad('R8', key, 'the printed curves use a theme variable');
-        if (nHead(buildPrintDoc(Object.assign({}, ALLON, { curves: 0 }), { kind: 'exp', id: e.id }))) bad('R8', key, 'the curves box does nothing');
+        // the PDF: the report in the series colours, the record copy (OneNote, Copy) in grey ink
+        for (const [what, ro] of [['the report', {}], ['the record copy', { record: true }]]) {
+          const pdf = buildPrintDoc(ALLON, { kind: 'exp', id: e.id }, ro), dd = document.createElement('div'); dd.innerHTML = pdf;   // ALLON has "Curves apart" on
+          if (dd.querySelectorAll('figure.pd-cv').length !== 2) bad('R8', key, `${what} with Curves apart draws ${dd.querySelectorAll('figure.pd-cv').length} panels, expected 2`);
+          const pdo = document.createElement('div'); pdo.innerHTML = buildPrintDoc(Object.assign({}, ALLON, { curvesSplit: 0 }), { kind: 'exp', id: e.id }, ro);
+          if (pdo.querySelectorAll('figure.pd-cvov').length !== 1 || pdo.querySelectorAll('svg.rcv-ov').length !== 1) bad('R8', key, `${what} does not overlay two curves by default`);
+          if (dd.querySelectorAll('svg.rcv-svg').length !== 2 || dd.querySelector('svg.rcv-svg [class*="rcv-"]') || pdo.querySelector('svg.rcv-svg [class*="rcv-"]')) bad('R8', key, `${what}: the panels lean on the app stylesheet instead of carrying their own ink`);
+          if (ro.record ? !/stroke="#000"/.test(pdf) : !/stroke="#5f87c5"/.test(pdf)) bad('R8', key, `${what}: the fitted line is not ${ro.record ? 'black' : 'in the series colour'}`);
+          if (/var\(--/.test(dd.querySelector('.pd-cvset') ? dd.querySelector('.pd-cvset').innerHTML : '')) bad('R8', key, `${what}: the printed curves use a theme variable`);
+          if (nHead(buildPrintDoc(Object.assign({}, ALLON, { curves: 0 }), { kind: 'exp', id: e.id }, ro))) bad('R8', key, `${what}: the curves box does nothing`);
+        }
         if (!_pdfxScopeHasCurves({ kind: 'exp', id: e.id })) bad('R8', key, 'the export dialog would hide the curves box for an experiment that has curves');
         if (/figure class="pd-cv|>Dose–response curves</.test(buildMethodsDoc(e))) bad('R8', key, 'the Methods sheet, the manuscript subset, carries curves');
         // Word and OneNote get pictures

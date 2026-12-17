@@ -133,10 +133,13 @@ try {
   }
 
   const bulk = (kind, extra) => `(function(){ var o=pdfOpts(); return buildPrintDoc(o,Object.assign({kind:'${kind}'},${extra||'{}'}),{}); })()`;
-  await compare('exp', `(function(){ var o=pdfOpts(); return buildPrintDoc(o,{kind:'exp',id:'${ids.bio}'},{}); })()`, [16, 15, 17, 15]);
-  await compare('exp-screen', `(function(){ var o=pdfOpts(); return buildPrintDoc(o,{kind:'exp',id:'${ids.screen}'},{}); })()`, [16, 15, 17, 15]);
+  await compare('exp', `(function(){ var o=pdfOpts(); return buildPrintDoc(o,{kind:'exp',id:'${ids.bio}'},{}); })()`, [13, 14, 15, 14]);
+  await compare('exp-screen', `(function(){ var o=pdfOpts(); return buildPrintDoc(o,{kind:'exp',id:'${ids.screen}'},{}); })()`, [13, 14, 15, 14]);
   await compare('project', bulk('project', `{id:'${ids.project}'}`), [16, 15, 17, 15]);
   await compare('day', `(function(){ var o=pdfOpts(); return buildPrintDoc(o,{kind:'day',date:'${ids.today}'},{}); })()`, [16, 15, 17, 15]);
+  // The bench run sheet: a landscape page a day, the maps moved where a day would spill.
+  const bench = await compare('bench', `buildLabSheet(LB.data.experiments['${ids.screen}'])`, [11, 12, 13, 12]);
+  yes('PV3', 'the bench sheet is a landscape sheet', bench.g.W > bench.g.H);
   // More experiments than the old preview showed (it stopped at four and said so): every one is laid out, and the page count is the print's.
   await page.evaluate(`(function(){ function d(off){ var x=new Date(); x.setHours(12,0,0,0); x.setDate(x.getDate()+off); return x.toISOString().slice(0,10); }
     var p=LB.data.projects[1], s=p.sections[0], types=['NB_BIO_RTX96','NB_SPARK_SCREEN96','WB'];
@@ -201,7 +204,9 @@ try {
   await page.waitForFunction(`(function(){ var h=document.getElementById('pdfx-prev'); return h&&!h.classList.contains('pgv-busy')&&h.querySelector('.pgv-win iframe.on'); })()`, null, { timeout: 30000 });
   const lightInk = await page.evaluate(`(function(){ var d=document.querySelector('#pdfx-prev .pgv-win iframe').contentDocument, n=0, bad=[];
     function lum(c){ var m=c.match(/[\\d.]+/g).map(Number); return (0.2126*m[0]+0.7152*m[1]+0.0722*m[2])/255; }
-    d.querySelectorAll('#print-root *').forEach(function(e){ var own=[].some.call(e.childNodes,function(x){ return x.nodeType===3&&x.nodeValue.trim(); }); if(!own||/^(STYLE|SCRIPT)$/.test(e.tagName)) return; n++; if(lum(getComputedStyle(e).color)>0.55) bad.push(e.className); });
+    // light words on a filled dark panel (the report cover) are meant to be light
+    function onDark(e){ for(var x=e; x&&x.nodeType===1; x=x.parentElement){ var b=getComputedStyle(x).backgroundColor, m=b.match(/[\\d.]+/g).map(Number); if(m.length<4||m[3]>0.5) return lum(b)<0.4; } return false; }
+    d.querySelectorAll('#print-root *').forEach(function(e){ var own=[].some.call(e.childNodes,function(x){ return x.nodeType===3&&x.nodeValue.trim(); }); if(!own||/^(STYLE|SCRIPT)$/.test(e.tagName)) return; n++; if(lum(getComputedStyle(e).color)>0.55&&!onDark(e)) bad.push(e.className); });
     return {n:n, theme:d.documentElement.getAttribute('data-theme'), bad:bad.slice(0,5)}; })()`);
   eq('PV5', 'the frame carries the dark theme', lightInk.theme, 'dark'); yes('PV5', `light text on the white paper in the dark theme (${lightInk.bad})`, lightInk.n > 50 && lightInk.bad.length === 0);
   await page.evaluate(`document.documentElement.setAttribute('data-theme','light'); _lbDlgClose()`);
