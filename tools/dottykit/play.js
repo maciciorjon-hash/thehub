@@ -2,8 +2,8 @@
   // A game is a generator: each `yield` is one physics step and hands back its dt, so a game runs on the same clock as the body and
   // stops with the loop. While one runs it owns walk.x (which may go behind the search box and Settings), `air` (height above the
   // floor) and the fields of A: mood, rot (tilt), spin, occ (rects it is hidden behind), draw/box (its things) and off (clean up).
-  var ACTS = ['seek', 'ball', 'zap', 'gear', 'swing', 'rope', 'roll', 'dash', 'search', 'nap'], bag = [];
-  var ACTNAMES = { seek: 'Hide and seek', ball: 'Football', zap: 'Poke the cable', gear: 'Spin the gear', swing: 'Monkey bars', rope: 'Skipping rope', roll: 'Roll', dash: 'Sprint', search: 'Bug hunt', nap: 'Nap' };
+  var ACTS = ['laser', 'seek', 'ball', 'zap', 'gear', 'swing', 'rope', 'roll', 'dash', 'search', 'nap'], bag = [];
+  var ACTNAMES = { laser: 'Laser tag', seek: 'Hide and seek', ball: 'Football', zap: 'Poke the cable', gear: 'Spin the gear', swing: 'Monkey bars', rope: 'Skipping rope', roll: 'Roll', dash: 'Sprint', search: 'Bug hunt', nap: 'Nap' };
 
   function rectOf(q) { var e = document.querySelector(q); if (!e) return null; var r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 ? { l: r.left, r: r.right, t: r.top, b: r.bottom } : null; }
   function controls() {   // what takes a click in the banner: Dotty may be drawn over these, its hit area never is
@@ -15,6 +15,7 @@
     var S = rectOf('#hub-search-wrap'), room = spec.x1 - spec.x0 >= 180, box = !!S && S.r - S.l > 120 && S.l > spec.x0 + 90;
     if (n === 'seek' || n === 'search' || n === 'nap') return box;
     if (n === 'gear') return box && !!rectOf('#opts-btn svg');
+    if (n === 'laser') return innerWidth >= 560 && !!document.getElementById('hub-nav');
     return room;
   }
   function pickAct() {   // every game once before any of them again
@@ -45,20 +46,27 @@
     if (!done && on && !held && !leap && out && spec.kind === 'banner') { var x = walk.x; liftOff(); flyTo('banner', x); }
     else { air = 0; walk.x = clamp(walk.x, spec.x0, spec.x1); setPose(); }
     wake(600);
-    if (done) perch();
+    if (done) perch(); else if (playing && !pending) later('resume', perch, 400);   // cut short, it goes on playing
   }
-  // Asked for by name: it comes out first if it has to.
+  // Told to play. With no name it has leave to play, one game after another, until told to stop; a name is that one game.
+  // It comes out to the banner first if it has to.
   function play(name) {
-    if (!on || reduced || held || !R[name]) return false;
+    if (!on || reduced || held || (name && !R[name])) return false;
     if (asleep) wakeUp();
-    endAct(false); place();
+    if (!name) playing = true;
+    cool = 0; restUntil = 0; endAct(false); place();
     var z = zoneOf('banner'); if (!z) return false;
-    cool = 0; awaySince = performance.now(); stay = 0; emo = '';
-    if (leap) { pending = name; return true; }
-    if (spec.kind === 'banner' && !atHome()) return startAct(name);
-    pending = name;
+    clearTimeout(tm.perch); walk.tgt = null; walk.then = null; awaySince = performance.now(); emo = '';
+    if (leap) { pending = name || null; return true; }
+    if (spec.kind === 'banner' && !atHome()) { if (name) return startAct(name); if (!startAct(pickAct())) perch(); return true; }
+    pending = name || null;
     if (atHome()) outing(z); else flyTo('banner', rnd(z.x0 + 30, Math.min(z.x1, z.x0 + 400)));
     return true;
+  }
+  function stopPlaying() {
+    if (!on) return;
+    playing = false; pending = null; restUntil = 0; clearTimeout(tm.perch); endAct(false); walk.tgt = null; walk.then = null; walk.v = 0;
+    place(); attend(); wake(600);
   }
 
   // ---- steps the games are made of
@@ -98,8 +106,170 @@
     dot(-8, b * 0.3, w, 6, 1); dot(-6, b * 0.62, w, 4, 1);   // ribs
   }
 
+  // ---- the neon city of laser tag: painted on the banner itself, behind everything in it, in the Dotty's own 3 px cells
+  function neon(nav) {
+    var el = document.createElement('canvas'); el.className = 'dotty-neon'; el.setAttribute('aria-hidden', 'true'); el.setAttribute('data-dotty', '1'); nav.appendChild(el);
+    var box = nav.getBoundingClientRect(), W = Math.ceil(box.width / CELL), H = Math.ceil(box.height / CELL); el.width = W; el.height = H;
+    var g = el.getContext('2d'), skin = parseCol(getComputedStyle(nav).backgroundColor) || [255, 255, 255], dark = skin[0] * 0.3 + skin[1] * 0.59 + skin[2] * 0.11 < 128;
+    var hor = clamp(Math.round((floorY - box.top) / CELL), 6, H - 2);   // the players stand on the horizon
+    function rgba(c, a) { return 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a + ')'; }
+    var CYAN = dark ? [46, 230, 214] : [0, 150, 160], PINK = dark ? [255, 66, 170] : [214, 46, 140], VIOLET = dark ? [96, 56, 190] : [112, 92, 190], WALL = dark ? [34, 22, 70] : [86, 72, 140];
+    var city = document.createElement('canvas'); city.width = W; city.height = H;
+    var c = city.getContext('2d'), sky = c.createLinearGradient(0, 0, 0, hor);
+    sky.addColorStop(0, rgba(VIOLET, 0)); sky.addColorStop(0.55, rgba(VIOLET, dark ? 0.3 : 0.1)); sky.addColorStop(1, rgba(PINK, dark ? 0.42 : 0.2));
+    c.fillStyle = sky; c.fillRect(0, 0, W, hor);
+    var sunX = Math.round(W * 0.5), r = Math.min(9, hor - 3), y, x, i;
+    for (y = -r; y < 0; y++) {   // a low sun, cut in stripes
+      if (y > -r / 2 && y % 2 === 0) continue;
+      var half = Math.round(Math.sqrt(r * r - y * y) * 1.6);
+      c.fillStyle = rgba(mix([255, 190, 80], PINK, (y + r) / r), dark ? 0.55 : 0.3); c.fillRect(sunX - half, hor + y, half * 2, 1);
+    }
+    var lights = [];
+    for (x = -2; x < W;) {   // two rows of towers
+      var w = 4 + ((Math.random() * 9) | 0), h = 3 + ((Math.random() * Math.max(2, hor - 4)) | 0), near = Math.abs(x + w / 2 - sunX) < r * 2;
+      if (near) h = Math.min(h, 3 + ((Math.random() * 2) | 0));
+      c.fillStyle = rgba(WALL, dark ? 0.82 : 0.17); c.fillRect(x, hor - h, w, h);
+      c.fillStyle = rgba(WALL, dark ? 0.95 : 0.28); c.fillRect(x, hor - h, w, 1);
+      if (w > 6 && Math.random() < 0.45) c.fillRect(x + (w >> 1), hor - h - 3, 1, 3);
+      for (y = hor - h + 2; y < hor - 1; y += 2) for (i = x + 1; i < x + w - 1; i += 2) if (Math.random() < 0.2) {
+        var col_ = Math.random() < 0.55 ? CYAN : Math.random() < 0.7 ? PINK : [255, 206, 90];
+        c.fillStyle = rgba(col_, dark ? 0.8 : 0.55); c.fillRect(i, y, 1, 1);
+        if (Math.random() < 0.12) lights.push({ x: i, y: y, c: col_, ph: Math.random() * 9 });
+      }
+      x += w + ((Math.random() * 3) | 0);
+    }
+    el.offsetWidth; el.classList.add('on');
+    return {
+      draw: function (t, pulse, tone) {
+        g.clearRect(0, 0, W, H); g.drawImage(city, 0, 0);
+        var i, y, x;
+        for (i = 0; i < lights.length; i++) { var l = lights[i]; if (Math.sin(t * 3 + l.ph) > 0.2) { g.fillStyle = rgba([255, 255, 255], 0.75); g.fillRect(l.x, l.y, 1, 1); } }
+        var deep = H - hor, floor = g.createLinearGradient(0, hor, 0, H);
+        floor.addColorStop(0, rgba(VIOLET, dark ? 0.55 : 0.2)); floor.addColorStop(1, rgba(VIOLET, dark ? 0.15 : 0.04));
+        g.fillStyle = floor; g.fillRect(0, hor, W, deep);
+        g.fillStyle = rgba(CYAN, dark ? 0.95 : 0.75); g.fillRect(0, hor, W, 1);
+        g.fillStyle = rgba(PINK, dark ? 0.5 : 0.35);
+        for (i = 0; i < 3; i++) { y = hor + 1 + Math.floor(Math.pow(((i + t * 1.3) % 3) / 3, 2) * deep); if (y < H) g.fillRect(0, y, W, 1); }
+        for (i = -22; i <= 22; i++) for (y = hor + 1; y < H; y++) { x = Math.round(sunX + i * (9 + (y - hor) * 4.2)); if (x >= 0 && x < W) g.fillRect(x, y, 1, 1); }
+        g.fillStyle = rgba(CYAN, dark ? 0.13 : 0.09); g.fillRect(0, Math.floor((t * 9) % hor), W, 1);   // a scan line
+        if (pulse > 0) { g.fillStyle = rgba(tone, pulse * (dark ? 0.32 : 0.2)); g.fillRect(0, 0, W, H); }
+      },
+      hide: function () { el.classList.remove('on'); },
+      remove: function () { el.remove(); }
+    };
+  }
+
   // ---- the games
   var R = {
+    // laser tag from one end of the window to the other, against a rival: three hits and it is over
+    laser: function* (a) {
+      var nav = document.getElementById('hub-nav'), bg = neon(nav), z = zoneOf('banner') || spec;
+      var mine = [64, 240, 224], theirs = [255, 70, 170];
+      var me = { x: restX(z), lives: 3, j: -1, d: 0, flash: 0, col: mine, dir: 1 }, it = { x: innerWidth - 17, lives: 3, j: -1, d: 0, flash: 0, col: theirs, dir: -1, seen: 0, mood: '' };
+      var bolts = [], armed = false, pulse = 0, tone = mine;
+      a.off = function () { bg.remove(); };
+      a.box = function () { return [0, -8, innerWidth, floorY + 8]; };
+      function spark(x, y, c, n, f) { for (var i = 0; i < n; i++) bit(x, y, rnd(-110, 110) * (f || 1), rnd(-100, 50) * (f || 1), 260, rnd(0.2, 0.45), i % 3 ? c : [255, 255, 255], Math.random() < 0.3 ? 2 : 1); }
+      function pips(p, x, y) { for (var i = 0; i < 3; i++) { var c = i < p.lives ? pack(p.col) : pack(p.col, 60); rect(gx(x) - 4 + i * 3, gy(y), 2, 2, c); } }
+      function rival(now) {
+        if (it.seen <= 0) return;
+        var duck = it.d > 0, w = duck ? 12 : 10, h = duck ? 5 : 8, air_ = it.air || 0, x0 = gx(it.x) - (w >> 1), y0 = gy(floorY - air_) - h - 1;
+        var body = it.flash > 0 ? [255, 255, 255] : theirs, hi = mix(body, [255, 255, 255], 0.35), lo = mix(body, [0, 0, 0], 0.32);
+        function cell(i, j, c) {   // coming and going, it is torn in lines
+          if (it.seen < 1) { if (((i * 7 + j * 13 + 40) % 10) / 10 > it.seen) return; i += ((j + Math.floor(now / 70)) % 3) - 1; }
+          put(x0 + i, y0 + j, c);
+        }
+        var i, j;
+        for (j = 0; j < h; j++) for (i = 0; i < w; i++) {
+          if ((i === 0 || i === w - 1) && (j === 0 || j === h - 1)) continue;
+          cell(i, j, pack(j === 0 ? hi : j === h - 1 ? lo : body));
+        }
+        var vr = duck ? 1 : 2;
+        for (i = 1; i < w - 2; i++) { cell(i, vr, pack([36, 14, 52])); cell(i, vr + 1, pack([36, 14, 52])); }
+        if (it.mood === 'dizzy') { cell(2, vr, pack(mine)); cell(3, vr + 1, pack(mine)); cell(5, vr, pack(mine)); cell(6, vr + 1, pack(mine)); }
+        else if (it.mood === 'cheer') { cell(2, vr + 1, pack(mine)); cell(3, vr, pack(mine)); cell(4, vr + 1, pack(mine)); cell(6, vr + 1, pack(mine)); }
+        else { var e = it.flash > 0 ? 3 : 2; cell(e, vr, pack(mine)); cell(e, vr + 1, pack(mine)); cell(e + 2, vr, pack(mine)); cell(e + 2, vr + 1, pack(mine)); }
+        cell(w - 3, -1, pack(lo)); cell(w - 3, -2, pack(Math.floor(now / 250) % 2 ? mine : hi));
+        cell(1, h, pack(lo)); cell(2, h, pack(lo)); cell(w - 3, h, pack(lo)); cell(w - 2, h, pack(lo));
+        if (armed) { var by = h - 3; cell(-3, by, pack(mine)); cell(-2, by, pack([130, 140, 160])); cell(-1, by, pack([130, 140, 160])); cell(0, by, pack(lo)); cell(-1, by + 1, pack([80, 86, 104])); }
+      }
+      function outfit(now) {   // a visor and a blaster
+        var vy_ = -B.b * 0.3, u, q;
+        for (u = -9; u <= 9; u += CELL) { q = at(u, vy_); rect(gx(q.x), gy(q.y) - 1, 1, 2, pack([22, 30, 56])); }
+        q = at(-7 + (Math.floor(now / 110) % 6) * CELL, vy_); rect(gx(q.x), gy(q.y) - 1, 1, 1, pack(mine)); put(gx(q.x) + 1, gy(q.y) - 1, pack(mine));
+        q = at(B.a + 2, 3); var i = gx(q.x), j = gy(q.y);
+        rect(i, j, 3, 1, pack([130, 140, 160])); put(i + 1, j + 1, pack([80, 86, 104])); put(i + 3, j, pack(theirs));
+      }
+      a.draw = function (front) {
+        var now = performance.now();
+        if (!front) { bg.draw(a.t, pulse, tone); return; }
+        if (armed) outfit(now);
+        rival(now);
+        bolts.forEach(function (b) {
+          for (var k = 0; k < 18; k++) {
+            var x = b.x - b.dir * k * CELL; if ((x - b.from) * b.dir < 0) break;
+            var i = gx(x), j = gy(b.y), al = Math.round(255 * (1 - k / 18));
+            put(i, j, k < 3 ? pack([255, 255, 255]) : pack(b.col, al)); put(i, j - 1, pack(b.col, Math.round(al * 0.45))); put(i, j + 1, pack(b.col, Math.round(al * 0.45)));
+          }
+        });
+        if (armed) { pips(me, me.x, floorY - 36); pips(it, it.x - 3, floorY - 36); }
+      };
+      // one step of both of them: their jumps and ducks, the flashes, the pulse of the city
+      function live(dt) {
+        pulse = Math.max(0, pulse - dt * 4);
+        [me, it].forEach(function (p) {
+          if (p.flash > 0) p.flash -= dt;
+          if (p.d > 0) p.d -= dt;
+          var h = 0; if (p.j >= 0) { p.j += dt; var u = p.j / 0.46; if (u >= 1) p.j = -1; else h = 19 * 4 * u * (1 - u); }
+          p.air = h;
+        });
+        air = me.air; if (me.d > 0) { sq.x = 1.35; sq.v = 0; }
+        walk.x += (me.x - walk.x) * Math.min(1, dt * 9); setPose();
+      }
+      function* wait(s) { for (var t = 0; t < s;) { var dt = yield; t += dt; live(dt); } }
+
+      a.mood = 'wide'; yield* go(me.x, 160, true); yield* pause(0.35);
+      spark(it.x, floorY - 14, theirs, 14);
+      yield* each(0.7, function (u) { it.seen = u; });
+      armed = true; a.mood = 'wink'; it.mood = ''; yield* pause(0.5);
+      var turn = Math.random() < 0.5 ? 0 : 1, shots = 0, speed = clamp(innerWidth * 0.95, 750, 1800);
+      while (me.lives > 0 && it.lives > 0 && shots < 12) {
+        var from = turn ? it : me, to = turn ? me : it;
+        shots++; a.mood = from === me ? 'wink' : 'wide';
+        yield* wait(rnd(0.12, 0.38));
+        var high = Math.random() < 0.35, dodge = Math.random() < (shots > 7 ? 0.15 : 0.52);
+        var b = { x: from.x + from.dir * 22, y: floorY - (high ? 21 : 8), dir: from.dir, col: from.col, done: false, reacted: false }; b.from = b.x;
+        bolts.push(b);
+        spark(b.x, b.y, b.col, 4, 0.6); if (from === me) { sq.v += 3; walk.x -= 5; } else it.x += 4;
+        while (bolts.length) {
+          var dt = yield; live(dt);
+          b.x += b.dir * speed * dt;
+          if (from === it) it.x += (innerWidth - 17 - it.x) * Math.min(1, dt * 9);
+          var left = (to.x - b.x) * b.dir;   // how far it still has to fly
+          if (dodge && !b.reacted && left < 190) { b.reacted = true; if (high) to.d = 0.42; else { to.j = 0; if (to === me) sq.v -= 4; } if (to === me) a.mood = 'wide'; }
+          if (!dodge && !b.done && left < 12) {
+            b.done = true; to.lives--; to.flash = 0.16; pulse = 1; tone = b.col; spark(to.x, b.y, b.col, 16, 1.2);
+            if (to === me) { a.mood = 'ouch'; jiggle(1.2); walk.x -= 9; } else { it.x += 9; a.mood = 'cheer'; }
+            bolts.length = 0;
+          } else if (b.x < 0 || b.x > innerWidth) { spark(b.x < 0 ? 3 : innerWidth - 3, b.y, b.col, 8); bolts.length = 0; }
+        }
+        yield* wait(rnd(0.22, 0.4));
+        turn = Math.random() < 0.8 ? 1 - turn : turn;   // now and then two in a row
+      }
+      me.d = it.d = 0; me.j = it.j = -1; air = 0; setPose(); armed = false;
+      if (me.lives >= it.lives) {
+        it.mood = 'dizzy'; a.mood = 'cheer'; confetti(me.x, floorY - 20, 22); yield* jumpTo(me.x, 14, 0.42); yield* jumpTo(me.x, 9, 0.34);
+        spark(it.x, floorY - 14, theirs, 18);
+        yield* each(0.6, function (u) { it.seen = 1 - u; });
+      } else {
+        it.mood = 'cheer'; a.mood = 'dizzy'; a.draw_ = a.draw; a.draw = function (front) { a.draw_(front); if (front) stars(performance.now()); };
+        yield* each(1.3, function (u, t) { it.air = 12 * Math.abs(Math.sin(t * 7)); a.rot = 0.22 * Math.sin(t * 6) * (1 - u); });
+        it.air = 0; a.rot = 0; a.draw = a.draw_; spark(it.x, floorY - 14, theirs, 18);
+        yield* each(0.45, function (u) { it.seen = 1 - u; });
+        a.mood = 'happy';
+      }
+      it.seen = 0; bg.hide(); yield* pause(0.7); a.mood = 'happy'; yield* home_();
+    },
     // sprints to the far end, leaving dust, skids and gets its breath back
     dash: function* (a) {
       var far = walk.x - spec.x0 > spec.x1 - walk.x ? Math.max(spec.x0 + 30, walk.x - 520) : Math.min(spec.x1, walk.x + 520), dir = far > walk.x ? 1 : -1;
@@ -363,17 +533,18 @@
     var now = performance.now(), r = rectOf(isGear ? '#opts-btn svg' : '#hub-search-wrap');
     if (!on || reduced || held || leap || A || asleep || atHome() || spec.kind !== 'banner' || !r || now - lastNudge < 9000) return;
     lastNudge = now; glance = { x: (r.l + r.r) / 2, y: (r.t + r.b) / 2, until: now + 2600 }; setEmo('wow', 1000);
+    if (!playing) { wake(900); return; }   // at rest it only looks
     if (isGear) { var ic = document.querySelector('#opts-btn svg'); ic.style.setProperty('--dspin', '0.7s'); ic.classList.add('dotty-spin'); later('spin', function () { ic.classList.remove('dotty-spin'); ic.style.removeProperty('--dspin'); }, 1400); }
     clearTimeout(tm.perch); walkTo(spec.x1, perch); wake(900);
   }
   function watchMenus() {
     ['settings-back', 'hub-spot-back'].forEach(function (id) {
       var e = document.getElementById(id); if (!e) return;
-      var m = new MutationObserver(function () { endAct(false); later('card', function () { if (on) { place(); wake(600); } }, 380); });
+      var m = new MutationObserver(function () { endAct(false); later('card', function () { if (on) { place(); wake(600); if (playing) perch(); } }, 380); });
       m.observe(e, { attributes: true, attributeFilter: ['class'] }); watchers.push(m);
     });
     var o = document.getElementById('opts-btn'), s = document.getElementById('hub-search-wrap');
     if (o) addL(o, 'pointerenter', function () { nudge(true); });
     if (s) addL(s, 'pointerenter', function () { nudge(false); });
-    addL(window, 'pointerdown', function (e) { if (A && e.target && e.target.closest && e.target.closest('#hub-nav')) endAct(false); }, { passive: true, capture: true });   // the banner is being used
+    addL(window, 'pointerdown', function (e) { if (!e.target || !e.target.closest || !e.target.closest('#hub-nav')) return; restUntil = performance.now() + 10000; if (A) { endAct(false); perch(); } }, { passive: true, capture: true });   // the banner is being used: the game ends, the next one waits
   }

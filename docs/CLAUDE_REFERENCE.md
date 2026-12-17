@@ -10115,3 +10115,23 @@ Orientation: curve PDFs stay A4 portrait. 2×3 portrait gives a 255×183 pt cell
 ## Nature palette (2026-12-17)
 
 The default series colours everywhere compounds are told apart, from Hsia et al., *Nature* 627, 204 (2024): `#5f87c5 #e46d69 #826cb0 #52c3ce #e5a265 #30b590 #70c8f1 #2a2a2a #beafa7`, then darker blue, coral, purple. ChartKit `nature` (first, default; a stored style with the old default `blue` and no `pn` opens in Nature; K18). Same colours in Echo (curves, scatter, violins, protein chips — grey instead of black on themed canvases), Tempo (Compare figure and group colours), Dora and Results (`--col1..6`, categorical marks), Lumina's curve, and Ribbon (chain palette "Nature", with the structure khaki `#e4df9e`). Plate-map colours (Blueprint, Labbook, BCA) are unchanged.
+
+## Dotty rests beside the logo, plays only when told, laser tag (2026-12-17, D35–D38)
+
+Jon: the base state is next to the logo, looking, saying what there is to say, sleeping, but still; dragged it comes back;
+let go fast it is thrown like a ball with a better bounce; games only after right-click › Play; a laser tag across the screen
+over a cyberpunk backdrop that blends with the banner.
+
+- **At rest** `post()` (beside the logo, past the crumb with an app open, else the rail gap) is where it is, also on page load.
+  `attend()` takes it back there whenever it is elsewhere; `act()` only blinks, glances, yawns, winks; 150 s without input and it
+  sleeps where it stands. Home behind the logo is now only for fright, temper (30 s) and the first summon's peek.
+- **Play mode** (`playing`, not saved): `play()` with no name, then `perch()` chains games; `stopPlaying()` returns it. A name is
+  one game. Fright, temper, long silence and Hide end it. A click on the banner ends the game and waits 10 s (`restUntil`).
+  Only while playing does it visit Settings / search (D22) or walk over on hover.
+- **Drag**: release under `THROWN` (now 650 px/s) is `goBack()` (parachute / balloon straight home, no drop); faster is `toss()`:
+  spin, roll, `smack()` flattens against floor / wall / ceiling for a few frames then rings (`squashMin` .58 while thrown), dust,
+  speed trail, a shadow along the window's floor, dizzy with stars after a hard one. While held flat it is drawn upright, so the
+  squash axis is the screen's: do not flip it by the spin.
+- **Laser tag** (`R.laser`): a rival at the far right, three hits each; bolts high (duck) or low (jump). `neon()` is a canvas
+  appended to `#hub-nav` at `z-index:-1` (inside the nav's stacking context, so behind logo, search and Settings), 3 px cells,
+  light and dark palettes from the banner's own colour, removed by `a.off`. `layout()` skips `[data-dotty]` children of the nav.

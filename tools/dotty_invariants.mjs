@@ -36,6 +36,11 @@
 // D29 sync down or a backup waiting: words; pressing goes to the rail's own action and then keeps quiet
 // D34 woken, its head comes up over the logo first and then it jumps out, with no gadget
 // D30 with an app open it stands past the crumb, covering no control; reduced motion shows the words without a walk
+// D35 at rest it stands beside the logo (past the crumb with an app open) and stays: no walk, hop, flight or game of its own, and it
+//     is there when the page is opened again; long alone it sleeps where it stands
+// D36 let go slowly it flies straight back, never dropping; let go fast it is a ball: it flattens against what it hits and turns
+// D37 right-click has Play; with that it plays one game after another, Stop playing brings it back to its place and it stays
+// D38 laser tag: a neon city on the banner behind everything in it, shots across the whole window, hits counted, and all of it gone
 import { chromium } from 'playwright';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -218,10 +223,10 @@ await calm(); await page.evaluate(() => { Dotty._t.goHome(); }); await settle();
   await settle(); const q = await S();
   check('D23 pressed on and on, the logo keeps every click', taken === 0, taken);
   check('D23 and Dotty ends up clear of the logo, not held, not stuck half behind it', !q.held && !q.atHome && q.x - q.a > c.r, [q.x, q.a, c.r, q.held]);
-  await page.evaluate(() => Dotty._t.walkTo(Dotty._t.spec().x0 + 300)); await page.waitForTimeout(900);
+  const goal = await page.evaluate(() => { const g = Dotty._t.spec().x0 + 300; Dotty._t.walkTo(g); return g; }); await page.waitForTimeout(900);   // the logo may still be shaking: the place is read once
   const w = await S(); await page.mouse.click(w.x, w.y); await page.waitForTimeout(120);
   const after = await S(); await settle(); const end = await S();
-  check('D23 poked on the way, it goes on to where it was going', w.walking && after.walking && Math.abs(end.anchor.x - (end.spec.x0 + 300)) < 2, [w.walking, after.walking, end.anchor.x, end.spec.x0 + 300]);
+  check('D23 poked on the way, it goes on to where it was going', w.walking && after.walking && Math.abs(end.anchor.x - goal) < 2, [w.walking, after.walking, end.anchor.x, goal]);
   await page.evaluate(() => Dotty._t.goHome()); await page.waitForTimeout(200);
   const t0 = Date.now(); await settle(); 
   check('D24 the way back through the door is brisk (under 9 s from 300 px)', Date.now() - t0 < 9000, Date.now() - t0);
@@ -357,7 +362,7 @@ check('D14 and nothing wakes up after it', !(await S()).running);
 check('D14 switched off, its switch stays in Settings', await page.evaluate(() => { openSettings('appearance'); const ok = !document.getElementById('dotty-set').hidden && !document.getElementById('dotty-chk').checked; closeSettings(); return ok; }));
 await page.evaluate(() => Dotty.set(true)); await page.waitForTimeout(1500);
 s = await S();
-check('D14 on again starts with one body at home, behind the logo', s.hits === 1 && s.sats === 0 && s.atHome && !s.shown, s);
+check('D14 on again starts with one body, at its place beside the logo', s.hits === 1 && s.sats === 0 && !s.atHome && s.shown && s.kind === 'banner' && !s.playing, s);
 
 // D15
 await page.evaluate(() => { Dotty.set(false); Dotty.set(true); }); await page.waitForTimeout(800);
@@ -464,7 +469,7 @@ check('D19 a hop stays inside the window', hopTop > -2, hopTop);
 
 // D20
 const acts = await pp.evaluate(() => Dotty._t.acts);
-check('D20 there are ten games', acts.length === 10, acts);
+check('D20 there are eleven games', acts.length === 11 && acts.includes('laser'), acts);
 for (const name of acts) {
   await stand();
   const r = await pp.evaluate(n => {
@@ -501,22 +506,27 @@ check('D21 a game is on', (await Q()).act === 'dash', await Q());
 await pp.click('#hub-search'); await pp.waitForTimeout(200);
 check('D21 a click on the search box opens it and ends the game', (await Q()).act === '' && await pp.evaluate(() => document.getElementById('hub-spot-back').classList.contains('open')));
 
-// D22 (the search panel is open)
+// D22 (the search panel is open, while it plays)
+await pp.keyboard.press('Escape'); await pp.waitForTimeout(600); await stand();
+await pp.evaluate(() => openSettings('appearance')); await pp.waitForTimeout(900);
+{ const a = await Q(); check('D22 not playing, a dialog does not move it', !a.leaping && !a.walking && a.kind === 'banner', a); }
+await pp.evaluate(() => closeSettings()); await pp.waitForTimeout(600);
+await pp.evaluate(() => { Dotty._t.auto(true); Dotty.play(); Dotty._t.end(); }); await pp.click('#hub-search'); await pp.waitForTimeout(200);
 for (let i = 0; i < 40 && ((await Q()).leaping || (await Q()).kind !== 'card'); i++) await pp.waitForTimeout(150);
 const sits = () => pp.evaluate(() => { const s = Dotty.state(), e = document.querySelector('#hub-spot-back.open>div') || document.querySelector('#settings-back:not(.hidden) .set-card'), r = e && e.getBoundingClientRect(); return { kind: s.kind, leap: s.leaping, on: !!r && Math.abs(s.y + s.b - r.top - 1) < 4 && s.x > r.left && s.x < r.right, s: [s.x, s.y + s.b], top: r && r.top }; });
 let sit = await sits();
 check('D22 the search panel open: it sits on its top edge', sit.kind === 'card' && !sit.leap && sit.on, sit);
 await pp.keyboard.press('Escape'); await pp.waitForTimeout(600);
-for (let i = 0; i < 60 && ((await Q()).leaping || !(await Q()).atHome); i++) await pp.waitForTimeout(150);
-check('D22 closed: it goes home', (await Q()).atHome, await Q());
+for (let i = 0; i < 60 && ((await Q()).leaping || (await Q()).kind !== 'banner'); i++) await pp.waitForTimeout(150);
+check('D22 closed: back to the banner', (await Q()).kind === 'banner', await Q());
 await pp.evaluate(() => openSettings('appearance')); await pp.waitForTimeout(700);
 for (let i = 0; i < 40 && ((await Q()).leaping || (await Q()).kind !== 'card'); i++) await pp.waitForTimeout(150);
 sit = await sits();
 check('D22 Settings open: it sits on the card', sit.kind === 'card' && !sit.leap && sit.on, sit);
 check('D22 and the close button keeps its click', await pp.evaluate(() => { const e = document.querySelector('#settings-back .set-x'), r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; }));
 await pp.evaluate(() => closeSettings()); await pp.waitForTimeout(600);
-for (let i = 0; i < 60 && ((await Q()).leaping || !(await Q()).atHome); i++) await pp.waitForTimeout(150);
-check('D22 closed: home again', (await Q()).atHome, await Q());
+for (let i = 0; i < 60 && ((await Q()).leaping || (await Q()).kind !== 'banner'); i++) await pp.waitForTimeout(150);
+check('D22 closed: on the banner again', (await Q()).kind === 'banner', await Q());
 check('D20 no script errors in the games', perrs.filter(e => !/atob|InvalidCharacter/.test(e)).length === 0, perrs.slice(0, 3));
 await pp.close();
 
@@ -618,7 +628,7 @@ await sp_.close();
   await tp.evaluate(() => { Dotty._t.auto(false); Dotty._t.out('banner'); });
   const T = () => tp.evaluate(() => Dotty.state());
   const rest = async () => { const t0 = Date.now(); let v = await T(); while ((v.walking || v.leaping) && Date.now() - t0 < 25000) { await tp.waitForTimeout(150); v = await T(); } await tp.waitForTimeout(500); return T(); };
-  const trace = () => tp.evaluate(() => { window.__path = []; window.__seen = false; (function f() { const s = Dotty.state(); if (s.thrown) { __path.push([s.anchor.x, s.anchor.y]); window.__seen = true; } if (s.thrown || !window.__seen) requestAnimationFrame(f); })(); });
+  const trace = () => tp.evaluate(() => { window.__path = []; window.__seen = false; const g = window.__gen = (window.__gen || 0) + 1; (function f() { if (g !== window.__gen) return; const s = Dotty.state(); if (s.thrown) { __path.push([s.anchor.x, s.anchor.y]); window.__seen = true; } if (s.thrown || !window.__seen) requestAnimationFrame(f); })(); });
   // the pointer is moved inside the page, so that the hand's speed does not depend on how fast the test runs
   const drag = (from, to, still) => tp.evaluate(async ([from, to, still]) => {
     const hit = document.querySelector('.dotty-hit'), ev = (type, p) => hit.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: p[0], clientY: p[1] }));
@@ -632,11 +642,11 @@ await sp_.close();
   // a throw to the right and up
   await trace(); await drag([v.x, v.y], [v.x + 420, v.y + 220], true); await rest();
   let path = await tp.evaluate(() => __path);
-  check('D31 let go from a still hand, it only drops', path.length > 20 && Math.abs(path[path.length - 1][0] - path[0][0]) < 6 && path[path.length - 1][1] > 790, [path.length, path[0], path[path.length - 1]]);
+  check('D31 let go from a still hand, it is not thrown: it never drops to the floor of the window', path.length === 0, [path.length, path[0], path[path.length - 1]]);
   v = await rest();
   check('D31 and then goes back to the very place it was', Math.abs(v.anchor.x - place.x) < 2 && Math.abs(v.anchor.y - place.y) < 2, [v.anchor, place]);
   await trace(); await drag([v.x, v.y], [v.x + 260, v.y + 140], false); await tp.waitForTimeout(100); v = await rest();
-  path = await tp.evaluate(() => __path);
+  path = (await tp.evaluate(() => __path)).filter((p, i, all) => !i || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1]);   // flat against something, it holds still for a few frames
   let floor = 0, wall = 0, out = 0;
   for (let i = 2; i < path.length; i++) {
     const [x0, y0] = path[i - 2], [x1, y1] = path[i - 1], [x2, y2] = path[i];
@@ -675,6 +685,7 @@ for (const app of [null, 'echo']) {
   await wp.goto('file://' + SHELL, { waitUntil: 'load' }); await wp.waitForTimeout(1200);
   if (app) { await wp.evaluate(a => openApp(a), app); await wp.waitForTimeout(2200); }
   await wp.evaluate(() => { Dotty.set(true); Dotty._t.needDelay(1e12); Dotty._t.auto(false); }); await wp.waitForTimeout(900); await wp.mouse.move(900, 500);
+  await wp.evaluate(() => Dotty._t.goHome()); for (let i = 0; i < 80 && !(await wp.evaluate(() => Dotty.state().atHome)); i++) await wp.waitForTimeout(100); await wp.waitForTimeout(600);
   const g = await wp.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, x: r.left + r.width / 2 }; });
   const sides = async () => (await wp.screenshot({ clip: { x: g.l - 6, y: g.t + 3, width: 6, height: g.b - g.t - 4 } })).toString('base64');
   const clean = await sides(), seen = [];
@@ -697,6 +708,88 @@ for (const app of [null, 'echo']) {
   const e = await wp.evaluate(() => Dotty.state()), z = e.zones.find(z => z.kind === 'banner');
   check('D34 and lands on the banner, feet on the line, clear of the logo' + where, !e.leaping && !e.atHome && e.kind === 'banner' && e.x - e.a > g.r && Math.abs(e.y + e.b - z.floorY) < 3, [e.x, e.y, e.b, z]);
   await wp.close();
+}
+
+// D35 – D38
+{
+  const rp = await browser.newPage({ viewport: { width: 1280, height: 800 } }); rp.on('pageerror', e => errs.push(String(e)));
+  await rp.goto('file://' + SHELL, { waitUntil: 'load' }); await rp.waitForTimeout(600);
+  await rp.evaluate(() => { localStorage.removeItem('lb_timers'); Dotty._t.needDelay(1e12); Dotty.set(true); }); await rp.waitForTimeout(1500);
+  await rp.reload({ waitUntil: 'load' }); await rp.waitForTimeout(600); await rp.evaluate(() => Dotty._t.needDelay(1e12)); await rp.waitForTimeout(2500);
+  const R = () => rp.evaluate(() => Dotty.state());
+  const logo = await rp.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return { l: r.left, r: r.right, b: r.bottom }; });
+  const still = async () => { for (let i = 0; i < 100; i++) { const q = await R(); if (!q.walking && !q.leaping && !q.act) return q; await rp.waitForTimeout(150); } return R(); };
+  let a = await still();
+  check('D35 opened again, it is already at its place beside the logo', a.shown && !a.atHome && a.kind === 'banner' && a.x - a.a > logo.r && a.x - logo.r < 70 && Math.abs(a.y + a.b - (logo.b - 1)) < 2.5, [a.x, a.y, logo]);
+  // a full quarter of a minute of its own, the pointer alive now and then
+  const moved = await rp.evaluate(async () => {
+    const out = { far: 0, moves: [] }, x0 = Dotty.state().anchor.x;
+    for (let i = 0; i < 160; i++) { await new Promise(f => setTimeout(f, 100)); const q = Dotty.state(); out.far = Math.max(out.far, Math.abs(q.anchor.x - x0)); if (q.walking || q.leaping || q.act || q.jy > 0) out.moves.push([i, q.walking, q.leaping, q.act, q.jy]); if (i % 50 === 0) Dotty._t.setLook(700, 500); }
+    return out;
+  });
+  check('D35 left alone it stays still: no walk, hop, flight or game', moved.far < 1 && !moved.moves.length, [moved.far, moved.moves.slice(0, 4)]);
+  await rp.evaluate(() => openApp('echo')); await rp.waitForTimeout(2500); a = await still(); await rp.waitForTimeout(900); a = await still();
+  const bz = a.zones.find(z => z.kind === 'banner');
+  check('D35 with an app open its place is just past the crumb', !!bz && a.kind === 'banner' && Math.abs(a.anchor.x - (bz.x0 + 24)) < 3, [a.anchor.x, bz]);
+  await rp.evaluate(() => document.getElementById('hub-logo').click()); await rp.waitForTimeout(1800); a = await still();
+  check('D35 and beside the logo again on the home screen', a.x - logo.r < 70 && a.x - a.a > logo.r, [a.x, logo.r]);
+  // D36
+  const drag = (to, hold) => rp.evaluate(async ([to, hold]) => {
+    const s = Dotty.state(), hit = document.querySelector('.dotty-hit'), from = [s.x, s.y], ev = (t, p) => hit.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: p[0], clientY: p[1] }));
+    const wait = ms => new Promise(f => setTimeout(f, ms));
+    ev('pointerdown', from); for (let i = 1; i <= 6; i++) { await wait(16); ev('pointermove', [from[0] + (to[0] - from[0]) * i / 6, from[1] + (to[1] - from[1]) * i / 6]); }
+    if (hold) await wait(500); ev('pointerup', to);
+  }, [to, hold]);
+  const watch = () => rp.evaluate(async () => {
+    const out = { thrown: false, low: 0, flat: 0, wide: 0, turns: 0, dusty: 0 }; let last = 0;
+    for (let i = 0; i < 700; i++) {
+      await new Promise(f => requestAnimationFrame(f)); const q = Dotty.state(), B = Dotty._t.drawn();
+      out.thrown = out.thrown || q.thrown; out.low = Math.max(out.low, q.anchor.y);
+      if (q.thrown) { out.flat = Math.max(out.flat, B.a - B.b); out.wide = Math.max(out.wide, B.b - B.a); if (Math.abs(q.theta - last) > 0.05) out.turns++; last = q.theta; out.dusty = Math.max(out.dusty, q.parts); }
+      if (i > 30 && !q.leaping) break;
+    }
+    return out;
+  });
+  a = await still(); const place = { x: a.anchor.x, y: a.anchor.y };
+  await drag([640, 450], true); let w = await watch(); a = await still();
+  check('D36 let go slowly it flies straight back: not thrown, never below where it was let go', !w.thrown && w.low < 500 && Math.abs(a.anchor.x - place.x) < 2 && Math.abs(a.anchor.y - place.y) < 2, [w, a.anchor, place]);
+  await rp.waitForTimeout(700);
+  await drag([a.x + 380, a.y + 90], false); w = await watch(); a = await still();
+  check('D36 let go fast it is a ball: flat on the floor, turning as it flies, raising dust', w.thrown && w.flat > 7 && w.turns > 8 && w.dusty >= 4, w);
+  check('D36 and back to its place, upright', Math.abs(a.anchor.x - place.x) < 2 && Math.abs(a.theta) < 0.05, [a.anchor, place, a.theta]);
+  // D37
+  await rp.waitForTimeout(1500); a = await still();
+  await rp.mouse.click(a.x, a.y, { button: 'right' }); await rp.waitForTimeout(300);
+  const items = await rp.evaluate(() => [...document.querySelectorAll('[class*="ctx"] [role="menuitem"], [class*="ctx"] button, [class*="ctx-item"]')].map(e => e.textContent.trim()));
+  check('D37 right-click offers Play', items.some(t => /^Play\b/.test(t)) && !items.some(t => /Stop playing/.test(t)), items);
+  await rp.keyboard.press('Escape');
+  await rp.evaluate(() => Dotty.play()); await rp.waitForTimeout(400); a = await R();
+  check('D37 told to play, a game starts', a.playing && !!a.act, a);
+  const first = a.act; await rp.evaluate(() => Dotty._t.end());
+  let next = ''; for (let i = 0; i < 80 && !next; i++) { await rp.waitForTimeout(100); next = (await R()).act; }
+  check('D37 and after it another', !!next && next !== first, [first, next]);
+  await rp.evaluate(() => Dotty.stop()); await rp.waitForTimeout(500); a = await still(); await rp.waitForTimeout(3500); const b = await R();
+  check('D37 stopped, it is back at its place and stays', !b.playing && !b.act && !b.walking && !b.leaping && Math.abs(b.anchor.x - place.x) < 3, [b.playing, b.act, b.anchor, place]);
+  // D38
+  const lz = await rp.evaluate(async () => {
+    window.requestAnimationFrame = () => 0;
+    const T = Dotty._t; for (let i = 0; i < 300 && (Dotty.state().leaping || Dotty.state().walking); i++) T.step(1 / 60, 1);
+    const started = T.act('laser'), nav = document.getElementById('hub-nav'); let el = null, info = null, far = 1e9, near = 0, k = 0;
+    for (; k < 2700 && Dotty.state().act === 'laser'; k++) {
+      T.step(1 / 60, 1);
+      el = document.querySelector('.dotty-neon');
+      if (el && !info) { const cs = getComputedStyle(el), r = el.getBoundingClientRect(), n = nav.getBoundingClientRect(); info = { inNav: el.parentElement === nav, z: cs.zIndex, pe: cs.pointerEvents, full: Math.abs(r.width - n.width) < 4 && Math.abs(r.height - n.height) < 4 }; }
+      const c = document.querySelector('.dotty-cv'), m = /translate\((-?\d+)px/.exec(c.style.transform), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      if (k % 2) continue;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 150 && ((Math.abs(d[i] - 64) < 6 && Math.abs(d[i + 1] - 240) < 6) || (d[i] > 249 && Math.abs(d[i + 1] - 70) < 6))) { const x = +m[1] + ((i / 4) % c.width) * 3; if (x > 220 && x < 1150) { far = Math.min(far, x); near = Math.max(near, x); } }
+    }
+    for (let i = 0; i < 180; i++) T.step(1 / 60, 1);
+    return { started, info, secs: k / 60, far, near, left: document.querySelectorAll('.dotty-neon').length };
+  });
+  check('D38 the city is painted on the banner, behind what is in it, the whole of it, taking no click', !!lz.info && lz.info.inNav && lz.info.z === '-1' && lz.info.pe === 'none' && lz.info.full, lz);
+  check('D38 the shots cross the window from one end to the other', lz.far < 300 && lz.near > 1050, lz);
+  check('D38 it is over within its time and the city is gone', lz.started && lz.secs > 6 && lz.secs < 45 && lz.left === 0, lz);
+  await rp.close();
 }
 
 // D16
