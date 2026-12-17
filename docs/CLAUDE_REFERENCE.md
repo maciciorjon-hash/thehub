@@ -10096,3 +10096,7 @@ bench timer (countdown, then "label · done"; pressing opens the experiment, onc
 
 - Opened from `file://` the Hub ends up "Not synced", so the older checks set `Dotty._t.needDelay(1e12)`.
 - The rail (and `.ws-health`) exists only with `body.ws`; D29 sets it and calls `renderRail()`.
+
+## Dotty: no smile, new glad eyes (2026-12-17)
+
+Jon disliked the smiling face. Glad moods (happy, cheer, wink, love) draw no mouth. The happy eye is a closed arch three cells wide, placed outward on each side so the two never touch: the old four-wide caps met in the middle (`sp_` = 1 at rest) and read as one wavy brow. Surprise, yawn, worry, zap, ouch and dizzy keep their mouths.
