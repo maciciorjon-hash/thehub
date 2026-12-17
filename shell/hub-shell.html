@@ -6505,6 +6505,9 @@ assistRegister('hub', {
 // Dotty — a small jelly companion. It appears the first time the dHUB logo is pressed over and over; from then on Settings › Appearance
 // has a switch for it (there is none before).
 //
+// Woken (the logo pressed over and over, or something to say while it is at home) the head comes up over the logo, has a look to each
+// side, ducks and jumps out onto the banner.
+//
 // With something to say (a Labbook bench timer, sync down, a backup waiting) it comes out, stands beside the logo with the words next to
 // it and stays until that is over; the words are a button that goes there.
 //
@@ -6655,9 +6658,9 @@ var Dotty = (function () {
   // Going somewhere through the air. Down (the place is below) it falls a little, a parachute or an umbrella opens and it swings down;
   // up or across it crouches and leaves with a jetpack or a balloon; a few pixels away it just hops. Never the same one twice running.
   var UP = ['rocket', 'balloon'], DOWN = ['chute', 'umbrella'];
-  var SPEED = { chute: 95, umbrella: 110, rocket: 210, balloon: 105, hop: 90 };   // px a second, on average
-  var LEAST = { chute: 1.9, umbrella: 1.7, rocket: 1.6, balloon: 2.3, hop: 0.6 };
-  var PRE = { chute: 0.34, umbrella: 0.34, rocket: 0.55, balloon: 0.6, hop: 0.16 };   // before it leaves: crouch, strap on, inflate, or the drop before the canopy opens
+  var SPEED = { chute: 95, umbrella: 110, rocket: 210, balloon: 105, hop: 90, jump: 320 };   // px a second, on average
+  var LEAST = { chute: 1.9, umbrella: 1.7, rocket: 1.6, balloon: 2.3, hop: 0.6, jump: 0.62 };
+  var PRE = { chute: 0.34, umbrella: 0.34, rocket: 0.55, balloon: 0.6, hop: 0.16, jump: 1.6 };   // before it leaves: crouch, strap on, inflate, the drop before the canopy opens, or the peek over the logo
   function falls(k) { return k === 'chute' || k === 'umbrella'; }
   function pickGear(dx, dy) {
     if (Math.hypot(dx, dy) < 50) return 'hop';
@@ -6675,13 +6678,16 @@ var Dotty = (function () {
     if (reduced) { setSpec(z || HOMEZ); walk.x = T.x; setPose(); wake(300); if (kind !== 'home') perch(); return true; }
     var A = { x: Q.x, y: Q.y }, dx = T.x - A.x, dy = T.y - A.y, k = PRE[style] ? style : pickGear(dx, dy), m = durMul || 1;
     leap = { t: 0, pre: PRE[k] * Math.min(1, m), dur: clamp(Math.hypot(dx, dy) / SPEED[k], LEAST[k], 5) * m, A: A, T: T, kind: kind, style: k, dir: dx >= 0 ? 1 : -1, fall: falls(k) ? clamp(dy * 0.2, 0, 40) : 0, puff: 0 };
-    gear = k === 'hop' ? null : { kind: k, age: 0, open: 0, out: -1 };
+    gear = k === 'hop' || k === 'jump' ? null : { kind: k, age: 0, open: 0, out: -1 };
+    if (k === 'jump') leap.lift = clamp(A.y - (logoR ? logoR.t : A.y - 30) - 11, 8, 22);   // as high as puts its eyes over the logo
+   
     wake(2000); return true;
   }
   function bez(a, b, c, d, t) { var m = 1 - t; return m * m * m * a + 3 * m * m * t * b + 3 * m * t * t * c + t * t * t * d; }
   // where it is L.t seconds into the flight, how it tilts (ang) and how it is squashed (sqz)
   function flight(L, at) {
     var A = L.A, T = L.T, k = L.style, down = falls(k);
+    if (k === 'jump') return jumping(L, at);
     if (at < L.pre) {
       var w = at / L.pre;
       if (down) return { x: A.x, y: A.y + L.fall * w * w, ang: 0, sqz: -0.16 * w };
@@ -6701,10 +6707,36 @@ var Dotty = (function () {
     else if (k === 'balloon') { x += 12 * Math.sin(u * Math.PI * 3) * hump; ang = 0.05 * Math.sin(u * Math.PI * 3 + 0.8) * hump; sqz = -0.06 * hump; }
     return { x: x, y: Math.max(y, 2 * B0 + 4), ang: ang, sqz: sqz };
   }
+  // Woken: the head comes up over the logo, it has a look to each side, ducks and jumps out. No gear.
+  function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+  function jumping(L, at) {
+    var A = L.A, T = L.T, up = L.lift, duck = up * 0.6;
+    if (at < L.pre) {
+      var w = at / L.pre, h, sqz = 0;
+      if (w < 0.2) { var r = w / 0.2; h = up * (smooth(r) + 0.12 * Math.sin(Math.PI * r)); sqz = -0.12 * Math.sin(Math.PI * r); }
+      else if (w < 0.8) h = up;
+      else { var d = smooth((w - 0.8) / 0.2); h = up + (duck - up) * d; sqz = 0.34 * d; }
+      return { x: A.x, y: A.y - h, ang: 0.09 * Math.sin(clamp((w - 0.3) / 0.45, 0, 1) * Math.PI * 2), sqz: sqz };
+    }
+    var u = Math.min((at - L.pre) / L.dur, 1), y0 = A.y - duck, hump = Math.sin(Math.PI * u);
+    var y = y0 + (T.y - y0) * u * u - 4 * u * (1 - u) * Math.max(0, y0 - 2 * B0);   // the top of the window is just over it
+    return { x: A.x + (T.x - A.x) * u, y: y, ang: 0.14 * hump * L.dir, sqz: -0.3 * hump };
+  }
+  // what it does with its face on the way out
+  function beats(L) {
+    var w = L.t / L.pre, c = bodyC();
+    function look_(dx) { glance = { x: c.x + dx, y: c.y + 60, until: performance.now() + 380 }; }
+    if (!L.beat) { L.beat = 1; setEmo('wide', L.pre * 800); }
+    if (L.beat === 1 && w > 0.3) { L.beat = 2; look_(220); }
+    if (L.beat === 2 && w > 0.55) { L.beat = 3; look_(-220); }
+    if (L.beat === 3 && w > 0.72) { L.beat = 4; blink(); }
+    if (L.beat === 4 && w >= 1) { L.beat = 5; glance = null; setEmo('cheer', L.dur * 1000 + 100); }
+  }
   function stepLeap(dt) {
     var L = leap; if (!L) return false;
     if (L.toss) return stepToss(L, dt);
     L.t += dt; var left = L.pre + L.dur - L.t, P = flight(L, Math.min(L.t, L.pre + L.dur));
+    if (L.style === 'jump') beats(L);
     Q = { x: P.x, y: P.y, nx: 0, ny: -1, th: 0, fx: L.dir, fy: 0 };
     tick(th, P.ang, 70, 11, dt); sq.s = -P.sqz;
     if (gear && L.style === 'rocket' && L.t > L.pre * 0.5 && left > 0.25 && (L.puff -= dt) <= 0) {   // smoke
@@ -6716,8 +6748,8 @@ var Dotty = (function () {
       leap = null; sq.s = 0; walk.x = L.T.x;
       var z = L.kind === 'home' ? HOMEZ : zoneOf(L.kind);
       if (!z) { setSpec({ kind: L.kind, floorY: L.T.y, x0: L.T.x, x1: L.T.x }); setPose(); if (L.kind === 'card') flyTo('home', 0); else flee(); return true; }
-      setSpec(z); setPose(); impact(380); jiggle(0.5); gearOff();
-      if (L.kind === 'home') { awaySince = 0; emo = ''; gear = null; angryUntil = 0; } else { setEmo('happy', 1400); perch(); }
+      setSpec(z); setPose(); impact(L.style === 'jump' ? 650 : 380); jiggle(0.5); gearOff();
+      if (L.kind === 'home') { awaySince = 0; emo = ''; gear = null; angryUntil = 0; } else { if (L.style === 'jump') { setEmo('cheer', 1700); wiggleUntil = performance.now() + 1200; } else setEmo('happy', 1400); perch(); }
     }
     return true;
   }
@@ -6806,6 +6838,13 @@ var Dotty = (function () {
     if (z.adj) { setSpec(z); walk.x = hx; setPose(); return walkTo(x, perch); }
     return flyTo(z.kind, x);
   }
+  // out of the house because it was woken: the peek and the jump, on the banner if it has room there
+  function emerge(z, x) {
+    if (!on || held || leap || A || !z || reduced || !atHome()) return false;
+    awaySince = performance.now(); setSpec(HOMEZ); walk.x = hx; setPose();
+    if (x === undefined) x = z.adj ? hx + rnd(80, 150) : z.kind === 'banner' ? z.x0 + rnd(10, 60) : rnd(z.x0, z.x1);
+    return flyTo(z.kind, x, 'jump');
+  }
   function goHome() {
     pending = null; endAct(false); clearTimeout(tm.perch); if (atHome()) { if (spec.kind !== 'home') { setSpec(HOMEZ); walk.x = hx; setPose(); } return true; }
     if (reduced) return false;
@@ -6854,9 +6893,9 @@ var Dotty = (function () {
     if (reduced || leap || A) return true;
     if (msg) { cool = 0; attend(); return true; }
     if (!atHome()) { react('tick'); setEmo('wow', 900); hop(300); return true; }
-    place(); var z = chooseZone(); cool = 0; stay = performance.now() + 20000;   // called out, it stays a while
+    place(); var z = zoneOf('banner') || chooseZone(); cool = 0; stay = performance.now() + 20000;   // called out, it stays a while
     if (!z) { if ((tries || 0) < 5) later('summon', function () { summon((tries || 0) + 1); }, 600); return false; }   // the page may still be settling: look again
-    later('summon', function () { if (on && !outing(z)) return; setEmo('cheer', 1900); wiggleUntil = performance.now() + 1400; }, 90);
+    later('summon', function () { if (on) emerge(z); }, 90);
     return true;
   }
 
@@ -7179,6 +7218,8 @@ var Dotty = (function () {
   // the edge trembled as it went in and out. Carried or thrown, it is in front of everything.
   function cut(w, h) {
     var holes = (held && held.free) || (leap && leap.toss) ? [] : (logoR ? [logoR] : []).concat((A && A.occ) || []), d = '';
+    // peeking over the logo, only what is above it shows: the arms would otherwise stick out at its sides before the head
+    if (leap && leap.style === 'jump' && leap.t < leap.pre && logoR) holes = [{ l: logoR.l - 8, r: logoR.r + 8, t: logoR.t, b: logoR.b }];
     holes.forEach(function (o) {
       var l = Math.max(0, Math.round(o.l - ox)), t = Math.max(0, Math.round(o.t - oy)), r = Math.min(w, Math.round(o.r - ox)), b = Math.min(h, Math.round(o.b - oy));
       if (r > l && b > t) d += 'M' + l + ' ' + t + 'H' + r + 'V' + b + 'H' + l + 'Z';
@@ -7552,7 +7593,7 @@ var Dotty = (function () {
     if (asleep) wakeUp();
     clearTimeout(tm.perch); pending = null; awaySince = performance.now();
     if (reduced) { setSpec(p.z); walk.x = p.x; setPose(); wake(300); }
-    else if (atHome() && p.z.adj) { setSpec(p.z); walk.x = hx; setPose(); walkTo(p.x, words); }
+    else if (atHome()) emerge(p.z, p.x);
     else if (spec.kind === p.z.kind && Math.abs(walk.x - p.x) < 160) walkTo(p.x, words);
     else flyTo(p.z.kind, p.x);
   }
@@ -8037,7 +8078,7 @@ var Dotty = (function () {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   return {
     set: set, isOn: function () { return on; }, sync: sync, summon: summon, state: state, react: react, burst: function () { splash(7, { party: true }); }, play: play,
-    _t: { refresh: refresh, needDelay: function (ms) { needDelay = ms; }, springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, peek: function (dx) { var z = zoneOf('banner'); if (!z || !z.adj) return false; setSpec(z); walk.x = hx + dx; walk.tgt = null; setPose(); wake(300); return true; }, out: function (k) { var z = k ? zoneOf(k) : chooseZone(); return outing(z); }, flyTo: flyTo, lift: function (x, y) { liftOff(); Q.x = x; Q.y = y; walk.x = x; leap = null; gear = null; }, flee: flee, scare: scare, toss: function (x, y, vx, vy, mad) { base = { kind: spec.kind, x: walk.x }; liftOff(); Q.x = x; Q.y = y; walk.x = x; if (mad) temper(performance.now()); toss({ x: vx, y: vy }, !!mad); }, act: function (n) { return startAct(n); }, acts: ACTS, a: function () { return A; }, end: function () { endAct(false); }, poke: function () { lastPoke = 0; setEmo('ouch', 700); jiggle(1.2); }, setLook: setLook, body: bodyC, drawn: function () { return B; }, frames: frames }
+    _t: { refresh: refresh, needDelay: function (ms) { needDelay = ms; }, springs: function () { return { px: px, py: py, sq: sq, sh: sh, j0: jm[0], j1: jm[1], j2: jm[2], a0: armY[0], a1: armY[1], x0: armX[0], x1: armX[1], ms: ms, th: th, crX: crX, crY: crY, walk: walk, jy: jy, vjy: vjy }; }, auto: function (v) { auto = !!v; }, walkTo: walkTo, goHome: goHome, stroll: stroll, spec: function () { return spec; }, place: place, step: function (dt, n) { var b = false; for (var i = 0; i < (n || 1); i++) b = step(dt); render(); return b; }, hop: hop, splash: splash, sleep: function () { asleep = true; emo = ''; wake(400); }, peek: function (dx) { var z = zoneOf('banner'); if (!z || !z.adj) return false; setSpec(z); walk.x = hx + dx; walk.tgt = null; setPose(); wake(300); return true; }, out: function (k) { var z = k ? zoneOf(k) : chooseZone(); return outing(z); }, emerge: function (k) { return emerge(zoneOf(k || 'banner')); }, flyTo: flyTo, lift: function (x, y) { liftOff(); Q.x = x; Q.y = y; walk.x = x; leap = null; gear = null; }, flee: flee, scare: scare, toss: function (x, y, vx, vy, mad) { base = { kind: spec.kind, x: walk.x }; liftOff(); Q.x = x; Q.y = y; walk.x = x; if (mad) temper(performance.now()); toss({ x: vx, y: vy }, !!mad); }, act: function (n) { return startAct(n); }, acts: ACTS, a: function () { return A; }, end: function () { endAct(false); }, poke: function () { lastPoke = 0; setEmo('ouch', 700); jiggle(1.2); }, setLook: setLook, body: bodyC, drawn: function () { return B; }, frames: frames }
   };
 })();
 /* dotty-kit-js:end */

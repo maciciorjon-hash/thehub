@@ -2,7 +2,7 @@
 //   node tools/dotty_invariants.mjs
 //
 // D1  off until the dHUB logo is pressed over and over: no canvas, no hit area, no class, the Settings switch unticked; one press does nothing
-// D2  pressing the logo again and again brings it out the first time: it turns itself on (and the switch says so), saved, and walks out from behind the logo
+// D2  pressing the logo again and again brings it out the first time: it turns itself on (and the switch says so), saved, and comes out from behind the logo
 // D3  home is the logo: at home the whole body is behind its rectangle, nothing is painted, the hit area is off (a click reaches the logo), the loop stops
 // D4  out in the banner it stands on the logo's baseline in the empty stretch, stays between the ends, the face is drawn, and it covers no control
 // D5  an app open (a crumb sits between the logo and the empty run): it flies over and lands in the run, and flies back
@@ -34,6 +34,7 @@
 //     drag and it is back there; no timer, no words
 // D28 the timer over: it says done; pressing the words opens that experiment, once, and they go
 // D29 sync down or a backup waiting: words; pressing goes to the rail's own action and then keeps quiet
+// D34 woken, its head comes up over the logo first and then it jumps out, with no gadget
 // D30 with an app open it stands past the crumb, covering no control; reduced motion shows the words without a walk
 import { chromium } from 'playwright';
 import path from 'path';
@@ -82,8 +83,8 @@ check('D2 pressing the logo over and over turns Dotty on', s.on && s.hits === 1 
 check('D2 it is saved, and the Settings switch says so', await page.evaluate(() => { openSettings('appearance'); const ok = localStorage.getItem('hub_dotty') === '1' && document.getElementById('dotty-chk').checked && document.getElementById('dotty-set').getBoundingClientRect().height > 0; closeSettings(); return ok; }));
 await page.evaluate(() => Dotty._t.auto(false));
 const L0 = await logoC();
-await page.waitForTimeout(900); s = await S();
-check('D2 it has walked out from behind the logo along the banner', !s.atHome && s.kind === 'banner' && s.shown && s.x > L0.r, [s.x, L0.r, s.kind]);
+await page.waitForTimeout(2200); s = await S();   // the peek and the jump
+check('D2 it has come out from behind the logo onto the banner', !s.atHome && s.kind === 'banner' && s.shown && s.x > L0.r, [s.x, L0.r, s.kind]);
 await settle(); await page.waitForTimeout(600); s = await S();
 check('D2 the colour is its own (petrol) unless the person chose another', Math.abs(s.col[0] - 16) < 8 && Math.abs(s.col[1] - 150) < 8 && Math.abs(s.col[2] - 134) < 8, s.col);
 check('D2 and the frame loop then stops', await stopped(), await S());
@@ -666,6 +667,36 @@ await sp_.close();
   const most = await tp.evaluate(() => Math.max(...Object.values(__loops)));
   check('D33 never more than one frame loop, landing after landing', most === 1, most);
   await tp.close();
+}
+
+// D34 woken, the head comes up over the logo first and then it jumps out: no gadget, on the home screen and with an app open
+for (const app of [null, 'echo']) {
+  const wp = await browser.newPage({ viewport: { width: 1280, height: 800 } }); wp.on('pageerror', e => errs.push(String(e)));
+  await wp.goto('file://' + SHELL, { waitUntil: 'load' }); await wp.waitForTimeout(1200);
+  if (app) { await wp.evaluate(a => openApp(a), app); await wp.waitForTimeout(2200); }
+  await wp.evaluate(() => { Dotty.set(true); Dotty._t.needDelay(1e12); Dotty._t.auto(false); }); await wp.waitForTimeout(900); await wp.mouse.move(900, 500);
+  const g = await wp.evaluate(() => { const r = document.getElementById('hub-logo').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, x: r.left + r.width / 2 }; });
+  const sides = async () => (await wp.screenshot({ clip: { x: g.l - 6, y: g.t + 3, width: 6, height: g.b - g.t - 4 } })).toString('base64');
+  const clean = await sides(), seen = [];
+  await wp.evaluate(() => Dotty.summon());
+  let armsOut = 0;
+  for (let i = 0; i < 80; i++) {
+    const q = await wp.evaluate(() => { const s = Dotty.state(); return { x: s.x, top: s.y - s.b, leaping: s.leaping, style: s.style, gear: s.gear, home: s.atHome, shown: s.shown, kind: s.kind }; });
+    seen.push(q);
+    if (q.leaping && Math.abs(q.x - g.x) < 12 && (await sides()) !== clean) armsOut++;
+    if (!q.leaping && !q.home) break;
+    await wp.waitForTimeout(70);
+  }
+  const where = app ? ' (app open)' : '';
+  const peek = seen.filter(q => q.leaping && Math.abs(q.x - g.x) < 12 && q.shown && q.top < g.t - 8);
+  check('D34 the head comes up over the logo and stays a moment' + where, peek.length >= 5, [peek.length, seen.slice(0, 8)]);
+  check('D34 and nothing shows at the sides of the logo while it peeks' + where, armsOut === 0, armsOut);
+  check('D34 then it jumps: no balloon, jetpack or canopy at any time' + where, seen.every(q => !q.gear) && seen.some(q => q.style === 'jump' && q.x > g.r + 20), seen.map(q => [q.style, q.gear]).slice(-6));
+  check('D34 never out of the top of the window' + where, seen.every(q => !q.shown || q.top >= 0), Math.min(...seen.map(q => q.top)));
+  await wp.waitForTimeout(700);
+  const e = await wp.evaluate(() => Dotty.state()), z = e.zones.find(z => z.kind === 'banner');
+  check('D34 and lands on the banner, feet on the line, clear of the logo' + where, !e.leaping && !e.atHome && e.kind === 'banner' && e.x - e.a > g.r && Math.abs(e.y + e.b - z.floorY) < 3, [e.x, e.y, e.b, z]);
+  await wp.close();
 }
 
 // D16
