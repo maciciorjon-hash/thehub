@@ -113,7 +113,7 @@
         do: ['**Dose–response** — one row per compound: potency, Hill, bottom → top, R², points × wells, plates. Click a row to draw its curve over the others in grey. A midpoint outside the doses tested is shown as a bound (> or <), not a number.',
           '**Plate quality** — one row per plate: baseline, vehicle, window, S/B and Z′.',
           '**Controls** — donor and acceptor counts for each control you marked, with a plate switch when there are several.',
-          '**Export** — an Excel workbook (results, every well of every plate, Prism tables with the concentration in nM down one column and every compound’s replicates beside it, protocol), the curve PDFs (one per plate), and the analysis file (.json): the whole analysis in one file, opened again from **History › Open file**.',
+          '**Export** — an Excel workbook (results, every well of every plate, Prism tables with the concentration in nM down one column and every compound’s replicates beside it, protocol), the curve PDF (each plate on its own pages), and the analysis file (.json): the whole analysis in one file, opened again from **History › Open file**.',
           '**Curve · Data** over the curve: **Data** lists every reading of the selected compound the way Prism lays it out. Click a reading (⇧ for a block, ⌘/Ctrl to add) and press **X** (or Delete), or right-click, to **leave it out of the fit**; the same again puts it back. The well stays on the plate and in the workbook, marked Excluded_from_fit.',
           '**Send to Labbook** (inside dHUB) attaches the potencies and their curves to an experiment — you choose which one.',
           'Press **↑ ↓** (or **j k**, **Home**, **End**) to move between compounds and **← →** to switch the plate shown under Controls.'],

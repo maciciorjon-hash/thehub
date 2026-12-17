@@ -404,6 +404,25 @@ if (run('BA13')) await guard('BA13', async () => {
   await ctx.close();
 });
 
+// BA14 Curve PDFs: two plates picked are one click and ONE file (a browser lets one click download one), each plate on its own pages
+if (run('BA14')) await guard('BA14', async () => {
+  const { ctx, pg } = await open();
+  await pg.evaluate("loadTestData('gain')"); await pg.waitForTimeout(1500);
+  const r = await pg.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    // the demo draws one plate: give the second the same layout, so both hold the compounds, then a compound only the second has
+    state.plates[1].map = JSON.parse(JSON.stringify(state.plates[0].map));
+    const own = bNewSeries('Only-on-two'); Object.keys(state.plates[1].map).forEach(k => { const w = state.plates[1].map[k]; if (w.s === state.series[0].id) w.s = own.id; }); bAfterChange(); await wait(600);
+    const got = []; ChartKitExport.save = (b, nm) => got.push({ b, nm });
+    bCurvePDFs(); await wait(400); const boxes = document.querySelectorAll('.hk-pick input').length;
+    const ok = document.querySelector('.hk-back [data-x="1"]'); if (ok) ok.click(); await wait(2500);
+    const t = (got[0] ? await got[0].b.text() : '').replace(/\\([0-7]{3})/g, (m, o) => String.fromCharCode(parseInt(o, 8)));
+    return { boxes, files: got.length, pages: +(/\/Count (\d+)/.exec(t) || [])[1], names: ['Only-on-two', 'Compound B'].every(n => t.indexOf('(' + n + ')') >= 0), heads: [bPlateName(0), bPlateName(1), bPlateName(0) + ' + ' + bPlateName(1)].every(n => t.indexOf('(' + n + ' ') >= 0) };
+  });
+  check('BA14', 'every group ticked makes one PDF with its own pages, headed by the plate (both plates for a compound read on both)', r.boxes === 3 && r.files === 1 && r.pages === 3 && r.names && r.heads, r);
+  await ctx.close();
+});
+
 await browser.close(); server.close();
 const total = Object.values(counts).reduce((a, b) => a + b, 0);
 Object.keys(counts).sort().forEach(k => console.log(out.some(o => o.inv === k) ? '  ✗' : '  ✓', k.padEnd(4), counts[k] + ' cases'));

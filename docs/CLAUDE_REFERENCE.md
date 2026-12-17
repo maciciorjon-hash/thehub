@@ -10106,3 +10106,8 @@ Jon disliked the smiling face. Glad moods (happy, cheer, wink, love) draw no mou
 Jon disliked the wing animation and asked to throw Dotty. Wings are removed (`UP` is rocket and balloon). Letting go of a drag is `toss()`: a body with weight (`WEIGHT` 1800 px/s², the hand's speed over the last 100 ms, floor/side/top bounces, rolls to rest) inside the window, then `flyTo` back to its place. It is a `leap` with `toss: true`, so every "it is in the air" guard already covers it. Five throws (`THROWN` 450 px/s) within 60 s, or seven let-goes within 20 s: `temper()` — red, wedge eyes, a vein mark, uncatchable, home, in for 30 s; `setEmo` refuses to talk a temper over. Reduced motion: put back as before.
 
 Bug found on the way, older than this: `loop()` cleared `raf` while the frame ran, so a `wake()` from inside a landing started a second loop and everything ran faster after each one. `raf` now keeps its handle through the frame. D31–D33.
+
+## Curve PDFs: one click, one file (2026-12-17)
+
+Jon ticked two plates in Lumina's Curve PDFs and got one. Each plate was its own file, saved 350 ms apart, and a browser lets one click download one (Playwright allows all, so L35 passed on two files). Same shape in Beacon, Tempo and Echo. Now one PDF, each plate (Echo: group) starting its own page: `ChartKitExport.curvePDF({ sections })`; Echo builds one jsPDF document. In Lumina and Beacon a compound read on two plates is headed `Plate 1 + Plate 2` (it was filed under the first). Guards: Lumina L35, Beacon BA14, Tempo K37, Echo E2.
+Orientation: curve PDFs stay A4 portrait. 2×3 portrait gives a 255×183 pt cell; 3×2 landscape gives 246×182 pt, the same six a page.

@@ -893,7 +893,7 @@ try {
 // ── L31–L34 the export, the Graph, History and the curve PDFs (2026-11-02) ─────────────────────────────────────────────────────────────
 // L31 the Prism table's concentration column is the concentration that was set. It was 10^(log10 rounded to 4 places): 20000 nM came out 19998.6.
 // L32 the workbook is four sheets, however many views. L33 Graph offers the same three views as Results. L34 History names an analysis by its Assay ID,
-// else LUM<date>_<time>. L35 Curve PDFs: one PDF per plate, six curves to a page, the curves vector.
+// else LUM<date>_<time>. L35 Curve PDFs: one file whatever the number of plates, six curves to a page, the curves vector.
 try {
   const r = await ev(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -957,23 +957,34 @@ try {
     state.viabNorm = false; state.assayId = 'PDF1'; loadLuminaTestData(); await wait(300); _lmEnsureFit(true); await wait(300);
     const o = { n: state.fitResults.length, names: state.fitResults.map(x => x.sampleId), plates: state.fitResults.map(x => x.plateIdx) }, got = [];
     const was = ChartKitExport.save; ChartKitExport.save = (b, nm) => got.push({ b, nm });
-    // two plates: a list to tick, all ticked; leave the second out
+    // two plates: a list to tick, all ticked; leave the second out, then take both
     lmCurvePDFs(); await wait(200); o.dlg = !!document.querySelector('.hk-back .hk-pick'); o.boxes = document.querySelectorAll('.hk-pick input').length; o.ticked = document.querySelectorAll('.hk-pick input:checked').length;
     document.querySelectorAll('.hk-pick input')[1].click(); document.querySelector('.hk-back [data-x="1"]').click(); await wait(1500);
-    o.one = got.map(g => g.nm); got.length = 0;
-    lmCurvePDFs(); await wait(200); document.querySelector('.hk-back [data-x="1"]').click(); await wait(2000); ChartKitExport.save = was;
+    o.one = got.map(g => g.nm); o.oneText = got[0] ? await got[0].b.text() : ''; got.length = 0;
+    lmCurvePDFs(); await wait(200); document.querySelector('.hk-back [data-x="1"]').click(); await wait(2000);
     o.files = got.map(g => g.nm);
-    const txts = []; for (const g of got) txts.push(await g.b.text());
-    o.head = txts.map(t => t.slice(0, 8)).join(); o.pages = txts.map(t => +(/\/Count (\d+)/.exec(t) || [])[1]).join();
+    const t = got[0] ? await got[0].b.text() : '';
+    o.head = t.slice(0, 8); o.pages = +(/\/Count (\d+)/.exec(t) || [])[1];
     const grp = [0, 1].map(k => o.names.filter((_, i) => o.plates[i] === k));
-    const has = (t, nm) => t.indexOf('(' + nm.replace(/[()\\]/g, '\\$&') + ')') >= 0;
-    o.hasNames = txts.length === 2 && grp[0].every(nm => has(txts[0], nm)) && grp[1].every(nm => has(txts[1], nm)) && grp[1].every(nm => !has(txts[0], nm));
-    o.cm = txts.map(t => (t.match(/ cm\n/g) || []).length).join();
-    o.curves = txts.map(t => (t.match(/ c\n| c /g) || []).length > 20).join();
+    const has = (s, nm) => s.indexOf('(' + nm.replace(/[()\\]/g, '\\$&') + ')') >= 0;
+    o.both = grp[1].length > 0 && o.names.every(nm => has(t, nm)) && has(t, lmPlateName(0)) && has(t, lmPlateName(1));
+    o.leftOut = grp[1].every(nm => !has(o.oneText, nm)) && grp[0].every(nm => has(o.oneText, nm));
+    o.cm = (t.match(/ cm\n/g) || []).length; o.curves = (t.match(/ c\n| c /g) || []).length > 40;
+    // the same compounds on both plates: one curve each from both, under both plates' names
+    const S = state.fitResults.filter(x => x.plateIdx === 0).length, per = lmCpdNo(1, 0) - 1, kept = state.names.slice();
+    for (let z = 0; z < per; z++) state.names[per + z] = lmCpdName(z + 1);
+    lmAfterChange(); _lmEnsureFit(true); await wait(500); got.length = 0;
+    lmCurvePDFs(); await wait(300); if (document.querySelector('.hk-back')) document.querySelector('.hk-back [data-x="1"]').click(); await wait(1500);
+    o.pooled = state.fitResults.some(x => x.plates.length === 2);
+    o.pooledFiles = got.length; const u = got[0] ? await got[0].b.text() : '';
+    o.pooledHead = has(u, lmPlateName(0) + ' + ' + lmPlateName(1));
+    state.names = kept; lmAfterChange(); _lmEnsureFit(true); await wait(300);
+    ChartKitExport.save = was;
     return o;
   });
-  check('L35 Curve PDFs: with two plates a list of plates to tick (all ticked), one PDF per ticked plate, named for the Assay ID and the plate', r.dlg && r.boxes === 2 && r.ticked === 2 && r.one.join().replace(/_\d{4}-\d\d-\d\d/g, '') === 'PDF1_Lumina_Curves_Plate_1.pdf' && r.files.join().replace(/_\d{4}-\d\d-\d\d/g, '') === 'PDF1_Lumina_Curves_Plate_1.pdf,PDF1_Lumina_Curves_Plate_2.pdf', JSON.stringify([r.dlg, r.boxes, r.ticked, r.one, r.files]));
-  check('L35 each PDF is a real PDF with a page per six curves, the figures drawn inside it as vectors, and holds its own plate\'s compounds only', r.head === '%PDF-1.4,%PDF-1.4' && r.pages === '1,1' && r.hasNames && r.cm.split(',').every((c, i) => +c >= (i ? 2 : 4)) && r.curves === 'true,true', JSON.stringify([r.head, r.pages, r.hasNames, r.cm, r.curves]));
+  check('L35 Curve PDFs: with two plates a list of plates to tick (all ticked); one click makes ONE file (a browser lets one click download one), only the ticked plate in it', r.dlg && r.boxes === 2 && r.ticked === 2 && r.one.length === 1 && /^PDF1_Lumina_Curves_Plate_1_\d{4}-\d\d-\d\d\.pdf$/.test(r.one[0]) && r.leftOut, JSON.stringify([r.dlg, r.boxes, r.ticked, r.one, r.leftOut]));
+  check('L35 both ticked: one real PDF with every plate\'s compounds, each plate on its own pages under its name, the figures vectors', r.files.length === 1 && /^PDF1_Lumina_Curves_\d{4}-\d\d-\d\d\.pdf$/.test(r.files[0]) && r.head === '%PDF-1.4' && r.pages === 2 && r.both && r.cm >= 6 && r.curves, JSON.stringify([r.files, r.head, r.pages, r.both, r.cm, r.curves]));
+  check('L35 a compound read on two plates is printed under both plates\' names, not under the first', r.pooled && r.pooledFiles === 1 && r.pooledHead, JSON.stringify([r.pooled, r.pooledFiles, r.pooledHead]));
 } catch (err) { check('L35 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
 

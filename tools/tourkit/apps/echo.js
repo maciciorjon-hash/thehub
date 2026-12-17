@@ -125,7 +125,7 @@
           { deep: true, sel: '#results-panel details', t: 'How it was normalised', place: 'bottom', miss: MISS,
             b: 'Every curve is also fitted with the plain plate mean as a check. **Same** means the method does not matter for it; **Differs** is worth a look before you quote the number.' },
           { deep: true, sel: withText('#results-panel', 'button', /Copy table/), t: 'Take the numbers out', place: 'bottom', miss: MISS,
-            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table, a PDF per group and the analysis file. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
+            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table, the curves PDF and the analysis file. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
 
       { id: 'curves', label: 'Curves', sel: tabSel('curves'), go: tabGo('curves'), needs: 'data',
         lead: 'Each compound’s fit, with its replicates. This is where you judge a curve and fix it: leave out a point, put a hook back, resolve a flag — the fit is redone the way the analysis did it.',

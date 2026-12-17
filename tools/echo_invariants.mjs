@@ -310,6 +310,14 @@ if (run('E2') && hasPdf) await guard('E2', async () => {
   const txt = batch.toString('latin1');
   check('E2', 'batch PDF has no raster', imgs(batch) === 0, imgs(batch));
   check('E2', 'batch PDF prints a flag reason as text, in words', /\(hook at 1 dose\)/.test(txt), 'hook at 1 dose not found as a text run');
+  // several groups are one click and ONE file (a browser lets one click download one), each group on its own pages
+  const many = await E(async () => {
+    const got = [], was = window.downloadBlob; window.downloadBlob = b => got.push(b);
+    await _pdfExportFiltered(_lastResultsData.map((r, i) => Object.assign({}, r, { Protein: i % 2 ? 'GRP-ONE' : 'GRP-TWO' }))); window.downloadBlob = was;
+    const t = got[0] ? Array.from(got[0].bytes, c => String.fromCharCode(c)).join('') : '';
+    return { files: got.length, both: t.includes('(GRP-ONE)') && t.includes('(GRP-TWO)'), name: got[0] && got[0].name };
+  });
+  check('E2', 'two groups are one curve PDF holding both', many.files === 1 && many.both && /_Curves\.pdf$/.test(many.name), many);
 });
 
 if (run('E38') && hasPdf) await guard('E38', async () => {

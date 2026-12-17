@@ -2544,7 +2544,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     <span class="rs-menu"><button class="btn" id="rs-exp-btn" onclick="bExportMenu(event)" aria-haspopup="true" aria-expanded="false">Export</button>
       <div class="rs-pop" id="rs-exp" role="menu">
         <button role="menuitem" onclick="rsCloseExport();generateOutputXLSX()"><b>Excel workbook</b><span>Results, Plates, Prism tables and the protocol</span></button>
-        <button role="menuitem" onclick="rsCloseExport();bCurvePDFs()"><b>Curve PDFs</b><span>One PDF per plate, six curves to a page, vector</span></button>
+        <button role="menuitem" onclick="rsCloseExport();bCurvePDFs()"><b>Curve PDFs</b><span>One PDF, six curves to a page, each plate on its own pages, vector</span></button>
         <button role="menuitem" onclick="rsCloseExport();bhist.exportFile()"><b>Analysis file (.json)</b><span>The whole analysis in one file; open it again from History</span></button>
       </div></span>
   </span>
@@ -6069,17 +6069,18 @@ function _bPrismTracer(){
   for (var q = 0; q < n; q++) sub.push(n > 1 ? 'Rep ' + (q + 1) : '');
   return { aoa: [top, sub].concat(t.pairs.slice().sort(function(a, b){ return b.conc - a.conc; }).map(function(p){ var r = [+p.conc.toPrecision(6)]; for (var i = 0; i < n; i++) r.push(p.reps[i] !== undefined ? +p.reps[i].toPrecision(6) : ''); return r; })), merges: merges };
 }
-// ── Curve PDFs — one PDF per group (the plate a compound sits on), A4, six curves to a page, every curve vector (Echo's "Generate curve PDFs", drawn by
+// ── Curve PDFs — one PDF, A4, six curves to a page, each plate on its own pages, every curve vector (Echo's "Generate curve PDFs", drawn by
 // ChartKit: the Graph tab's drawing, one compound each).
 function bCurvePDFs(){
   var fits = bFits().filter(function(f){ return f.fit || f.pts.length; });
   if (!fits.length) { beaconToast('There are no curves yet — add the readings and mark a dose series.', 'err'); return; }
-  var by = {}, ids = [];
-  fits.forEach(function(f){ var k = f.plates[0]; if (!by[k]) { by[k] = []; ids.push(k); } by[k].push(f); });
-  ids.sort(function(a, b){ return a - b; });
-  if (ids.length < 2) { bWriteCurvePDFs(ids.map(function(k){ return { plate: k, fs: by[k] }; })); return; }
-  HistoryKit.ask('Curve PDFs', 'One PDF per plate, six curves to a page. Pick the plates to make.', { ok: 'Make PDFs', primary: 'btn-primary', sec: 'btn-sec', choices: ids.map(function(k){ return { label: bPlateName(k), note: by[k].length + (by[k].length === 1 ? ' compound' : ' compounds') }; }) }, function(ok, v, picked){
-    if (ok && picked && picked.length) bWriteCurvePDFs(picked.map(function(i){ return { plate: ids[i], fs: by[ids[i]] }; }));
+  // A compound read on two plates is one curve from both: it goes under "Plate 1 + Plate 2", not under the first of them.
+  var by = {}, groups = [];
+  fits.forEach(function(f){ var k = f.plates.map(bPlateName).join(' + '); if (!by[k]) groups.push(by[k] = { name: k, at: f.plates[0], fs: [] }); by[k].fs.push(f); });
+  groups.sort(function(a, b){ return a.at - b.at; });
+  if (groups.length < 2) { bWriteCurvePDFs(groups); return; }
+  HistoryKit.ask('Curve PDFs', 'One PDF, six curves to a page, each plate on its own pages. Pick the plates.', { ok: 'Make PDF', primary: 'btn-primary', sec: 'btn-sec', choices: groups.map(function(g){ return { label: g.name, note: g.fs.length + (g.fs.length === 1 ? ' compound' : ' compounds') }; }) }, function(ok, v, picked){
+    if (ok && picked && picked.length) bWriteCurvePDFs(picked.map(function(i){ return groups[i]; }));
   });
 }
 var _bPdfBusy = false;
@@ -6087,7 +6088,7 @@ async function bWriteCurvePDFs(groups){
   if (_bPdfBusy) return;
   _bPdfBusy = true;
   try {
-    var C = ChartKitCore, X = ChartKitExport, doc = bGraphDoc(), spec = X.curveSpec(), pn = bPotencyName(), files = [], name = bAnalysisName();
+    var C = ChartKitCore, X = ChartKitExport, doc = bGraphDoc(), spec = X.curveSpec(), pn = bPotencyName(), sections = [], name = bAnalysisName();
     var stamp = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), mode = state.assayMode === 'displacement' ? 'Tracer displacement' : 'Protein\u2013protein NanoBRET';
     for (var g = 0; g < groups.length; g++) {
       var cards = [];
@@ -6101,11 +6102,11 @@ async function bWriteCurvePDFs(groups){
           scene: it ? C.build(Object.assign({}, doc, { items: [it], title: ['', '', ''] }), spec) : null });
         if (i % 6 === 5) await new Promise(function(res){ setTimeout(res, 0); });
       }
-      var pl = bPlateName(groups[g].plate), blob = X.curvePDF({ cards: cards, title: pl + ' \u00b7 ' + mode, right: (name ? name + '   \u00b7   ' : '') + cards.length + (cards.length === 1 ? ' compound' : ' compounds'), foot: 'dHUB Beacon \u00b7 ' + stamp });
-      files.push({ blob: blob, name: _bFile('Curves' + (state.plates.filter(bComplete).length > 1 ? '_' + String(pl) : ''), 'pdf') });
+      sections.push({ cards: cards, title: groups[g].name + ' \u00b7 ' + mode, right: (name ? name + '   \u00b7   ' : '') + cards.length + (cards.length === 1 ? ' compound' : ' compounds') });
     }
-    files.forEach(function(f, k){ setTimeout(function(){ X.save(f.blob, f.name); }, k * 350); });
-    beaconToast(files.length === 1 ? 'Curve PDF ready \u2014 ' + files[0].name : files.length + ' curve PDFs ready (one per plate).');
+    var file = _bFile('Curves' + (state.plates.filter(bComplete).length > 1 && groups.length === 1 ? '_' + groups[0].name : ''), 'pdf');
+    X.save(X.curvePDF({ sections: sections, foot: 'dHUB Beacon \u00b7 ' + stamp }), file);
+    beaconToast('Curve PDF ready \u2014 ' + file);
   } catch (e) { beaconToast('The curve PDFs could not be made: ' + (e && e.message || e), 'err'); }
   finally { _bPdfBusy = false; }
 }
@@ -7471,7 +7472,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
         do: ['**Dose–response** — one row per compound: potency, Hill, bottom → top, R², points × wells, plates. Click a row to draw its curve over the others in grey. A midpoint outside the doses tested is shown as a bound (> or <), not a number.',
           '**Plate quality** — one row per plate: baseline, vehicle, window, S/B and Z′.',
           '**Controls** — donor and acceptor counts for each control you marked, with a plate switch when there are several.',
-          '**Export** — an Excel workbook (results, every well of every plate, Prism tables with the concentration in nM down one column and every compound’s replicates beside it, protocol), the curve PDFs (one per plate), and the analysis file (.json): the whole analysis in one file, opened again from **History › Open file**.',
+          '**Export** — an Excel workbook (results, every well of every plate, Prism tables with the concentration in nM down one column and every compound’s replicates beside it, protocol), the curve PDF (each plate on its own pages), and the analysis file (.json): the whole analysis in one file, opened again from **History › Open file**.',
           '**Curve · Data** over the curve: **Data** lists every reading of the selected compound the way Prism lays it out. Click a reading (⇧ for a block, ⌘/Ctrl to add) and press **X** (or Delete), or right-click, to **leave it out of the fit**; the same again puts it back. The well stays on the plate and in the workbook, marked Excluded_from_fit.',
           '**Send to Labbook** (inside dHUB) attaches the potencies and their curves to an experiment — you choose which one.',
           'Press **↑ ↓** (or **j k**, **Home**, **End**) to move between compounds and **← →** to switch the plate shown under Controls.'],
@@ -8390,6 +8391,7 @@ var ChartKitExport = (function(){
 
   // A PDF of small figures, six to an A4 page (2 × 3), each under its own name and numbers: the way a group of dose-response curves is looked at
   // one by one. Every figure is a ChartKit scene (vector), so each keeps its own axes. o = { title, right, foot, cards: [{ name, tag, bad, stat, stat2, note, scene }], cols, rows }.
+  // Several plates go in ONE file (a browser lets one click download one): o.sections = [{ title, right, cards }], each starting its own page.
   // A card's scene is drawn at the width of its cell; its height is whatever the scene gives, so the caller builds scenes of the cell's shape (cellSize()).
   var A4 = { W: 595.28, H: 841.89, M: 34, GX: 18, GY: 14, HEAD: 30, FOOT: 24, TXT: 48 };
   function cellSize(cols, rows){
@@ -8411,19 +8413,24 @@ var ChartKitExport = (function(){
     return s + '…';
   }
   function curvePDF(o){
-    var cols = o.cols || 2, rows = o.rows || 3, per = cols * rows, cards = o.cards || [], pages = [], c = cellSize(cols, rows), n = Math.max(1, Math.ceil(cards.length / per));
+    var cols = o.cols || 2, rows = o.rows || 3, per = cols * rows, pages = [], c = cellSize(cols, rows), sheets = [];
     var cellH = c.h + A4.TXT;
+    (o.sections || [o]).forEach(function(sec){ var all = sec.cards || []; for (var at = 0; at === 0 || at < all.length; at += per) sheets.push({ title: sec.title, right: sec.right, cards: all.slice(at, at + per) }); });
+    var n = sheets.length;
     for (var pg = 0; pg < n; pg++) {
-      var prims = [], parts = [];
+      var prims = [], parts = [], sh = sheets[pg];
       var T = function(text, x, y, size, o2){ o2 = o2 || {}; prims.push({ t: 'text', text: text, x: x, y: y, size: size, bold: !!o2.bold, italic: !!o2.italic, anchor: o2.anchor || 'start', rot: 0, fill: o2.fill || '#1f2330', font: 'Arial' }); };
-      var right = o.right ? fitText(o.right, 8.5, false, 220) : '';
-      T(fitText(o.title || '', 12, true, A4.W - 2 * A4.M - (right ? 230 : 0)), A4.M, A4.M + 12, 12, { bold: true });
+      var right = sh.right ? fitText(sh.right, 8.5, false, 220) : '';
+      // a long heading (two plate names) is made smaller before it is cut
+      var room = A4.W - 2 * A4.M - (right ? ChartKitCore.measure(right, 8.5, false, false, 'Arial') + 14 : 0), hs = 12;
+      while (hs > 8 && ChartKitCore.measure(sh.title || '', hs, true, false, 'Arial') > room) hs -= 0.5;
+      T(fitText(sh.title || '', hs, true, room), A4.M, A4.M + 12, hs, { bold: true });
       if (right) T(right, A4.W - A4.M, A4.M + 12, 8.5, { anchor: 'end', fill: '#5a5f73' });
       prims.push({ t: 'line', x1: A4.M, y1: A4.M + 20, x2: A4.W - A4.M, y2: A4.M + 20, stroke: '#c8cbd6', sw: 0.6 });
       T(fitText(o.foot || '', 7.5, false, A4.W - 2 * A4.M - 70), A4.M, A4.H - A4.M + 4, 7.5, { fill: '#8c90a0' });
       T('Page ' + (pg + 1) + ' of ' + n, A4.W - A4.M, A4.H - A4.M + 4, 7.5, { anchor: 'end', fill: '#8c90a0' });
       for (var i = 0; i < per; i++) {
-        var cd = cards[pg * per + i]; if (!cd) break;
+        var cd = sh.cards[i]; if (!cd) break;
         var x = A4.M + (i % cols) * (c.w + A4.GX), y = A4.M + A4.HEAD + Math.floor(i / cols) * (cellH + A4.GY);
         T(fitText(cd.name || '—', 9.5, true, c.w - (cd.tag ? 52 : 0)), x, y + 9, 9.5, { bold: true });
         if (cd.tag) T(cd.tag, x + c.w, y + 9, 7.5, { anchor: 'end', fill: cd.bad ? '#c47818' : '#2d9462' });

@@ -6333,6 +6333,7 @@ var ChartKitExport = (function(){
 
   // A PDF of small figures, six to an A4 page (2 × 3), each under its own name and numbers: the way a group of dose-response curves is looked at
   // one by one. Every figure is a ChartKit scene (vector), so each keeps its own axes. o = { title, right, foot, cards: [{ name, tag, bad, stat, stat2, note, scene }], cols, rows }.
+  // Several plates go in ONE file (a browser lets one click download one): o.sections = [{ title, right, cards }], each starting its own page.
   // A card's scene is drawn at the width of its cell; its height is whatever the scene gives, so the caller builds scenes of the cell's shape (cellSize()).
   var A4 = { W: 595.28, H: 841.89, M: 34, GX: 18, GY: 14, HEAD: 30, FOOT: 24, TXT: 48 };
   function cellSize(cols, rows){
@@ -6354,19 +6355,24 @@ var ChartKitExport = (function(){
     return s + '…';
   }
   function curvePDF(o){
-    var cols = o.cols || 2, rows = o.rows || 3, per = cols * rows, cards = o.cards || [], pages = [], c = cellSize(cols, rows), n = Math.max(1, Math.ceil(cards.length / per));
+    var cols = o.cols || 2, rows = o.rows || 3, per = cols * rows, pages = [], c = cellSize(cols, rows), sheets = [];
     var cellH = c.h + A4.TXT;
+    (o.sections || [o]).forEach(function(sec){ var all = sec.cards || []; for (var at = 0; at === 0 || at < all.length; at += per) sheets.push({ title: sec.title, right: sec.right, cards: all.slice(at, at + per) }); });
+    var n = sheets.length;
     for (var pg = 0; pg < n; pg++) {
-      var prims = [], parts = [];
+      var prims = [], parts = [], sh = sheets[pg];
       var T = function(text, x, y, size, o2){ o2 = o2 || {}; prims.push({ t: 'text', text: text, x: x, y: y, size: size, bold: !!o2.bold, italic: !!o2.italic, anchor: o2.anchor || 'start', rot: 0, fill: o2.fill || '#1f2330', font: 'Arial' }); };
-      var right = o.right ? fitText(o.right, 8.5, false, 220) : '';
-      T(fitText(o.title || '', 12, true, A4.W - 2 * A4.M - (right ? 230 : 0)), A4.M, A4.M + 12, 12, { bold: true });
+      var right = sh.right ? fitText(sh.right, 8.5, false, 220) : '';
+      // a long heading (two plate names) is made smaller before it is cut
+      var room = A4.W - 2 * A4.M - (right ? ChartKitCore.measure(right, 8.5, false, false, 'Arial') + 14 : 0), hs = 12;
+      while (hs > 8 && ChartKitCore.measure(sh.title || '', hs, true, false, 'Arial') > room) hs -= 0.5;
+      T(fitText(sh.title || '', hs, true, room), A4.M, A4.M + 12, hs, { bold: true });
       if (right) T(right, A4.W - A4.M, A4.M + 12, 8.5, { anchor: 'end', fill: '#5a5f73' });
       prims.push({ t: 'line', x1: A4.M, y1: A4.M + 20, x2: A4.W - A4.M, y2: A4.M + 20, stroke: '#c8cbd6', sw: 0.6 });
       T(fitText(o.foot || '', 7.5, false, A4.W - 2 * A4.M - 70), A4.M, A4.H - A4.M + 4, 7.5, { fill: '#8c90a0' });
       T('Page ' + (pg + 1) + ' of ' + n, A4.W - A4.M, A4.H - A4.M + 4, 7.5, { anchor: 'end', fill: '#8c90a0' });
       for (var i = 0; i < per; i++) {
-        var cd = cards[pg * per + i]; if (!cd) break;
+        var cd = sh.cards[i]; if (!cd) break;
         var x = A4.M + (i % cols) * (c.w + A4.GX), y = A4.M + A4.HEAD + Math.floor(i / cols) * (cellH + A4.GY);
         T(fitText(cd.name || '—', 9.5, true, c.w - (cd.tag ? 52 : 0)), x, y + 9, 9.5, { bold: true });
         if (cd.tag) T(cd.tag, x + c.w, y + 9, 7.5, { anchor: 'end', fill: cd.bad ? '#c47818' : '#2d9462' });

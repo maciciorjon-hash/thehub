@@ -10804,7 +10804,7 @@ async function generateAndDownloadCurvePDFs() {
     modal.innerHTML = `
       <div style="background:var(--surface);border:1px solid var(--border2);border-radius:9px;padding:20px 22px;max-width:480px;width:100%;box-shadow:var(--shadow-xl,0 16px 48px rgba(0,0,0,.3));font-family:var(--sans);">
         <div style="font-weight:700;font-size:14px;margin-bottom:4px;color:var(--text);">Generate curve PDFs</div>
-        <div style="font-size:12px;color:var(--text2);margin-bottom:14px;">Pick which ${_isMulti?'assay/group':'group'} PDFs to export. One PDF per checked entry.</div>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:14px;">Pick which ${_isMulti?'assay/group':'group'} to export. One PDF, each on its own pages.</div>
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
           <button onclick="document.querySelectorAll('#pdf-picker-modal input[type=checkbox]').forEach(c=>c.checked=true)" style="padding:4px 10px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);font-size:11px;cursor:pointer;">All</button>
           <button onclick="document.querySelectorAll('#pdf-picker-modal input[type=checkbox]').forEach(c=>c.checked=false)" style="padding:4px 10px;border-radius:4px;border:1px solid var(--border2);background:var(--surface2);color:var(--text2);font-size:11px;cursor:pointer;">None</button>
@@ -10867,8 +10867,8 @@ async function _pdfExportFiltered(results) {
   }
 }
 
-// One PDF per group (per assay × group in a multi-assay run): A4, six curves a page, every
-// one vector. Each curve keeps its own axes; a label, a stats line and a flag reason each
+// One PDF (a browser lets one click download one file): each group (assay × group in a multi-assay run)
+// on its own pages, A4, six curves a page, every one vector. Each curve keeps its own axes; a label, a stats line and a flag reason each
 // have a measured box, so nothing on the page can overlap anything else.
 async function generateCurvePDFs(results) {
   if (!results || !results.length) return;
@@ -10889,6 +10889,9 @@ async function generateCurvePDFs(results) {
   const cfg = Object.assign({}, window._cvCfg || {}, {bgStyle:'white', _exportFontMul:0.95, _exportLegendMul:0.95, _exportLineMul:0.9, _exportPointMul:0.85, title:''});
   const stamp = new Date().toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'});
   const fitLine = (doc, str, maxW) => { let t = _pdfText(str); if (doc.getTextWidth(t) <= maxW) return t; while (t.length > 1 && doc.getTextWidth(t + '...') > maxW) t = t.slice(0, -1); return t + '...'; };
+  const doc = new jsPDFCls({orientation:'portrait', unit:'pt', format:'a4'});
+  const allPages = groupKeys.reduce((n, gk) => n + Math.ceil(results.filter(r => _grpKey(r) === gk).length / PER), 0);
+  let sheet = 0, oneName = '';
   for (const _gk of groupKeys) {
     const _at = _isMulti ? _gk.split('||')[0] : '';
     const protein = _isMulti ? _gk.split('||')[1] : _gk;
@@ -10896,13 +10899,12 @@ async function generateCurvePDFs(results) {
     const at = _at || window._lastAssayType || 'hibit';
     const lab = ECHO_ASSAY_LABELS[at] || ECHO_ASSAY_LABELS.hibit;
     const potL = lab.potency.replace(/ \(nM\)$/, ''), effL = lab.effect.replace(/ \(%\)$/, ''), effPct = /%/.test(lab.effect);
-    const doc = new jsPDFCls({orientation:'portrait', unit:'pt', format:'a4'});
     const pages = Math.ceil(pResults.length / PER);
     const _pdfAud = (window._normAudits || []).find(a => !_isMulti || a.assayType === at) || null;
     const _pdfAudLines = _pdfAud ? doc.setFontSize(6.5) && doc.splitTextToSize(_pdfText(_normAuditSentence(_pdfAud)), PW - 2 * M).slice(0, 4) : [];
     if (_pdfAud && doc.splitTextToSize(_pdfText(_normAuditSentence(_pdfAud)), PW - 2 * M).length > 4) _pdfAudLines[3] = _pdfAudLines[3].replace(/.{0,3}$/, '...');
     for (let pg = 0; pg < pages; pg++) {
-      if (pg) doc.addPage();
+      if (sheet++) doc.addPage();
       // Page header and footer
       doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(31, 35, 48);
       doc.text(fitLine(doc, protein + (_at ? '  ·  ' + _at : ''), PW - 2 * M - 150), M, M + 12);
@@ -10914,7 +10916,7 @@ async function generateCurvePDFs(results) {
       if (_pdfAud) { doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(110, 115, 135); _pdfAudLines.forEach((ln, li) => doc.text(ln, M, PH - M - 2 - 8 * (_pdfAudLines.length - 1 - li))); }
       doc.setFontSize(7.5); doc.setTextColor(140, 144, 160);
       doc.text('dHUB Echo Dose Response · ' + stamp, M, PH - M + 4);
-      doc.text('Page ' + (pg + 1) + ' of ' + pages, PW - M, PH - M + 4, {align:'right'});
+      doc.text('Page ' + sheet + ' of ' + allPages, PW - M, PH - M + 4, {align:'right'});
       for (let i = 0; i < PER; i++) {
         const r = pResults[pg * PER + i];
         if (!r) break;
@@ -10940,15 +10942,15 @@ async function generateCurvePDFs(results) {
         setProgress(Math.round(done / total * 100));
       }
     }
-    const _safeName = ((_at ? _at + '_' : '') + protein).replace(/[/\\?%*:|"<> ]+/g, '_');
-    const pdfName = 'Results_' + String(assayId).replace(/[/\\?%*:|"<> ]+/g, '_') + '_Curves_' + _safeName + '.pdf';
-    doc.setProperties({title: pdfName.replace(/\.pdf$/, ''), creator: 'dHUB Echo Dose Response'});
-    try {
-      const pdfBytes = new Uint8Array(doc.output('arraybuffer'));
-      downloadBlobs.push({ name: pdfName, bytes: pdfBytes, type: 'application/pdf', kind: 'pdf' });
-    } catch(e) { log('PDF failed for ' + _safeName + ': ' + (e.message || e), 'warn'); }
+    oneName = ((_at ? _at + '_' : '') + protein).replace(/[/\\?%*:|"<> ]+/g, '_');
   }
-  log('Curve PDFs ready — ' + groupKeys.length + ' file(s).', 'ok');
+  const pdfName = 'Results_' + String(assayId).replace(/[/\\?%*:|"<> ]+/g, '_') + '_Curves' + (groupKeys.length === 1 && oneName ? '_' + oneName : '') + '.pdf';
+  doc.setProperties({title: pdfName.replace(/\.pdf$/, ''), creator: 'dHUB Echo Dose Response'});
+  try {
+    const pdfBytes = new Uint8Array(doc.output('arraybuffer'));
+    downloadBlobs.push({ name: pdfName, bytes: pdfBytes, type: 'application/pdf', kind: 'pdf' });
+    log('Curve PDF ready — ' + pdfName + ' (' + allPages + ' page' + (allPages === 1 ? '' : 's') + ').', 'ok');
+  } catch(e) { log('PDF failed: ' + (e.message || e), 'warn'); }
 }
 
 // ===== INIT =====
@@ -18478,7 +18480,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
           { deep: true, sel: '#results-panel details', t: 'How it was normalised', place: 'bottom', miss: MISS,
             b: 'Every curve is also fitted with the plain plate mean as a check. **Same** means the method does not matter for it; **Differs** is worth a look before you quote the number.' },
           { deep: true, sel: withText('#results-panel', 'button', /Copy table/), t: 'Take the numbers out', place: 'bottom', miss: MISS,
-            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table, a PDF per group and the analysis file. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
+            b: 'Copy the table, or open **Export** at the end of the tab row for the workbook, the Screen table, the curves PDF and the analysis file. Inside dHUB, **Send to** puts the potencies on a **Labbook** experiment, the whole screen into **Hit Finder**, or a target into **Ribbon**.' }] },
 
       { id: 'curves', label: 'Curves', sel: tabSel('curves'), go: tabGo('curves'), needs: 'data',
         lead: 'Each compound’s fit, with its replicates. This is where you judge a curve and fix it: leave out a point, put a hook back, resolve a flag — the fit is redone the way the analysis did it.',
@@ -19509,6 +19511,7 @@ var ChartKitExport = (function(){
 
   // A PDF of small figures, six to an A4 page (2 × 3), each under its own name and numbers: the way a group of dose-response curves is looked at
   // one by one. Every figure is a ChartKit scene (vector), so each keeps its own axes. o = { title, right, foot, cards: [{ name, tag, bad, stat, stat2, note, scene }], cols, rows }.
+  // Several plates go in ONE file (a browser lets one click download one): o.sections = [{ title, right, cards }], each starting its own page.
   // A card's scene is drawn at the width of its cell; its height is whatever the scene gives, so the caller builds scenes of the cell's shape (cellSize()).
   var A4 = { W: 595.28, H: 841.89, M: 34, GX: 18, GY: 14, HEAD: 30, FOOT: 24, TXT: 48 };
   function cellSize(cols, rows){
@@ -19530,19 +19533,24 @@ var ChartKitExport = (function(){
     return s + '…';
   }
   function curvePDF(o){
-    var cols = o.cols || 2, rows = o.rows || 3, per = cols * rows, cards = o.cards || [], pages = [], c = cellSize(cols, rows), n = Math.max(1, Math.ceil(cards.length / per));
+    var cols = o.cols || 2, rows = o.rows || 3, per = cols * rows, pages = [], c = cellSize(cols, rows), sheets = [];
     var cellH = c.h + A4.TXT;
+    (o.sections || [o]).forEach(function(sec){ var all = sec.cards || []; for (var at = 0; at === 0 || at < all.length; at += per) sheets.push({ title: sec.title, right: sec.right, cards: all.slice(at, at + per) }); });
+    var n = sheets.length;
     for (var pg = 0; pg < n; pg++) {
-      var prims = [], parts = [];
+      var prims = [], parts = [], sh = sheets[pg];
       var T = function(text, x, y, size, o2){ o2 = o2 || {}; prims.push({ t: 'text', text: text, x: x, y: y, size: size, bold: !!o2.bold, italic: !!o2.italic, anchor: o2.anchor || 'start', rot: 0, fill: o2.fill || '#1f2330', font: 'Arial' }); };
-      var right = o.right ? fitText(o.right, 8.5, false, 220) : '';
-      T(fitText(o.title || '', 12, true, A4.W - 2 * A4.M - (right ? 230 : 0)), A4.M, A4.M + 12, 12, { bold: true });
+      var right = sh.right ? fitText(sh.right, 8.5, false, 220) : '';
+      // a long heading (two plate names) is made smaller before it is cut
+      var room = A4.W - 2 * A4.M - (right ? ChartKitCore.measure(right, 8.5, false, false, 'Arial') + 14 : 0), hs = 12;
+      while (hs > 8 && ChartKitCore.measure(sh.title || '', hs, true, false, 'Arial') > room) hs -= 0.5;
+      T(fitText(sh.title || '', hs, true, room), A4.M, A4.M + 12, hs, { bold: true });
       if (right) T(right, A4.W - A4.M, A4.M + 12, 8.5, { anchor: 'end', fill: '#5a5f73' });
       prims.push({ t: 'line', x1: A4.M, y1: A4.M + 20, x2: A4.W - A4.M, y2: A4.M + 20, stroke: '#c8cbd6', sw: 0.6 });
       T(fitText(o.foot || '', 7.5, false, A4.W - 2 * A4.M - 70), A4.M, A4.H - A4.M + 4, 7.5, { fill: '#8c90a0' });
       T('Page ' + (pg + 1) + ' of ' + n, A4.W - A4.M, A4.H - A4.M + 4, 7.5, { anchor: 'end', fill: '#8c90a0' });
       for (var i = 0; i < per; i++) {
-        var cd = cards[pg * per + i]; if (!cd) break;
+        var cd = sh.cards[i]; if (!cd) break;
         var x = A4.M + (i % cols) * (c.w + A4.GX), y = A4.M + A4.HEAD + Math.floor(i / cols) * (cellH + A4.GY);
         T(fitText(cd.name || '—', 9.5, true, c.w - (cd.tag ? 52 : 0)), x, y + 9, 9.5, { bold: true });
         if (cd.tag) T(cd.tag, x + c.w, y + 9, 7.5, { anchor: 'end', fill: cd.bad ? '#c47818' : '#2d9462' });
