@@ -7856,7 +7856,7 @@ function wbFieldHtml(f,v,ref){
   if(!rows.length) rows=[lanes?'':{}];
   var cols=lanes?[['v','Sample']]:WB_AB_COLS;
   var head='<tr>'+(lanes?'<th class="wbt-n">Lane</th>':'')+cols.map(function(c){ return '<th>'+c[1]+'</th>'; }).join('')+'<th class="wbt-x"></th></tr>';
-  var body=rows.map(function(r,i){ return '<tr>'+(lanes?'<td class="wbt-n">'+(i+1)+'</td>':'')
+  var body=rows.map(function(r,i){ return '<tr oncontextmenu="ctxWbRow(event,this,'+i+')">'+(lanes?'<td class="wbt-n">'+(i+1)+'</td>':'')
     +cols.map(function(c,j){ var val=lanes?r:(r&&r[c[0]]);
       return '<td><input class="wbc" data-c="'+c[0]+'" data-r="'+i+'" data-j="'+j+'" aria-label="'+(lanes?('Lane '+(i+1)):(c[1]+', row '+(i+1)))+'" value="'+esc(val==null?'':val)+'" oninput="wbCell(this)" onpaste="wbPaste(event,this)" onkeydown="wbKey(event,this)"></td>'; }).join('')
     +'<td class="wbt-x"><button type="button" aria-label="Remove row" onclick="wbDelRow(this,'+i+')">&times;</button></td></tr>'; }).join('');
@@ -7880,6 +7880,19 @@ function wbAddRow(btn){ var h=_wbHost(btn), L=_wbRead(h); L.push(h.querySelector
   var a=h&&h.querySelectorAll('tr:last-child input.wbc')[0]; if(a) a.focus(); }
 function wbDelRow(btn,i){ var h=_wbHost(btn), L=_wbRead(h); var e=_curExp(); if(e&&h.getAttribute('data-wbref').charAt(0)==='b') undoMark('Remove row',['experiments.'+e.id]);
   L.splice(i,1); _wbSet(h,L,true); }
+// A row put in above row i; the rows from there down move one place. Focus lands in it, ready to type.
+function wbInsRow(h,i){ var lanes=!!h.querySelector('.wbt-lanes'), L=_wbRead(h); var e=_curExp(); if(e&&h.getAttribute('data-wbref').charAt(0)==='b') undoMark(lanes?'Insert lane':'Insert antibody',['experiments.'+e.id]);
+  L.splice(i,0,lanes?'':{}); h=_wbSet(h,L,true);
+  var a=h&&h.querySelector('input[data-r="'+i+'"][data-j="0"]'); if(a) a.focus(); }
+// Right click (long press on a phone) on a row of the sheet.
+function ctxWbRow(ev,tr,i){ var h=_wbHost(tr); if(!h) return;
+  var lanes=!!h.querySelector('.wbt-lanes'), one=lanes?'lane':'antibody';
+  ctxAt(ev,[
+    {label:'Insert '+one+' above',fn:function(){ wbInsRow(h,i); }},
+    {label:'Insert '+one+' below',fn:function(){ wbInsRow(h,i+1); }},
+    {sep:true},
+    {label:'Delete '+one,danger:true,fn:function(){ wbDelRow(h.querySelector('table'),i); }}
+  ]); }
 function wbKey(ev,inp){ if(ev.key!=='Enter') return; ev.preventDefault();
   var h=_wbHost(inp), r=+inp.getAttribute('data-r'), j=inp.getAttribute('data-j'), n=h.querySelector('input[data-r="'+(r+1)+'"][data-j="'+j+'"]');
   if(n){ n.focus(); return; }

@@ -118,6 +118,7 @@
 //                           you start" says the same totals, a ticked step keeps its list, and a protocol outside the pulldown asks for its samples and keeps them with the run.
 //                           (the desalting step showed 10 mL / 200 mL / 1 L / 200 mL / 100 mL / 100 mL for a protocol of another scale)
 //   L52 the setup drives the compound step  A run's general parameters are one thing with the steps: Compound treatment (h) in Edit setup is the compound step's wait (also when the run's own
+//   L53 a row goes in between  Right click on a row of the western set-up's lanes (or antibodies) offers Insert above / below and Delete; the rows after move one place and the new cell takes the typing.
 //                           questions carry it and its type does not, and when the wait was flagged as typed but is still what the setup said), the steps after it move to the day the hours put them
 //                           (6 h: same day; 22 h: next), Treatment volume (µL) is the volume in the well after the compound (fold = V/(U-V)), and the other way round: the wait or fold typed on the step
 //                           is written to the setup. A run whose setup and step already disagree is put right on loading; a ticked step and a finished run are records.
@@ -1941,8 +1942,42 @@ try {
     r.bad.forEach(m => bad('L52', m));
     errs.forEach(m => bad('L52', 'page error: ' + m)); await ctx.close();
   }
+  // ── L53 ──
+  if (run('L53')) {
+    counts.L53 = 1;
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    await page.evaluate(`window.__SW=${SEED}`);
+    const set = await page.evaluate(async () => {
+      openExp(__SW.wb); await new Promise(r => setTimeout(r, 400));
+      const e = LB.data.experiments[__SW.wb];
+      let b = e.blocks.find(x => x.calc && x.calc.kind === 'wbsetup');
+      if (!b) { b = { id: uid(), title: 'Western blot set-up', html: '<p></p>', dayOffset: 0, date: e.date, calc: { kind: 'wbsetup', inputs: JSON.parse(JSON.stringify(CALC_KINDS.wbsetup.defaults)) } }; e.blocks.unshift(b); }
+      b.calc.inputs.lanes = ['MW', 'DMSO']; b.calc.inputs.prim = [{ ab: 'BRD4' }]; b.calc.collapsed = false;
+      renderEditor(); await new Promise(r => setTimeout(r, 300));
+      return b.id;
+    });
+    const lanes = () => page.evaluate(id => _blkById(id).calc.inputs.lanes.join('|'), set);
+    const ab = () => page.evaluate(id => _blkById(id).calc.inputs.prim.map(x => x.ab || '').join('|'), set);
+    const pick = async (sel, label) => {
+      const t = page.locator(`#blk-${set} ${sel}`).first();
+      if (!await t.count()) { bad('L53', 'no ' + sel + ' on the set-up (the test is void)'); return false; }
+      await t.scrollIntoViewIfNeeded(); await t.click({ button: 'right' }); await page.waitForTimeout(350);
+      const it = page.locator('#ctxmenu.open .pop-item', { hasText: label });
+      if (!await it.count()) { bad('L53', 'right click on ' + sel + ' does not offer "' + label + '"'); return false; }
+      await it.click(); await page.waitForTimeout(150); return true;
+    };
+    if (await pick('.wbt-lanes input[data-r="1"]', 'Insert lane above')) {
+      if (await lanes() !== 'MW||DMSO') bad('L53', 'a lane put in above lane 2: ' + await lanes());
+      await page.keyboard.type('cpd');
+      if (await lanes() !== 'MW|cpd|DMSO') bad('L53', 'the new lane does not take the typing: ' + await lanes());
+    }
+    if (await pick('.wbt-lanes input[data-r="0"]', 'Insert lane below') && await lanes() !== 'MW||cpd|DMSO') bad('L53', 'a lane put in below lane 1: ' + await lanes());
+    if (await pick('.wbt-lanes tr:nth-child(3) .wbt-n', 'Delete lane') && await lanes() !== 'MW|cpd|DMSO') bad('L53', 'deleting lane 2: ' + await lanes());
+    if (await pick('[data-wbk="prim"] input[data-r="0"]', 'Insert antibody above') && await ab() !== '|BRD4') bad('L53', 'an antibody put in above the first: ' + await ab());
+    errs.forEach(m => bad('L53', 'page error: ' + m)); await ctx.close();
+  }
 } finally { await browser.close(); if (srv) srv.kill(); }
-for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49', 'L50', 'L51', 'L52']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
+for (const id of ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'L10', 'L11', 'L12', 'L13', 'L14', 'L15', 'L16', 'L17', 'L18', 'L19', 'L20', 'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L28', 'L29', 'L30', 'L31', 'L32', 'L33', 'L34', 'L35', 'L36', 'L37', 'L38', 'L39', 'L42', 'L43', 'L44', 'L45', 'L46', 'L47', 'L48', 'L49', 'L50', 'L51', 'L52', 'L53']) { if (ONLY && !ONLY.includes(id)) continue; const fs_ = findings.filter(f => f.id === id); process.stdout.write(`  ${fs_.length ? '✗' : '✓'} ${id}${fs_.length ? '  — ' + fs_.length + ' finding(s)' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nLabbook audit invariants hold.\n');
 process.exit(findings.length ? 1 : 0);
