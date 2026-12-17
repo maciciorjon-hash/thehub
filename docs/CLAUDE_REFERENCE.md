@@ -10100,3 +10100,9 @@ bench timer (countdown, then "label · done"; pressing opens the experiment, onc
 ## Dotty: no smile, new glad eyes (2026-12-17)
 
 Jon disliked the smiling face. Glad moods (happy, cheer, wink, love) draw no mouth. The happy eye is a closed arch three cells wide, placed outward on each side so the two never touch: the old four-wide caps met in the middle (`sp_` = 1 at rest) and read as one wavy brow. Surprise, yawn, worry, zap, ouch and dizzy keep their mouths.
+
+## Dotty can be thrown; wings gone (2026-12-17)
+
+Jon disliked the wing animation and asked to throw Dotty. Wings are removed (`UP` is rocket and balloon). Letting go of a drag is `toss()`: a body with weight (`WEIGHT` 1800 px/s², the hand's speed over the last 100 ms, floor/side/top bounces, rolls to rest) inside the window, then `flyTo` back to its place. It is a `leap` with `toss: true`, so every "it is in the air" guard already covers it. Five throws (`THROWN` 450 px/s) within 60 s, or seven let-goes within 20 s: `temper()` — red, wedge eyes, a vein mark, uncatchable, home, in for 30 s; `setEmo` refuses to talk a temper over. Reduced motion: put back as before.
+
+Bug found on the way, older than this: `loop()` cleared `raf` while the frame ran, so a `wake()` from inside a landing started a second loop and everything ran faster after each one. `raf` now keeps its handle through the frame. D31–D33.

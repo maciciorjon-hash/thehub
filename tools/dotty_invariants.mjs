@@ -9,13 +9,17 @@
 // D6  the rail open: it flies to the gap above Sync (covers neither Sync nor Narrow); folding the rail frightens it and it flies home
 // D7  it watches the pointer: leans toward it (also over an open app), looks, and comes back upright when the pointer is forgotten
 // D8  a hop, a poke and a double poke (droplets that find the body again, the mass is back)
-// D9  dragging: it is carried freely, the body under the pointer wherever it goes (no tether); let go and it flies back to the very place it was, a different way each time; the loop stops
-// D10 every way of flying (jetpack, wings, balloon, parachute, umbrella) arrives on the spot, upright, with no NaN and nothing outside the window
-// D11 shaken too much it gets dizzy, then frightened (pale, worried) and flies home behind the logo, and stays in for a while; pulled about again and again too
+// D9  dragging: it is carried freely, the body under the pointer wherever it goes (no tether); let go and it falls, then goes back to the very place it was, a different way each time; the loop stops
+// D10 every way of flying (jetpack, balloon, parachute, umbrella) arrives on the spot, upright, with no NaN and nothing outside the window
+// D11 shaken too much it gets dizzy, then frightened (pale, worried) and flies home behind the logo, and stays in for a while; pulled about again and again it gets angry instead
 // D12 the toasts: the shell's own and an open app's read from outside (good / bad), a tick cheers, a key in a field makes it look at the field
 // D13 faces: hovering makes it fond, any input wakes it
 // D14 turning it off removes the canvas, the hit area, the class, the listeners and the timers; turning it on again starts clean
 // D15 never a NaN, never outside the window, over a long random run of outings, hops, splashes, drags, flights and resizes
+// D31 thrown, it has weight: it keeps the hand's speed, falls, bounces off the floor and the sides, stays in the window, comes to rest and
+//     goes back to its place; let go from a still hand it only drops; caught on the way it is in the hand again, and goes back to the same place
+// D32 thrown once too often it is angry (red, its own face, nothing talks it over), goes home, cannot be caught and stays in
+// D33 one frame loop, however many times it lands
 // D16 reduced motion: it stands beside the logo, the face still changes, but nothing hops, splashes, walks or flies
 // D18 moved about calmly (wide circles) it stays in the hand
 // D19 carried over the logo it is painted in front of it; flung about it stays in one piece; a hop stays inside the window
@@ -276,7 +280,7 @@ let hd = await S();
 check('D9 the body is carried freely: it is under the pointer, wherever that is, with no tether to its place', hd.held && Math.hypot(hd.x - 420, hd.y - 480) < 40 && Math.hypot(hd.x - s.x, hd.y - s.y) > 200 && hd.off < 5, hd);
 check('D9 it looks startled while it is pulled', ['wow', 'ouch', 'dizzy'].includes(hd.mood), hd.mood);
 await page.mouse.up(); await page.waitForTimeout(250);
-check('D9 let go, it flies back (it is in the air)', (await S()).leaping, await S());
+check('D9 let go, it is in the air', (await S()).leaping, await S());
 await settle(); await page.waitForTimeout(900); s = await S();
 check('D9 it is back on the very place it was, feet on the line', !s.held && Math.abs(s.anchor.x - place0.x) < 2 && Math.abs(s.anchor.y - place0.y) < 2 && Math.abs(s.y + s.b - s.home.y) < 3, [s.anchor, place0]);
 check('D9 and the loop stops again', await stopped(9000));
@@ -284,16 +288,16 @@ const styles = new Set();
 for (let k = 0; k < 8; k++) {
   await calm(); s = await S();
   await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 120, s.y + 160, { steps: 5 }); await page.waitForTimeout(200); await page.mouse.up();
-  await page.waitForTimeout(150); const st = await S(); if (st.style) styles.add(st.style);
+  for (let w = 0; w < 80; w++) { const st = await S(); if (st.leaping && !st.thrown) { styles.add(st.style); break; } await page.waitForTimeout(100); }
   await settle(); await page.waitForTimeout(1500);
 }
-check('D9 it goes back up with a jetpack, wings or a balloon, and not always the same one', styles.size >= 2 && [...styles].every(k => ['rocket', 'wings', 'balloon'].includes(k)), [...styles]);
+check('D9 it goes back up with a jetpack or a balloon, and not always the same one', styles.size >= 2 && [...styles].every(k => ['rocket', 'balloon'].includes(k)), [...styles]);
 
 // D10 every way of flying
 const ways = await page.evaluate(async () => {
   const out = [], P = Dotty.state().zones.find(z => z.kind === 'banner');
   Dotty._t.out('banner'); for (let i = 0; i < 600 && Dotty.state().walking; i++) Dotty._t.step(1 / 60, 1);
-  for (const st of ['rocket', 'wings', 'balloon', 'chute', 'umbrella', 'hop']) {
+  for (const st of ['rocket', 'balloon', 'chute', 'umbrella', 'hop']) {
     Dotty._t.flyTo('banner', P.x1 - 20, st, 0.5); let bad = null, maxY = 1e9;
     for (let i = 0; i < 400 && Dotty.state().leaping; i++) { Dotty._t.step(1 / 60, 1); const q = Dotty.state(); if (![q.x, q.y, q.a, q.b, q.theta].every(Number.isFinite)) bad = 'NaN'; else if (q.x < -2 || q.x > innerWidth + 2 || q.y > innerHeight + 2) bad = 'outside ' + q.x + ',' + q.y; maxY = Math.min(maxY, q.y); }
     for (let i = 0; i < 90; i++) Dotty._t.step(1 / 60, 1);
@@ -322,12 +326,14 @@ check('D11 and it stays in for a while (no outing of its own just after a fright
 await page.evaluate(() => { Dotty._t.auto(false); });
 await page.evaluate(() => Dotty._t.out('banner'));   // the first outing after: you can call it out
 await settle(); await page.waitForTimeout(1200); await calm();
-for (let k = 0; k < 7; k++) {   // pulled about again and again
+let cross = false;
+for (let k = 0; k < 7 && !cross; k++) {   // pulled about again and again
   s = await S(); if (s.atHome) break;
   await page.mouse.move(s.x, s.y); await page.mouse.down(); await page.mouse.move(s.x + 90, s.y + 90, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(200);
+  cross = (await S()).mood === 'angry';
   await settle(); await page.waitForTimeout(700);
 }
-check('D11 pulled about again and again, it is frightened too and goes home', (await S()).atHome || (await S()).mood === 'worried', await S());
+check('D11 pulled about again and again, it gets angry and goes home', cross && (await S()).atHome, [cross, await S()]);
 await settle(); await page.waitForTimeout(1500);
 
 // D13 faces (bring it out first)
@@ -383,7 +389,7 @@ if (!(await gp.evaluate(() => { Dotty._t.place(); return Dotty.state().zones.som
 const trips = await gp.evaluate(() => {
   window.__freeze = true;
   const out = { up: [], down: [] }, T = Dotty._t;
-  const colours = { rocket: ['255,222,80', '255,142,38'], wings: ['255,255,255', '188,208,234'], balloon: ['232,86,70'], chute: ['255,240,214'], umbrella: ['142,111,207', '255,111,168'] };
+  const colours = { rocket: ['255,222,80', '255,142,38'], balloon: ['232,86,70'], chute: ['255,240,214'], umbrella: ['142,111,207', '255,111,168'] };
   const count = k => { const c = document.querySelector('.dotty-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] === 255 && colours[k].includes(d[i] + ',' + d[i + 1] + ',' + d[i + 2])) n++; return n; };
   for (const dir of ['up', 'down']) for (let i = 0; i < 6; i++) {
     for (let k = 0; k < 300; k++) T.step(1 / 60, 1);
@@ -397,8 +403,8 @@ const trips = await gp.evaluate(() => {
   }
   return out;
 });
-const lifts = ['rocket', 'wings', 'balloon'], slows = ['chute', 'umbrella'];
-check('D17 going up it takes a jetpack, wings or a balloon, never the same twice running', trips.up.every((t, i) => lifts.includes(t.style) && (!i || t.style !== trips.up[i - 1].style)), trips.up.map(t => t.style));
+const lifts = ['rocket', 'balloon'], slows = ['chute', 'umbrella'];
+check('D17 going up it takes a jetpack or a balloon, never the same twice running', trips.up.every((t, i) => lifts.includes(t.style) && (!i || t.style !== trips.up[i - 1].style)), trips.up.map(t => t.style));
 check('D17 going down it opens a parachute or an umbrella', trips.down.every(t => slows.includes(t.style)), trips.down.map(t => t.style));
 check('D17 the gadget is on the canvas in mid-flight', [...trips.up, ...trips.down].every(t => t.gear === t.style && t.paint >= 3), [...trips.up, ...trips.down].map(t => [t.style, t.gear, t.paint]));
 check('D17 and it takes its time (1.5 s at the least for a long way)', [...trips.up, ...trips.down].every(t => t.dur >= 1.5), [...trips.up, ...trips.down].map(t => t.dur));
@@ -422,7 +428,7 @@ await pp.goto('file://' + SHELL, { waitUntil: 'load' }); await pp.waitForTimeout
 await pp.evaluate(() => Dotty._t.needDelay(1e12));   // opened as a file the Hub ends up "Not synced": D29 is where that is checked
 await pp.evaluate(() => Dotty.set(true)); await pp.waitForTimeout(1500);
 const Q = () => pp.evaluate(() => Dotty.state());
-const stand = () => pp.evaluate(() => { Dotty._t.auto(false); window.__freeze = true; Dotty._t.end(); Dotty._t.peek(320); for (let i = 0; i < 150; i++) Dotty._t.step(1 / 60, 1); window.__freeze = false; Dotty._t.step(0.016, 1); });
+const stand = () => pp.evaluate(() => { Dotty._t.auto(false); window.__freeze = true; for (let i = 0; i < 1200 && Dotty.state().leaping; i++) Dotty._t.step(1 / 60, 1); Dotty._t.end(); Dotty._t.peek(320); for (let i = 0; i < 150; i++) Dotty._t.step(1 / 60, 1); window.__freeze = false; Dotty._t.step(0.016, 1); });
 
 // D18
 await stand(); let q = await Q();
@@ -600,6 +606,66 @@ await sp_.close();
   const rv = await rq.evaluate(() => { const st = Dotty.state(), e = document.querySelector('.dotty-say'); return { words: e.style.display === 'none' ? '' : e.textContent, walking: st.walking, leaping: st.leaping, shown: st.shown }; });
   check('D30 reduced motion: the words, no walk', /Wash$/.test(rv.words) && !rv.walking && !rv.leaping && rv.shown, rv);
   await rq.evaluate(() => localStorage.removeItem('lb_timers')); await rq.close();
+}
+
+// D31 – D33
+{
+  const tp = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await tp.addInitScript(() => { const r = window.requestAnimationFrame.bind(window); window.__loops = {}; window.requestAnimationFrame = f => r(t => { if (f.name === 'loop') __loops[t] = (__loops[t] || 0) + 1; f(t); }); });
+  await tp.goto('file://' + SHELL, { waitUntil: 'load' }); await tp.waitForTimeout(600);
+  await tp.evaluate(() => { Dotty._t.needDelay(1e12); Dotty.set(true); }); await tp.waitForTimeout(1500);
+  await tp.evaluate(() => { Dotty._t.auto(false); Dotty._t.out('banner'); });
+  const T = () => tp.evaluate(() => Dotty.state());
+  const rest = async () => { const t0 = Date.now(); let v = await T(); while ((v.walking || v.leaping) && Date.now() - t0 < 25000) { await tp.waitForTimeout(150); v = await T(); } await tp.waitForTimeout(500); return T(); };
+  const trace = () => tp.evaluate(() => { window.__path = []; window.__seen = false; (function f() { const s = Dotty.state(); if (s.thrown) { __path.push([s.anchor.x, s.anchor.y]); window.__seen = true; } if (s.thrown || !window.__seen) requestAnimationFrame(f); })(); });
+  // the pointer is moved inside the page, so that the hand's speed does not depend on how fast the test runs
+  const drag = (from, to, still) => tp.evaluate(async ([from, to, still]) => {
+    const hit = document.querySelector('.dotty-hit'), ev = (type, p) => hit.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: p[0], clientY: p[1] }));
+    const wait = ms => new Promise(f => setTimeout(f, ms));
+    ev('pointerdown', from);
+    for (let i = 1; i <= 6; i++) { await wait(16); ev('pointermove', [from[0] + (to[0] - from[0]) * i / 6, from[1] + (to[1] - from[1]) * i / 6]); }
+    if (still) await wait(400);
+    ev('pointerup', to);
+  }, [from, to, still]);
+  let v = await rest(); const place = { x: v.anchor.x, y: v.anchor.y };
+  // a throw to the right and up
+  await trace(); await drag([v.x, v.y], [v.x + 420, v.y + 220], true); await rest();
+  let path = await tp.evaluate(() => __path);
+  check('D31 let go from a still hand, it only drops', path.length > 20 && Math.abs(path[path.length - 1][0] - path[0][0]) < 6 && path[path.length - 1][1] > 790, [path.length, path[0], path[path.length - 1]]);
+  v = await rest();
+  check('D31 and then goes back to the very place it was', Math.abs(v.anchor.x - place.x) < 2 && Math.abs(v.anchor.y - place.y) < 2, [v.anchor, place]);
+  await trace(); await drag([v.x, v.y], [v.x + 260, v.y + 140], false); await tp.waitForTimeout(100); v = await rest();
+  path = await tp.evaluate(() => __path);
+  let floor = 0, wall = 0, out = 0;
+  for (let i = 2; i < path.length; i++) {
+    const [x0, y0] = path[i - 2], [x1, y1] = path[i - 1], [x2, y2] = path[i];
+    if (y1 > 780 && y1 - y0 > 3 && y1 - y2 > 3) floor++;
+    if ((x1 - x0 > 3 && x1 - x2 > 3) || (x0 - x1 > 3 && x2 - x1 > 3)) wall++;
+    if (x2 < 0 || x2 > 1280 || y2 < 0 || y2 > 800) out++;
+  }
+  const xs = path.map(p => p[0]);
+  check('D31 thrown, it flies on past the hand, bounces off the floor and a side, and never leaves the window', Math.max(...xs) > place.x + 500 && floor >= 1 && wall >= 1 && !out, { far: Math.max(...xs), floor, wall, out, n: path.length });
+  check('D31 it comes to rest and goes back to its place', Math.abs(v.anchor.x - place.x) < 2 && Math.abs(v.anchor.y - place.y) < 2, [v.anchor, place]);
+  await drag([v.x, v.y], [v.x + 200, v.y + 200], false); await tp.waitForTimeout(500);
+  let w = await T(); await drag([w.x, w.y], [w.x + 10, w.y + 10], true); await tp.waitForTimeout(100); const c = await T(); v = await rest();
+  check('D31 caught on the way, it goes back to the same place afterwards', w.thrown && c.leaping && Math.abs(v.anchor.x - place.x) < 2 && Math.abs(v.anchor.y - place.y) < 2, [w.thrown, c.leaping, v.anchor, place]);
+  // D32
+  await tp.evaluate(() => { Dotty.set(false); Dotty.set(true); }); await tp.waitForTimeout(900);
+  await tp.evaluate(() => { Dotty._t.auto(false); Dotty._t.out('banner'); }); v = await rest();
+  let n = 0;
+  while (n < 9 && v.mood !== 'angry') { await drag([v.x, v.y], [v.x + 150, v.y + 130], false); n++; await tp.waitForTimeout(120); v = await T(); if (v.mood !== 'angry') v = await rest(); }
+  await tp.waitForTimeout(700); const a = await T();
+  check('D32 the fifth throw makes it angry, not the ones before', n === 5 && v.mood === 'angry', [n, v.mood]);
+  const talked = await tp.evaluate(() => { Dotty.react('done'); Dotty.react('good'); Dotty._t.poke(); return { mood: Dotty.state().mood, hit: getComputedStyle(document.querySelector('.dotty-hit')).display }; });
+  check('D32 red, still angry whatever happens, and not to be caught', a.col[0] > 130 && a.col[1] < 110 && talked.mood === 'angry' && talked.hit === 'none', [a.col, talked]);
+  v = await rest();
+  check('D32 it goes home behind the logo', v.atHome && !v.shown, v);
+  await tp.evaluate(() => { Dotty._t.auto(true); for (let i = 0; i < 12; i++) Dotty._t.stroll(); }); await tp.waitForTimeout(800);
+  check('D32 and stays in for a while', (await T()).atHome, await T());
+  // D33
+  const most = await tp.evaluate(() => Math.max(...Object.values(__loops)));
+  check('D33 never more than one frame loop, landing after landing', most === 1, most);
+  await tp.close();
 }
 
 // D16
