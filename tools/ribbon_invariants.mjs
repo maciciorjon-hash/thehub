@@ -94,6 +94,7 @@
 //                           exits, in this structure and the second one; drawn, and gone with the structure.
 //   RB59 docking poses        An SDF of poses opens over the receptor in its own frame, one pose at a time, with its contacts and the score in the file; nothing is aligned
 //                           or moved; the receptor is untouched; Remove takes them away.
+//   RB60 nothing written over  A slider's name and its value never run under the slider, on any tab, also with fonts wider than this machine's.
 //   RB53 small things        Diagram distances on white boxes; a design of the open structure needs no network; menu entries are distinct.
 //
 // 3Dmol comes from its CDN (pinned); every other network call is stubbed. If the CDN is unreachable the
@@ -3288,7 +3289,49 @@ async function rb53() {
   await ctx.close();
 }
 
-const SUITES = [['RB1', rb1], ['RB2', rb2], ['RB3', rb3], ['RB4', rb4], ['RB5', rb5], ['RB6', rb6], ['RB7', rb7], ['RB8', rb8], ['RB9', rb9], ['RB10', rb10], ['RB11', rb11], ['RB12', rb12], ['RB13', rb13], ['RB14', rb14], ['RB15', rb15], ['RB16', rb16], ['RB17', rb17], ['RB18', rb18], ['RB19', rb19], ['RB20', rb20], ['RB21', rb21], ['RB22', rb22], ['RB23', rb23], ['RB24', rb24], ['RB25', rb25], ['RB26', rb26], ['RB27', rb27], ['RB28', rb28], ['RB29', rb29], ['RB30', rb30], ['RB31', rb31], ['RB32', rb32], ['RB33', rb33], ['RB34', rb34], ['RB35', rb35], ['RB36', rb36], ['RB37', rb37], ['RB38', rb38], ['RB40', rb40], ['RB41', rb41], ['RB42', rb42], ['RB43', rb43], ['RB44', rb44], ['RB45', rb45], ['RB46', rb46], ['RB47', rb47], ['RB48', rb48], ['RB49', async () => { await rb49(); await rb49b(); }], ['RB50', rb50], ['RB51', rb51], ['RB52', rb52], ['RB53', rb53], ['RB54', rb54], ['RB55', rb55], ['RB56', rb56], ['RB57', rb57], ['RB58', rb58], ['RB59', rb59]];
+// ── RB60 nothing is written over ─────────────────────────────────────────────────
+async function rb60() {
+  const { ctx, pg, E, go } = await open({ tag: 'RB60 ' });
+  if (!(await has3d(pg))) { skipped.push('RB60 (3Dmol could not load from its CDN)'); await ctx.close(); return; }
+  await go('8POC'); await sleep(200);
+  // once with this machine's fonts, once wider than them (CI's and Windows' run wider than a Mac's)
+  for (const wide of ['0px', '1px']) {
+    await E(w => { document.body.style.letterSpacing = w; }, wide);
+    let seen = 0; const bad = [];
+    for (const tab of ['open', 'models', 'colour', 'analyse', 'figure', 'designs']) {
+      await E(t => rbTab(t), tab); await sleep(200);
+      await E(() => document.querySelectorAll('details.rb-sec').forEach(d => { d.open = true; })); await sleep(200);
+      const r = await E(() => {
+        const out = { n: 0, bad: [] };
+        for (const row of document.querySelectorAll('.range-row')) {
+          if (!row.getBoundingClientRect().width) continue;
+          out.n++;
+          const lab = row.querySelector('label'), inp = row.querySelector('input'), val = row.querySelector('.val');
+          const i = inp.getBoundingClientRect();
+          for (const [e, side] of [[lab, 'left'], [val, 'right']]) {
+            if (!e) continue;
+            const t = document.createRange(); t.selectNodeContents(e);
+            const b = t.getBoundingClientRect();
+            const over = side === 'left' ? b.right - i.left : i.right - b.left;
+            if (b.width && over > 0.5) out.bad.push(`${inp.id} "${e.textContent}" ${Math.round(over)}px under the slider`);
+          }
+          if (val) {   // "Natural" in a narrow box spills past the end of the row instead
+            const t = document.createRange(); t.selectNodeContents(val);
+            const spill = t.getBoundingClientRect().right - row.getBoundingClientRect().right;
+            if (spill > 0.5) out.bad.push(`${inp.id} "${val.textContent}" ${Math.round(spill)}px past the row`);
+          }
+          if (i.width < 60) out.bad.push(`${inp.id} the slider is ${Math.round(i.width)}px`);
+        }
+        return out;
+      });
+      seen += r.n; bad.push(...r.bad);
+    }
+    check('RB60', `every slider's name and value stand clear of it (letter spacing ${wide})`, seen >= 3 && !bad.length, { seen, bad });
+  }
+  await ctx.close();
+}
+
+const SUITES = [['RB1', rb1], ['RB2', rb2], ['RB3', rb3], ['RB4', rb4], ['RB5', rb5], ['RB6', rb6], ['RB7', rb7], ['RB8', rb8], ['RB9', rb9], ['RB10', rb10], ['RB11', rb11], ['RB12', rb12], ['RB13', rb13], ['RB14', rb14], ['RB15', rb15], ['RB16', rb16], ['RB17', rb17], ['RB18', rb18], ['RB19', rb19], ['RB20', rb20], ['RB21', rb21], ['RB22', rb22], ['RB23', rb23], ['RB24', rb24], ['RB25', rb25], ['RB26', rb26], ['RB27', rb27], ['RB28', rb28], ['RB29', rb29], ['RB30', rb30], ['RB31', rb31], ['RB32', rb32], ['RB33', rb33], ['RB34', rb34], ['RB35', rb35], ['RB36', rb36], ['RB37', rb37], ['RB38', rb38], ['RB40', rb40], ['RB41', rb41], ['RB42', rb42], ['RB43', rb43], ['RB44', rb44], ['RB45', rb45], ['RB46', rb46], ['RB47', rb47], ['RB48', rb48], ['RB49', async () => { await rb49(); await rb49b(); }], ['RB50', rb50], ['RB51', rb51], ['RB52', rb52], ['RB53', rb53], ['RB54', rb54], ['RB55', rb55], ['RB56', rb56], ['RB57', rb57], ['RB58', rb58], ['RB59', rb59], ['RB60', rb60]];
 const port = await freePort();
 const srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: ROOT, stdio: 'ignore' });
 base = `http://127.0.0.1:${port}/`;
