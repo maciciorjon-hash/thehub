@@ -42,6 +42,9 @@
 //   J21 On this page on a Journal day     headings listed with their level, an empty one left out, the jump lands clear of the toolbar with the caret in it, a page with none says so
 //   J22 page templates                    Insert › Page template… and / list five; one goes in as lines of its own (not wrapped), the caret under its first heading, after a written line, ⌘Z takes it out
 //   J23 a caption under a picture         the bar's Caption adds a line of the picture's width and side, Enter ends it, it follows the picture's size and side, Backspace on an empty one removes it, Delete takes it with the picture, ⌘Z brings both back, print rule
+//   J24 page spacing and numbered captions  Alignment menu: line spacing and the gap between paragraphs (kept with the notebook settings), Number the captions is a view (Figure 1., 2.), an empty caption is not numbered
+//   J25 your own page templates           Save this page / selection as a template (no pictures), the list, insert as written, same name replaces, Remove asks first
+//   J26 drag to reorder                   a grip beside a line / picture / list item, a drop line, a picture takes its caption, never between them, ⌘Z, a press without moving changes nothing
 //
 //   node tools/journal_invariants.mjs [--url=URL] [--only=J1,J3]
 import { chromium } from 'playwright';
@@ -801,8 +804,97 @@ try {
     if (!pr) bad('J23', 'the print sheet has no rule for captions (an empty one must not print)');
     errs.forEach(m => bad('J23', 'page error: ' + m)); await ctx.close();
   }
-} catch (e) { bad('J?', 'the run stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } finally { await browser.close(); if (srv) srv.kill(); }
-const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18', 'J19', 'J20', 'J21', 'J22', 'J23'];
+  // ── J24 ──
+  if (run('J24')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J24');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await day(page, '2026-09-03', '<div>one</div><div><img class="lb-att" src="' + png + '"></div><div class="lb-cap">first</div><div>text</div><div><img class="lb-att" src="' + png + '"></div><div class="lb-cap">second</div><div class="lb-cap"><br></div>');
+    const st = () => page.evaluate(() => { const d = jrEd().firstChild, c = getComputedStyle(d), r = document.documentElement.style; return { lh: c.lineHeight, fs: c.fontSize, mb: c.marginBottom, v: r.getPropertyValue('--jr-lh') + '|' + r.getPropertyValue('--jr-gap'), figs: document.body.classList.contains('jr-figs') }; });
+    const base = await st(); if (base.v !== '|') bad('J24', 'the default page sets spacing variables: ' + base.v);
+    const pick = async t => { await page.click('[data-c="menu:align"]'); await page.waitForTimeout(100); await page.click('#jr-menu >> text=' + t); await page.waitForTimeout(100); };
+    await pick('Relaxed'); let a = await st();
+    if (!(parseFloat(a.lh) > parseFloat(base.lh) * 1.1)) bad('J24', 'Relaxed line spacing did not widen the lines (' + base.lh + ' → ' + a.lh + ')');
+    await pick('Large'); a = await st(); if (!(parseFloat(a.mb) > parseFloat(base.mb) * 1.8)) bad('J24', 'Large space between paragraphs did not widen the gap (' + base.mb + ' → ' + a.mb + ')');
+    await pick('None'); a = await st(); if (parseFloat(a.mb) !== 0) bad('J24', 'None left a gap between paragraphs (' + a.mb + ')');
+    const kept = await page.evaluate(() => JSON.stringify(LB.data.settings.writing)); if (!/"lh":"1.9"/.test(kept) || !/"gap":"0em"/.test(kept)) bad('J24', 'the spacing is not kept with the notebook settings: ' + kept);
+    await pick('Normal'); await pick('Normal');
+    // Normal twice is the first Normal (line) and second Normal... check the menu marks the current ones
+    await page.click('[data-c="menu:align"]'); const on = await page.$$eval('#jr-menu .jr-mi.on', e => e.map(x => x.textContent)); await page.keyboard.press('Escape');
+    if (on.filter(x => /Normal/.test(x)).length < 1) bad('J24', 'the menu does not mark the current spacing: ' + JSON.stringify(on));
+    // numbered captions: off by default, on from the menu, empty caption not numbered, ⌘Z-free (a view, not text)
+    const num = () => page.evaluate(() => [...jrEd().querySelectorAll('.lb-cap')].map(c => getComputedStyle(c, '::before').content + '|' + getComputedStyle(c).counterIncrement));
+    let n0 = await num(); if (n0.some(x => /Figure/.test(x))) bad('J24', 'captions are numbered with the setting off: ' + JSON.stringify(n0));
+    const html0 = await html(page);
+    await pick('Number the captions'); const n1 = await num();
+    if (!/Figure/.test(n1[0]) || !/lbfig/.test(n1[0].split('|')[1]) || !/Figure/.test(n1[1]) || !/lbfig/.test(n1[1].split('|')[1])) bad('J24', 'the two written captions are not numbered: ' + JSON.stringify(n1));
+    if (/Figure/.test(n1[2]) || /lbfig/.test(n1[2].split('|')[1]) || !/Add a caption/.test(n1[2])) bad('J24', 'an empty caption is numbered or lost its placeholder: ' + n1[2]);
+    if (!(await page.evaluate(() => getComputedStyle(jrEd()).counterReset.indexOf('lbfig') >= 0))) bad('J24', 'the page does not restart the figure count');
+    if ((await html(page)) !== html0) bad('J24', 'numbering changed the text of the page (it is a view)');
+    await pick('Number the captions'); n0 = await num(); if (n0.some(x => /Figure/.test(x))) bad('J24', 'Number the captions did not switch off');
+    errs.forEach(m => bad('J24', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J25 ──
+  if (run('J25')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J25');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await page.addStyleTag({ content: '#lb-toast{pointer-events:none!important}' });
+    await day(page, '2026-09-04', '<h2>Plan</h2><div>do this</div><div><img class="lb-att" src="' + png + '"></div><div class="lb-cap">pic</div><ul class="lb-check"><li>a</li></ul>');
+    const menu = async () => { await page.click('[data-c="menu:insert"]'); await page.click('#jr-menu >> text=Page template'); await page.waitForTimeout(350); };
+    await menu(); await page.click('#ctxmenu .pop-item:has-text("Save this page")'); await page.waitForTimeout(300);
+    await page.fill('#lb-dlg-input', 'My plan'); await page.click('#lb-dlg-ok'); await page.waitForTimeout(200);
+    const t = await page.evaluate(() => LB.data.settings.templates);
+    if (!t || t.length !== 1 || t[0].n !== 'My plan') bad('J25', 'a saved template is not in the notebook settings: ' + JSON.stringify(t));
+    else if (/<img|lb-cap/.test(t[0].h) || !/<h2>Plan<\/h2>/.test(t[0].h) || !/lb-check/.test(t[0].h)) bad('J25', 'the template kept the picture and its caption or lost the text: ' + t[0].h);
+    await day(page, '2026-09-05'); await menu();
+    const names = await page.$$eval('#ctxmenu .pop-item', e => e.map(x => x.textContent));
+    if (!names.some(x => /^My plan/.test(x)) || !names.some(x => /^Remove a template/.test(x)) || !names.some(x => /^Save this page/.test(x))) bad('J25', 'the list does not show the own template, Save and Remove: ' + JSON.stringify(names));
+    await page.click('#ctxmenu .pop-item:has-text("My plan")'); await page.waitForTimeout(200);
+    const h = await html(page); if (!/^<h2>Plan<\/h2><div>do this<\/div><ul class="lb-check"><li>a<\/li><\/ul>/.test(h)) bad('J25', 'the own template did not go in as written: ' + h);
+    // saving again under the same name replaces; a selection saves just the selection
+    await page.evaluate(() => { const e = jrEd(); e.focus(); const d = e.querySelector('div'), r = document.createRange(); r.selectNodeContents(d); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await menu(); await page.click('#ctxmenu .pop-item:has-text("Save this page")'); await page.waitForTimeout(300); await page.fill('#lb-dlg-input', 'my PLAN'); await page.click('#lb-dlg-ok'); await page.waitForTimeout(200);
+    const t2 = await page.evaluate(() => LB.data.settings.templates);
+    if (t2.length !== 1 || t2[0].h.indexOf('<h2>') >= 0) bad('J25', 'a second save under the same name did not replace it with the selection: ' + JSON.stringify(t2));
+    // it survives a reload of the notebook data, and Remove asks first
+    await menu(); await page.hover('#ctxmenu .pop-item:has-text("Remove a template")'); await page.waitForTimeout(350); await page.click('#ctxsub .pop-item'); await page.waitForTimeout(300);
+    if (!(await page.evaluate(() => /Remove the template/.test((document.getElementById('lb-dialog-card') || {}).innerText || '')))) bad('J25', 'Remove a template did not ask first');
+    await page.click('#lb-dlg-cancel'); if ((await page.evaluate(() => LB.data.settings.templates.length)) !== 1) bad('J25', 'Cancel removed the template');
+    await menu(); await page.hover('#ctxmenu .pop-item:has-text("Remove a template")'); await page.waitForTimeout(350); await page.click('#ctxsub .pop-item'); await page.waitForTimeout(300); await page.click('#lb-dlg-ok'); await page.waitForTimeout(200);
+    if ((await page.evaluate(() => LB.data.settings.templates.length)) !== 0) bad('J25', 'Remove did not remove the template');
+    errs.forEach(m => bad('J25', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J26 ──
+  if (run('J26')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J26');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await day(page, '2026-09-06', '<div>one</div><div>two</div><div><img class="lb-att" src="' + png + '" style="width:20%"></div><div class="lb-cap">cap</div><ul><li>a</li><li>b</li><li>c</li></ul><div>last</div>');
+    const H2 = async () => (await html(page)).split(png).join('S');
+    const grab = async (sel, idx) => { const bx = await page.locator(sel).nth(idx).boundingBox(); await page.mouse.move(bx.x + Math.min(44, bx.width / 2), bx.y + Math.min(8, bx.height / 2)); await page.waitForTimeout(250); await page.mouse.move(bx.x + Math.min(46, bx.width / 2), bx.y + Math.min(10, bx.height / 2)); await page.waitForTimeout(150); const g = await page.locator('#jr-grip').boundingBox(); if (!g) return null; await page.mouse.move(g.x + 8, g.y + 8); await page.mouse.down(); return g; };
+    const dropAt = async (g, sel, idx, above) => { const t = await page.locator(sel).nth(idx).boundingBox(); await page.mouse.move(g.x + 8, above ? t.y - 1 : t.y + t.height + 1, { steps: 8 }); const line = await page.evaluate(() => document.getElementById('jr-drop').classList.contains('open')); await page.mouse.up(); await page.waitForTimeout(150); return line; };
+    let g = await grab('.jr-ed > div', 0); if (!g) bad('J26', 'no grip appears beside a line under the pointer');
+    else {
+      const el0 = await page.evaluate(() => jrEd().getBoundingClientRect().left); if (g.x + g.width > el0 + 1) bad('J26', 'the grip sits over the text (it ends at ' + Math.round(g.x + g.width) + ', the text starts at ' + Math.round(el0) + '): it would cover a table cell or a bullet');
+      const line = await dropAt(g, '.jr-ed > ul', 0, true); if (!line) bad('J26', 'no drop line is shown while dragging');
+      let h = await H2(); if (h !== '<div>two</div><div><img class="lb-att" src="S" style="width:20%"></div><div class="lb-cap">cap</div><div>one</div><ul><li>a</li><li>b</li><li>c</li></ul><div>last</div>') bad('J26', 'dragging a line above the list gave ' + h);
+      await page.keyboard.press(MOD + '+z'); h = await H2(); if (!/^<div>one<\/div><div>two<\/div>/.test(h)) bad('J26', '⌘Z after a drag did not put the line back: ' + h);
+    }
+    // a picture goes with its caption
+    g = await grab('.jr-ed > div', 2); if (!g) bad('J26', 'no grip beside a picture');
+    else { await dropAt(g, '.jr-ed > div', 0, true); const h = await H2(); if (!/^<div><img class="lb-att" src="S" style="width:20%"><\/div><div class="lb-cap">cap<\/div><div>one<\/div>/.test(h)) bad('J26', 'dragging a picture did not take its caption with it: ' + h);
+      // nothing can be dropped between a picture and its caption
+      g = await grab('.jr-ed > div', 2); if (g) { await dropAt(g, '.jr-ed > div', 1, false); const h2 = await H2(); if (/<img[^>]*><\/div><div>[^<]*<\/div><div class="lb-cap">/.test(h2)) bad('J26', 'a line was dropped between a picture and its caption: ' + h2); } }
+    // a list item moves among its own list
+    g = await grab('.jr-ed li', 2); if (!g) bad('J26', 'no grip beside a list item');
+    else { await dropAt(g, '.jr-ed li', 0, true); const h = await H2(); if (!/<ul><li>c<\/li><li>a<\/li><li>b<\/li><\/ul>/.test(h)) bad('J26', 'dragging the last list item to the top gave ' + h); }
+    // a click on the grip without moving changes nothing
+    const before = await H2(); g = await grab('.jr-ed > div', 3); if (g) { await page.mouse.up(); await page.waitForTimeout(100); if ((await H2()) !== before) bad('J26', 'pressing the grip without moving changed the page'); }
+    errs.forEach(m => bad('J26', 'page error: ' + m)); await ctx.close();
+  }
+} catch (e) { bad('J?', 'the run stopped: ' + String(e.message).split('\n').slice(0, 10).join(' ')); } finally { await browser.close(); if (srv) srv.kill(); }
+const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18', 'J19', 'J20', 'J21', 'J22', 'J23', 'J24', 'J25', 'J26'];
 for (const id of ids) { if (ONLY && !ONLY.includes(id)) continue; const f = findings.filter(x => x.id === id); process.stdout.write(`  ${f.length ? '✗' : '✓'} ${id}${counts[id] ? ' (' + counts[id] + ')' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nJournal invariants hold.\n');

@@ -312,6 +312,15 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 .jr-nav,.jr-nav *{overflow-wrap:normal;word-break:normal;}
 /* a link in the page: the card that opens, edits or removes it; a picture in the page: its size, place and delete */
 .jr-ed h1,.jr-ed h2,.jr-ed h3{scroll-margin-top:120px;}
+#jr-grip{position:fixed;z-index:158;width:18px;height:22px;display:none;align-items:center;justify-content:center;border-radius:var(--r-1);color:var(--text3);cursor:grab;touch-action:none;}
+#jr-grip.open{display:flex;}
+#jr-grip:hover{background:var(--surface2);color:var(--text);}
+#jr-grip svg{width:12px;height:12px;}
+#jr-drop{position:fixed;z-index:157;height:2px;background:var(--accent);border-radius:1px;pointer-events:none;display:none;}
+#jr-drop.open{display:block;}
+.jr-ed .jr-dragging{opacity:.4;}
+body.jr-drag,body.jr-drag *{cursor:grabbing!important;user-select:none!important;}
+@media print{#jr-grip,#jr-drop{display:none!important;}}
 #jr-find{position:fixed;z-index:165;display:flex;flex-direction:column;gap:3px;padding:4px;background:var(--glass-solid);border:1px solid var(--glass-brd);border-radius:var(--r-2);box-shadow:var(--glass-shadow),var(--glass-hi);font:400 var(--fs-2)/1.2 var(--sans);color:var(--text2);}
 #jr-find .jf-r{display:flex;align-items:center;gap:2px;}
 #jr-find .jf-r[hidden]{display:none;}
@@ -414,10 +423,10 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 .jr-msep{height:1px;background:var(--border);margin:4px 2px;}
 /* The sheet is a column so the text can take whatever is left of it: a click under the last line is a click on the page. */
 .jr-sheet{display:flex;flex-direction:column;}
-.nb-page .rt.jr-ed{flex:1 1 auto;min-height:340px;padding:2px 2px 28px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;position:relative;font-size:var(--fs-5);line-height:1.65;overflow-wrap:anywhere;}
+.nb-page .rt.jr-ed{flex:1 1 auto;min-height:340px;padding:2px 2px 28px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;position:relative;font-size:var(--fs-5);line-height:var(--jr-lh,1.65);overflow-wrap:anywhere;}
 .nb-page .rt.jr-ed:focus,.nb-page .rt.jr-ed:hover{border:0;background:transparent;}
 .jr-ed.jr-empty::before{content:attr(data-ph);position:absolute;left:2px;top:2px;color:var(--text3);pointer-events:none;}
-.jr-ed div,.jr-ed p{margin:0 0 .4em;}
+.jr-ed div,.jr-ed p{margin:0 0 var(--jr-gap,.4em);}
 .jr-ed li div,.jr-ed li p,.jr-ed td div,.jr-ed th div{margin:0;}
 .jr-ed blockquote.webkit-indent-blockquote{color:inherit;}
 .jr-ed ul,.jr-ed ol{margin-bottom:.55em;}
@@ -665,6 +674,9 @@ img.wb-map{display:block;max-width:100%;max-height:340px;margin:6px 0;border-rad
 .rt img.lb-att{max-width:100%;height:auto;border-radius:var(--r-2);margin:6px 0;display:block;box-shadow:var(--shadow-xs);border:1px solid var(--border);}
 .rt .lb-cap{font-size:var(--fs-3);line-height:1.4;color:var(--text2);margin:-2px 0 10px;}
 .rt .lb-cap:has(> br:only-child)::before{content:'Add a caption';color:var(--text3);}
+body.jr-figs .jr-ed{counter-reset:lbfig;}
+body.jr-figs .jr-ed .lb-cap:not(:has(> br:only-child)){counter-increment:lbfig;}
+body.jr-figs .jr-ed .lb-cap:not(:has(> br:only-child))::before{content:'Figure ' counter(lbfig) '. ';font-weight:600;color:var(--text);}
 .rt img.lb-att + .lb-cap{margin-top:-2px;}
 .rt img.lb-att.att-missing{min-width:120px;min-height:70px;border:1px dashed var(--border2);background:var(--surface2);}
 .rt .lb-proto-hd{margin:8px 0 2px;}
@@ -22842,7 +22854,8 @@ function jrMenu(kind,btn){
       +'<button type="button" class="jr-nob" role="menuitem" onmousedown="event.preventDefault()" onclick="jrColor(\''+kind+'\',\''+(kind==='hiliteColor'?'transparent':'inherit')+'\')">None</button>'; }
   else if(kind==='align'){
     var al=function(c,lbl,ic){ var on=_jrAlignNow()===c; return '<button type="button" class="jr-mi'+(on?' on':'')+'" role="menuitem" onmousedown="event.preventDefault()" onclick="jrCmd(\''+c+'\')"><span class="jr-ml">'+_jrIc(ic)+esc(lbl)+'</span>'+(on?_jrIc('<path d="M5 12l5 5 9-10"/>'):'')+'</button>'; };
-    h=al('left','Align left',JR_IC.left)+al('center','Centre',JR_IC.center)+al('right','Align right',JR_IC.right)+al('full','Justify',JR_IC.full); }
+    h=al('left','Align left',JR_IC.left)+al('center','Centre',JR_IC.center)+al('right','Align right',JR_IC.right)+al('full','Justify',JR_IC.full)
+      +'<div class="jr-msep"></div>'+jrSpacingRows(); }
   else if(kind==='sym'){ cls+=' jr-grid jr-syms'; h=JR_SYMS.map(function(x){ return '<button type="button" class="jr-mi" role="menuitem" onmousedown="event.preventDefault()" onclick="jrText(\''+x+'\')">'+x+'</button>'; }).join(''); }
   else if(kind==='insert'){
     h=I(false,'Horizontal line','jrCmd(\'hr\')')+I(false,'Today’s date','jrInsert(\'date\')',null,_scLbl({key:'d',shift:true,show:'D'}))+I(false,'Link an experiment, protocol or antibody  @','jrInsert(\'mention\')')+I(false,'Tag  #','jrInsert(\'tag\')')+I(false,'Page template…','openPageTemplates()')+I(false,'Paste as plain text  '+(IS_MAC?'\u2318\u21e7V':'Ctrl+Shift+V'),'jrPastePlain()')
@@ -23030,6 +23043,7 @@ window.addEventListener('scroll',function(){ if(_jrImg) jrImgSync(); },true);
 window.addEventListener('resize',function(){ if(_jrImg) jrImgSync(); });
 // ── The bar by keyboard: one stop for Tab, the arrows walk the buttons (WAI-ARIA toolbar) ─────────────
 function jrBarInit(){
+  try{ jrWritingApply(); }catch(e){}
   var bar=el('jr-bar'); if(!bar) return;
   var bs=bar.querySelectorAll('button'); Array.prototype.forEach.call(bs,function(b){ b.tabIndex=-1; });
   var d=bar.querySelector('[data-c="bold"]')||bs[0]; if(d) d.tabIndex=0;
@@ -23046,6 +23060,56 @@ document.addEventListener('keydown',function(e){
   var j=e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowRight'?1:-1)+all.length)%all.length;
   all[j].focus();
 });
+// ── Page settings of the writing page: line spacing, the gap between paragraphs, numbered captions (one set for every page) ──
+var JR_LH=[['Compact','1.35'],['Normal','1.65'],['Relaxed','1.9'],['Wide','2.2']];
+var JR_GAP=[['None','0em'],['Normal','.4em'],['Large','.9em']];
+function jrWriting(){ var w=LB.data&&LB.data.settings&&LB.data.settings.writing; return (w&&typeof w==='object')?w:{}; }
+function jrWritingApply(){
+  var w=jrWriting(), r=document.documentElement.style;
+  if(w.lh&&w.lh!=='1.65') r.setProperty('--jr-lh',w.lh); else r.removeProperty('--jr-lh');
+  if(w.gap&&w.gap!=='.4em') r.setProperty('--jr-gap',w.gap); else r.removeProperty('--jr-gap');
+  document.body.classList.toggle('jr-figs',!!w.figs);
+}
+function jrWritingSet(k,v){
+  if(!LB.data) return; LB.data.settings=LB.data.settings||{}; var w=Object.assign({},jrWriting()); w[k]=v; LB.data.settings.writing=w;
+  save(); jrWritingApply(); _jrMenuClose();
+}
+function jrSpacingRows(){
+  var w=jrWriting(), lh=w.lh||'1.65', gap=w.gap||'.4em';
+  var row=function(label,on,act){ return '<button type="button" class="jr-mi'+(on?' on':'')+'" role="menuitem" onmousedown="event.preventDefault()" onclick="'+act+'"><span>'+esc(label)+'</span>'+(on?_jrIc('<path d="M5 12l5 5 9-10"/>'):'')+'</button>'; };
+  return '<div class="jr-mh">Line spacing</div>'+JR_LH.map(function(x){ return row(x[0],x[1]===lh,'jrWritingSet(\'lh\',\''+x[1]+'\')'); }).join('')
+    +'<div class="jr-mh">Space between paragraphs</div>'+JR_GAP.map(function(x){ return row(x[0],x[1]===gap,'jrWritingSet(\'gap\',\''+x[1]+'\')'); }).join('')
+    +'<div class="jr-msep"></div>'+row('Number the captions',!!w.figs,'jrWritingSet(\'figs\','+(!w.figs)+')');
+}
+
+// ── Your own page templates: a page or a selection saved under a name, kept with the notebook's settings ──
+function jrOwnTemplates(){ var t=LB.data&&LB.data.settings&&LB.data.settings.templates; return Array.isArray(t)?t:[]; }
+function jrTemplateHtml(ed){
+  var s=window.getSelection(), box=document.createElement('div');
+  if(s&&s.rangeCount&&!s.isCollapsed&&ed.contains(s.anchorNode)&&ed.contains(s.focusNode)) box.appendChild(s.getRangeAt(0).cloneContents()); else box.innerHTML=ed.innerHTML;
+  // a picture belongs to its page: it goes out, with its caption
+  Array.prototype.forEach.call(box.querySelectorAll('img'),function(im){ var ln=im.parentNode, nx=ln&&ln.nextElementSibling; if(nx&&nx.classList&&nx.classList.contains('lb-cap')) nx.remove(); im.remove(); if(ln&&ln!==box&&!ln.firstChild) ln.remove(); });
+  Array.prototype.forEach.call(box.querySelectorAll('.lb-cap'),function(c){ c.remove(); });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-tplc]'),function(x){ x.remove(); });
+  Array.prototype.forEach.call(box.querySelectorAll('div,p'),function(d){ if(!d.firstChild) d.innerHTML='<br>'; });
+  return box.innerHTML;
+}
+async function jrSaveTemplate(){
+  var ed=_activeEd; if(!ed||!ed.classList.contains('jr-ed')) return;
+  var html=jrTemplateHtml(ed);
+  if(!(html.replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').trim())&&!/<(table|hr)/.test(html)){ toast('Write or select something to keep as a template.'); return; }
+  if(html.length>60000){ toast('That is too long for a template.'); return; }
+  var name=await lbPrompt('Name','',{title:'Save as a template',ok:'Save'}); if(name===null) return;
+  name=String(name).trim().slice(0,40); if(!name) return;
+  LB.data.settings=LB.data.settings||{}; var list=jrOwnTemplates().slice(), i=-1; list.forEach(function(t,k){ if(t.n.toLowerCase()===name.toLowerCase()) i=k; });
+  if(i>=0) list[i]={id:list[i].id,n:name,h:html}; else { if(list.length>=30){ toast('Thirty templates is the limit; remove one first.'); return; } list.push({id:uid(),n:name,h:html}); }
+  LB.data.settings.templates=list; save(); toast(i>=0?('Template \u201c'+name+'\u201d updated.'):('Template \u201c'+name+'\u201d saved.'));
+}
+async function jrRemoveTemplate(id){
+  var t=jrOwnTemplates().filter(function(x){ return x.id===id; })[0]; if(!t) return;
+  var ok=await lbConfirm('Remove the template \u201c'+t.n+'\u201d? Pages made from it stay as they are.',{title:'Remove template',danger:true,ok:'Remove'}); if(!ok) return;
+  LB.data.settings.templates=jrOwnTemplates().filter(function(x){ return x.id!==id; }); save(); toast('Template removed.');
+}
 // ── Page templates: a starting page for a kind of writing, put in where the caret is ──
 var PAGE_TEMPLATES=[
   {n:'Bench log',d:'Aim, materials, procedure, results',h:function(){ return '<h2>Aim</h2><div><span data-tplc></span><br></div><h2>Materials</h2><ul><li><br></li></ul><h2>Procedure</h2><ul class="lb-check"><li><br></li></ul><h2>Observations</h2><div><br></div><h2>Results</h2><div><br></div><h2>Next steps</h2><ul class="lb-check"><li><br></li></ul><div><br></div>'; }},
@@ -23062,24 +23126,111 @@ function _jrAnchorRect(){
 }
 function openPageTemplates(){
   _jrMenuClose(); var ed=_activeEd; if(!ed) return; var rect=_jrAnchorRect(), keep=_saveSel();
-  popOpen('ctxmenu',PAGE_TEMPLATES.map(function(t,i){ return {label:t.n,sub:t.d,fn:function(){ insertPageTemplate(i,keep); }}; }),rect);
+  var own=jrOwnTemplates(), items=PAGE_TEMPLATES.map(function(t,i){ return {label:t.n,sub:t.d,fn:function(){ insertPageTemplate(i,keep); }}; });
+  if(own.length){ items.push({sep:true}); own.forEach(function(t){ items.push({label:t.n,sub:'yours',fn:function(){ _jrInsertTpl(t.h,keep); }}); }); }
+  items.push({sep:true},{label:'Save this page as a template\u2026',fn:function(){ setTimeout(jrSaveTemplate,0); }});
+  if(own.length) items.push({label:'Remove a template',menu:own.map(function(t){ return {label:t.n,danger:true,fn:function(){ setTimeout(function(){ jrRemoveTemplate(t.id); },0); }}; })});
+  popOpen('ctxmenu',items,rect);
 }
-function insertPageTemplate(i,keep){
-  var t=PAGE_TEMPLATES[i], ed=_activeEd; if(!t||!ed) return; ed.focus(); if(keep) _restoreSel(keep);
+function insertPageTemplate(i,keep){ var t=PAGE_TEMPLATES[i]; if(t) _jrInsertTpl(t.h(),keep); }
+function _jrInsertTpl(html,keep){
+  var ed=_activeEd; if(!html||!ed) return; ed.focus(); if(keep) _restoreSel(keep);
   if(_jrCaretIn('li,td,th')){ toast('Put the cursor on a line outside a list or a table.'); return; }
   if(ed.classList.contains('jr-ed')) jrSnap(ed);
   // the page is put in as lines of its own: on an empty line it takes the line's place, on a written one it follows it
   var s=window.getSelection(), n=(s&&s.rangeCount&&ed.contains(s.anchorNode))?s.anchorNode:null;
   while(n&&n.parentNode!==ed) n=n.parentNode;
-  var box=document.createElement('div'); box.innerHTML=t.h();
+  var box=document.createElement('div'); box.innerHTML=html;
   var empty=n&&n.nodeType===1&&!n.textContent.replace(/\u00a0/g,'').trim()&&!n.querySelector('img,table,hr,ul,ol');
-  var ref=n?(empty?n:n.nextSibling):null;
-  while(box.firstChild) ed.insertBefore(box.firstChild,ref);
+  var ref=n?(empty?n:n.nextSibling):null, put=Array.prototype.slice.call(box.childNodes);
+  put.forEach(function(x){ ed.insertBefore(x,ref); });
   if(empty) ed.removeChild(n);
-  var mk=ed.querySelector('[data-tplc]');
-  if(mk){ var r=document.createRange(); r.setStart(mk,0); r.collapse(true); s.removeAllRanges(); s.addRange(r); mk.remove(); }
+  var mk=ed.querySelector('[data-tplc]'), at=null;
+  if(mk){ at=mk; } else {                                   // your own template has no marker: the first empty line in it
+    put.forEach(function(x){ if(at||x.nodeType!==1) return; var e0=function(y){ return !y.textContent.replace(/\u00a0/g,'').trim()&&!y.querySelector('img,table,hr'); };
+      if(/^(DIV|P|H[1-3])$/.test(x.tagName)&&e0(x)) at=x; else { var q=x.querySelectorAll('li,td,th,div'); for(var k=0;k<q.length&&!at;k++) if(e0(q[k])) at=q[k]; } });
+  }
+  var r=document.createRange(); if(at){ r.setStart(at,0); } else if(put.length){ r.selectNodeContents(put[put.length-1]); r.collapse(false); } else r=null;
+  if(r){ r.collapse(true); s.removeAllRanges(); s.addRange(r); }
+  if(mk) mk.remove();
   if(ed.classList.contains('jr-ed')) _jrFire(ed); else ed.dispatchEvent(new Event('input'));
-  var h=ed.querySelector('h2'); if(h&&h.scrollIntoView) h.scrollIntoView({block:'nearest'});
+  var h=put.filter(function(x){ return x.nodeType===1; })[0]; if(h&&h.scrollIntoView) h.scrollIntoView({block:'nearest'});
+}
+// ── Reorder by dragging: a grip beside the line (or list item) under the pointer; a block moves whole, a picture with its caption ──
+var _jrGrip=null, _jrDrag=null;
+function _jrGripTarget(ed,x,y,t){
+  var li=t&&t.closest?t.closest('li'):null;
+  if(li&&ed.contains(li)&&li.parentNode&&!li.closest('td,th')){ return li; }
+  var n=(t&&t.nodeType===1&&ed.contains(t)&&t!==ed)?t:null;
+  if(n){ while(n.parentNode!==ed) n=n.parentNode; return n; }
+  var kids=ed.children; for(var i=0;i<kids.length;i++){ var r=kids[i].getBoundingClientRect(); if(y>=r.top&&y<=r.bottom) return kids[i]; }
+  return null;
+}
+function _jrUnit(b){                                      // what moves with a block: a picture's line takes its caption along
+  var u=[b], nx=b.nextElementSibling; if(nx&&nx.classList.contains('lb-cap')&&b.querySelector&&b.querySelector('img.lb-att')) u.push(nx); return u;
+}
+function jrGripShow(b){
+  var g=el('jr-grip');
+  if(!b){ if(g&&!_jrDrag) g.classList.remove('open'); _jrGrip=null; return; }
+  if(!g){ g=document.createElement('div'); g.id='jr-grip'; g.setAttribute('role','button'); g.setAttribute('aria-label','Drag to move'); g.title='Drag to move';
+    g.innerHTML='<svg viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1.1"/><circle cx="8" cy="2.5" r="1.1"/><circle cx="4" cy="6" r="1.1"/><circle cx="8" cy="6" r="1.1"/><circle cx="4" cy="9.5" r="1.1"/><circle cx="8" cy="9.5" r="1.1"/></svg>';
+    g.addEventListener('mousedown',jrGripDown); document.body.appendChild(g); }
+  _jrGrip=b; var r=b.getBoundingClientRect(), er=b.closest('.jr-ed').getBoundingClientRect();
+  var lh=parseFloat(getComputedStyle(b).lineHeight)||22, left=Math.max(4,er.left-22);   // outside the text, in the page's margin, so it never covers a cell or a bullet
+  g.style.left=Math.round(left)+'px'; g.style.top=Math.round(r.top+Math.max(0,(Math.min(lh,r.height)-22)/2))+'px'; g.classList.add('open');
+}
+document.addEventListener('mousemove',function(e){
+  if(_jrDrag){ jrDragMove(e); return; }
+  if(window.matchMedia&&matchMedia('(pointer:coarse)').matches) return;
+  var g=el('jr-grip'); if(g&&g.contains(e.target)) return;
+  var ed=e.target&&e.target.closest?e.target.closest('.jr-ed'):null;
+  if(!ed){ if(g&&g.classList.contains('open')&&!(e.clientX>=parseFloat(g.style.left)-8&&e.clientX<=parseFloat(g.style.left)+30)) jrGripShow(null); return; }
+  var b=_jrGripTarget(ed,e.clientX,e.clientY,e.target); if(b!==_jrGrip) jrGripShow(b);
+});
+window.addEventListener('scroll',function(){ if(!_jrDrag) jrGripShow(null); },true);
+function _jrBounds(b){                                    // the places a unit can go: before each sibling and after the last
+  var par=b.parentNode, kids=Array.prototype.slice.call(par.children), skip=_jrUnit(b), out=[];
+  for(var i=0;i<=kids.length;i++){
+    var k=kids[i]||null, prev=kids[i-1]||null;
+    if(k&&skip.indexOf(k)>=0) continue;
+    if(k&&k.classList.contains('lb-cap')&&prev&&prev.querySelector&&prev.querySelector('img.lb-att')&&skip.indexOf(prev)<0) continue;   // never between a picture and its caption
+    var y=k?k.getBoundingClientRect().top:(kids.length?kids[kids.length-1].getBoundingClientRect().bottom:0);
+    out.push({ref:k,y:y}); }
+  return out;
+}
+function jrGripDown(e){
+  if(e.button||!_jrGrip||!_jrGrip.isConnected) return;
+  e.preventDefault(); var b=_jrGrip, ed=b.closest('.jr-ed'); if(!ed) return;
+  _jrDrag={b:b,ed:ed,unit:_jrUnit(b),bounds:null,at:null,moved:false,y0:e.clientY};
+  _jrDrag.unit.forEach(function(x){ x.classList.add('jr-dragging'); });
+  document.body.classList.add('jr-drag');
+  document.addEventListener('mouseup',jrDragUp,true);
+}
+function jrDragMove(e){
+  var d=_jrDrag; if(!d) return; if(Math.abs(e.clientY-d.y0)>3) d.moved=true;
+  d.bounds=_jrBounds(d.b); var best=null, bd=1e9;
+  var er=d.ed.getBoundingClientRect(), pr=d.b.parentNode.getBoundingClientRect();
+  d.bounds.forEach(function(x){ var dd=Math.abs(x.y-e.clientY); if(dd<bd){ bd=dd; best=x; } });
+  d.at=best;
+  var ln=el('jr-drop'); if(!ln){ ln=document.createElement('div'); ln.id='jr-drop'; document.body.appendChild(ln); }
+  if(best){ ln.style.left=Math.round(pr.left)+'px'; ln.style.width=Math.round(pr.width)+'px'; ln.style.top=Math.round(best.y-1)+'px'; ln.classList.add('open'); }
+  var g=el('jr-grip'); if(g) g.classList.remove('open');
+  // the page follows the pointer near its edges
+  var vh=window.innerHeight; if(e.clientY<70) window.scrollBy(0,-14); else if(e.clientY>vh-50) window.scrollBy(0,14);
+}
+function jrDragUp(){
+  document.removeEventListener('mouseup',jrDragUp,true);
+  var d=_jrDrag; _jrDrag=null; document.body.classList.remove('jr-drag');
+  var ln=el('jr-drop'); if(ln) ln.classList.remove('open');
+  if(!d) return; d.unit.forEach(function(x){ x.classList.remove('jr-dragging'); if(!x.getAttribute('class')) x.removeAttribute('class'); });
+  if(!d.moved||!d.at) return;
+  var par=d.b.parentNode, ref=d.at.ref;
+  if(ref&&d.unit.indexOf(ref)>=0) return;
+  var before=ref, noop=false; // already there
+  if(ref===d.unit[d.unit.length-1].nextElementSibling||(!ref&&!d.unit[d.unit.length-1].nextElementSibling)) noop=true;
+  if(noop) return;
+  jrSnap(d.ed); d.unit.forEach(function(x){ par.insertBefore(x,before); });
+  _jrFire(d.ed); jrGripShow(null);
 }
 // ── Find in this page (⌘F in the text): highlights every match without touching the text, steps with Enter, replaces ──
 var _fd=null, _fdT=0;
@@ -29671,6 +29822,7 @@ var PRINT_CSS='<style>'+PRINT_PAGE
  +'#print-root .lb-todo{list-style:none}#print-root .lb-box{display:inline-block;width:9px;height:9px;border:1px solid #777;border-radius:1px;margin-right:5px;vertical-align:middle}#print-root .lb-todo.done .lb-box{background:#333;border-color:#333}'
  +'#print-root ul.lb-check{list-style:none;margin-left:2px;padding-left:0}#print-root ul.lb-check li{position:relative;list-style:none;padding-left:16px;margin:1px 0}#print-root ul.lb-check li::before{content:"";position:absolute;left:0;top:3px;width:9px;height:9px;border:1px solid #777;border-radius:1px}#print-root ul.lb-check li.done::before{background:#333;border-color:#333}#print-root ul.lb-check li.done{color:#555;text-decoration:line-through}'
  +'#print-root img.lb-att{max-width:100%;height:auto;border-radius:2px;margin:5px 0;display:block;break-inside:avoid}'
+ +'#print-root .pd-body{counter-reset:lbfig}body.jr-figs #print-root .lb-cap:not(:has(> br:only-child)){counter-increment:lbfig}body.jr-figs #print-root .lb-cap:not(:has(> br:only-child))::before{content:"Figure " counter(lbfig) ". ";font-weight:700}'
  +'#print-root img.lb-att{break-after:avoid}#print-root .lb-cap{font:400 8.5pt/1.4 sans-serif;color:#444;margin:-2px 0 8px;break-before:avoid}#print-root .lb-cap:has(> br:only-child){display:none}'
  +'#print-root .pd-sec-hd{font:700 8pt/1 sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:#000;margin:16px 0 6px;padding-bottom:3px;border-bottom:1pt solid #111;break-after:avoid}'
  +'#print-root .pd-part-hd{font:700 10pt/1.3 sans-serif;color:#000;border-left:2pt solid #999;padding:2px 8px;margin:12px 0 2px;break-after:avoid}'
