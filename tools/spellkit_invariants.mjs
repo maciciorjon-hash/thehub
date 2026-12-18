@@ -21,7 +21,7 @@
 //   SK7  fixes as you type   teh → the on a space, a full stop and Enter; Backspace right after puts back what was typed and never fixes it again;
 //                            ⌘Z takes a fix back; pasted text is untouched; a link, a code, a number or another language is untouched;
 //                            a fix still lands when the next key arrives before it (keys with no gap)
-//   SK8  right-click         on an underlined word: suggestions, Ignore, Add to dictionary, Cut / Copy / Paste; a suggestion replaces the word
+//   SK8  right-click         on an underlined word: suggestions, Ignore, Add to dictionary, Cut / Copy / Paste; a suggestion replaces the word; on a correct word the editing menu opens with no spelling rows
 //                            and the saved text; Add is kept in the notebook's settings and removes the underline; Ignore removes it for the session;
 //                            on any other word the browser's own menu is left alone
 //   SK9  every editor        a day's notes, an experiment's aim and title, a planner task and a meeting's notes are checked the same way
@@ -333,7 +333,10 @@ if (needBrowser) {
     await page.evaluate(() => { document.querySelectorAll('.pop.open').forEach(x => x.classList.remove('open')); });
     const r = await page.evaluate(() => { const e = document.querySelector('#pane-ed .jr-ed'); const rg = document.createRange(); const t = document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode(); rg.setStart(t, 0); rg.setEnd(t, 3); const b = rg.getClientRects()[0]; return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
     const prevented = await page.evaluate(([x, y]) => new Promise(res => { const e = document.elementFromPoint(x, y); const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 }); e.dispatchEvent(ev); res(ev.defaultPrevented); }), [r.x, r.y]);
-    check('SK8', 'a right-click on a correct word leaves the browser\'s own menu alone', prevented === false, prevented);
+    // SpellKit offers nothing for a correct word; the writing page's own editing menu (Paste, Format, …) opens instead, with no spelling rows
+    await settle(page, 320);
+    const cm = await page.$$eval('#ctxmenu.open .pop-item', e => e.map(x => x.textContent));
+    check('SK8', 'a right-click on a correct word gets the editing menu, with no spelling rows (no Ignore, no Add to dictionary)', prevented === true && cm.length > 0 && cm.some(x => /^Paste/.test(x)) && !cm.some(x => /^(Ignore|Add to dictionary)/.test(x)), { prevented, cm });
     // a duplicated word
     await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Delete');
     await typed(page, 'Add the the buffer '); await settle(page);

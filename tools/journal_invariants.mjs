@@ -41,6 +41,7 @@
 //   J20 checklist key                     ⌘⇧9 makes a checklist and takes it back
 //   J21 On this page on a Journal day     headings listed with their level, an empty one left out, the jump lands clear of the toolbar with the caret in it, a page with none says so
 //   J22 page templates                    Insert › Page template… and / list five; one goes in as lines of its own (not wrapped), the caret under its first heading, after a written line, ⌘Z takes it out
+//   J23 a caption under a picture         the bar's Caption adds a line of the picture's width and side, Enter ends it, it follows the picture's size and side, Backspace on an empty one removes it, Delete takes it with the picture, ⌘Z brings both back, print rule
 //
 //   node tools/journal_invariants.mjs [--url=URL] [--only=J1,J3]
 import { chromium } from 'playwright';
@@ -766,8 +767,42 @@ try {
     if (!/<h2>Agenda<\/h2>/.test(await html(page)) || /\/templ/.test(await html(page))) bad('J22', 'the slash text stayed or the template did not go in: ' + await html(page).then(x => x.slice(0, 100)));
     errs.forEach(m => bad('J22', 'page error: ' + m)); await ctx.close();
   }
+  // ── J23 ──
+  if (run('J23')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J23');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await day(page, '2026-09-02', '<div>before</div><div><img class="lb-att" src="' + png + '"></div><div>after</div>');
+    const H2 = async () => (await html(page)).split(png).join('SRC');
+    await page.locator('#pane-ed .jr-ed img').click(); await page.click('#jr-imgbar [data-w="50"]'); await page.click('#jr-imgbar [data-al="c"]');
+    await page.click('#jr-imgbar [data-cap]'); await page.waitForTimeout(150);
+    let h = await H2();
+    if (!/<\/div><div class="lb-cap" style="width: 50%; margin-left: auto; margin-right: auto; text-align: center;"><br><\/div><div>after<\/div>/.test(h)) bad('J23', 'the Caption button did not add a centred caption of the picture\'s width under it: ' + h);
+    await page.keyboard.type('Figure one'); if (!/<div class="lb-cap"[^>]*>Figure one<\/div>/.test(await H2())) bad('J23', 'the caret is not in the new caption: ' + await H2());
+    await page.keyboard.press('Enter'); await page.keyboard.type('next');
+    h = await H2(); if (!/Figure one<\/div><div>next<\/div><div>after/.test(h)) bad('J23', 'Enter in a caption did not start a plain line after it: ' + h);
+    // the caption follows the picture
+    await page.locator('#pane-ed .jr-ed img').click(); await page.click('#jr-imgbar [data-al="r"]'); h = await H2();
+    if (!/class="lb-cap" style="width: 50%; margin-left: auto; text-align: right;"/.test(h)) bad('J23', 'aligning the picture right left its caption where it was: ' + h);
+    await page.click('#jr-imgbar [data-w="25"]'); if (!/class="lb-cap" style="width: 25%;/.test(await H2())) bad('J23', 'resizing the picture did not resize its caption');
+    // the button on a picture that has one goes to it, and shows pressed
+    await page.locator('#pane-ed .jr-ed img').click(); if (!(await page.evaluate(() => document.querySelector('#jr-imgbar [data-cap]').classList.contains('on')))) bad('J23', 'the Caption button is not shown pressed on a picture with a caption');
+    await page.click('#jr-imgbar [data-cap]'); if (await page.$$eval('#pane-ed .lb-cap', e => e.length) !== 1) bad('J23', 'Caption on a picture that has one added another');
+    // an empty caption: Backspace takes it away and selects the picture
+    await page.evaluate(() => { jrEd().focus(); const c = jrEd().querySelector('.lb-cap'); c.innerHTML = '<br>'; const r = document.createRange(); r.selectNodeContents(c); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await page.keyboard.press('Backspace'); await page.waitForTimeout(100);
+    if (await page.$$eval('#pane-ed .lb-cap', e => e.length) !== 0 || !(await page.evaluate(() => !!document.getElementById('jr-imgbar')))) bad('J23', 'Backspace in an empty caption did not remove it and select the picture');
+    // Delete takes the caption with the picture, and ⌘Z brings both back
+    await page.click('#jr-imgbar [data-cap]'); await page.keyboard.type('gone'); await page.locator('#pane-ed .jr-ed img').click(); await page.click('#jr-imgbar [data-del]');
+    h = await H2(); if (/lb-cap|gone/.test(h)) bad('J23', 'deleting a picture left its caption behind: ' + h);
+    await page.keyboard.press(MOD + '+z'); h = await H2(); if (!/<img[^>]*><\/div><div class="lb-cap"[^>]*>gone<\/div>/.test(h)) bad('J23', '⌘Z after deleting a picture did not bring the picture and its caption back: ' + h);
+    // an empty caption is not printed; a written one is styled for print
+    const pr = await page.evaluate(async () => { const src = await (await fetch(location.href)).text(); return /#print-root \.lb-cap\{/.test(src) && /#print-root \.lb-cap:has\(> br:only-child\)\{display:none\}/.test(src); });
+    if (!pr) bad('J23', 'the print sheet has no rule for captions (an empty one must not print)');
+    errs.forEach(m => bad('J23', 'page error: ' + m)); await ctx.close();
+  }
 } catch (e) { bad('J?', 'the run stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } finally { await browser.close(); if (srv) srv.kill(); }
-const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18', 'J19', 'J20', 'J21', 'J22'];
+const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18', 'J19', 'J20', 'J21', 'J22', 'J23'];
 for (const id of ids) { if (ONLY && !ONLY.includes(id)) continue; const f = findings.filter(x => x.id === id); process.stdout.write(`  ${f.length ? '✗' : '✓'} ${id}${counts[id] ? ' (' + counts[id] + ')' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nJournal invariants hold.\n');

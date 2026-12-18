@@ -663,6 +663,9 @@ img.wb-map{display:block;max-width:100%;max-height:340px;margin:6px 0;border-rad
 .rt a.lb-link.plasmid{color:#6d7bd0;border-bottom-color:#6d7bd0;}
 .rt a.lb-url{color:var(--accent-ink);text-decoration:underline;cursor:pointer;}
 .rt img.lb-att{max-width:100%;height:auto;border-radius:var(--r-2);margin:6px 0;display:block;box-shadow:var(--shadow-xs);border:1px solid var(--border);}
+.rt .lb-cap{font-size:var(--fs-3);line-height:1.4;color:var(--text2);margin:-2px 0 10px;}
+.rt .lb-cap:has(> br:only-child)::before{content:'Add a caption';color:var(--text3);}
+.rt img.lb-att + .lb-cap{margin-top:-2px;}
 .rt img.lb-att.att-missing{min-width:120px;min-height:70px;border:1px dashed var(--border2);background:var(--surface2);}
 .rt .lb-proto-hd{margin:8px 0 2px;}
 .rt .lb-tag{color:#5e72c4;background:rgba(94,114,196,.14);border-radius:var(--r-1);padding:0 5px;font-weight:600;font-size:var(--fs-3);}
@@ -22557,6 +22560,22 @@ function jrBackspace(ed){
   return false;
 }
 // Enter on an empty quote line is the way out of the quote, as it is in a list (the browser would add one more quote line).
+// Enter ends a caption (the next line is plain text); Backspace on an empty one takes it away and selects its picture.
+function _jrCapAt(ed){ var s=window.getSelection(); if(!s||!s.rangeCount||!s.isCollapsed) return null; var n=s.anchorNode; n=n&&(n.nodeType===1?n:n.parentElement); var c=n&&n.closest&&n.closest('.lb-cap'); return c&&ed.contains(c)?c:null; }
+function jrCapEnter(ed){
+  var c=_jrCapAt(ed); if(!c) return false;
+  jrSnap(ed); var nx=c.nextElementSibling;
+  if(!nx||nx.classList.contains('lb-cap')||(nx.textContent||'').replace(/[\s\u00a0]/g,'')||nx.querySelector('img,table,hr')){ nx=document.createElement('div'); nx.innerHTML='<br>'; c.parentNode.insertBefore(nx,c.nextSibling); }
+  _jrCaretTo(nx,false); _jrFire(ed); return true;
+}
+function jrCapBackspace(ed){
+  var c=_jrCapAt(ed); if(!c||(c.textContent||'').replace(/[\s\u00a0]/g,'')) return false;
+  var pv=c.previousElementSibling, im=pv&&pv.querySelector?(pv.tagName==='IMG'?pv:pv.querySelector('img.lb-att')):null;
+  jrSnap(ed); c.remove(); _jrFire(ed);
+  if(im){ var r=document.createRange(); r.selectNode(im); var sl=window.getSelection(); sl.removeAllRanges(); sl.addRange(r); jrImgSync(); }
+  else if(pv) _jrCaretTo(pv,true);
+  return true;
+}
 function jrEnterEmpty(ed){
   var s=window.getSelection(); if(!s||!s.rangeCount||!s.isCollapsed) return false;
   var n=s.anchorNode; n=n&&(n.nodeType===1?n:n.parentElement); var q=n&&n.closest&&n.closest('blockquote');
@@ -22584,8 +22603,8 @@ document.addEventListener('keydown',function(e){
     if(ed._tabFree) return;                 // Esc was pressed: this Tab leaves the page
     e.preventDefault(); jrTab(ed,e.shiftKey); return; }
   if(mod&&!e.shiftKey&&!e.altKey&&(e.key==='z'||e.key==='Z')&&_jrSnap&&_jrSnap.ed===ed){ e.preventDefault(); jrUndoSnap(); return; }
-  if(e.key==='Backspace'&&!mod&&!e.altKey&&!e.shiftKey){ if(jrBackspace(ed)) e.preventDefault(); return; }
-  if(e.key==='Enter'&&!mod&&!e.altKey&&!e.shiftKey){ if(jrEnter(ed)||jrEnterEmpty(ed)) e.preventDefault(); return; }
+  if(e.key==='Backspace'&&!mod&&!e.altKey&&!e.shiftKey){ if(jrCapBackspace(ed)||jrBackspace(ed)) e.preventDefault(); return; }
+  if(e.key==='Enter'&&!mod&&!e.altKey&&!e.shiftKey){ if(jrCapEnter(ed)||jrEnter(ed)||jrEnterEmpty(ed)) e.preventDefault(); return; }
   // Word's heading keys: ⌘⌥1 · ⌘⌥2 · ⌘⌥3, and ⌘⌥0 for normal text. By physical key: Option changes the character.
   if(mod&&e.altKey&&!e.shiftKey&&/^Digit[0-3]$/.test(e.code)){ e.preventDefault(); jrBlock(['P','H1','H2','H3'][+e.code.slice(5)]); }
 });
@@ -22959,28 +22978,47 @@ function jrImgSync(){
     bar.innerHTML=[25,50,75,100].map(function(w){ return '<button type="button" data-w="'+w+'" title="Width '+w+'%">'+w+'%</button>'; }).join('')
       +'<button type="button" data-w="0" title="Its own size">Own</button><span class="jc-sep"></span>'
       +'<button type="button" data-al="l" title="Left" aria-label="Left">'+ic('left')+'</button><button type="button" data-al="c" title="Centre" aria-label="Centre">'+ic('center')+'</button><button type="button" data-al="r" title="Right" aria-label="Right">'+ic('right')+'</button><span class="jc-sep"></span>'
+      +'<button type="button" data-cap="1" title="Caption under the picture">Caption</button><span class="jc-sep"></span>'
       +'<button type="button" data-del="1" title="Delete the picture">Delete</button>';
     bar.onmousedown=function(e){ e.preventDefault(); };
     bar.onclick=function(e){ var b=e.target.closest('button'); if(!b) return;
-      if(b.hasAttribute('data-w')) jrImg('w',+b.getAttribute('data-w')); else if(b.hasAttribute('data-al')) jrImg('a',b.getAttribute('data-al')); else jrImg('del'); };
+      if(b.hasAttribute('data-w')) jrImg('w',+b.getAttribute('data-w')); else if(b.hasAttribute('data-al')) jrImg('a',b.getAttribute('data-al')); else if(b.hasAttribute('data-cap')) jrImg('cap'); else jrImg('del'); };
     document.body.appendChild(bar); }
   var w=parseFloat(im.style.width)||0, mr=im.style.marginLeft==='auto'?(im.style.marginRight==='auto'?'c':'r'):'l';
   Array.prototype.forEach.call(bar.querySelectorAll('[data-w]'),function(b){ b.classList.toggle('on',(+b.getAttribute('data-w'))===(/%$/.test(im.style.width)?Math.round(w):0)); });
   Array.prototype.forEach.call(bar.querySelectorAll('[data-al]'),function(b){ b.classList.toggle('on',b.getAttribute('data-al')===mr); });
+  var cb=bar.querySelector('[data-cap]'); if(cb) cb.classList.toggle('on',!!_jrCapOf(im));
   var rc=im.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight, bw=bar.offsetWidth, bh=bar.offsetHeight;
   var top=rc.top-bh-6; if(top<8) top=Math.min(rc.top+6,vh-bh-8);
   bar.style.left=Math.round(Math.max(8,Math.min(rc.left,vw-bw-8)))+'px'; bar.style.top=Math.round(Math.max(8,top))+'px';
 }
+// A caption is the line under the picture's line, class lb-cap. It takes the picture's width and side, so it sits under it.
+function _jrLineOf(im){ var ed=im.closest('.jr-ed'), n=im; while(n&&n.parentNode&&n.parentNode!==ed) n=n.parentNode; return n&&n.parentNode===ed?n:null; }
+function _jrCapOf(im){ var ln=_jrLineOf(im), c=ln&&ln.nextElementSibling; return c&&c.classList.contains('lb-cap')?c:null; }
+function _jrCapSync(im){
+  var c=_jrCapOf(im); if(!c) return;
+  var w=/%$/.test(im.style.width)?im.style.width:'', ml=im.style.marginLeft==='auto', mr=im.style.marginRight==='auto';
+  ['width','margin-left','margin-right','text-align'].forEach(function(k){ c.style.removeProperty(k); });
+  if(w) c.style.width=w; if(ml) c.style.marginLeft='auto'; if(mr) c.style.marginRight='auto';
+  c.style.textAlign=ml&&mr?'center':(ml?'right':'left');
+  if(!c.getAttribute('style')) c.removeAttribute('style');
+}
+function _jrCaretTo(n,end){ try{ var r=document.createRange(); r.selectNodeContents(n); r.collapse(!end); var sl=window.getSelection(); sl.removeAllRanges(); sl.addRange(r); }catch(e){} }
 function jrImg(act,v){
   var im=_jrImg; if(!im||!im.isConnected) return; var ed=im.closest('.jr-ed'); if(!ed) return;
   jrSnap(ed);
-  if(act==='del'){ var bar=el('jr-imgbar'), pb=im.parentNode; if(bar) bar.remove(); im.remove(); _jrImg=null;
+  if(act==='cap'){
+    var cp=_jrCapOf(im), ln=_jrLineOf(im);
+    if(!ln||im.closest('li,td,th')){ toast('A caption goes under a picture on a line of its own.'); return; }
+    if(!cp){ cp=document.createElement('div'); cp.className='lb-cap'; cp.innerHTML='<br>'; ln.parentNode.insertBefore(cp,ln.nextSibling); _jrCapSync(im); }
+    var bar0=el('jr-imgbar'); if(bar0) bar0.remove(); _jrImg=null; ed.focus(); _jrCaretTo(cp,true); _jrFire(ed); return; }
+  if(act==='del'){ var bar=el('jr-imgbar'), pb=im.parentNode; if(bar) bar.remove(); var oc=_jrCapOf(im); if(oc) oc.remove(); im.remove(); _jrImg=null;
     if(pb&&pb!==ed&&!pb.firstChild) pb.innerHTML='<br>';
     if(pb&&pb!==ed){ try{ var r=document.createRange(); r.selectNodeContents(pb); r.collapse(true); var sl=window.getSelection(); sl.removeAllRanges(); sl.addRange(r); }catch(e){} }
     _jrFire(ed); return; }
   if(act==='w'){ if(v){ im.style.width=v+'%'; im.style.height='auto'; } else { im.style.removeProperty('width'); im.style.removeProperty('height'); } }
   else if(act==='a'){ im.style.marginLeft=v==='l'?'':'auto'; im.style.marginRight=v==='c'?'auto':''; if(!im.style.marginLeft) im.style.removeProperty('margin-left'); if(!im.style.marginRight) im.style.removeProperty('margin-right'); }
-  _jrFire(ed); jrImgSync();
+  _jrCapSync(im); _jrFire(ed); jrImgSync();
 }
 document.addEventListener('mousedown',function(e){
   var im=e.target&&e.target.closest&&e.target.closest('.jr-ed img.lb-att'); if(!im||e.button) return;
@@ -29633,6 +29671,7 @@ var PRINT_CSS='<style>'+PRINT_PAGE
  +'#print-root .lb-todo{list-style:none}#print-root .lb-box{display:inline-block;width:9px;height:9px;border:1px solid #777;border-radius:1px;margin-right:5px;vertical-align:middle}#print-root .lb-todo.done .lb-box{background:#333;border-color:#333}'
  +'#print-root ul.lb-check{list-style:none;margin-left:2px;padding-left:0}#print-root ul.lb-check li{position:relative;list-style:none;padding-left:16px;margin:1px 0}#print-root ul.lb-check li::before{content:"";position:absolute;left:0;top:3px;width:9px;height:9px;border:1px solid #777;border-radius:1px}#print-root ul.lb-check li.done::before{background:#333;border-color:#333}#print-root ul.lb-check li.done{color:#555;text-decoration:line-through}'
  +'#print-root img.lb-att{max-width:100%;height:auto;border-radius:2px;margin:5px 0;display:block;break-inside:avoid}'
+ +'#print-root img.lb-att{break-after:avoid}#print-root .lb-cap{font:400 8.5pt/1.4 sans-serif;color:#444;margin:-2px 0 8px;break-before:avoid}#print-root .lb-cap:has(> br:only-child){display:none}'
  +'#print-root .pd-sec-hd{font:700 8pt/1 sans-serif;letter-spacing:1.2px;text-transform:uppercase;color:#000;margin:16px 0 6px;padding-bottom:3px;border-bottom:1pt solid #111;break-after:avoid}'
  +'#print-root .pd-part-hd{font:700 10pt/1.3 sans-serif;color:#000;border-left:2pt solid #999;padding:2px 8px;margin:12px 0 2px;break-after:avoid}'
  +'#print-root .pd-pub{font:400 9.5pt/1.5 sans-serif;color:#1a1a1a;padding:0 0 0 10px;border-left:2pt solid #ddd;margin-top:4px}'
