@@ -118,6 +118,7 @@
 //                            commas included.
 //   R10 bench = the step     Every action of every step is a box on the bench sheet, with the values the experiment works
 //                            out (the sheet once printed "—" for a volume an earlier step set).
+//   R14 a layout's note       The note of a layout says where its series starts ("1000 nM in column 1"); when the wells carry another top, the note is put right from the wells and never the other way; any other note is left alone.
 //   R13 what it is called    A cell-viability run (CTG) analysed as a degradation (Lumina's first assay) is read as EC50 / Span / viability
 //                            in its stored sets, rows and curve axis, with every number untouched; a set arriving from another device
 //                            is put right the same way; the default names are EC50 (viability), DC50 (degradation), EC50 otherwise.
@@ -1451,7 +1452,7 @@ async function suite(opts) {
   // result table with a flagged row, an excluded row and a compound whose name carries a comma
   // and quotes, an observation, an outcome, a file, a plate well, a deviation — each carrying a
   // marker. Then every way the experiment leaves the notebook is asked whether it says so.
-  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13'].some(run);
+  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14'].some(run);
   if (RUN_R) {
     const DL = [];                                      // everything _dl was handed
     const origDl = window._dl, origPrint = window.print;
@@ -1785,6 +1786,23 @@ async function suite(opts) {
         try { _applyRemote('experiments', far.id, far); const got = (LB.data.experiments[far.id] || {}).integration; if (!got || got.results[0].potencyLabel !== 'EC50 (nM)') bad('R13', 'another device', 'a viability set that arrived from another device still reads DC50'); }
         finally { delete LB.data.experiments[far.id]; } }
       e.integration = keep; if (wb) wb.e.integration = wbKeep;   // the fixtures are left as they were
+    });
+
+    // ── R14 a layout's note says what its wells say ──
+    if (run('R14')) await guard('R14', 'plate note against its wells', async () => {
+      const x = made.find(m => m.e.plate && m.e.plate.wells); if (!x) { bad('R14', 'fixtures', 'no plate among the fixtures'); return; }
+      const e = x.e, keepPlate = JSON.stringify(e.plate), w0 = wellIdOf(0, 0);
+      try {
+        e.plate.wells[w0] = { typeId: 'dose', compound: 'INV-CPD-1', conc: '10 µM' };
+        e.plate.note = 'One compound. Columns 1–11 are the 11-point series, 1000 nM in column 1 and 3-fold down to column 11; column 12 is the DMSO vehicle control.'; tick('R14');
+        const n = _healWords(e), n2 = _healWords(e);
+        if (!/10 µM in column 1 and 3-fold down/.test(e.plate.note) || /1000 nM/.test(e.plate.note) || n < 1) bad('R14', 'stale note', 'the note still says ' + e.plate.note.slice(40, 110));
+        if (n2 !== 0) bad('R14', 'second pass', 'a second pass changed the note again');
+        if (e.plate.wells[w0].conc !== '10 µM') bad('R14', 'wells', 'a well was changed instead of the note');
+        e.plate.note = 'One compound. Columns 1–11 are the 11-point series, 1000 nM in column 1 and 3-fold down to column 11.'; e.plate.wells[w0].conc = '1 µM';
+        if (_healWords(e) !== 0 || !/1000 nM in column 1/.test(e.plate.note)) bad('R14', 'same value', 'a note that says the same top in other units was rewritten');
+        e.plate.note = 'Hand-written note: top 5 µM.'; if (_healWords(e) !== 0 || e.plate.note !== 'Hand-written note: top 5 µM.') bad('R14', 'own words', 'a note that is not the layout\'s own sentence was rewritten');
+      } finally { e.plate = JSON.parse(keepPlate); }
     });
 
     // ── R11 units keep their case · R12 the run sheet is a day a page ──

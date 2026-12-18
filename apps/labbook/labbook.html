@@ -14479,7 +14479,7 @@ function seedPresets(){
   _seedPresetsInner();
   var _sp=[]; try{ _sp=_stepSplits().concat(_calcKeysFromPresets()); }catch(_e){}
   var _lw=0; try{ _lw=_legacyWords(); }catch(_e){}
-  try{ if(_viabWords()) setTimeout(function(){ try{ save(); }catch(e){} },0); }catch(_e){}
+  try{ if(_healWords()) setTimeout(function(){ try{ save(); }catch(e){} },0); }catch(_e){}
   try{ if(_spikeWait()|_cmpdWords()|_fugeneWords()|_alphaWells()|_echoStep()|_treatDays()|_treatSync()|_ctgFollowWords()|_grammarWords()) setTimeout(function(){ try{ save(); }catch(e){} },0); }catch(_e){}
   if(_lw){ setTimeout(function(){ try{ save(); }catch(e){} },0);
     setTimeout(function(){ try{ toast('Reworded '+_lw+' NanoBRET step'+(_lw===1?'':'s')+' to the preset’s words — the numbers now follow each step’s calculator. Nothing recorded was changed.'); }catch(e){} },2400); }
@@ -15841,7 +15841,7 @@ function _applyRemote(coll,id,val){
     return;
   }
   if(val==null){ if(LB.data[coll]) delete LB.data[coll][id]; }
-  else { LB.data[coll]=LB.data[coll]||{}; LB.data[coll][id]=val; if(coll==='experiments'&&_viabWords(val)) setTimeout(function(){ try{ save(); }catch(e){} },0); }
+  else { LB.data[coll]=LB.data[coll]||{}; LB.data[coll][id]=val; if(coll==='experiments'&&_healWords(val)) setTimeout(function(){ try{ save(); }catch(e){} },0); }
   if(_cloudSeen) { if(incoming===undefined) delete _cloudSeen[path]; else _cloudSeen[path]=incoming; _baseNote(path,incoming); }
   _lsDirty=true; clearTimeout(_lsT); _lsT=setTimeout(_flushLocal,150);
   _remoteDraw(_openRecordPath()===path);
@@ -20103,6 +20103,25 @@ function _viabSet(set){
     if(r.assay==='hibit'){ r.assay='ctg'; ch=true; }
     if(r.curve&&r.curve.yl==='% Signal (norm. to ctrl)'){ r.curve.yl='% Viability'; ch=true; } });
   return ch;
+}
+// A layout's own note says where its series starts ("1000 nM in column 1 and 3-fold down"). When the setup was changed afterwards the
+// wells took the new top and the note kept the old one: the note is put right from the wells, never the other way round.
+function _plateNoteConc(e){
+  var n=0; if(!e) return 0;
+  [e.plate].concat(e.morePlates||[]).forEach(function(p){
+    if(!p||typeof p.note!=='string'||!p.wells) return;
+    var m=/ ([0-9][0-9.,]*\s?[pnµu]?M) in column 1 and (\d+(?:\.\d+)?)-fold/.exec(p.note); if(!m) return;
+    var w=null; for(var r=0;r<8&&!w;r++){ var x=p.wells[wellIdOf(r,0)]; if(x&&x.typeId==='dose'&&x.conc) w=x; }
+    if(!w) return;
+    var a=_echoNM({conc:w.conc}), b=_echoNM({conc:m[1]});
+    if(a!=null&&b!=null&&isFinite(a)&&isFinite(b)?Math.abs(a-b)<=1e-6*Math.max(Math.abs(a),Math.abs(b)):String(w.conc).replace(/\s/g,'')===m[1].replace(/\s/g,'')) return;
+    p.note=p.note.replace(m[0],' '+w.conc+' in column 1 and '+m[2]+'-fold'); n++; });
+  return n;
+}
+function _healWords(e){
+  var n=_viabWords(e), list=e?[e]:Object.keys((LB.data&&LB.data.experiments)||{}).map(function(k){ return LB.data.experiments[k]; });
+  list.forEach(function(x){ n+=_plateNoteConc(x); });
+  return n;
 }
 function _viabWords(e){
   var n=0, list=e?[e]:Object.keys((LB.data&&LB.data.experiments)||{}).map(function(k){ return LB.data.experiments[k]; });
