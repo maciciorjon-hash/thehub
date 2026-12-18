@@ -311,6 +311,19 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 .jr-nav{float:right;display:inline-flex;gap:2px;white-space:nowrap;}
 .jr-nav,.jr-nav *{overflow-wrap:normal;word-break:normal;}
 /* a link in the page: the card that opens, edits or removes it; a picture in the page: its size, place and delete */
+#jr-find{position:fixed;z-index:165;display:flex;flex-direction:column;gap:3px;padding:4px;background:var(--glass-solid);border:1px solid var(--glass-brd);border-radius:var(--r-2);box-shadow:var(--glass-shadow),var(--glass-hi);font:400 var(--fs-2)/1.2 var(--sans);color:var(--text2);}
+#jr-find .jf-r{display:flex;align-items:center;gap:2px;}
+#jr-find .jf-r[hidden]{display:none;}
+#jr-find input{height:26px;width:176px;padding:0 8px;border:1px solid var(--border2);border-radius:var(--r-1);background:var(--surface);color:var(--text);font:400 var(--fs-3)/1 var(--sans);}
+#jr-find input:focus{outline:none;border-color:var(--accent);}
+#jr-find .jf-n{min-width:58px;padding:0 4px;text-align:center;color:var(--text3);font-variant-numeric:tabular-nums;white-space:nowrap;}
+#jr-find button{height:26px;min-width:26px;padding:0 8px;border:0;background:none;border-radius:var(--r-1);color:var(--text2);font:500 var(--fs-2)/1 var(--sans);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;}
+#jr-find button:hover{background:var(--surface2);color:var(--text);}
+#jr-find button.on{background:var(--accent-soft);color:var(--accent-ink);}
+#jr-find button svg{width:15px;height:15px;}
+::highlight(lb-find){background:#ffe08a;color:#1a1d2e;}
+::highlight(lb-find-cur){background:var(--accent);color:var(--on-accent);}
+@media print{#jr-find{display:none!important;}::highlight(lb-find),::highlight(lb-find-cur){background:none;color:inherit;}}
 #jr-card,#jr-imgbar{position:fixed;z-index:160;display:flex;align-items:center;gap:2px;padding:3px;background:var(--glass-solid);border:1px solid var(--glass-brd);border-radius:var(--r-2);box-shadow:var(--glass-shadow),var(--glass-hi);font:400 var(--fs-2)/1.2 var(--sans);color:var(--text2);max-width:min(480px,calc(100vw - 16px));}
 #jr-card .jc-u{padding:0 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px;color:var(--text3);}
 #jr-card button,#jr-imgbar button{height:26px;min-width:26px;padding:0 8px;border:0;background:none;border-radius:var(--r-1);color:var(--text2);font:500 var(--fs-2)/1 var(--sans);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;}
@@ -22994,6 +23007,144 @@ document.addEventListener('keydown',function(e){
   var j=e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowRight'?1:-1)+all.length)%all.length;
   all[j].focus();
 });
+// ── Find in this page (⌘F in the text): highlights every match without touching the text, steps with Enter, replaces ──
+var _fd=null, _fdT=0;
+function _fdBlock(n){ var b=n.parentNode&&n.parentNode.closest?n.parentNode.closest('div,p,li,td,th,h1,h2,h3,blockquote,pre,tr'):null; return b; }
+function _fdScan(){
+  var f=_fd; if(!f||!f.ed.isConnected) return [];
+  var nodes=[], s='', last=null, w=document.createTreeWalker(f.ed,NodeFilter.SHOW_TEXT,{acceptNode:function(n){ return (n.parentNode.closest&&n.parentNode.closest('[contenteditable="false"]'))?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT; }}), n;
+  while((n=w.nextNode())){ var b=_fdBlock(n); if(last&&b!==last) s+='\u0000'; last=b; nodes.push({n:n,at:s.length}); s+=n.nodeValue; }
+  var q=f.q, out=[]; if(!q) return out;
+  var hay=f.cs?s:s.toLowerCase(), nd=f.cs?q:q.toLowerCase(), i=0;
+  var pos=function(off,end){ for(var k=nodes.length-1;k>=0;k--){ var x=nodes[k]; if(off>=x.at&&(off<x.at+x.n.nodeValue.length||(end&&off===x.at+x.n.nodeValue.length))) return {n:x.n,o:off-x.at}; } return null; };
+  while((i=hay.indexOf(nd,i))>=0){ var a=pos(i,false), z=pos(i+nd.length,true);
+    if(a&&z){ var r=document.createRange(); r.setStart(a.n,a.o); r.setEnd(z.n,z.o); out.push(r); }
+    i+=Math.max(1,nd.length); }
+  return out;
+}
+function _fdPaint(){
+  var f=_fd; if(!f) return; var ms=f.ms=_fdScan();
+  if(f.i>=ms.length) f.i=0;
+  try{ CSS.highlights.delete('lb-find'); CSS.highlights.delete('lb-find-cur');
+    if(ms.length){ var rest=ms.filter(function(_,k){ return k!==f.i; }); if(rest.length) CSS.highlights.set('lb-find',new Highlight(...rest)); CSS.highlights.set('lb-find-cur',new Highlight(ms[f.i])); } }catch(e){}
+  var c=el('jf-n'); if(c) c.textContent=!f.q?'':(ms.length?(f.i+1)+' of '+ms.length:'No results');
+}
+function _fdGo(d,quiet){
+  var f=_fd; if(!f) return; if(!f.ms||!f.ms.length) _fdPaint(); var n=f.ms.length; if(!n) return;
+  f.i=(f.i+d+n)%n; _fdPaint();
+  var r=f.ms[f.i], p=r.startContainer.parentElement; if(p&&!quiet) p.scrollIntoView({block:'center',behavior:'instant'});
+}
+function _fdQuery(){ var f=_fd; if(!f) return; var i=el('jf-q'); f.q=i?i.value:''; f.i=0; _fdPaint(); if(f.ms&&f.ms.length) _fdGo(0); }
+function _fdPlace(){
+  var f=_fd, bar=el('jr-find'); if(!f||!bar) return;
+  var er=f.ed.getBoundingClientRect(), tb=el('jr-bar'), top=(tb&&tb.getBoundingClientRect().bottom>0?tb.getBoundingClientRect().bottom:er.top)+6, w=bar.offsetWidth;
+  bar.style.top=Math.round(Math.max(8,top))+'px'; bar.style.left=Math.round(Math.max(8,Math.min(er.right-w-8,window.innerWidth-w-8)))+'px';
+}
+function jrFindOpen(ed,withReplace){
+  ed=ed||jrEd(); if(!ed) return;
+  var sel=window.getSelection(), pre=(sel&&sel.rangeCount&&!sel.isCollapsed&&ed.contains(sel.anchorNode))?sel.toString():'';
+  if(!/^[^\n\u00a0]{1,80}$/.test(pre)) pre='';
+  if(_fd&&el('jr-find')){ _fd.ed=ed; var q0=el('jf-q'); if(pre) q0.value=pre; q0.focus(); q0.select(); if(withReplace) _fdRep(true); _fdQuery(); return; }
+  _fd={ed:ed,q:pre,cs:false,i:0,ms:[],rep:false};
+  var bar=document.createElement('div'); bar.id='jr-find'; bar.setAttribute('role','search'); bar.setAttribute('aria-label','Find in this page');
+  var ic=function(d){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'; };
+  bar.innerHTML='<div class="jf-r"><input id="jf-q" type="text" placeholder="Find" aria-label="Find" autocomplete="off" spellcheck="false">'
+    +'<span class="jf-n" id="jf-n" aria-live="polite"></span>'
+    +'<button type="button" data-a="prev" title="Previous (Shift+Enter)" aria-label="Previous match">'+ic('M6 14l6-6 6 6')+'</button>'
+    +'<button type="button" data-a="next" title="Next (Enter)" aria-label="Next match">'+ic('M6 10l6 6 6-6')+'</button>'
+    +'<button type="button" data-a="case" id="jf-cs" title="Match case" aria-pressed="false">Aa</button>'
+    +'<button type="button" data-a="rep" id="jf-rt" title="Replace" aria-pressed="false">Replace</button>'
+    +'<button type="button" data-a="x" title="Close (Esc)" aria-label="Close">'+ic('M6 6l12 12M18 6L6 18')+'</button></div>'
+    +'<div class="jf-r jf-rr" id="jf-rr" hidden><input id="jf-r" type="text" placeholder="Replace with" aria-label="Replace with" autocomplete="off" spellcheck="false"><button type="button" data-a="one">Replace</button><button type="button" data-a="all">All</button></div>';
+  document.body.appendChild(bar);
+  bar.onmousedown=function(e){ if(!e.target.closest('input')) e.preventDefault(); };
+  bar.onclick=function(e){ var b=e.target.closest('button'); if(!b) return; var a=b.getAttribute('data-a');
+    if(a==='prev') _fdGo(-1); else if(a==='next') _fdGo(1);
+    else if(a==='case'){ _fd.cs=!_fd.cs; b.setAttribute('aria-pressed',_fd.cs); b.classList.toggle('on',_fd.cs); _fdQuery(); }
+    else if(a==='rep') _fdRep(!_fd.rep);
+    else if(a==='one') jrFindReplace(false); else if(a==='all') jrFindReplace(true); else if(a==='x') jrFindClose(true); };
+  bar.onkeydown=function(e){
+    if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); jrFindClose(true); return; }
+    if(e.key==='Enter'){ e.preventDefault(); if(e.target.id==='jf-r') jrFindReplace(false); else _fdGo(e.shiftKey?-1:1); return; }
+    if((e.metaKey||e.ctrlKey)&&(e.key==='g'||e.key==='G')){ e.preventDefault(); _fdGo(e.shiftKey?-1:1); } };
+  var qi=el('jf-q'); qi.value=pre; qi.oninput=_fdQuery;
+  _fdPlace(); qi.focus(); qi.select(); _fdQuery(); if(withReplace) _fdRep(true);
+}
+function _fdRep(on){ var f=_fd; if(!f) return; f.rep=on; var r=el('jf-rr'); if(r) r.hidden=!on; var t=el('jf-rt'); if(t){ t.setAttribute('aria-pressed',on); t.classList.toggle('on',on); } if(on){ var i=el('jf-r'); if(i) i.focus(); } _fdPlace(); }
+function jrFindClose(keep){
+  var f=_fd; if(!f) return; _fd=null;
+  try{ CSS.highlights.delete('lb-find'); CSS.highlights.delete('lb-find-cur'); }catch(e){}
+  var bar=el('jr-find'); if(bar) bar.remove();
+  if(keep&&f.ed.isConnected){ f.ed.focus(); var r=f.ms&&f.ms[f.i]; if(r){ try{ var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} } }   // Esc leaves the current match selected, as in a word processor
+}
+// Replace the current match (and step on) or every match, from the last backwards so the ones still to do keep their place.
+function jrFindReplace(all){
+  var f=_fd; if(!f||!f.q) return; var ed=f.ed, to=(el('jf-r')||{}).value||'';
+  var ms=_fdScan(); if(!ms.length) return; jrSnap(ed);
+  var put=function(r){ ed.focus(); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); if(to) document.execCommand('insertText',false,to); else document.execCommand('delete'); };
+  _jrOwn=true;                                                        // the edits are one step for ⌘Z: the snapshot stays
+  try{ if(all){ var n=ms.length; for(var k=n-1;k>=0;k--){ var cur=_fdScan(); if(!cur[k]) break; put(cur[k]); } toast(n+(n===1?' replacement made.':' replacements made.')); }
+  else put(ms[Math.min(f.i,ms.length-1)]); }finally{ _jrOwn=false; }
+  _jrFire(ed); f.ms=null; var q=el('jf-q'); _fdPaint(); if(!all&&f.ms.length) _fdGo(0); if(q) q.focus();
+}
+document.addEventListener('input',function(e){ if(_fd&&e.target===_fd.ed){ clearTimeout(_fdT); _fdT=setTimeout(_fdPaint,120); } },true);
+document.addEventListener('mousedown',function(e){ if(_fd&&!(e.target.closest&&(e.target.closest('#jr-find')||e.target.closest('.rt')))) { /* the bar stays while the page is used */ } },true);
+window.addEventListener('resize',function(){ if(_fd) _fdPlace(); });
+setInterval(function(){ if(_fd&&!_fd.ed.isConnected) jrFindClose(false); },600);
+
+// ── Right-click in the text: the editing menu (clipboard, format, style, lists, link, insert, table, find) ──
+async function jrPasteMenu(plain){
+  var ed=jrFocus(); if(!ed) return;
+  try{
+    if(!plain&&navigator.clipboard.read){ var its=await navigator.clipboard.read();
+      for(var i=0;i<its.length;i++){ if(its[i].types.indexOf('text/html')>=0){ var h=await (await its[i].getType('text/html')).text(); var clean=jrCleanHtml(h); if(clean){ jrSnap(ed); _jrExec('insertHTML',clean); _jrFire(ed); return; } } } }
+    var t=await navigator.clipboard.readText(); if(!t){ toast('The clipboard has no text.'); return; } jrInsertPlain(t);
+  }catch(e){ toast('Press '+(IS_MAC?'\u2318V':'Ctrl+V')+' to paste.'); }
+}
+function jrCtxItems(ed){
+  var K=function(k,shift){ return _scLbl({key:k,shift:shift}); }, sel=window.getSelection(), has=!!(sel&&sel.rangeCount&&!sel.isCollapsed);
+  var run=function(c){ return function(){ jrCmd(c); }; }, blk=function(t){ return function(){ jrBlock(t); }; };
+  var inLi=_jrCaretIn('li'), link=_jrLinkAt(ed), tbl=_caretTable();
+  var items=[
+    has?{label:'Cut',sub:IS_MAC?'\u2318X':'Ctrl+X',fn:function(){ jrFocus(); document.execCommand('cut'); }}:null,
+    has?{label:'Copy',sub:IS_MAC?'\u2318C':'Ctrl+C',fn:function(){ jrFocus(); document.execCommand('copy'); }}:null,
+    {label:'Paste',sub:IS_MAC?'\u2318V':'Ctrl+V',fn:function(){ jrPasteMenu(false); }},
+    {label:'Paste as plain text',sub:IS_MAC?'\u2318\u21e7V':'Ctrl+Shift+V',fn:function(){ jrPasteMenu(true); }},
+    {sep:true},
+    {label:'Format',menu:[
+      {label:'Bold',sub:K('b'),fn:run('bold')},{label:'Italic',sub:K('i'),fn:run('italic')},{label:'Underline',sub:K('u'),fn:run('underline')},
+      {label:'Strikethrough',sub:K('x',true),fn:run('strikeThrough')},{label:'Highlight',sub:K('h',true),fn:run('hiliteColor')},
+      {label:'Subscript',fn:run('subscript')},{label:'Superscript',fn:run('superscript')},{sep:true},{label:'Clear formatting',sub:K('\\'),fn:run('clear')}]},
+    {label:'Style',menu:[
+      {label:'Normal text',fn:blk('P')},{label:'Heading 1',dis:inLi,fn:blk('H1')},{label:'Heading 2',dis:inLi,fn:blk('H2')},{label:'Heading 3',dis:inLi,fn:blk('H3')},
+      {label:'Quote',dis:inLi,fn:blk('BLOCKQUOTE')},{label:'Code',dis:inLi,fn:blk('PRE')}]},
+    {label:'List',menu:[
+      {label:'Bullets',sub:K('8',true),fn:run('ul')},{label:'Numbers',sub:K('7',true),fn:run('ol')},{label:'Checklist',fn:run('todo')},{sep:true},
+      {label:'Indent',fn:run('indent')},{label:'Outdent',fn:run('outdent')}]},
+    {sep:true}
+  ];
+  if(link) items.push({label:'Link',menu:[{label:'Open',fn:function(){ jrLinkAct('open'); }},{label:'Edit\u2026',fn:function(){ jrLinkAct('edit'); }},{label:'Remove',fn:function(){ jrLinkAct('rm'); }}]});
+  else items.push({label:'Link\u2026',sub:K('l',true),fn:run('link')});
+  items.push({label:'Insert',menu:[
+    {label:'Table',sub:K('t',true),fn:run('table')},{label:'Picture\u2026',fn:run('image')},{label:'Horizontal line',fn:run('hr')},
+    {label:'Today\u2019s date',sub:K('d',true),fn:function(){ jrInsert('date'); }},{label:'Link an experiment, protocol or antibody',fn:function(){ jrInsert('mention'); }}]});
+  if(tbl){ var rg=_tblRange(tbl), cc=_caretCell();
+    items.push({label:'Table',menu:[
+      {label:'Insert row above',fn:function(){ tblAddRow(-1); }},{label:'Insert row below',fn:function(){ tblAddRow(1); }},
+      {label:'Insert column left',fn:function(){ tblAddCol(-1); }},{label:'Insert column right',fn:function(){ tblAddCol(1); }},{sep:true},
+      {label:'Merge cells',dis:!(rg&&rg.cells.length>1),fn:tblMerge},{label:'Split cell',dis:!(cc&&(cc.colSpan>1||cc.rowSpan>1)),fn:tblSplit},{sep:true},
+      {label:'Remove fill',fn:function(){ tblFill(''); }},{label:'Header row',fn:tblToggleHeader},{sep:true},
+      {label:'Delete row',fn:tblDelRow},{label:'Delete column',fn:tblDelCol},{label:'Delete table',danger:true,fn:tblDelTable}]}); }
+  items.push({sep:true},{label:'Find in this page',sub:K('f'),fn:function(){ jrFindOpen(ed); }});
+  return items;
+}
+document.addEventListener('contextmenu',function(e){
+  if(e.defaultPrevented) return;
+  var ed=e.target&&e.target.closest?e.target.closest('.jr-ed'):null; if(!ed) return;
+  if(window.matchMedia&&matchMedia('(pointer:coarse)').matches) return;       // a touch screen keeps its own selection menu
+  if(e.target.closest('img.lb-att')) return;                                   // a picture has its own bar
+  _activeEd=ed; ctxAt(e,jrCtxItems(ed));
+});
 function jrGoDate(v){ if(v&&_isDateKey(v)) openDayPage(v,true); }
 function jrPickDate(btn){ var i=btn.parentNode.querySelector('input[type=date]'); if(!i) return; try{ i.showPicker(); }catch(e){ try{ i.click(); }catch(e2){} } }
 
@@ -26840,6 +26991,7 @@ var SHORTCUTS=[
   {g:'Writing', key:'\\', show:'\\', lbl:'Clear formatting', where:'text',
    fn:function(ed){ document.execCommand('removeFormat'); document.execCommand('unlink'); }},
   {g:'Writing', key:'v', shift:true, show:'V', lbl:'Paste without formatting', where:'text', native:true},
+  {g:'Writing', key:'f', show:'F', lbl:'Find and replace in this page', where:'text', fn:function(ed){ jrFindOpen(ed); }},
   {g:'Writing', raw:'Tab / ⇧Tab', lbl:'Indent / outdent — a list item; on a Journal page also a paragraph, and the next table cell', where:'text', native:true},
   {g:'Writing', raw:'Esc, then Tab', lbl:'Leave the text with the keyboard (Tab otherwise belongs to the text)', where:'text', native:true},
   {g:'Writing', raw:_scMod().replace(/\+?$/,'')+(IS_MAC?'⌥':'+Alt+')+'1 · 2 · 3 · 0', lbl:'Journal page: Heading 1 · 2 · 3 · normal text', where:'text', native:true},
@@ -26847,6 +26999,8 @@ var SHORTCUTS=[
   {g:'Writing', raw:(IS_MAC?'⌥':'Alt')+'↑ / '+(IS_MAC?'⌥':'Alt')+'↓', lbl:'Move this line up or down', where:'text', native:true},
 
   {g:'Lists', code:'Digit1', show:'1', lbl:'Checkbox list — and back to plain', where:'text',
+   fn:function(ed){ insertTodo(null); }},
+  {g:'Lists', code:'Digit9', shift:true, show:'9', lbl:'Checklist', where:'text',
    fn:function(ed){ insertTodo(null); }},
   {g:'Lists', code:'Digit8', shift:true, show:'8', lbl:'Bullet list', where:'text',
    fn:function(ed){ document.execCommand('insertUnorderedList'); var li=_caretListItem();

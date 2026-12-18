@@ -36,6 +36,9 @@
 //   J15 paste as plain text               ⌘⇧V, Insert › Paste as plain text and ⌘V with a formatted source: plain keeps lines and drops format, the other says how
 //   J16 table cells merge and split       rows and columns added / taken off beside merged cells keep the grid; split and ⌘Z restore
 //   J17 table fill and width              the fill keeps a dark ink and only the selected cells, a pasted cell keeps fill/width, the edge drags and ⌘Z restores
+//   J18 find and replace in the page     ⌘F opens the bar, every match is highlighted without touching the text (a match split by bold too), Enter / Shift+Enter step, Match case, Replace / Replace all, Esc returns to the text, ⌘Z is one step
+//   J19 right-click in the text           the editing menu: Paste / plain, Format, Style, List, Link (Open / Edit / Remove inside one), Insert, Table inside a cell, Find; Cut / Copy only with a selection; short
+//   J20 checklist key                     ⌘⇧9 makes a checklist and takes it back
 //
 //   node tools/journal_invariants.mjs [--url=URL] [--only=J1,J3]
 import { chromium } from 'playwright';
@@ -635,8 +638,87 @@ try {
     await page.keyboard.press(MOD + '+z'); if (await page.evaluate(() => jrEd().querySelector('th').style.width)) bad('J17', '⌘Z after a width drag did not restore the width');
     errs.forEach(m => bad('J17', 'page error: ' + m)); await ctx.close();
   }
+  // ── J18 ──
+  if (run('J18')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J18');
+    await day(page, '2026-08-25', '<div>alpha beta Alpha</div><div>gamma <b>al</b>pha</div><ul><li>alpha in list</li></ul><div>zeta</div>');
+    const before = await html(page);
+    await page.keyboard.press(MOD + '+f'); await page.waitForTimeout(150);
+    if (!(await page.evaluate(() => !!document.getElementById('jr-find') && document.activeElement.id === 'jf-q'))) bad('J18', '⌘F in the text did not open the find bar with the cursor in it');
+    await page.keyboard.type('alpha'); await page.waitForTimeout(250);
+    const c1 = await page.evaluate(() => document.getElementById('jf-n').textContent);
+    if (c1 !== '1 of 4') bad('J18', 'finding "alpha" in a page with four (one split by bold, one in a list) said "' + c1 + '"');
+    const hl = await page.evaluate(() => [CSS.highlights.get('lb-find') && CSS.highlights.get('lb-find').size, CSS.highlights.get('lb-find-cur') && CSS.highlights.get('lb-find-cur').size]);
+    if (hl[0] !== 3 || hl[1] !== 1) bad('J18', 'the matches are not all highlighted (others ' + hl[0] + ', current ' + hl[1] + ')');
+    if ((await html(page)) !== before) bad('J18', 'finding changed the text of the page');
+    await page.keyboard.press('Enter'); if ((await page.evaluate(() => document.getElementById('jf-n').textContent)) !== '2 of 4') bad('J18', 'Enter did not go to the next match');
+    await page.keyboard.press('Shift+Enter'); await page.keyboard.press('Shift+Enter'); if ((await page.evaluate(() => document.getElementById('jf-n').textContent)) !== '4 of 4') bad('J18', 'Shift+Enter from the first match did not wrap to the last');
+    await page.click('#jf-cs'); await page.waitForTimeout(150); if ((await page.evaluate(() => document.getElementById('jf-n').textContent)) !== '1 of 3') bad('J18', 'Match case did not leave the three lower-case matches');
+    await page.click('#jf-cs');
+    // replace: one, then all; ⌘Z takes all of it back in one step
+    await page.click('#jf-rt'); await page.fill('#jf-r', 'OMEGA');
+    await page.click('#jf-rr button[data-a=one]'); await page.waitForTimeout(150);
+    if ((await html(page)).split('OMEGA').length !== 2) bad('J18', 'Replace changed ' + ((await html(page)).split('OMEGA').length - 1) + ' matches (one)');
+    const afterOne = await html(page);
+    await page.click('#jf-rr button[data-a=all]'); await page.waitForTimeout(250);
+    const hh = await html(page);
+    if (/alpha/i.test(hh.replace(/<[^>]+>/g, '')) || !/<b>OMEGA<\/b>/.test(hh)) bad('J18', 'Replace all left matches or lost the bold one that was split: ' + hh);
+    await page.keyboard.press('Escape'); if (await page.evaluate(() => !!document.getElementById('jr-find') || CSS.highlights.has('lb-find'))) bad('J18', 'Esc left the find bar or the highlights');
+    if (!(await page.evaluate(() => document.activeElement === jrEd()))) bad('J18', 'Esc did not return to the text');
+    await page.keyboard.press(MOD + '+z'); const un = await html(page);
+    if (un !== afterOne) bad('J18', '⌘Z after Replace all did not bring every match back in one step: ' + un);
+    errs.forEach(m => bad('J18', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J19 ──
+  if (run('J19')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J19');
+    await day(page, '2026-08-26', '<div>one two</div><div><a class="lb-url" href="https://example.org">site</a></div><table class="lb-table"><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table><div><br></div>');
+    const items = async () => page.$$eval('#ctxmenu .pop-item', e => e.map(x => x.textContent.replace(/\s*(?:[⌘⇧⌥]+|Ctrl\+)\S*$/, '').trim()));
+    await page.locator('.jr-ed div').first().click({ button: 'right' }); await page.waitForTimeout(320);
+    let it = await items();
+    if (!it.some(x => /^Paste$/.test(x)) || !it.some(x => /^Paste as plain text/.test(x)) || !it.some(x => /^Format/.test(x)) || !it.some(x => /^Insert/.test(x)) || !it.some(x => /^Find in this page/.test(x))) bad('J19', 'right-click in the text shows ' + JSON.stringify(it));
+    if (it.length > 11) bad('J19', 'the editing menu has ' + it.length + ' entries (a menu is short)');
+    if (it.some(x => /^(Cut|Copy)/.test(x))) bad('J19', 'Cut and Copy show with nothing selected');
+    await page.hover('#ctxmenu .pop-item:has-text("Format")'); await page.waitForTimeout(300);
+    await page.click('#ctxsub .pop-item:has-text("Bold")'); await page.keyboard.type('Q'); if (!/<b>Q<\/b>/.test(await html(page))) bad('J19', 'Format › Bold from the menu did not bold what is typed: ' + await html(page));
+    // with a selection: Cut / Copy appear and Copy leaves the text
+    await page.evaluate(() => { const e = jrEd(), t = e.firstChild.firstChild; const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 3); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await page.locator('.jr-ed div').first().click({ button: 'right', position: { x: 4, y: 8 } }); await page.waitForTimeout(320);
+    it = await items(); if (!it.some(x => /^Cut/.test(x)) || !it.some(x => /^Copy/.test(x))) bad('J19', 'with text selected the menu has no Cut / Copy: ' + JSON.stringify(it));
+    await page.keyboard.press('Escape'); await page.mouse.click(5, 5); await page.waitForTimeout(100);
+    // in a link
+    await page.locator('.jr-ed a.lb-url').click({ button: 'right' }); await page.waitForTimeout(320);
+    it = await items(); if (!it.some(x => /^Link$/.test(x))) bad('J19', 'right-click on a link does not offer Link › Open / Edit / Remove: ' + JSON.stringify(it));
+    await page.hover('#ctxmenu .pop-item:has-text("Link")'); await page.waitForTimeout(300);
+    if (!(await page.$$eval('#ctxsub .pop-item', e => ['Open', 'Edit…', 'Remove'].every(w => e.some(x => x.textContent.trim() === w))))) bad('J19', 'the link submenu is not Open / Edit / Remove');
+    await page.click('#ctxsub .pop-item:has-text("Remove")'); await page.waitForTimeout(100); if (/<a\b/.test(await html(page))) bad('J19', 'Link › Remove from the menu left the link');
+    // in a table
+    await page.locator('.jr-ed td').first().click({ button: 'right' }); await page.waitForTimeout(320);
+    it = await items(); if (!it.some(x => /^Table$/.test(x))) bad('J19', 'right-click in a table cell has no Table submenu: ' + JSON.stringify(it));
+    await page.hover('#ctxmenu .pop-item:has-text("Table")'); await page.waitForTimeout(300);
+    await page.click('#ctxsub .pop-item:has-text("Insert row below")'); await page.waitForTimeout(100);
+    if ((await page.evaluate(() => jrEd().querySelector('table').rows.length)) !== 3) bad('J19', 'Table › Insert row below from the menu did not add a row');
+    // Find from the menu
+    await page.locator('.jr-ed div').first().click({ button: 'right' }); await page.waitForTimeout(320);
+    await page.click('#ctxmenu .pop-item:has-text("Find in this page")'); await page.waitForTimeout(150);
+    if (!(await page.evaluate(() => !!document.getElementById('jr-find')))) bad('J19', 'Find in this page from the menu did not open the find bar');
+    // a picture keeps its own bar, not this menu
+    errs.forEach(m => bad('J19', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J20 ──
+  if (run('J20')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J20');
+    await day(page, '2026-08-27'); await type(page, 'task one'); await page.keyboard.press(MOD + '+Shift+9'); await page.waitForTimeout(100);
+    if (!/<ul class="lb-check">/.test(await html(page))) bad('J20', '⌘⇧9 did not make a checklist: ' + await html(page));
+    await page.keyboard.press(MOD + '+Shift+9'); await page.waitForTimeout(100);
+    if (/lb-check/.test(await html(page))) bad('J20', '⌘⇧9 on a checklist did not take it back to plain text: ' + await html(page));
+    errs.forEach(m => bad('J20', 'page error: ' + m)); await ctx.close();
+  }
 } catch (e) { bad('J?', 'the run stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } finally { await browser.close(); if (srv) srv.kill(); }
-const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17'];
+const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18', 'J19', 'J20'];
 for (const id of ids) { if (ONLY && !ONLY.includes(id)) continue; const f = findings.filter(x => x.id === id); process.stdout.write(`  ${f.length ? '✗' : '✓'} ${id}${counts[id] ? ' (' + counts[id] + ')' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nJournal invariants hold.\n');
