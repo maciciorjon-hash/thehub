@@ -118,9 +118,9 @@
 //                            commas included.
 //   R10 bench = the step     Every action of every step is a box on the bench sheet, with the values the experiment works
 //                            out (the sheet once printed "—" for a volume an earlier step set).
-//   R13 what it is called    A cell-viability run (CTG) analysed as a degradation (Lumina's first assay) is read as GI50 / Span / viability
+//   R13 what it is called    A cell-viability run (CTG) analysed as a degradation (Lumina's first assay) is read as EC50 / Span / viability
 //                            in its stored sets, rows and curve axis, with every number untouched; a set arriving from another device
-//                            is put right the same way; the default names are GI50 (viability), DC50 (degradation), EC50 otherwise.
+//                            is put right the same way; the default names are EC50 (viability), DC50 (degradation), EC50 otherwise.
 //   R11 units keep their case No printed label with a unit in it is set in capitals (CSS capitals turn µL into something read as
 //                            mL, and nM into NM).
 //   R12 a day a page         The run sheet is days only (no trailing line on a page of its own); a day that still spills over has
@@ -1765,24 +1765,24 @@ async function suite(opts) {
       const ctg = made.find(x => x.e.type === 'CTG'); if (!ctg) { bad('R13', 'fixtures', 'no CTG experiment among the fixtures'); return; }
       const e = ctg.e, keep = e.integration, mk = (pl, el, as, yl) => ({ id: 'r13-' + as + pl, source: 'Lumina', origin: 'lumina', label: 'INV-SET · ' + pl + ' · 1 compounds', assay: as, potencyLabel: pl + ' (nM)', effectLabel: el + ' (%)', potencyUnit: 'nM', effectUnit: '%',
         session: { assay: as }, rows: [{ compound: 'INV-CPD-1', potency: 12.5, effect: 91, hill: 1.1, r2: 0.99, assay: as, potencyLabel: pl + ' (nM)', effectLabel: el + ' (%)', curve: { x: [-6, -7], y: [90, 10], yl, p: [5, -7, 1, 100], n: 2, ex: [] } }] });
-      e.integration = { results: [mk('DC50', 'Dmax', 'hibit', '% Signal (norm. to ctrl)'), mk('IC50', 'Span', 'ctg', '% Viability')] };
+      e.integration = { results: [mk('DC50', 'Dmax', 'hibit', '% Signal (norm. to ctrl)'), mk('GI50', 'Span', 'ctg', '% Viability')] };   // a degradation name, and a GI50 from the build that had no time-zero
       tick('R13');
       const n = _viabWords(e);
       const got = e.integration.results.map(s => [s.potencyLabel, s.effectLabel, s.assay, s.session.assay, s.rows[0].potencyLabel, s.rows[0].effectLabel, s.rows[0].assay, s.rows[0].curve.yl, s.label.replace(/ ·.*/, '')].join('|'));
-      for (const g of got) if (g !== 'GI50 (nM)|Span (%)|ctg|ctg|GI50 (nM)|Span (%)|ctg|% Viability|INV-SET') bad('R13', 'viability read as degradation', 'a stored set reads: ' + g);
+      for (const g of got) if (g !== 'EC50 (nM)|Span (%)|ctg|ctg|EC50 (nM)|Span (%)|ctg|% Viability|INV-SET') bad('R13', 'viability read as degradation', 'a stored set reads: ' + g);
       if (n !== 2) bad('R13', 'viability read as degradation', `${n} sets were put right, expected 2`);
       if (e.integration.results.some(s => s.rows[0].potency !== 12.5 || s.rows[0].effect !== 91 || s.rows[0].hill !== 1.1)) bad('R13', 'viability read as degradation', 'a number was changed');
       if (_viabWords(e)) bad('R13', 'viability read as degradation', 'a second pass changed something again');
-      // what is printed says GI50, never DC50
+      // what is printed says EC50, never DC50
       const t = text(buildPrintDoc(ALLON, { kind: 'exp', id: e.id }, { record: true })); tick('R13');
-      if (!/GI50/.test(t) || /\bDC50\b|\bDmax\b/.test(t)) bad('R13', 'viability read as degradation', 'the record PDF does not name the potency GI50 / Span');
+      if (!/EC50/.test(t) || /\bDC50\b|\bDmax\b/.test(t)) bad('R13', 'viability read as degradation', 'the record PDF does not name the potency EC50 / Span');
       // a degradation experiment is left alone
       const wb = made.find(x => x.e.type === 'WB' || x.e.type === 'HB'), wbKeep = wb && wb.e.integration; if (wb) { wb.e.integration = { results: [mk('DC50', 'Dmax', 'hibit', '% Signal (norm. to ctrl)')] }; tick('R13');
         if (_viabWords(wb.e) || wb.e.integration.results[0].potencyLabel !== 'DC50 (nM)') bad('R13', 'a degradation experiment', 'its DC50 was renamed'); }
-      if (RESULT_LABELS.CTG.p !== 'GI50' || RESULT_LABELS.WB.p !== 'DC50' || RESULT_LABELS.NB.p !== 'EC50') bad('R13', 'defaults', 'the default names are not viability GI50, degradation DC50, other EC50');
+      if (RESULT_LABELS.CTG.p !== 'EC50' || RESULT_LABELS.WB.p !== 'DC50' || RESULT_LABELS.NB.p !== 'EC50') bad('R13', 'defaults', 'the default names are not viability EC50, degradation DC50, other EC50');
       // and one written by another device while this one is open
       { const far = JSON.parse(JSON.stringify(e)); far.id = 'r13-far'; far.integration = { results: [mk('DC50', 'Dmax', 'hibit', '% Signal (norm. to ctrl)')] }; tick('R13');
-        try { _applyRemote('experiments', far.id, far); const got = (LB.data.experiments[far.id] || {}).integration; if (!got || got.results[0].potencyLabel !== 'GI50 (nM)') bad('R13', 'another device', 'a viability set that arrived from another device still reads DC50'); }
+        try { _applyRemote('experiments', far.id, far); const got = (LB.data.experiments[far.id] || {}).integration; if (!got || got.results[0].potencyLabel !== 'EC50 (nM)') bad('R13', 'another device', 'a viability set that arrived from another device still reads DC50'); }
         finally { delete LB.data.experiments[far.id]; } }
       e.integration = keep; if (wb) wb.e.integration = wbKeep;   // the fixtures are left as they were
     });

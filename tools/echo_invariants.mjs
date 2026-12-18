@@ -128,7 +128,7 @@
 //   E47 hook and coverage     The engine's hook rule is Echo's own (same concentrations on real fits); onset, last productive concentration, depth,
 //       are derived           recovery and the observed Dmax are the arithmetic of the replicate means; a re-included hook is still a hook; no hook is
 //                             'none' only when the test ran; a half curve is not 'complete'.
-//   E49 the potency's name   Viability is GI50, displacement IC50, degradation DC50, gain EC50 (sent to Labbook and exported).
+//   E96 the potency's name   Viability is EC50, displacement IC50, degradation DC50, gain EC50 (sent to Labbook and exported).
 //   E48 a screen says what    Role / target / cell line / time point reach the run, every Screen row and the History run; a corrected target name is
 //       it is                 not a new version; opening the run from History brings them back; the role defaults from the assay type.
 //   E49 not fitted is a       A compound left with fewer than four readings is listed (few-points), exported as a row of its own, kept in History and
@@ -1814,11 +1814,16 @@ if (run('E48')) await guard('E48', async () => {
   check('E48', 'the role defaults from the assay type; a time point is a number or nothing', d.ctg.role === 'viability' && d.hib.role === 'degradation' && d.t1 === 6.5 && d.t2 === null && d.t3 === 'BRD2', d);
 });
 
-// E-names what a number is called: viability GI50, displacement IC50, degradation DC50, gain EC50 — in the table labels sent to
+// E-names what a number is called: viability EC50, displacement IC50, degradation DC50, gain EC50 — in the table labels sent to
 // Labbook and in the export columns
-if (run('E49')) await guard('E49', async () => {
+if (run('E96')) await guard('E96', async () => {
   const n = await E(() => { const o = {}; ['hibit', 'ctg', 'displacement', 'gain'].forEach(t => { o[t] = ECHO_ASSAY_LABELS[t].potency; }); return o; });
-  check('E49', 'the potency is named by the assay type: viability GI50, displacement IC50, degradation DC50, gain EC50', JSON.stringify(n) === JSON.stringify({ hibit: 'DC50 (nM)', ctg: 'GI50 (nM)', displacement: 'IC50 (nM)', gain: 'EC50 (nM)' }), n);
+  check('E96', 'the potency is named by the assay type: viability EC50, displacement IC50, degradation DC50, gain EC50', JSON.stringify(n) === JSON.stringify({ hibit: 'DC50 (nM)', ctg: 'EC50 (nM)', displacement: 'IC50 (nM)', gain: 'EC50 (nM)' }), n);
+
+  // every place that names a viability number (curve panel, scatter, tables): none may call it IC50 or GI50 (no time-zero reading)
+  const src = fs.readFileSync(FILE, 'utf8').split('\n'), bad = [];
+  src.forEach((l, i) => { if (/^\s*\/\//.test(l)) return; if (/(ctg'\s*\?\s*|_isCTG\s*\?\s*)'[^']*(GI50|GI₅₀|IC50|IC₅₀|IC<sub>)/.test(l) || /\bctg:\s*\{[^}]*:\s*'[^']*(GI50|GI₅₀|IC50|IC₅₀)/.test(l)) bad.push((i + 1) + ': ' + l.trim().slice(0, 90)); });
+  check('E96', 'no label in Echo calls a viability number GI50 or IC50', bad.length === 0, bad.slice(0, 5));
 });
 
 if (run('E49')) await guard('E49', async () => {
@@ -2345,7 +2350,7 @@ if (run('E58')) await guard('E58', async () => {
   });
   check('E58', 'each column block names its assay and its group', r.heads.some(h => /HiBiT · BRD2/.test(h)) && r.heads.some(h => /Viability · BRD3/.test(h)), r.heads);
   check('E58', 'the normalisation banners name the assay type', r.banners.length === 2 && r.banners.every(b => /^(HiBiT|Viability)$/.test(b)), r.banners);
-  check('E58', 'Labbook gets one set per assay, each with its own potency name and id', r.sets.length === 2 && r.sets.some(s => s.assay === 'hibit' && /DC50/.test(s.pot)) && r.sets.some(s => s.assay === 'ctg' && /GI50/.test(s.pot)) && new Set(r.sets.map(s => s.id)).size === 2 && r.sets.every(s => s.n > 0), r.sets);
+  check('E58', 'Labbook gets one set per assay, each with its own potency name and id', r.sets.length === 2 && r.sets.some(s => s.assay === 'hibit' && /DC50/.test(s.pot)) && r.sets.some(s => s.assay === 'ctg' && /EC50/.test(s.pot)) && new Set(r.sets.map(s => s.id)).size === 2 && r.sets.every(s => s.n > 0), r.sets);
   check('E58', 'the Raw data sheet says which assay each row is', r.rawA.length === 2 && r.rawA.every(a => /^(HiBiT|Viability)$/.test(a)), r.rawA);
   check('E58', 'no tab prints NaN or undefined, and nothing throws', !r.bad.length && !errs.length, { bad: r.bad, errs });
   await c.close();

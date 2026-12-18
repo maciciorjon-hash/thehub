@@ -32,7 +32,7 @@
 //   L38 edge effect              Optional. A planted edge distortion is undone from the plate's own vehicle wells (every well back within 3 points of the plate
 //                                 without it), a clean plate is not touched, Jon's layout (vehicle only on column 12) changes nothing and says why, the outer
 //                                 ring can be left out instead, and the mode travels with the session, ⌘Z and the export.
-//   L10 the potency and the effect are called what the selected assay calls them — DC50/Dmax, GI50/Span,
+//   L10 the potency and the effect are called what the selected assay calls them — DC50/Dmax, EC50/Span,
 //       IC50, EC50/Emax — in the table, the curve, the Plot, every export and what goes to Labbook
 //
 //   node tools/lumina_invariants.mjs [--url=URL] [--xlsx=PATH]      exit 1 on any finding
@@ -285,8 +285,8 @@ try { if (hasX) {
   check('L8 no reading is wider than its well', over === 0, over + ' wells');
 
   // ── L10 names follow the assay ────────────────────────────────────────────────────────
-  const ALL = ['DC50', 'GI50', 'IC50', 'EC50', 'Dmax', 'Span', 'Emax'];
-  const EXPECT = { hibit: ['DC50', 'Dmax'], ctg: ['GI50', 'Span'], displacement: ['IC50', null], gain: ['EC50', 'Emax'] };
+  const ALL = ['DC50', 'IC50', 'EC50', 'Dmax', 'Span', 'Emax'];
+  const EXPECT = { hibit: ['DC50', 'Dmax'], ctg: ['EC50', 'Span'], displacement: ['IC50', null], gain: ['EC50', 'Emax'] };
   await ev(() => { window.__wb = null; if (!window.__wbHook) { window.__wbHook = 1; XLSX.writeFile = (wb, name) => { window.__wb = { name, sheets: wb.SheetNames.map(n => ({ n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1 }) })) }; }; } });
   let l10 = [];
   for (const [assay, [pot, eff]] of Object.entries(EXPECT)) {
@@ -550,11 +550,11 @@ try {
   check('L14b Setup only says yes or no: with it off Results has no view buttons, with it on the default is relative to viability', r.offSetup === true && r.defView === 'rel', [r.offSetup, r.defView]);
   check('L14b Results offers Luminescence · Viability · Relative to viability and marks the one shown', /Luminescence:false\|Viability:false\|Relative to viability:true/.test(r.btns), r.btns);
   check('L14b the luminescence view is exactly the plain luminescence curves', r.clickSig === 'signal' && r.sig.snap === r.base.snap, { v: r.clickSig });
-  check('L14b the viability view is exactly a plain run on the fluorescence values, named as a viability curve (GI50)', r.alone.snap === r.ref.snap && r.alone.L === 'GI50' && /GI50/.test(r.hdr) && r.sig.L === 'DC50', { a: r.alone.snap.slice(0, 80), ref: r.ref.snap.slice(0, 80), L: [r.alone.L, r.sig.L] });
+  check('L14b the viability view is exactly a plain run on the fluorescence values, named as a viability curve (EC50)', r.alone.snap === r.ref.snap && r.alone.L === 'EC50' && /EC50/.test(r.hdr) && r.sig.L === 'DC50', { a: r.alone.snap.slice(0, 80), ref: r.ref.snap.slice(0, 80), L: [r.alone.L, r.sig.L] });
   check('L14b the three views are three different sets of curves', r.sig.snap !== r.alone.snap && r.sig.snap !== r.rel.snap && r.alone.snap !== r.rel.snap, {});
   check('L14b the session keeps the view', r.sessView === 'viab', r.sessView);
   check('L14b the Excel workbook is the same sheets whatever the views — Results, Raw Data, Prism (percent), Prism (fraction), the protocol — each holding all three views, one under the other', r.sheets.join() === 'Results,Raw Data,Prism (percent),Prism (fraction),Data Analysis Protocol' && r.rawViews === 'Luminescence,Viability,Relative', [r.sheets, r.rawViews]);
-  check('L14b each view has its own potency name in its Results block (DC50 for the luminescence, GI50 for the viability) and the same compounds', /DC50/.test(r.hdrL) && /GI50/.test(r.hdrV) && new Set(r.nRes.split(',')).size === 1, [r.hdrL, r.hdrV, r.nRes]);
+  check('L14b each view has its own potency name in its Results block (DC50 for the luminescence, EC50 for the viability) and the same compounds', /DC50/.test(r.hdrL) && /EC50/.test(r.hdrV) && new Set(r.nRes.split(',')).size === 1, [r.hdrL, r.hdrV, r.nRes]);
   check('L14b the two Prism sheets read top to bottom: a percentage table per view in one, a fraction table per view in the other, titles in column A, nothing beside anything, different numbers per view', r.prismOk && r.prismDiffer, r.prism);
   check('L14b the Prism fraction table is the percentage table divided by 100, number for number', r.prismFrac, r.prism);
   check('L14b the raw sheet of a view carries both readings, the protocol explains the three views', /Signal,Viability_Reading/.test(r.rawHdr) && r.proto, [r.rawHdr, r.proto]);
@@ -1340,11 +1340,11 @@ try {
   check('L48 another compound selected: the no-curve one is a dashed grey curve, the selected one a solid fit with no tentative note', r.grey.length === 1 && r.grey[0] === 2 && r.fitOnly === 1 && !r.tentative, JSON.stringify(r));
 } catch (err) { check('L48 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
-// L49 what a number is called: viability GI50, inhibition (displacement) IC50, degradation DC50, anything else EC50
+// L49 what a number is called: viability EC50, inhibition (displacement) IC50, degradation DC50, anything else EC50
 try {
   const nm = await page.evaluate(() => { const o = {}; ['hibit', 'ctg', 'displacement', 'gain'].forEach(t => { const a = assayFitLabels(t), b = LUM_ASSAY_LABELS[t]; o[t] = [a.ec50Name, a.ec50Col, a.pCol, b.potency]; }); return o; });
-  const want = { hibit: ['DC50', 'DC50_nM', 'pDC50', 'DC50 (nM)'], ctg: ['GI50', 'GI50_nM', 'pGI50', 'GI50 (nM)'], displacement: ['IC50', 'IC50_nM', 'pIC50', 'IC50 (nM)'], gain: ['EC50', 'EC50_nM', 'pEC50', 'EC50 (nM)'] };
-  check('L49 the potency is named by the assay: viability GI50, displacement IC50, degradation DC50, gain EC50 (fit, columns and the result sent to Labbook)', JSON.stringify(nm) === JSON.stringify(want), JSON.stringify(nm));
+  const want = { hibit: ['DC50', 'DC50_nM', 'pDC50', 'DC50 (nM)'], ctg: ['EC50', 'EC50_nM', 'pEC50', 'EC50 (nM)'], displacement: ['IC50', 'IC50_nM', 'pIC50', 'IC50 (nM)'], gain: ['EC50', 'EC50_nM', 'pEC50', 'EC50 (nM)'] };
+  check('L49 the potency is named by the assay: viability EC50, displacement IC50, degradation DC50, gain EC50 (fit, columns and the result sent to Labbook)', JSON.stringify(nm) === JSON.stringify(want), JSON.stringify(nm));
 } catch (err) { check('L49 the checks ran to the end', false, String(err && err.message || err).split('\n')[0]); }
 
 check('no page or console errors', errs.length === 0, errs.slice(0, 3).join(' | '));

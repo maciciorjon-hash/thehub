@@ -3613,10 +3613,10 @@ function onAssayTypeChange(){
   var absLbl=document.getElementById('csv-abs-dc50-lbl');
   var logLbl=document.getElementById('csv-log-ic50-lbl');
 
-  var dc50Txt=t==='gain'?'EC50':t==='hibit'?'DC50':t==='ctg'?'GI50':'IC50';
+  var dc50Txt=t==='gain'?'EC50':t==='hibit'?'DC50':t==='ctg'?'EC50':'IC50';
   var dmaxTxt=t==='gain'?'Emax':t==='ctg'?'Span':'Dmax';
-  var pdc50Txt=t==='gain'?'pEC50':t==='hibit'?'pDC50':t==='ctg'?'pGI50':'pIC50';
-  var logTxt=t==='gain'?'LogEC50':t==='hibit'?'LogDC50':t==='ctg'?'LogGI50':'LogIC50';
+  var pdc50Txt=t==='gain'?'pEC50':t==='hibit'?'pDC50':t==='ctg'?'pEC50':'pIC50';
+  var logTxt=t==='gain'?'LogEC50':t==='hibit'?'LogDC50':t==='ctg'?'LogEC50':'LogIC50';
   var showDmax=(t==='hibit'||t==='ctg'||t==='gain');
 
   if(dc50Lbl){var sp=dc50Lbl.querySelector('span');if(sp)sp.textContent=dc50Txt;}
@@ -4379,7 +4379,7 @@ async function _runPipeline() {
     const _t = window._lastAssayType || 'hibit';
     const _lm = {
       hibit:        {dc:'DC50 (nM)', adc:'Abs DC50 (nM)', dm:'Dmax (%)',    lic:'LogDC50 (M)', pdc:'pDC50 (M)'},
-      ctg:          {dc:'GI50 (nM)',  adc:'Abs GI50 (nM)',  dm:'Span (%)',   lic:'LogGI50 (M)', pdc:'pGI50 (M)'},
+      ctg:          {dc:'EC50 (nM)',  adc:'Abs EC50 (nM)',  dm:'Span (%)',   lic:'LogEC50 (M)', pdc:'pEC50 (M)'},
       displacement: {dc:'IC50 (nM)',  adc:'Abs IC50 (nM)',  dm:'Span (%)',   lic:'LogIC50 (M)', pdc:'pIC50 (M)'},
       gain:         {dc:'EC50 (nM)',  adc:'Abs EC50 (nM)',  dm:'Emax',       lic:'LogEC50 (M)', pdc:'pEC50 (M)'},
       multi:        {dc:'Potency (nM)',adc:'Abs Potency (nM)',dm:'Efficacy', lic:'Log Potency (M)',pdc:'pPotency'},
@@ -5632,7 +5632,7 @@ function _isNDrow(r) { return !!r && /No effect/.test(r.Flag_Reason || ''); }
 function _nd(r) { return _ndOn() && _isNDrow(r); }
 // A flag is said in words on screen and in the PDFs; the files keep the codes (Flag_Reason), which Hit Finder and scrFlags read.
 function flagWords(r) {
-  const t = (r && r._assayType) || window._lastAssayType || 'hibit', nm = t==='ctg'?'GI50':t==='displacement'?'IC50' : t === 'gain' ? 'EC50' : 'DC50';
+  const t = (r && r._assayType) || window._lastAssayType || 'hibit', nm = t==='ctg'?'EC50':t==='displacement'?'IC50' : t === 'gain' ? 'EC50' : 'DC50';
   return String((r && r.Flag_Reason) || '').split('; ').filter(Boolean).map(f => f
     .replace(/^R2=/, 'R² ')
     .replace(/^SD=/, 'replicates differ, SD ')
@@ -6957,7 +6957,7 @@ document.addEventListener('keydown', e => {
 // row travels as data — compound, potency, Dmax, Hill, R², and the flag Echo raised.
 var ECHO_ASSAY_LABELS = {
   hibit:        {potency:'DC50 (nM)',    effect:'Dmax (%)'},
-  ctg:          {potency:'GI50 (nM)',    effect:'Span (%)'},
+  ctg:          {potency:'EC50 (nM)',    effect:'Span (%)'},
   displacement: {potency:'IC50 (nM)',    effect:'Span (%)'},
   gain:         {potency:'EC50 (nM)',    effect:'Emax'},
   multi:        {potency:'Potency (nM)', effect:'Efficacy'}
@@ -7029,7 +7029,7 @@ function _echoSession(){
     return c; });
   return { v: 1, kind: 'echo', assayType: window._lastAssayType || 'hibit', assayId: window._lastAssayId || '', data: data };
 }
-// A multi-assay run is several result sets, one per assay type: a DC50 from HiBiT and an IC50 from CTG are
+// A multi-assay run is several result sets, one per assay type: a DC50 from HiBiT and an EC50 from CTG are
 // different numbers with different names, and one set stamped "multi" / "Potency" lost both the name and the
 // type. Each set has its own id (the analysis's id plus the type), so Update replaces each one in place.
 const _ECHO_TYPE_NAMES = { hibit: 'HiBiT', ctg: 'Viability', displacement: 'Displacement', gain: 'Gain of signal' };
@@ -7152,7 +7152,7 @@ function renderResults(data) {
       .filter(k=>k==='CI_DC50'?_selCI:k==='Flag'?(_selCols.has('Flag')||_selCols.has('Flag_Reason')):_selCols.has(k))
       .filter(k=>!(k==='AbsDC50_nM'&&_t!=='hibit'))
       .filter(k=>!(k==='Dmax_pct'&&_noGain))
-      .map(k=>k==='CI_DC50'?{k,l:_t==='ctg'?'GI50 95% CI':_t==='displacement'?'IC50 95% CI':(_t==='gain')?'EC50 95% CI':'DC50 95% CI',ns:true}:({k,l:_colLbls[k]||k,ns:k==='Flag'})),
+      .map(k=>k==='CI_DC50'?{k,l:_t==='ctg'?'EC50 95% CI':_t==='displacement'?'IC50 95% CI':(_t==='gain')?'EC50 95% CI':'DC50 95% CI',ns:true}:({k,l:_colLbls[k]||k,ns:k==='Flag'})),
     ...(_selTop  ? [{k:'Top_val',  l:'Top',         ns:true}] : []),
     ...(_selBot  ? [{k:'Bot_val',  l:'Bottom',      ns:true}] : []),
     ...(_selCIall? [{k:'CI_all',   l:'Hill 95% CI', ns:true}] : []),
@@ -7254,7 +7254,7 @@ function renderMultiAssayResults(data) {
     hibit:       {name:'HiBiT',         color:'#ffbf7b', dc50:'DC50 (nM)',  logdc50:'LogDC50 (M)', pdc50:'pDC50 (M)', dmax:'Dmax (%)', ki:null},
     displacement:{name:'Displacement',  color:'#5e87c5', dc50:'IC50 (nM)',  logdc50:'LogIC50 (M)', pdc50:'pIC50 (M)', dmax:null,        ki:_kiParamsM?'Ki (nM)':null},
     gain:        {name:'Gain-of-Signal',color:'#51c3ce', dc50:'EC50 (nM)',  logdc50:'LogEC50 (M)', pdc50:'pEC50 (M)', dmax:'Emax',      ki:null},
-    ctg:         {name:'Viability', color:'#816baf', dc50:'GI50 (nM)',  logdc50:'LogGI50 (M)', pdc50:'pGI50 (M)', dmax:'Span (%)',  ki:null},
+    ctg:         {name:'Viability', color:'#816baf', dc50:'EC50 (nM)',  logdc50:'LogEC50 (M)', pdc50:'pEC50 (M)', dmax:'Span (%)',  ki:null},
   };
 
   const _selCols = new Set([...document.querySelectorAll('.csv-col-cb:checked')].map(el=>el.dataset.col));
@@ -7294,7 +7294,7 @@ function renderMultiAssayResults(data) {
   for (const bl of _maBlocks) {
     const at = bl.at;
     const m = _assayMeta[at]||{name:at,color:'#8b90a8',dc50:'DC50 (nM)',logdc50:'LogDC50 (M)',pdc50:'pDC50 (M)',dmax:'Dmax (%)',ki:null};
-    const _ciLblM = at==='ctg'?'GI50 95% CI':at==='displacement'?'IC50 95% CI':(at==='gain')?'EC50 95% CI':'DC50 95% CI';
+    const _ciLblM = at==='ctg'?'EC50 95% CI':at==='displacement'?'IC50 95% CI':(at==='gain')?'EC50 95% CI':'DC50 95% CI';
     const lbl = {DC50_nM:m.dc50,Ki_nM:m.ki,Dmax_pct:m.dmax,LogIC50_M:m.logdc50,pDC50:m.pdc50,HillSlope:'Hill',R2:'R²',Flag:'Flag',CI_DC50:_ciLblM};
     for (const k of activeKeys) {
       if (k==='Dmax_pct'&&!m.dmax) continue;
@@ -7570,7 +7570,7 @@ function _resBar() {
 function _csvColMap(t){
   var m={
     hibit:{DC50_nM:'DC50_nM',AbsDC50_nM:'AbsDC50_nM',Dmax_pct:'Dmax_pct',LogIC50_M:'LogDC50_M',pDC50:'pDC50'},
-    ctg:  {DC50_nM:'GI50_nM',Dmax_pct:'Span_pct',LogIC50_M:'LogGI50_M',pDC50:'pGI50'},
+    ctg:  {DC50_nM:'EC50_nM',Dmax_pct:'Span_pct',LogIC50_M:'LogEC50_M',pDC50:'pEC50'},
     displacement:{DC50_nM:'IC50_nM',LogIC50_M:'LogIC50_M',pDC50:'pIC50'},
     gain: {DC50_nM:'EC50_nM',Dmax_pct:'Emax',LogIC50_M:'LogEC50_M',pDC50:'pEC50'}
   };
@@ -7710,7 +7710,7 @@ function generateOutputXLSX() {
     if (c === 'Dmax_pct' && noGain) return false;
     return _selXlsxCols.has(c);
   });
-  var _ciLbl =t==='ctg'?'GI50':t==='displacement'?'IC50' : t==='gain' ? 'EC50' : 'DC50';
+  var _ciLbl =t==='ctg'?'EC50':t==='displacement'?'IC50' : t==='gain' ? 'EC50' : 'DC50';
   if (_selXlsxCols.has('CI_DC50')) filtCols.push('CI_DC50_lower', 'CI_DC50_upper');
   if (_selXlsxCols.has('CI_all'))  filtCols.push('CI_Hill_lower', 'CI_Hill_upper');
   var _hasNormX = _selXlsxCols.has('Norm') && scatterData.some(function(r){return r.Norm_Method;});
@@ -7735,7 +7735,7 @@ function generateOutputXLSX() {
       hibit:       {name:'HiBiT',          dc50:'DC50 (nM)', logdc50:'LogDC50 (M)', pdc50:'pDC50 (M)', dmax:'Dmax (%)'},
       displacement:{name:'Displacement',   dc50:'IC50 (nM)', logdc50:'LogIC50 (M)', pdc50:'pIC50 (M)', dmax:null},
       gain:        {name:'Gain-of-Signal', dc50:'EC50 (nM)', logdc50:'LogEC50 (M)', pdc50:'pEC50 (M)', dmax:'Emax'},
-      ctg:         {name:'Viability',  dc50:'GI50 (nM)', logdc50:'LogGI50 (M)', pdc50:'pGI50 (M)', dmax:'Span (%)'},
+      ctg:         {name:'Viability',  dc50:'EC50 (nM)', logdc50:'LogEC50 (M)', pdc50:'pEC50 (M)', dmax:'Span (%)'},
     };
     var _ciOnX  = _selXlsxCols.has('CI_DC50');
     var _activeKeysX = ['DC50_nM','Dmax_pct','LogIC50_M','pDC50','HillSlope','R2','Flag']
@@ -7753,7 +7753,7 @@ function generateOutputXLSX() {
     };
     var _lblFor = function(at){
       var m = _amX[at] || {dc50:'DC50 (nM)',logdc50:'LogDC50 (M)',pdc50:'pDC50 (M)',dmax:'Dmax (%)'};
-      var _ciL = at==='ctg'?'GI50':at==='displacement'?'IC50':(at==='gain')?'EC50':'DC50';
+      var _ciL = at==='ctg'?'EC50':at==='displacement'?'IC50':(at==='gain')?'EC50':'DC50';
       return {DC50_nM:m.dc50, Dmax_pct:m.dmax, LogIC50_M:m.logdc50, pDC50:m.pdc50, HillSlope:'Hill', R2:'R²', Flag:'Flag', CI_DC50_lower:_ciL+' 95% CI lower', CI_DC50_upper:_ciL+' 95% CI upper'};
     };
 
@@ -9054,7 +9054,7 @@ function renderScatter(data) {
   if (!data.length) { panel.innerHTML='<div class="empty"><div class="ei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.2"/></svg></div><p>No data.</p></div>'; return; }
   const proteins = [...new Set(data.map(r=>r.Protein))].sort(natCmp);
   const _assayT = document.getElementById('p-assay-type')?.value || 'hibit';
-  const _scLogLbl = _assayT==='hibit' ? 'LogDC₅₀' : _assayT==='gain' ? 'LogEC₅₀' : 'LogIC₅₀';
+  const _scLogLbl = _assayT==='hibit' ? 'LogDC₅₀' : (_assayT==='gain'||_assayT==='ctg') ? 'LogEC₅₀' : 'LogIC₅₀';
   const _isMultiAssay = !!(window._lastAnalysisParams?.multiAssay);
 
   const _buildAxisOptions = (data, _isMultiAssay) => {
@@ -9062,7 +9062,7 @@ function renderScatter(data) {
       hibit:       {name:'HiBiT',         color:'#ffbf7b', dc50:'DC50 (nM)',  logdc50:'LogDC50', pdc50:'pDC50', dmax:'Dmax (%)'},
       displacement:{name:'Displacement',  color:'#5e87c5', dc50:'IC50 (nM)',  logdc50:'LogIC50', pdc50:'pIC50', dmax:null},
       gain:        {name:'Gain-of-Signal',color:'#51c3ce', dc50:'EC50 (nM)',  logdc50:'LogEC50', pdc50:'pEC50', dmax:'Emax'},
-      ctg:         {name:'Viability', color:'#816baf', dc50:'GI50 (nM)',  logdc50:'LogGI50', pdc50:'pGI50', dmax:'Span (%)'},
+      ctg:         {name:'Viability', color:'#816baf', dc50:'EC50 (nM)',  logdc50:'LogEC50', pdc50:'pEC50', dmax:'Span (%)'},
     };
     if (_isMultiAssay) {
       const types = [...new Set(data.map(r=>r._assayType).filter(Boolean))];
@@ -9080,9 +9080,9 @@ function renderScatter(data) {
       }
       return opts;
     }
-    const logLbl = _assayT==='hibit'?'LogDC₅₀':_assayT==='gain'?'LogEC₅₀':'LogIC₅₀';
-    const concLbl = _assayT==='hibit'?'DC₅₀':_assayT==='gain'?'EC₅₀':'IC₅₀';
-    const pLbl = _assayT==='hibit'?'pDC₅₀':_assayT==='gain'?'pEC₅₀':'pIC₅₀';
+    const logLbl = _assayT==='hibit'?'LogDC₅₀':(_assayT==='gain'||_assayT==='ctg')?'LogEC₅₀':'LogIC₅₀';
+    const concLbl = _assayT==='hibit'?'DC₅₀':(_assayT==='gain'||_assayT==='ctg')?'EC₅₀':'IC₅₀';
+    const pLbl = _assayT==='hibit'?'pDC₅₀':(_assayT==='gain'||_assayT==='ctg')?'pEC₅₀':'pIC₅₀';
     const dmaxLbl = _assayT==='gain'?'Emax':_assayT==='ctg'?'Span (%)':'Dmax (%)';
     return [
       {value:'LogIC50_M',label:logLbl},
@@ -10041,7 +10041,7 @@ function _initSelectivity() {
 }
 function _selMetric() { return document.getElementById('sel-metric')?.value || 'potency'; }
 function _selPotLbl() { return ((window._bpVarLabels || {})['DC50_nM'] || 'DC50 (nM)').replace(/\s*\([^)]*\)/, ''); }
-// In a multi-assay run each axis is its own assay: a HiBiT axis is a DC50, a CTG axis an IC50.
+// In a multi-assay run each axis is its own assay: a HiBiT axis is a DC50, a CTG axis an EC50.
 function _selPotLblFor(k) { const i = String(k || '').indexOf('::'); if (i < 0) return _selPotLbl(); const t = k.slice(0, i); return ((ECHO_ASSAY_LABELS[t] || {}).potency || 'Potency (nM)').replace(/\s*\([^)]*\)/, ''); }
 function _selMetricLabel(m, k) {
   m = m || _selMetric();
@@ -10690,7 +10690,7 @@ function renderProperties(results, cdata) {
   const _isMultiProp = !!(window._lastAnalysisParams?.multiAssay);
   const _affinityMeta = {
     hibit:       {label:'DC50 (nM)', key:'DC50_nM'},
-    ctg:         {label:'GI50 (nM)', key:'DC50_nM'},
+    ctg:         {label:'EC50 (nM)', key:'DC50_nM'},
     displacement:{label:'IC50 (nM)', key:'DC50_nM'},
     gain:        {label:'EC50 (nM)', key:'DC50_nM'},
   };
@@ -11436,15 +11436,15 @@ function renderCvStats(compounds) {
   // Assay-type-aware labels (reads from compound or last analysis params)
   const _at=(compounds[0]?._assayType)||window._lastAnalysisParams?.assayType||(window._lastAssayType||'hibit');
   const _isGain=_at==='gain', _isDisp=_at==='displacement', _isCTG=_at==='ctg';
-  // CTG is an inhibition readout: IC50, the label Labbook and the Results sheet already use.
-  const _ic=_isDisp||_isCTG;
-  const dc50Lbl=_ic?'IC<sub>50</sub>':_isGain?'EC<sub>50</sub>':'DC<sub>50</sub>';
-  const absDc50Lbl=_ic?'Abs IC<sub>50</sub>':_isGain?'Abs EC<sub>50</sub>':'Abs DC<sub>50</sub>';
-  const pdc50Lbl=_ic?'pIC<sub>50</sub>':_isGain?'pEC<sub>50</sub>':'pDC<sub>50</sub>';
+  // Viability is read as EC50 (no time-zero reading to subtract); inhibition (displacement) is IC50.
+  const _ic=_isDisp, _ec=_isGain||_isCTG;
+  const dc50Lbl=_ic?'IC<sub>50</sub>':_ec?'EC<sub>50</sub>':'DC<sub>50</sub>';
+  const absDc50Lbl=_ic?'Abs IC<sub>50</sub>':_ec?'Abs EC<sub>50</sub>':'Abs DC<sub>50</sub>';
+  const pdc50Lbl=_ic?'pIC<sub>50</sub>':_ec?'pEC<sub>50</sub>':'pDC<sub>50</sub>';
   const dmaxLbl=_isGain?'Emax':_isCTG?'Span':'Dmax';
   const dmaxUnit=_isGain?'':'%';
-  const dc50ColHdr=_ic?'IC₅₀ (nM)':_isGain?'EC₅₀ (nM)':'DC₅₀ (nM)';
-  const pdc50ColHdr=_ic?'pIC₅₀':_isGain?'pEC₅₀':'pDC₅₀';
+  const dc50ColHdr=_ic?'IC₅₀ (nM)':_ec?'EC₅₀ (nM)':'DC₅₀ (nM)';
+  const pdc50ColHdr=_ic?'pIC₅₀':_ec?'pEC₅₀':'pDC₅₀';
   const dmaxColHdr=_isGain?'Emax':_isCTG?'Span (%)':'Dmax (%)';
   if(compounds.length===1 && window._cvMode!=='compare') {
     const r=compounds[0];
@@ -12493,7 +12493,7 @@ const _cvTarget = r => r || document.getElementById('cv-canvas')?._cvCompounds?.
 // in the fit — without the line the click looked like it had done nothing.
 function _cvPotText(r) { return _nd(r) ? ND_TEXT : r.DC50_nM != null ? r.DC50_nM + ' nM' : 'no fit'; }
 function _cvDone(r, before, what) {
-  const at = r._assayType || window._lastAssayType || '', lbl = at==='ctg'?'GI50':at==='displacement'?'IC50' : at === 'gain' ? 'EC50' : 'DC50';
+  const at = r._assayType || window._lastAssayType || '', lbl = at==='ctg'?'EC50':at==='displacement'?'IC50' : at === 'gain' ? 'EC50' : 'DC50';
   const after = _cvPotText(r), key = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘Z' : 'Ctrl+Z';
   const nofit = r.DC50_nM == null && !_nd(r);
   echoToast(what + ' — ' + _cvName(r) + ' · ' + lbl + ' ' + (before === after ? after + ' (unchanged)' : before + ' → ' + after) + (nofit ? ' · too few points left to fit' : '') + ' · ' + key + ' to undo', nofit ? 'warn' : undefined);
@@ -12687,7 +12687,7 @@ function openCurvePanel(pt) {
   const _cpYKey = document.getElementById('sc-y')?.value || '';
   const _cpXAssay = _cpXKey.includes('::') ? _cpXKey.split('::')[0] : null;
   const _cpYAssay = _cpYKey.includes('::') ? _cpYKey.split('::')[0] : null;
-  const _cpAssayMeta = {hibit:{dc50:'DC50',dmax:'Dmax (%)',color:'#ffbf7b',yLabel:'Protein (%)'},displacement:{dc50:'IC50',dmax:null,color:'#5e87c5',yLabel:'Signal (% DMSO)'},gain:{dc50:'EC50',dmax:'Emax',color:'#51c3ce',yLabel:'Signal (a.u.)'},ctg:{dc50:'GI50',dmax:'Span (%)',color:'#816baf',yLabel:'Viability (%)'}};
+  const _cpAssayMeta = {hibit:{dc50:'DC50',dmax:'Dmax (%)',color:'#ffbf7b',yLabel:'Protein (%)'},displacement:{dc50:'IC50',dmax:null,color:'#5e87c5',yLabel:'Signal (% DMSO)'},gain:{dc50:'EC50',dmax:'Emax',color:'#51c3ce',yLabel:'Signal (a.u.)'},ctg:{dc50:'EC50',dmax:'Span (%)',color:'#816baf',yLabel:'Viability (%)'}};
 
   let curveRows = [];
   let isDual = false;
@@ -14714,7 +14714,7 @@ function plateMouseMove(e) {
   const {bc, wellId, w} = hit;
   e.currentTarget.style.cursor = w && _plIsCpd(w) ? 'pointer' : '';
   const at = window._lastAssayType || window._lastAnalysisParams?.assayType || 'hibit';
-  const pl = at === 'gain' ? 'EC50' : at==='ctg'?'GI50':at==='displacement'?'IC50' : 'DC50';
+  const pl = at === 'gain' ? 'EC50' : at==='ctg'?'EC50':at==='displacement'?'IC50' : 'DC50';
   const row = (k, v) => `<span style="color:var(--text3);">${k}</span> ${v}<br>`;
   let inner = `<b style="font-family:var(--sans);font-size:12px;">${esc(wellId)}</b> <span style="color:var(--text3);font-size:11px;">· ${esc(bc)}</span>`;
   if (w) {
@@ -15857,9 +15857,9 @@ function egLabel(r, m){ return r.Sample_ID + (m.prot ? ' · ' + r.Protein : '') 
 function egUnit(maxM){ return maxM >= 1e-3 ? ['mM', 1e-3] : maxM >= 1e-6 ? ['µM', 1e-6] : maxM >= 1e-9 ? ['nM', 1e-9] : ['pM', 1e-12]; }
 function egRows(){ return (scatterData || []).filter(function(r){ return r && Array.isArray(r._reps) && r._reps.length; }); }
 function egChosen(){ var all = egRows(); if (!_egSel) _egSel = new Set(all.slice(0, 6).map(egKey)); return all.filter(function(r){ return _egSel.has(egKey(r)); }); }
-// The values under the figure follow the curve drawn: DC50 and Dmax for a degrader, IC50 and Span for viability or displacement, EC50 and Emax for a gain of signal.
+// The values under the figure follow the curve drawn: DC50 and Dmax for a degrader, EC50 and Span for viability, IC50 and Span for displacement, EC50 and Emax for a gain of signal.
 function egTable(t){
-  var N = { hibit: ['DC50', 'Dmax'], ctg: ['GI50', 'Span'], displacement: ['IC50', 'Span'], gain: ['EC50', 'Emax'] }[t] || ['Potency', 'Effect'], pct = !(window._lastAnalysisParams || {}).skipNorm;
+  var N = { hibit: ['DC50', 'Dmax'], ctg: ['EC50', 'Span'], displacement: ['IC50', 'Span'], gain: ['EC50', 'Emax'] }[t] || ['Potency', 'Effect'], pct = !(window._lastAnalysisParams || {}).skipNorm;
   return ChartKitCore.fourPL({ potency: N[0], effect: N[1], pct: pct, gain: t === 'gain', note: 'Four-parameter logistic fit of the replicates in the figure \u00b7 ' + N[1] + ' = ' + (t === 'gain' ? 'top' : 'top \u2212 bottom') + (pct && t !== 'gain' ? ' (% of control)' : '') + ' \u00b7 n.d. = no usable curve' });
 }
 // The figure is called what the person called the analysis in Setup (Assay ID); only a run nobody named falls back to the kind of assay.
@@ -18622,7 +18622,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
             b: 'Open it to see the wells to pre-fill, the DMSO backfill, and what each source well will have left — red when it will not be enough.' }] }
     ],
     words: [
-      ['DC50 · EC50 · IC50', 'The concentration giving half of the maximal effect. Echo Dose Response reports it as DC50 for degradation, GI50 for viability, IC50 for inhibition and EC50 otherwise.'],
+      ['DC50 · EC50 · IC50', 'The concentration giving half of the maximal effect. Echo Dose Response reports it as DC50 for degradation, IC50 for inhibition and EC50 for everything else, viability included.'],
       ['Dmax', 'The span of the curve (top − bottom): how much of the signal the compound removes at most.'],
       ['4PL', 'The 4-parameter logistic curve: bottom, top, midpoint and Hill slope.'],
       ['Hook', 'Signal that comes back at the highest concentrations. Those points are left out of the fit.'],

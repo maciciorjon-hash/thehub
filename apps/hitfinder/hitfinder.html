@@ -1221,6 +1221,11 @@ var PrintKit = (function(){
       else if(r.type === 6){ pageText += r.cssText + '\n'; }   // the frame is not a printer: the sheet is read from it, not applied
       else out.push(r.cssText); }
     return out.join('\n'); }
+  // The page's web fonts, asked for again inside the frame: a frame has none of its own, so without this it sets the
+  // fallback letters while the print sets the page's, and the two break lines differently.
+  function fontLinks(){
+    var out = ''; Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis.com"]'), function(l){ out += '<link rel="stylesheet" href="' + e(l.getAttribute('href')) + '">'; });
+    return out; }
   function appCss(){
     if(cssText != null) return cssText;
     var css = ''; pageText = '';
@@ -1262,7 +1267,7 @@ var PrintKit = (function(){
       + 'html.pgv-doc body{margin:' + mt + 'px 0 0 ' + (i ? ml - i * g.cw : ml) + 'px!important;padding:0!important;min-height:0!important;max-height:none!important;background:#fff!important;display:block!important;width:' + cw + '!important;height:auto!important;overflow:visible!important;}'
       + 'html.pgv-doc.pgv-cols{clip-path:inset(' + mt + 'px ' + g.mr * K + 'px ' + g.mb * K + 'px ' + ml + 'px);}'
       + 'html.pgv-doc.pgv-cols body{height:' + ch + '!important;columns:auto ' + cw + '!important;column-gap:0!important;column-fill:auto!important;}';
-    return '<!doctype html><html class="pgv-doc' + (i == null ? '' : ' pgv-cols') + '" data-theme="' + e(th) + '"><head><meta charset="utf-8">' + ST + appCss() + SE + ST + ov + SE + '</head><body class="' + e(o.bodyClass || '') + '"><div id="' + e(root) + '">' + S.inner + '</div></body></html>'; }
+    return '<!doctype html><html class="pgv-doc' + (i == null ? '' : ' pgv-cols') + '" data-theme="' + e(th) + '"><head><meta charset="utf-8">' + fontLinks() + ST + appCss() + SE + ST + ov + SE + '</head><body class="' + e(o.bodyClass || '') + '"><div id="' + e(root) + '">' + S.inner + '</div></body></html>'; }
 
   var IC = {
     up: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
@@ -1880,7 +1885,7 @@ const SCREEN_ROLE_DEFAULT = { hibit: 'degradation', ctg: 'viability', displaceme
 const ROLE_COLOR = { degradation: 'var(--accent)', viability: 'var(--warn)', 'counter-screen': 'var(--danger)', rescue: 'var(--good)', binding: 'var(--text2)', other: 'var(--text2)' };
 const ROLES = ['degradation', 'viability', 'counter-screen', 'rescue', 'binding', 'other'];
 const ASSAY_NAME = { hibit: 'HiBiT', ctg: 'CellTiter-Glo', displacement: 'Displacement', gain: 'Gain-of-signal' };
-// A slot is what a screen is FOR in this triage. The criteria speak in slots ("viability window = viability GI50 / primary DC50"),
+// A slot is what a screen is FOR in this triage. The criteria speak in slots ("viability window = viability EC50 / primary DC50"),
 // never in file names, so a new run of the same experiment drops into the same place.
 const SLOTS = {
   primary: { label: 'Primary', hint: 'The screen being triaged: compounds are judged on it' },
@@ -2706,7 +2711,7 @@ function hfRenderScreens() {
   });
   const rec = hfReconcile();
   host.innerHTML = '<div class="card src-bar"><div class="src-btns">' + HF_SRC_BTNS + '</div><div class="src-hint">or drop CSV / Excel files or a saved analysis file anywhere</div></div>'
-    + (guessed ? '<div class="note"><span><b>Check the slots.</b> Criteria use slots (e.g. viability window = viability GI50 ÷ primary DC50), guessed from each screen’s role and size.</span><button class="btn" onclick="hfConfirmSlots()">Looks right</button></div>' : '')
+    + (guessed ? '<div class="note"><span><b>Check the slots.</b> Criteria use slots (e.g. viability window = viability EC50 ÷ primary DC50), guessed from each screen’s role and size.</span><button class="btn" onclick="hfConfirmSlots()">Looks right</button></div>' : '')
     + '<div class="sec-hd"><h2>Screens</h2><span class="sec-sub">' + HF.screens.size + ' loaded · what each group is for</span></div>'
     + '<div class="card" id="hf-slots" style="padding:6px 8px"><div class="tbl-wrap"><table class="tbl scr-tbl"><thead><tr><th>Screen / group</th><th>Role</th><th>Target</th><th>Cells</th><th>Time (h)</th><th>Assay</th><th>Slot</th><th class="num">Curves</th><th class="num">Not fitted</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>'
     + hfReconcileHtml(rec);
@@ -2817,7 +2822,7 @@ function hfMapGo() {
   try { localStorage.setItem(hfOpenMapper._sig, JSON.stringify(m)); } catch (e) {}
   // the mapped file goes through the same reader as an older Echo file: give it the headers that reader looks for
   const nm = { cpd: 'Sample_ID', grp: 'Group', eff: m.assay === 'ctg' ? 'Span_pct' : m.assay === 'gain' ? 'Emax' : 'Dmax_pct', hill: 'HillSlope', r2: 'R2', why: 'Flag_Reason' };
-  const pre = m.assay === 'hibit' ? 'DC50' : m.assay === 'gain' ? 'EC50' : m.assay === 'ctg' ? 'GI50' : 'IC50', out = [['Sample_ID', 'Group', pre + '_' + ({ pm: 'pM', nm: 'nM', um: 'uM', mm: 'mM', m: 'M' })[m.unit], nm.eff, 'HillSlope', 'R2', 'Flag_Reason']];
+  const pre = m.assay === 'hibit' ? 'DC50' : m.assay === 'gain' ? 'EC50' : m.assay === 'ctg' ? 'EC50' : 'IC50', out = [['Sample_ID', 'Group', pre + '_' + ({ pm: 'pM', nm: 'nM', um: 'uM', mm: 'mM', m: 'M' })[m.unit], nm.eff, 'HillSlope', 'R2', 'Flag_Reason']];
   const at = i => i < 0 ? null : undefined;
   for (let k = 1; k < rows.length; k++) { const r = rows[k]; out.push([r[m.cpd], m.grp < 0 ? null : r[m.grp], r[m.pot], m.eff < 0 ? null : r[m.eff], m.hill < 0 ? null : r[m.hill], m.r2 < 0 ? null : r[m.r2], m.why < 0 ? null : r[m.why]]); }
   hfCloseDialog();
@@ -3387,7 +3392,7 @@ function hfPlotSpecs() {
   specs.push({ id: 'window', title: 'Productive window', sub: 'How far above its DC50 the compound still degrades before the hook (or the top dose). Wider is better. Diamonds mark hooks.', xl: 'Potency, DC50 (nM)', yl: 'Window: last productive dose ÷ DC50', xlog: true, ylog: true, xfmt: v => fmtNM(v).replace(' ', ''), yfmt: v => '×' + v,
     zones: (W3 != null ? [{ k: 'p', x0: null, x1: P != null ? P : null, y0: W3, y1: null }] : []),
     pts: HF.uni.map(ck => { const g = hfPrimOf(ck), pl = hfPlace(g); if (!pl || g.window == null) return null; return Object.assign(base(ck), { x: pl.x, xb: pl.b, y: g.window }); }).filter(Boolean), cols: ['Compound', 'Tier', 'Potency (nM)', 'Qualifier', 'Window (×)'] });
-  [['anti', 'Selectivity', 'Potency in the anti-target (nM)'], ['viability', 'Viability window', 'Viability GI50 (nM)'], ['counter', 'Counter-screen window', 'Potency in the counter-screen (nM)']].forEach(([sl, title, yl]) => {
+  [['anti', 'Selectivity', 'Potency in the anti-target (nM)'], ['viability', 'Viability window', 'Viability EC50 (nM)'], ['counter', 'Counter-screen window', 'Potency in the counter-screen (nM)']].forEach(([sl, title, yl]) => {
     if (!have(sl)) return; const X = hfContrastEdge(sl, 'pass'), XF = hfContrastEdge(sl, 'fail');
     specs.push({ id: sl, title, sub: 'Below the dashed line the compound is as potent on the other screen as on the primary; each line up is ×10 less potent there. The shaded area is what your criteria ask for.', xl: 'Potency in the primary screen (nM)', yl, xlog: true, ylog: true, xfmt: v => fmtNM(v).replace(' ', ''), yfmt: v => fmtNM(v).replace(' ', ''),
       lines: [{ f: x => x, label: '×1' }, { f: x => x * 10, label: '×10' }, { f: x => x * 100, label: '×100' }],
@@ -5630,7 +5635,7 @@ var tourRegister, appTour, tourEnd, tourGuideRefresh, tourOffer;
       ['n.d.', 'No midpoint — the curve barely moves. Its fitted number is kept in the data and left off potency plots.'],
       ['Hook', 'Signal that comes back at the highest doses. It is left out of the fit; Dmax is the effect without it.'],
       ['Productive window', 'The last productive dose divided by the DC50: how forgiving the dose range is.'],
-      ['Viability window', 'The viability GI50 divided by the primary DC50: how far from toxicity the compound degrades.'],
+      ['Viability window', 'The viability EC50 divided by the primary DC50: how far from toxicity the compound degrades.'],
       ['Independent runs (n)', 'Separate runs of the same screen. Their potencies are combined as geometric means.'],
       ['Your call', 'Hit, Maybe or Reject with a note, kept beside the tier.'],
       ['Step', 'How far Sensitivity moves a gate: ×1.4 on a potency or a ratio, a fixed amount on a linear gate, one unit on a count.'],

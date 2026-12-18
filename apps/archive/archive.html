@@ -807,6 +807,11 @@ var PrintKit = (function(){
       else if(r.type === 6){ pageText += r.cssText + '\n'; }   // the frame is not a printer: the sheet is read from it, not applied
       else out.push(r.cssText); }
     return out.join('\n'); }
+  // The page's web fonts, asked for again inside the frame: a frame has none of its own, so without this it sets the
+  // fallback letters while the print sets the page's, and the two break lines differently.
+  function fontLinks(){
+    var out = ''; Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis.com"]'), function(l){ out += '<link rel="stylesheet" href="' + e(l.getAttribute('href')) + '">'; });
+    return out; }
   function appCss(){
     if(cssText != null) return cssText;
     var css = ''; pageText = '';
@@ -848,7 +853,7 @@ var PrintKit = (function(){
       + 'html.pgv-doc body{margin:' + mt + 'px 0 0 ' + (i ? ml - i * g.cw : ml) + 'px!important;padding:0!important;min-height:0!important;max-height:none!important;background:#fff!important;display:block!important;width:' + cw + '!important;height:auto!important;overflow:visible!important;}'
       + 'html.pgv-doc.pgv-cols{clip-path:inset(' + mt + 'px ' + g.mr * K + 'px ' + g.mb * K + 'px ' + ml + 'px);}'
       + 'html.pgv-doc.pgv-cols body{height:' + ch + '!important;columns:auto ' + cw + '!important;column-gap:0!important;column-fill:auto!important;}';
-    return '<!doctype html><html class="pgv-doc' + (i == null ? '' : ' pgv-cols') + '" data-theme="' + e(th) + '"><head><meta charset="utf-8">' + ST + appCss() + SE + ST + ov + SE + '</head><body class="' + e(o.bodyClass || '') + '"><div id="' + e(root) + '">' + S.inner + '</div></body></html>'; }
+    return '<!doctype html><html class="pgv-doc' + (i == null ? '' : ' pgv-cols') + '" data-theme="' + e(th) + '"><head><meta charset="utf-8">' + fontLinks() + ST + appCss() + SE + ST + ov + SE + '</head><body class="' + e(o.bodyClass || '') + '"><div id="' + e(root) + '">' + S.inner + '</div></body></html>'; }
 
   var IC = {
     up: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',

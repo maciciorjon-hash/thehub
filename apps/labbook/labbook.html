@@ -4711,6 +4711,11 @@ var PrintKit = (function(){
       else if(r.type === 6){ pageText += r.cssText + '\n'; }   // the frame is not a printer: the sheet is read from it, not applied
       else out.push(r.cssText); }
     return out.join('\n'); }
+  // The page's web fonts, asked for again inside the frame: a frame has none of its own, so without this it sets the
+  // fallback letters while the print sets the page's, and the two break lines differently.
+  function fontLinks(){
+    var out = ''; Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"][href*="fonts.googleapis.com"]'), function(l){ out += '<link rel="stylesheet" href="' + e(l.getAttribute('href')) + '">'; });
+    return out; }
   function appCss(){
     if(cssText != null) return cssText;
     var css = ''; pageText = '';
@@ -4752,7 +4757,7 @@ var PrintKit = (function(){
       + 'html.pgv-doc body{margin:' + mt + 'px 0 0 ' + (i ? ml - i * g.cw : ml) + 'px!important;padding:0!important;min-height:0!important;max-height:none!important;background:#fff!important;display:block!important;width:' + cw + '!important;height:auto!important;overflow:visible!important;}'
       + 'html.pgv-doc.pgv-cols{clip-path:inset(' + mt + 'px ' + g.mr * K + 'px ' + g.mb * K + 'px ' + ml + 'px);}'
       + 'html.pgv-doc.pgv-cols body{height:' + ch + '!important;columns:auto ' + cw + '!important;column-gap:0!important;column-fill:auto!important;}';
-    return '<!doctype html><html class="pgv-doc' + (i == null ? '' : ' pgv-cols') + '" data-theme="' + e(th) + '"><head><meta charset="utf-8">' + ST + appCss() + SE + ST + ov + SE + '</head><body class="' + e(o.bodyClass || '') + '"><div id="' + e(root) + '">' + S.inner + '</div></body></html>'; }
+    return '<!doctype html><html class="pgv-doc' + (i == null ? '' : ' pgv-cols') + '" data-theme="' + e(th) + '"><head><meta charset="utf-8">' + fontLinks() + ST + appCss() + SE + ST + ov + SE + '</head><body class="' + e(o.bodyClass || '') + '"><div id="' + e(root) + '">' + S.inner + '</div></body></html>'; }
 
   var IC = {
     up: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
@@ -20081,19 +20086,20 @@ function _rn(v,d){ var n=parseFloat(v); if(!isFinite(n)) return '—';
 // experiment that does not use it. The column headings follow the assay, and the numbers can
 // arrive as a pasted table — pasted, so the row still travels with its compound, target and
 // fit statistics attached rather than being retyped one field at a time.
-// What the number is called: viability GI50, inhibition IC50, degradation DC50, anything else EC50 (Jon, 2026-12-18).
+// What the number is called: degradation DC50, inhibition IC50, anything else EC50 — viability too, as there is no time-zero
+// reading to subtract (GI50 needs one). (Jon, 2026-12-18)
 // A cell-viability run (type CTG) that was analysed under Lumina's first assay, degradation, carries DC50, Dmax and a
 // "% Signal" axis in its stored sets (and the old viability name, IC50). The names are put right here, on load and when
 // another device writes the experiment. No number is touched.
 function _viabSet(set){
   var ch=false;
   function lead(o,k,from,to){ var v=o&&o[k]; if(typeof v==='string'&&v.indexOf(from)===0&&!/\w/.test(v.charAt(from.length)||' ')){ o[k]=to+v.slice(from.length); ch=true; } }
-  lead(set,'potencyLabel','DC50','GI50'); lead(set,'potencyLabel','IC50','GI50'); lead(set,'effectLabel','Dmax','Span');
-  if(typeof set.label==='string'&&/\b(DC50|IC50)\b/.test(set.label)){ set.label=set.label.replace(/\b(DC50|IC50)\b/g,'GI50'); ch=true; }
+  lead(set,'potencyLabel','DC50','EC50'); lead(set,'potencyLabel','IC50','EC50'); lead(set,'potencyLabel','GI50','EC50'); lead(set,'effectLabel','Dmax','Span');
+  if(typeof set.label==='string'&&/\b(DC50|IC50|GI50)\b/.test(set.label)){ set.label=set.label.replace(/\b(DC50|IC50|GI50)\b/g,'EC50'); ch=true; }
   if(set.assay==='hibit'){ set.assay='ctg'; ch=true; }
   if(set.session&&set.session.assay==='hibit'){ set.session.assay='ctg'; ch=true; }
   (set.rows||[]).forEach(function(r){
-    lead(r,'potencyLabel','DC50','GI50'); lead(r,'potencyLabel','IC50','GI50'); lead(r,'effectLabel','Dmax','Span');
+    lead(r,'potencyLabel','DC50','EC50'); lead(r,'potencyLabel','IC50','EC50'); lead(r,'potencyLabel','GI50','EC50'); lead(r,'effectLabel','Dmax','Span');
     if(r.assay==='hibit'){ r.assay='ctg'; ch=true; }
     if(r.curve&&r.curve.yl==='% Signal (norm. to ctrl)'){ r.curve.yl='% Viability'; ch=true; } });
   return ch;
@@ -20107,7 +20113,7 @@ function _viabWords(e){
 var RESULT_LABELS={
   WB:{p:'DC50',pu:'nM',e:'Dmax',eu:'%'},   HB:{p:'DC50',pu:'nM',e:'Dmax',eu:'%'},
   KD:{p:'DC50',pu:'nM',e:'Dmax',eu:'%'},   D2B:{p:'DC50',pu:'nM',e:'Dmax',eu:'%'},
-  CTG:{p:'GI50',pu:'nM',e:'Span',eu:'%'},  NB:{p:'EC50',pu:'nM',e:'Emax',eu:'%'},
+  CTG:{p:'EC50',pu:'nM',e:'Span',eu:'%'},  NB:{p:'EC50',pu:'nM',e:'Emax',eu:'%'},
   RTX:{p:'EC50',pu:'nM',e:'Emax',eu:'%'}
 };
 function resultLabels(e){ return RESULT_LABELS[e&&e.type]||{p:'Potency',pu:'nM',e:'Effect',eu:'%'}; }
@@ -29321,9 +29327,7 @@ function repBy(){ return String((LB.data.settings&&LB.data.settings.reportBy)||'
 // The app's two families and nothing else: IBM Plex Sans for every word and number, IBM Plex Mono for codes (the logo, the study code,
 // section numbers). Rules written as `font:… sans-serif` would each name a different default, so one rule sets the family.
 var RP_SANS="'IBM Plex Sans',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif", RP_MONO="'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
-// The preview draws the document in a frame of its own, which has not loaded the page's web fonts: the document asks for them itself,
-// so the preview and the print set the same letters.
-var RP_BASE='@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");#print-root,#print-root *,#print-root svg text{font-family:'+RP_SANS+' !important}';
+var RP_BASE='#print-root,#print-root *,#print-root svg text{font-family:'+RP_SANS+' !important}';
 var RP_CSS='<style>'+RP_BASE
  +'#print-root .rp-cv-top b,#print-root .rp-cv-id,#print-root .rp-hn,#print-root .rp-end{font-family:'+RP_MONO+' !important}'
  +'#print-root .rp-cover{height:178mm;display:flex;flex-direction:column;break-inside:avoid;color:#111}'
