@@ -54,6 +54,8 @@ for p in d:
 print('\\n@@JSON' + json.dumps(out))
 `;
 const norm = ws => ws.map(w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+// the letters x holds that y does not (a diagnosis for a page that differs)
+const onlyIn = (x, y) => { const c = {}; for (const ch of y) c[ch] = (c[ch] || 0) + 1; let o = ''; for (const ch of x) { if (c[ch] > 0) c[ch]--; else o += ch; } return [...o].sort().join(''); };
 
 const SEED = `(function(){
   function d(off){ var x=new Date(); x.setHours(12,0,0,0); x.setDate(x.getDate()+off); return x.toISOString().slice(0,10); }
@@ -123,7 +125,7 @@ try {
       // a page is its letters, with the one- and two-digit tokens left out, in any reading order (the PDF's extraction order is not the paint order, so how a page ends is read from its letters, not from its last word: a break one line off changes the letters).
       const a = norm(pv.words[i]).filter(w => !/^\d{1,2}$/.test(w)).join(''), b = norm(real[i].w).filter(w => !/^\d{1,2}$/.test(w)).join('');
       if (!opts.noWords) { const sa = [...a].sort().join(''), sb = [...b].sort().join(''); let k = 0; while (k < sa.length && sa[k] === sb[k]) k++;
-        yes('PV2', `${tag} p${i + 1}: the page holds other text in the preview than in the PDF (${a.length} letters against ${b.length}, first difference at the sorted letter ${k})`, sa === sb); }
+        yes('PV2', `${tag} p${i + 1}: the page holds other text in the preview than in the PDF (${a.length} letters against ${b.length}, first difference at the sorted letter ${k})` + (sa === sb ? '' : ` — only in the preview: ${onlyIn(a, b)}; only in the PDF: ${onlyIn(b, a)}; the preview page ends …${a.slice(-50)}`), sa === sb); }
       if (process.env.PVDEBUG && a.length !== b.length) console.log(`  [${tag} p${i + 1}] preview ends …${a.slice(-60)}\n  [${tag} p${i + 1}] pdf ends     …${b.slice(-60)}`);
       // the footer the printer prints is the footer the sheet draws
       const pf = pv.foot[i].join(' ').replace(/\s+/g, ' ').trim(), rf = real[i].foot.join(' ').replace(/\s+/g, ' ').trim();
