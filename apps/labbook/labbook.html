@@ -1208,6 +1208,10 @@ html.lb-loading body > *{visibility:hidden;}
 #tbl-tools button{border:none;background:none;color:var(--text2);border-radius:var(--r-1);padding:4px 7px;font-size:var(--fs-2);cursor:pointer;font-family:var(--sans);display:inline-flex;align-items:center;gap:3px;white-space:nowrap;}
 #tbl-tools button:hover{background:var(--surface2);color:var(--text);}
 #tbl-tools button.danger:hover{color:var(--danger);}
+#tbl-tools button:disabled{opacity:.35;cursor:default;background:none;}
+#tbl-sel{position:fixed;left:0;top:0;z-index:149;pointer-events:none;}
+#tbl-sel i{position:fixed;background:var(--accent-soft);opacity:.55;outline:1px solid var(--accent);outline-offset:-1px;}
+#tbl-fill{z-index:975;}
 #tbl-tools .sep{width:1px;align-self:stretch;background:var(--border2);margin:2px 3px;}
 
 /* Cmd+K spotlight */
@@ -5253,6 +5257,10 @@ var BufKit=(function(){
   <span class="sep"></span>
   <button onmousedown="event.preventDefault();tblDelRow()" title="Delete row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><rect x="3" y="7" width="18" height="10" rx="1.5"/><path d="M3 12h18"/></svg></button>
   <button onmousedown="event.preventDefault();tblDelCol()" title="Delete column"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><rect x="7" y="3" width="10" height="18" rx="1.5"/><path d="M12 3v18"/></svg></button>
+  <span class="sep"></span>
+  <button id="tbl-b-merge" onmousedown="event.preventDefault();tblMerge()" title="Merge the selected cells"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 5v3M12 16v3M7 12h10M10 9.5L7 12l3 2.5M14 9.5l3 2.5-3 2.5"/></svg></button>
+  <button id="tbl-b-split" onmousedown="event.preventDefault();tblSplit()" title="Split the merged cell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M12 5v14M7.5 12H10M14 12h2.5"/></svg></button>
+  <button onmousedown="event.preventDefault();tblFillMenu(this)" title="Fill the selected cells"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision"><path d="M6 12l6-8 6 8a7 7 0 01-12 0z" transform="rotate(0)"/><path d="M4 21h16" stroke-width="2.5" stroke="#ffe08a"/></svg></button>
   <span class="sep"></span>
   <button onmousedown="event.preventDefault();tblToggleHeader()" title="Toggle header row">H</button>
   <button class="danger" onmousedown="event.preventDefault();tblDelTable()" title="Delete table"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:-2px;"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button>
@@ -22649,7 +22657,9 @@ function _jrCleanKids(src,out){
     if(cls) el_.className=cls;
     Array.prototype.forEach.call(n.attributes,function(a){ if(/^data-/.test(a.name)) el_.setAttribute(a.name,a.value); });
     if(t==='A'){ var h=n.getAttribute('href')||''; if(/^(https?:|mailto:|#)/i.test(h)) el_.setAttribute('href',h); if(!el_.className&&h) el_.className='lb-url'; }
-    if((t==='TD'||t==='TH')){ ['colspan','rowspan'].forEach(function(k){ var v=n.getAttribute(k); if(v&&/^\d{1,2}$/.test(v)&&v!=='1') el_.setAttribute(k,v); }); }
+    if((t==='TD'||t==='TH')){ ['colspan','rowspan'].forEach(function(k){ var v=n.getAttribute(k); if(v&&/^\d{1,2}$/.test(v)&&v!=='1') el_.setAttribute(k,v); });
+      var cbg=st.backgroundColor||''; if(/^(#[0-9a-f]{3,8}|rgba?\([\d\s,.%]+\))$/i.test(cbg)&&!/^(transparent|rgba\(0,\s*0,\s*0,\s*0\)|white|#fff(fff)?|rgb\(255,\s*255,\s*255\))$/i.test(cbg)){ el_.style.backgroundColor=cbg; el_.style.color='#1a1d2e'; }
+      if(/^\d{2,3}(\.\d+)?px$/.test(st.width||'')) el_.style.width=st.width; }
     if(t==='TABLE'&&!el_.className) el_.className='lb-table';
     if(/^(DIV|H1|H2|H3|LI|BLOCKQUOTE|TD|TH)$/.test(t)&&/^(center|right|justify)$/.test(st.textAlign||'')) el_.style.textAlign=st.textAlign;
     if(/^(DIV|H1|H2|H3|BLOCKQUOTE|PRE)$/.test(t)&&/^(2|4|6|8|10|12|14|16)em$/.test(st.marginLeft||'')) el_.style.marginLeft=st.marginLeft;     // an indent copied from a Journal page
@@ -22666,13 +22676,37 @@ function jrCleanHtml(html){
   Array.prototype.forEach.call(out.querySelectorAll('span,b,i,u,s'),function(x){ if(!x.textContent&&!x.querySelector('img,br')) x.remove(); });
   return out.innerHTML;
 }
+// Paste as plain text: ⌘⇧V (Ctrl+Shift+V), or Insert › Paste as plain text. The browser sends a plain paste as an ordinary
+// paste event, so the keys are noted here and the paste that follows is taken as text, one line to a line of the page.
+var _jrPlainAt=0;
+document.addEventListener('keydown',function(e){
+  if(!((e.metaKey||e.ctrlKey)&&e.shiftKey&&!e.altKey&&(e.key==='v'||e.key==='V'))) return;
+  var ed=e.target&&e.target.closest&&e.target.closest('.jr-ed'); if(!ed) return;
+  var at=_jrPlainAt=Date.now();
+  // a browser that sends no paste event for this key is answered from the clipboard
+  setTimeout(function(){ if(_jrPlainAt===at){ _jrPlainAt=0; jrPastePlain(); } },150);
+},true);
+function jrInsertPlain(text){
+  var ed=jrFocus(); if(!ed) return;
+  var t=String(text||'').replace(/\r\n?/g,'\n'); if(!t) return;
+  jrSnap(ed); _jrExec('insertText',t); _jrFire(ed);
+}
+async function jrPastePlain(){
+  _jrMenuClose();
+  try{ var t=await navigator.clipboard.readText(); if(!t){ toast('The clipboard has no text.'); return; } jrInsertPlain(t); }
+  catch(e){ toast('Press '+(IS_MAC?'\u2318\u21e7V':'Ctrl+Shift+V')+' to paste as plain text.'); }
+}
+var _jrPasteHinted=false;
 document.addEventListener('paste',function(e){
-  var ed=e.target&&e.target.closest&&e.target.closest('.jr-ed'); if(!ed||e.shiftKey) return;
+  var ed=e.target&&e.target.closest&&e.target.closest('.jr-ed'); if(!ed) return;
   var cd=e.clipboardData; if(!cd) return;
+  if(Date.now()-_jrPlainAt<1500){ var pt=cd.getData('text/plain'); if(pt){ e.preventDefault(); _jrPlainAt=0; jrInsertPlain(pt); return; } }
   var its=cd.items||[]; for(var i=0;i<its.length;i++){ if(its[i].type&&its[i].type.indexOf('image')===0) return; }   // the picture handler owns those
   var html=cd.getData('text/html'); if(!html) return;
   var clean=jrCleanHtml(html); if(!clean.replace(/<[^>]*>/g,'').trim()&&!/<(img|table|hr)\b/i.test(clean)) return;
-  e.preventDefault(); _jrExec('insertHTML',clean); _jrFire(ed);
+  e.preventDefault(); jrSnap(ed); _jrExec('insertHTML',clean); _jrFire(ed);
+  // pasted with a source's own look (a web page, Word): once, say how to paste without it
+  if(!_jrPasteHinted&&!/lb-/.test(html)&&/<(b|i|u|s|font|table)\b|style=/i.test(html)){ _jrPasteHinted=true; toast('Pasted with its formatting. '+(IS_MAC?'\u2318\u21e7V':'Ctrl+Shift+V')+' pastes plain text.'); }
 });
 
 // ── The page's own bookkeeping ────────────────────────────────────────────────────────────────────────
@@ -22778,7 +22812,7 @@ function jrMenu(kind,btn){
     h=al('left','Align left',JR_IC.left)+al('center','Centre',JR_IC.center)+al('right','Align right',JR_IC.right)+al('full','Justify',JR_IC.full); }
   else if(kind==='sym'){ cls+=' jr-grid jr-syms'; h=JR_SYMS.map(function(x){ return '<button type="button" class="jr-mi" role="menuitem" onmousedown="event.preventDefault()" onclick="jrText(\''+x+'\')">'+x+'</button>'; }).join(''); }
   else if(kind==='insert'){
-    h=I(false,'Horizontal line','jrCmd(\'hr\')')+I(false,'Today’s date','jrInsert(\'date\')',null,_scLbl({key:'d',shift:true,show:'D'}))+I(false,'Link an experiment, protocol or antibody  @','jrInsert(\'mention\')')+I(false,'Tag  #','jrInsert(\'tag\')')
+    h=I(false,'Horizontal line','jrCmd(\'hr\')')+I(false,'Today’s date','jrInsert(\'date\')',null,_scLbl({key:'d',shift:true,show:'D'}))+I(false,'Link an experiment, protocol or antibody  @','jrInsert(\'mention\')')+I(false,'Tag  #','jrInsert(\'tag\')')+I(false,'Paste as plain text  '+(IS_MAC?'\u2318\u21e7V':'Ctrl+Shift+V'),'jrPastePlain()')
      +'<div class="jr-msep"></div>'+I(false,'Protocol…','jrInsert(\'protocol\')')+I(false,'Protocol steps as a checklist…','jrInsert(\'steps\')'); }
   var m=document.createElement('div'); m.id='jr-menu'; m.className=cls; m.setAttribute('role','menu'); m.innerHTML=h; document.body.appendChild(m);
   var r=btn.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight, mw=m.offsetWidth, mh=m.offsetHeight;
@@ -24767,17 +24801,154 @@ function _caretCell(){ var s=window.getSelection(); if(!s||!s.rangeCount) return
 function _caretTable(){ var c=_caretCell(); return c?c.closest('table'):null; }
 var _tblCur=null;
 function updateTableTools(){ var tb=el('tbl-tools'); if(!tb) return; var tbl=_caretTable();
-  if(!tbl||!tbl.closest('.rt')||!document.body.contains(tbl)){ tb.classList.remove('open'); _tblCur=null; return; }
+  if(!tbl||!tbl.closest('.rt')||!document.body.contains(tbl)){ tb.classList.remove('open'); _tblCur=null; var sh=el('tbl-sel'); if(sh) sh.remove(); return; }
   _tblCur=tbl; var r=tbl.getBoundingClientRect(); tb.classList.add('open');
   tb.style.left=Math.max(6,Math.min(r.left,window.innerWidth-tb.offsetWidth-8))+'px'; tb.style.top=Math.max(6,Math.min(r.top-tb.offsetHeight-6,window.innerHeight-tb.offsetHeight-6))+'px';
+  var rg=_tblRange(tbl), cc=_caretCell(), mg=el('tbl-b-merge'), sp=el('tbl-b-split');
+  if(mg) mg.disabled=!(rg&&rg.cells.length>1); if(sp) sp.disabled=!(rg&&rg.cells.length===1&&cc&&(cc.colSpan>1||cc.rowSpan>1));
+  tblSelPaint();
 }
 function _fireEd(node){ var ed=(node&&node.closest)?node.closest('.rt'):_activeEd; if(ed){ if(ed.classList.contains('jr-ed')) _jrFire(ed); else ed.dispatchEvent(new Event('input')); } setTimeout(updateTableTools,0); }
 function _tblSnap(){ var c=_caretCell(), ed=c&&c.closest('.jr-ed'); if(ed) jrSnap(ed); }
-function tblAddRow(dir){ var c=_caretCell(); if(!c) return; _tblSnap(); var tr=c.closest('tr'); var nc=tr.children.length; var nt=document.createElement('tr'); for(var i=0;i<nc;i++){ var td=document.createElement('td'); td.innerHTML='<br>'; nt.appendChild(td); } tr.parentNode.insertBefore(nt,dir<0?tr:tr.nextSibling); _tblPut(nt.cells[Math.min(c.cellIndex,nt.cells.length-1)]); _fireEd(tr); }
-function tblAddCol(dir){ var c=_caretCell(); if(!c) return; _tblSnap(); var idx=c.cellIndex; var tbl=c.closest('table'); Array.prototype.forEach.call(tbl.rows,function(row){ var ref=row.children[idx]; var head=ref&&ref.tagName==='TH'; var cell=document.createElement(head?'th':'td'); cell.innerHTML='<br>'; row.insertBefore(cell, dir<0?ref:(ref?ref.nextSibling:null)); }); _tblPut(c); _fireEd(tbl); }
-function tblDelRow(){ var c=_caretCell(); if(!c) return; var tr=c.closest('tr'); var tbl=tr.closest('table'); if(tbl.rows.length<=1){ return tblDelTable(); } _tblSnap(); var ri=tr.rowIndex, ci=c.cellIndex; tr.parentNode.removeChild(tr); var nr=tbl.rows[Math.min(ri,tbl.rows.length-1)]; _tblPut(nr&&nr.cells[Math.min(ci,nr.cells.length-1)]); _fireEd(tbl); }
-function tblDelCol(){ var c=_caretCell(); if(!c) return; var idx=c.cellIndex; var tbl=c.closest('table'); if(tbl.rows[0].children.length<=1){ return tblDelTable(); } _tblSnap(); var rj=c.parentNode.rowIndex; Array.prototype.forEach.call(tbl.rows,function(row){ if(row.children[idx]) row.removeChild(row.children[idx]); }); var nrow=tbl.rows[rj]; _tblPut(nrow&&nrow.cells[Math.min(idx,nrow.cells.length-1)]); _fireEd(tbl); }
-function tblToggleHeader(){ var tbl=_tblCur||_caretTable(); if(!tbl||!tbl.rows.length) return; _tblSnap(); var first=tbl.rows[0]; var isHead=first.children[0]&&first.children[0].tagName==='TH'; Array.prototype.forEach.call(Array.prototype.slice.call(first.children),function(cell){ var nu=document.createElement(isHead?'td':'th'); nu.innerHTML=cell.innerHTML; cell.parentNode.replaceChild(nu,cell); }); _fireEd(tbl); }
+// A table is read as a grid: every position (row, column) names the cell that covers it, so a merged cell is one cell
+// standing in several positions. Rows and columns are added and taken off on the grid, which keeps the spans right.
+function _tblGrid(tbl){
+  var g=[], rows=tbl.rows;
+  for(var r=0;r<rows.length;r++){
+    g[r]=g[r]||[]; var c=0;
+    Array.prototype.forEach.call(rows[r].cells,function(cell){
+      while(g[r][c]) c++;
+      var rs=Math.max(1,cell.rowSpan||1), cs=Math.max(1,cell.colSpan||1);
+      for(var i=0;i<rs&&r+i<rows.length;i++){ g[r+i]=g[r+i]||[]; for(var j=0;j<cs;j++) g[r+i][c+j]={cell:cell,r0:r,c0:c}; }
+      c+=cs; }); }
+  g.length=rows.length; return g;
+}
+function _tblW(g){ var w=0; g.forEach(function(row){ w=Math.max(w,row.length); }); return w; }
+function _tblPos(g,cell){
+  for(var r=0;r<g.length;r++) for(var c=0;c<g[r].length;c++) if(g[r][c]&&g[r][c].cell===cell){
+    var e=g[r][c], h=1, w=1; while(g[r+h]&&g[r+h][c]&&g[r+h][c].cell===cell) h++; while(g[r][c+w]&&g[r][c+w].cell===cell) w++;
+    return {r:e.r0,c:e.c0,h:h,w:w}; }
+  return null;
+}
+// The cells of the selection: the block from the cell where it starts to the cell where it ends, widened until no merged
+// cell is cut by it. A selection inside one cell is that cell.
+function _tblRange(tbl){
+  var s=window.getSelection(); if(!tbl||!s||!s.rangeCount) return null;
+  var cellOf=function(n){ n=n&&(n.nodeType===3?n.parentNode:n); var c=n&&n.closest?n.closest('td,th'):null; return c&&tbl.contains(c)?c:null; };
+  var a=cellOf(s.anchorNode), f=cellOf(s.focusNode)||a; if(!a) return null;
+  var g=_tblGrid(tbl), pa=_tblPos(g,a), pf=_tblPos(g,f)||pa; if(!pa) return null;
+  var r0=Math.min(pa.r,pf.r), c0=Math.min(pa.c,pf.c), r1=Math.max(pa.r+pa.h-1,pf.r+pf.h-1), c1=Math.max(pa.c+pa.w-1,pf.c+pf.w-1), grow=true;
+  while(grow){ grow=false;
+    for(var r=r0;r<=r1;r++) for(var c=c0;c<=c1;c++){ var e=g[r]&&g[r][c]; if(!e) continue; var p=_tblPos(g,e.cell);
+      if(p.r<r0){ r0=p.r; grow=true; } if(p.c<c0){ c0=p.c; grow=true; } if(p.r+p.h-1>r1){ r1=p.r+p.h-1; grow=true; } if(p.c+p.w-1>c1){ c1=p.c+p.w-1; grow=true; } } }
+  var cells=[]; for(var rr=r0;rr<=r1;rr++) for(var cc=c0;cc<=c1;cc++){ var q=g[rr]&&g[rr][cc]; if(q&&cells.indexOf(q.cell)<0) cells.push(q.cell); }
+  return {g:g,r0:r0,c0:c0,r1:r1,c1:c1,cells:cells};
+}
+function _tblOwn(tr,g,r){ return Array.prototype.map.call(tr.cells,function(x){ var p=_tblPos(g,x); return {cell:x,c:p?p.c:0}; }); }
+function _tblBlank(head){ var x=document.createElement(head?'th':'td'); x.innerHTML='<br>'; return x; }
+function tblAddRow(dir){ var c=_caretCell(); if(!c) return; _tblSnap();
+  var tbl=c.closest('table'), g=_tblGrid(tbl), p=_tblPos(g,c); if(!p) return;
+  var at=dir<0?p.r:p.r+p.h, W=_tblW(g), nt=document.createElement('tr'), done=[];
+  for(var j=0;j<W;j++){
+    var up=at>0&&at<g.length&&g[at][j]&&g[at-1][j]&&g[at][j].cell===g[at-1][j].cell?g[at][j]:null;   // a cell that stands on both sides of the new line grows
+    if(up){ if(done.indexOf(up.cell)<0){ up.cell.rowSpan=up.cell.rowSpan+1; done.push(up.cell); } continue; }
+    nt.appendChild(_tblBlank(false)); }
+  var ref=at<tbl.rows.length?tbl.rows[at]:null, host=ref?ref.parentNode:tbl.rows[tbl.rows.length-1].parentNode;
+  host.insertBefore(nt,ref); _tblPut(nt.cells[Math.min(c.cellIndex,nt.cells.length-1)]||c); _fireEd(tbl); }
+function tblAddCol(dir){ var c=_caretCell(); if(!c) return; _tblSnap();
+  var tbl=c.closest('table'), g=_tblGrid(tbl), p=_tblPos(g,c); if(!p) return;
+  var at=dir<0?p.c:p.c+p.w, done=[];
+  for(var r=0;r<g.length;r++){
+    var l=at>0?g[r][at-1]:null, rt=g[r][at];
+    if(l&&rt&&l.cell===rt.cell){ if(done.indexOf(l.cell)<0){ l.cell.colSpan=l.cell.colSpan+1; done.push(l.cell); } continue; }
+    var tr=tbl.rows[r], own=_tblOwn(tr,g,r), nx=null; own.forEach(function(x){ if(!nx&&x.c>=at) nx=x.cell; });
+    var head=tr.cells[0]&&tr.cells[0].tagName==='TH'; tr.insertBefore(_tblBlank(head),nx); }
+  _tblPut(c); _fireEd(tbl); }
+function tblDelRow(){ var c=_caretCell(); if(!c) return; var tbl=c.closest('table');
+  if(tbl.rows.length<=1) return tblDelTable();
+  _tblSnap(); var g=_tblGrid(tbl), p=_tblPos(g,c); if(!p) return; var ri=p.r, tr=tbl.rows[ri], nx=tbl.rows[ri+1], seen=[], ci=c.cellIndex;
+  for(var j=0;j<g[ri].length;j++){ var e=g[ri][j]; if(!e||seen.indexOf(e.cell)>=0) continue; seen.push(e.cell);
+    if(e.r0<ri) e.cell.rowSpan=e.cell.rowSpan-1;                       // from above: one line shorter
+    else if(e.cell.rowSpan>1&&nx){                                      // starts here and goes on: moves down a line
+      e.cell.rowSpan=e.cell.rowSpan-1; var ref=null; _tblOwn(nx,g,ri+1).forEach(function(x){ if(!ref&&x.c>e.c0) ref=x.cell; }); nx.insertBefore(e.cell,ref); } }
+  tr.parentNode.removeChild(tr);
+  var to=tbl.rows[Math.min(ri,tbl.rows.length-1)]; _tblPut(to&&(to.cells[Math.min(ci,to.cells.length-1)]||to.cells[0])); _fireEd(tbl); }
+function tblDelCol(){ var c=_caretCell(); if(!c) return; var tbl=c.closest('table'), g0=_tblGrid(tbl);
+  if(_tblW(g0)<=1) return tblDelTable();
+  _tblSnap(); var g=g0, p=_tblPos(g,c); if(!p) return; var ci=p.c, seen=[], rj=p.r;
+  for(var r=0;r<g.length;r++){ var e=g[r][ci]; if(!e||seen.indexOf(e.cell)>=0) continue; seen.push(e.cell);
+    if(e.cell.colSpan>1) e.cell.colSpan=e.cell.colSpan-1; else e.cell.parentNode.removeChild(e.cell); }
+  // a line with no cell left of its own is gone, and the cells that stood over it are a line shorter
+  for(var q=tbl.rows.length-1;q>=0;q--){ var tr=tbl.rows[q]; if(tr.cells.length) continue;
+    var cov=[]; (g[q]||[]).forEach(function(x){ if(x&&x.r0<q&&cov.indexOf(x.cell)<0&&x.cell.parentNode) cov.push(x.cell); });
+    cov.forEach(function(x){ x.rowSpan=Math.max(1,x.rowSpan-1); }); tr.parentNode.removeChild(tr); }
+  var nr=tbl.rows[Math.min(rj,tbl.rows.length-1)]; _tblPut(nr&&(nr.cells[Math.min(c.isConnected?c.cellIndex:ci,nr.cells.length-1)]||nr.cells[0])); _fireEd(tbl); }
+// Merge the selected cells into one (their contents join, one line each); split a merged cell back into cells.
+function tblMerge(){
+  var tbl=_tblCur||_caretTable(), sel=tbl&&_tblRange(tbl); if(!sel||sel.cells.length<2) return; _tblSnap();
+  var first=sel.g[sel.r0][sel.c0].cell, parts=[];
+  sel.cells.forEach(function(x){ if(x===first) return; var h=x.innerHTML.replace(/&nbsp;/g,' ').trim(); if(h&&h!=='<br>') parts.push(h); });
+  var h0=first.innerHTML.replace(/&nbsp;/g,' ').trim(), own=(h0&&h0!=='<br>')?[first.innerHTML]:[];
+  first.innerHTML=own.concat(parts).join('<br>')||'<br>';
+  first.colSpan=sel.c1-sel.c0+1; first.rowSpan=sel.r1-sel.r0+1;
+  sel.cells.forEach(function(x){ if(x!==first) x.parentNode.removeChild(x); });
+  _tblPut(first); _fireEd(tbl); }
+function tblSplit(){
+  var c=_caretCell(), tbl=c&&c.closest('table'); if(!c||(c.colSpan<2&&c.rowSpan<2)) return; _tblSnap();
+  var g=_tblGrid(tbl), p=_tblPos(g,c); c.removeAttribute('colspan'); c.removeAttribute('rowspan');
+  for(var r=p.r;r<p.r+p.h;r++){ var tr=tbl.rows[r], own=_tblOwn(tr,g,r).filter(function(x){ return x.cell!==c; }), head=tr.cells[0]&&tr.cells[0].tagName==='TH';
+    for(var j=p.c;j<p.c+p.w;j++){ if(r===p.r&&j===p.c) continue;
+      var ref=null; own.forEach(function(x){ if(!ref&&x.c>j) ref=x.cell; }); tr.insertBefore(_tblBlank(head),ref); } }
+  _tblPut(c); _fireEd(tbl); }
+function tblToggleHeader(){ var tbl=_tblCur||_caretTable(); if(!tbl||!tbl.rows.length) return; _tblSnap(); var first=tbl.rows[0]; var isHead=first.children[0]&&first.children[0].tagName==='TH'; Array.prototype.forEach.call(Array.prototype.slice.call(first.children),function(cell){ var nu=document.createElement(isHead?'td':'th'); nu.innerHTML=cell.innerHTML; Array.prototype.forEach.call(cell.attributes,function(a){ nu.setAttribute(a.name,a.value); }); cell.parentNode.replaceChild(nu,cell); }); _fireEd(tbl); }
+// Fill: a pastel on the cells of the selection (the ink goes dark so it reads in the dark theme too); None takes it off.
+var TBL_FILLS=['#ffe08a','#ffd6d6','#d6f5df','#d6ecff','#e8d6ff','#ffe4c4','#e6e8ee','#c9ced9'];
+function tblFill(col){
+  var tbl=_tblCur||_caretTable(), sel=tbl&&_tblRange(tbl); if(!sel) return; _tblSnap(); _tblFillClose();
+  sel.cells.forEach(function(x){
+    if(col){ x.style.backgroundColor=col; x.style.color='#1a1d2e'; } else { x.style.removeProperty('background-color'); x.style.removeProperty('color'); if(!x.getAttribute('style')) x.removeAttribute('style'); } });
+  _fireEd(tbl); }
+function _tblFillClose(){ var m=el('tbl-fill'); if(m) m.remove(); }
+function tblFillMenu(btn){
+  if(el('tbl-fill')){ _tblFillClose(); return; }
+  var m=document.createElement('div'); m.id='tbl-fill'; m.className='jr-menu jr-sw'; m.setAttribute('role','menu');
+  m.innerHTML=TBL_FILLS.map(function(c){ return '<button type="button" class="jr-c" role="menuitem" title="'+c+'" aria-label="Fill '+c+'" style="background:'+c+'" onmousedown="event.preventDefault();tblFill(\''+c+'\')"></button>'; }).join('')
+    +'<button type="button" class="jr-nob" role="menuitem" onmousedown="event.preventDefault();tblFill(\'\')">None</button>';
+  document.body.appendChild(m);
+  var r=btn.getBoundingClientRect(), mw=m.offsetWidth, mh=m.offsetHeight, top=r.bottom+4; if(top+mh>window.innerHeight-8) top=Math.max(8,r.top-mh-4);
+  m.style.left=Math.round(Math.max(8,Math.min(r.left,window.innerWidth-mw-8)))+'px'; m.style.top=Math.round(top)+'px';
+}
+document.addEventListener('mousedown',function(e){ if(el('tbl-fill')&&!(e.target.closest&&(e.target.closest('#tbl-fill')||e.target.closest('#tbl-tools')))) _tblFillClose(); },true);
+document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&el('tbl-fill')) _tblFillClose(); },true);
+// The cells a merge or a fill will act on show as a block while the selection spans more than one.
+function tblSelPaint(){
+  var tbl=_tblCur, host=el('tbl-sel'), sel=tbl&&document.body.contains(tbl)?_tblRange(tbl):null;
+  if(!sel||sel.cells.length<2){ if(host) host.remove(); return; }
+  if(!host){ host=document.createElement('div'); host.id='tbl-sel'; document.body.appendChild(host); }
+  host.innerHTML=sel.cells.map(function(x){ var r=x.getBoundingClientRect(); return '<i style="left:'+Math.round(r.left)+'px;top:'+Math.round(r.top)+'px;width:'+Math.round(r.width)+'px;height:'+Math.round(r.height)+'px"></i>'; }).join('');
+}
+// Column width: the right edge of a cell drags.
+var _tblDrag=null;
+function _tblEdge(e){
+  var c=e.target&&e.target.closest&&e.target.closest('.jr-ed td,.jr-ed th'); if(!c) return null;
+  var r=c.getBoundingClientRect(); return (r.right-e.clientX<=5&&r.right-e.clientX>=-2)?c:null;
+}
+document.addEventListener('mousemove',function(e){
+  if(_tblDrag){
+    var w=Math.max(40,Math.round(_tblDrag.w0+e.clientX-_tblDrag.x0));
+    _tblDrag.cells.forEach(function(x){ x.style.width=w+'px'; }); tblSelPaint(); updateTableTools(); return; }
+  var ed=e.target&&e.target.closest&&e.target.closest('.jr-ed'); if(!ed) return;
+  var want=_tblEdge(e)?'col-resize':''; if(ed.style.cursor!==want) ed.style.cursor=want;
+});
+document.addEventListener('mousedown',function(e){
+  if(e.button) return; var c=_tblEdge(e); if(!c) return;
+  var tbl=c.closest('table'), g=_tblGrid(tbl), p=_tblPos(g,c), ed=c.closest('.jr-ed'); if(!p||!ed) return;
+  var col=p.c+p.w-1, cells=[]; g.forEach(function(row){ var x=row[col]; if(x&&x.cell.colSpan===1&&cells.indexOf(x.cell)<0) cells.push(x.cell); });
+  if(!cells.length) return;
+  e.preventDefault(); jrSnap(ed); _tblDrag={cells:cells,x0:e.clientX,w0:cells[0].getBoundingClientRect().width,ed:ed};
+  var up=function(){ document.removeEventListener('mouseup',up,true); var d=_tblDrag; _tblDrag=null; if(d) _jrFire(d.ed); };
+  document.addEventListener('mouseup',up,true);
+},true);
 function tblDelTable(){ var tbl=_tblCur||_caretTable(); if(!tbl) return; var ed=tbl.closest('.rt'); if(ed&&ed.classList.contains('jr-ed')) jrSnap(ed); tbl.parentNode.removeChild(tbl); el('tbl-tools').classList.remove('open'); _tblCur=null; if(ed){ if(ed.classList.contains('jr-ed')) _jrFire(ed); else ed.dispatchEvent(new Event('input')); } }
 var _ttRaf=0;
 function _queueTableTools(){ if(_ttRaf) return; _ttRaf=requestAnimationFrame(function(){ _ttRaf=0; updateTableTools(); }); }

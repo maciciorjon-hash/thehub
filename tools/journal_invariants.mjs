@@ -33,6 +33,9 @@
 //                           ⌘Z brings it back, and a removed picture leaves a line
 //   J14 a table keeps the caret           the caret is in the first cell after insert, deleting a row / column keeps the tools open, ⌘Z restores
 //                           it; the day's Today button is as wide as its word; the bar has one Tab stop and the arrows walk it
+//   J15 paste as plain text               ⌘⇧V, Insert › Paste as plain text and ⌘V with a formatted source: plain keeps lines and drops format, the other says how
+//   J16 table cells merge and split       rows and columns added / taken off beside merged cells keep the grid; split and ⌘Z restore
+//   J17 table fill and width              the fill keeps a dark ink and only the selected cells, a pasted cell keeps fill/width, the edge drags and ⌘Z restores
 //
 //   node tools/journal_invariants.mjs [--url=URL] [--only=J1,J3]
 import { chromium } from 'playwright';
@@ -552,8 +555,88 @@ try {
     if ((await page.evaluate(() => document.activeElement.getAttribute('data-c'))) !== 'italic') bad('J14', 'the right arrow on the bar did not move to the next button');
     errs.forEach(m => bad('J14', 'page error: ' + m)); await ctx.close();
   }
+  // ── J15 ──
+  if (run('J15')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J15');
+    const clip = (t, h) => page.evaluate(async ([t, h]) => { const it = { 'text/plain': new Blob([t], { type: 'text/plain' }) }; if (h) it['text/html'] = new Blob([h], { type: 'text/html' }); await navigator.clipboard.write([new ClipboardItem(it)]); }, [t, h]);
+    const RICH = '<b style="color:red">one</b><br><i>two</i>';
+    await day(page, '2026-08-20'); await type(page, 'x '); await clip('one\ntwo', RICH); await page.keyboard.press(MOD + '+v'); await page.waitForTimeout(150);
+    if (!/<b>one<\/b>/.test(await html(page))) bad('J15', 'a plain ⌘V no longer keeps the formatting it was copied with: ' + await html(page));
+    if (!(await page.evaluate(() => /plain text/.test(document.body.innerText)))) bad('J15', 'a paste with formatting does not say how to paste plain text');
+    await day(page, '2026-08-21'); await type(page, 'x '); await clip('one\ntwo', RICH); await page.keyboard.press(MOD + '+Shift+v'); await page.waitForTimeout(200);
+    const h2 = await html(page);
+    if (/<(b|i|span)\b/.test(h2) || !/<div>x one<\/div><div>two<\/div>/.test(h2)) bad('J15', '⌘⇧V did not paste plain text, one line to a line: ' + h2);
+    await day(page, '2026-08-22'); await type(page, 'y '); await clip('one\ntwo', RICH);
+    await page.click('[data-c="menu:insert"]'); await page.click('#jr-menu >> text=Paste as plain text'); await page.waitForTimeout(250);
+    const h3 = await html(page); if (/<(b|i|span)\b/.test(h3) || !/two/.test(h3)) bad('J15', 'Insert › Paste as plain text did not paste plain text: ' + h3);
+    await page.keyboard.press(MOD + '+z'); if (/two/.test(await html(page))) bad('J15', '⌘Z after a plain paste did not take it back');
+    errs.forEach(m => bad('J15', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J16 ──
+  if (run('J16')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J16');
+    const T = () => page.evaluate(() => [...jrEd().querySelector('table').rows].map(r => [...r.cells].map(c => c.tagName[0] + (c.colSpan > 1 ? 'c' + c.colSpan : '') + (c.rowSpan > 1 ? 'r' + c.rowSpan : '') + ':' + c.textContent.replace(/\u00a0/g, '')).join(' ')).join(' / '));
+    const tbl = '<div><br></div><table class="lb-table"><tr><th>a</th><th>b</th><th>c</th></tr><tr><td>1</td><td>2</td><td>3</td></tr><tr><td>4</td><td>5</td><td>6</td></tr></table><div><br></div>';
+    await day(page, '2026-08-23', tbl);
+    const cell = (r, c) => page.locator(`#pane-ed .jr-ed tr:nth-child(${r}) > *:nth-child(${c})`);
+    const drag = async (a, b) => { const x = await cell(...a).boundingBox(), y = await cell(...b).boundingBox(); await page.mouse.move(x.x + 8, x.y + 8); await page.mouse.down(); await page.mouse.move(y.x + 10, y.y + 8, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(150); };
+    await drag([2, 1], [2, 2]);
+    if (await page.evaluate(() => document.querySelectorAll('#tbl-sel i').length) !== 2) bad('J16', 'a selection over two cells is not shown as a block');
+    await page.click('#tbl-b-merge'); let t = await T();
+    if (t !== 'T:a T:b T:c / Tc2:12 T:3 / T:4 T:5 T:6') bad('J16', 'merging two cells gave ' + t);
+    await drag([1, 1], [2, 1]); await page.click('#tbl-b-merge'); t = await T();
+    if (t !== 'Tc2r2:ab12 T:c / T:3 / T:4 T:5 T:6') bad('J16', 'merging a header cell with a merged cell gave ' + t);
+    // a column added inside a merged cell widens it; a row added inside one makes it taller. ⌘Z puts it back
+    await cell(3, 2).click(); await page.click('#tbl-tools button[title="Insert column left"]'); t = await T();
+    if (t !== 'Tc3r2:ab12 T:c / T:3 / T:4 T: T:5 T:6') bad('J16', 'a column added inside a merged cell gave ' + t);
+    await page.keyboard.press(MOD + '+z'); t = await T(); if (t !== 'Tc2r2:ab12 T:c / T:3 / T:4 T:5 T:6') bad('J16', '⌘Z after adding a column gave ' + t);
+    await cell(2, 1).click(); await page.click('#tbl-tools button[title="Insert row above"]'); t = await T();
+    if (t !== 'Tc2r3:ab12 T:c / T: / T:3 / T:4 T:5 T:6') bad('J16', 'a row added inside a merged cell gave ' + t);
+    await page.keyboard.press(MOD + '+z'); t = await T(); if (t !== 'Tc2r2:ab12 T:c / T:3 / T:4 T:5 T:6') bad('J16', '⌘Z after adding a row gave ' + t);
+    await cell(3, 1).click(); await page.click('#tbl-tools button[title="Insert row below"]'); t = await T();
+    if (t !== 'Tc2r2:ab12 T:c / T:3 / T:4 T:5 T:6 / T: T: T:') bad('J16', 'a row added under a merged table gave ' + t);
+    await cell(1, 1).click(); await page.click('#tbl-tools button[title="Insert column right"]'); t = await T();
+    if (t !== 'Tc2r2:ab12 T: T:c / T: T:3 / T:4 T:5 T: T:6 / T: T: T: T:') bad('J16', 'a column added beside a merged cell gave ' + t + ' (the cells under it shift)');
+    await page.click('#tbl-tools button[title="Delete column"]'); t = await T();
+    if (t !== 'Tr2:ab12 T: T:c / T: T:3 / T:5 T: T:6 / T: T: T:') bad('J16', 'a column taken off a merged cell gave ' + t);
+    await cell(1, 1).click(); await page.click('#tbl-b-split'); t = await T();
+    if (t !== 'T:ab12 T: T:c / T: T: T:3 / T:5 T: T:6 / T: T: T:') bad('J16', 'splitting a merged cell gave ' + t);
+    await page.keyboard.press(MOD + '+z'); t = await T(); if (!/^Tr2:ab12/.test(t)) bad('J16', '⌘Z after a split did not merge it back: ' + t);
+    await cell(2, 1).click(); if (await page.evaluate(() => !document.getElementById('tbl-b-merge').disabled)) bad('J16', 'Merge is enabled with the caret in one cell');
+    errs.forEach(m => bad('J16', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J17 ──
+  if (run('J17')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J17');
+    const tbl = '<div><br></div><table class="lb-table"><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table><div><br></div>';
+    await day(page, '2026-08-24', tbl);
+    const cell = (r, c) => page.locator(`#pane-ed .jr-ed tr:nth-child(${r}) > *:nth-child(${c})`);
+    await cell(2, 1).click(); await page.click('#tbl-tools button[title="Fill the selected cells"]'); await page.click('#tbl-fill .jr-c >> nth=2');
+    let st = await page.evaluate(() => { const c = jrEd().querySelectorAll('td')[0]; return c.style.backgroundColor + '|' + c.style.color; });
+    if (!/^rgb\(214, 245, 223\)\|rgb\(26, 29, 46\)$/.test(st)) bad('J17', 'a filled cell has the wrong colours (' + st + '): the fill and a dark ink');
+    if (await page.evaluate(() => jrEd().querySelectorAll('td')[1].style.backgroundColor)) bad('J17', 'the fill went to a cell that was not selected');
+    await page.click('#tbl-tools button[title="Fill the selected cells"]'); await page.click('#tbl-fill .jr-nob');
+    if (await page.evaluate(() => jrEd().querySelectorAll('td')[0].getAttribute('style'))) bad('J17', 'None left a style on the cell');
+    // the fill and the width of a table copied from a page survive the paste
+    const pasted = await page.evaluate(() => jrCleanHtml('<table><tr><td style="background-color:rgb(255,214,214);width:120px">q</td><td style="background-color:white">r</td></tr></table>'));
+    if (!/background-color: rgb\(255, 214, 214\)/.test(pasted) || !/width: 120px/.test(pasted)) bad('J17', 'a pasted cell lost its fill or width: ' + pasted);
+    if (/white|255, 255, 255/.test(pasted)) bad('J17', 'a pasted white background is kept as a fill: ' + pasted);
+    // width: the right edge of a cell drags, and ⌘Z restores
+    const c = await cell(1, 1).boundingBox(); const w0 = c.width;
+    await page.mouse.move(c.x + c.width - 2, c.y + c.height / 2);
+    if ((await page.evaluate(() => jrEd().style.cursor)) !== 'col-resize') bad('J17', 'the edge of a cell has no resize cursor');
+    await page.mouse.down(); await page.mouse.move(c.x + c.width + 70, c.y + c.height / 2, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(100);
+    const w1 = await page.evaluate(() => jrEd().querySelector('th').getBoundingClientRect().width);
+    if (w1 < w0 + 50) bad('J17', `dragging the edge of a cell did not widen the column (${Math.round(w0)} → ${Math.round(w1)} px)`);
+    if (!/width:\s*\d+px/.test(await page.evaluate(() => jrEd().querySelectorAll('td')[0].getAttribute('style') || ''))) bad('J17', 'the width is set on the header only, not the whole column');
+    await page.keyboard.press(MOD + '+z'); if (await page.evaluate(() => jrEd().querySelector('th').style.width)) bad('J17', '⌘Z after a width drag did not restore the width');
+    errs.forEach(m => bad('J17', 'page error: ' + m)); await ctx.close();
+  }
 } catch (e) { bad('J?', 'the run stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } finally { await browser.close(); if (srv) srv.kill(); }
-const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14'];
+const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17'];
 for (const id of ids) { if (ONLY && !ONLY.includes(id)) continue; const f = findings.filter(x => x.id === id); process.stdout.write(`  ${f.length ? '✗' : '✓'} ${id}${counts[id] ? ' (' + counts[id] + ')' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nJournal invariants hold.\n');
