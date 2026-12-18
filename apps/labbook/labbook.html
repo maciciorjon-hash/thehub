@@ -29436,6 +29436,18 @@ function _rpAuto(e){
     out.push(t); });
   return out.join('\n');
 }
+// A read that is ticked done while no result carries its time: the report says it is waiting for its analysis, so the
+// missing numbers do not look like a gap. Only said when the results name their times at all (otherwise nothing tells them apart).
+function _rpPending(e){
+  var sets=(e.integration&&e.integration.results)||[], seen={}, named=false;
+  sets.forEach(function(s){ var re=/(^|[^0-9])(\d+)\s*h\b/gi, t=String(s.label||'')+' '+String(s.timepoint||''), m;
+    while((m=re.exec(t))){ seen[+m[2]]=1; named=true; re.lastIndex=m.index+m[0].length-1; } });
+  if(!named) return [];
+  var out=[]; (e.blocks||[]).forEach(function(b){ if(!b||!b.done) return;
+    var m=/(\d+)\s*h\b[^\n]*\bread/i.exec(String(b.title||'')); if(!m) return;
+    var h=+m[1]; if(!seen[h]&&out.indexOf(h)<0) out.push(h); });
+  return out.sort(function(a,b){ return a-b; });
+}
 // The vehicle wells of a plate, as read: how much the untreated signal moves is how much a difference has to beat.
 function _rpVehicle(set){
   var S=set&&set.session, ctrl=S&&S.ctrl, plates=S&&S.plates; if(!ctrl||!ctrl.length||!plates) return [];
@@ -29538,6 +29550,8 @@ function buildStudyReport(e,o){
   sec('Study design',des);
   // 3 Results
   var res='';
+  if(o.results){ var pend=_rpPending(e);
+    if(pend.length) res+='<div class="rp-take">'+esc(pend.map(function(h){ return h+' h'; }).join(' and ')+(pend.length>1?' readouts':' readout')+': done, results not yet analysed.')+'</div>'; }
   if(o.results) res+=_rpDropEmptyCols(pdResults(e).replace('<div class="pd-sec-hd">Results</div>',''));
   if(o.curves&&expHasCurves(e)){ var cv=curvesHtml(e,'print',{split:!!o.curvesSplit, report:true}); if(cv) res+='<div class="pd-sec-hd">Dose–response curves</div>'+cv; }
   if(o.obs&&e.html&&e.html.replace(/<[^>]+>/g,'').trim()) res+='<div class="pd-sec-hd">Observations</div><div class="pd-body" data-ctx="expfree:'+e.id+'">'+e.html+'</div>';

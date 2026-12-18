@@ -118,6 +118,7 @@
 //                            commas included.
 //   R10 bench = the step     Every action of every step is a box on the bench sheet, with the values the experiment works
 //                            out (the sheet once printed "—" for a volume an earlier step set).
+//   R15 a read waiting      A read ticked done while no result names its hours says so in the study report ("144 h readout: done, results not yet analysed"); not when it is analysed, not when the results name no hours, not when it is not ticked.
 //   R14 a layout's note       The note of a layout says where its series starts ("1000 nM in column 1"); when the wells carry another top, the note is put right from the wells and never the other way; any other note is left alone.
 //   R13 what it is called    A cell-viability run (CTG) analysed as a degradation (Lumina's first assay) is read as EC50 / Span / viability
 //                            in its stored sets, rows and curve axis, with every number untouched; a set arriving from another device
@@ -1452,7 +1453,7 @@ async function suite(opts) {
   // result table with a flagged row, an excluded row and a compound whose name carries a comma
   // and quotes, an observation, an outcome, a file, a plate well, a deviation — each carrying a
   // marker. Then every way the experiment leaves the notebook is asked whether it says so.
-  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14'].some(run);
+  const RUN_R = ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'R10', 'R11', 'R12', 'R13', 'R14', 'R15'].some(run);
   if (RUN_R) {
     const DL = [];                                      // everything _dl was handed
     const origDl = window._dl, origPrint = window.print;
@@ -1803,6 +1804,24 @@ async function suite(opts) {
         if (_healWords(e) !== 0 || !/1000 nM in column 1/.test(e.plate.note)) bad('R14', 'same value', 'a note that says the same top in other units was rewritten');
         e.plate.note = 'Hand-written note: top 5 µM.'; if (_healWords(e) !== 0 || e.plate.note !== 'Hand-written note: top 5 µM.') bad('R14', 'own words', 'a note that is not the layout\'s own sentence was rewritten');
       } finally { e.plate = JSON.parse(keepPlate); }
+    });
+
+    // ── R15 a read with no analysis yet says so in the report ──
+    if (run('R15')) await guard('R15', 'a read waiting for its analysis', async () => {
+      const ctg = made.find(x => x.e.type === 'CTG'); if (!ctg) { bad('R15', 'fixtures', 'no CTG experiment among the fixtures'); return; }
+      const c = JSON.parse(JSON.stringify(ctg.e)), b0 = c.blocks[c.blocks.length - 1];
+      const mkB = (h, done) => Object.assign(JSON.parse(JSON.stringify(b0)), { id: 'r15-' + h, title: 'CTG — ' + h + ' h readout', done: done });
+      const mkS = (lbl) => ({ id: 'r15-' + lbl, source: 'Lumina', origin: 'lumina', label: lbl, assay: 'ctg', potencyLabel: 'EC50 (nM)', effectLabel: 'Span (%)', potencyUnit: 'nM', effectUnit: '%', session: { assay: 'ctg' }, rows: [{ compound: 'INV-CPD-1', potency: 12.5, effect: 91, hill: 1.1, r2: 0.99, assay: 'ctg' }] });
+      const say = () => text(buildStudyReport(c, ALLON)), has = t => /144 h readout: done, results not yet analysed/.test(t);
+      tick('R15');
+      c.blocks = c.blocks.concat([mkB(72, true), mkB(144, true)]); c.integration = { results: [mkS('X_72h · EC50 · 1 compounds')] };
+      if (!has(say())) bad('R15', 'a done 144 h read with only 72 h results', 'the report does not say the 144 h read is waiting for its analysis');
+      c.integration.results.push(mkS('X_144h · EC50 · 1 compounds'));
+      if (has(say())) bad('R15', 'both reads analysed', 'the report still calls the 144 h read pending');
+      c.integration = { results: [mkS('X · EC50 · 1 compounds')] };
+      if (/results not yet analysed/.test(say())) bad('R15', 'results with no times', 'a read was called pending although no result names its time');
+      c.integration = { results: [mkS('X_72h · EC50 · 1 compounds')] }; c.blocks[c.blocks.length - 1].done = false;
+      if (/results not yet analysed/.test(say())) bad('R15', 'a read not done', 'a read that is not ticked was called pending');
     });
 
     // ── R11 units keep their case · R12 the run sheet is a day a page ──
