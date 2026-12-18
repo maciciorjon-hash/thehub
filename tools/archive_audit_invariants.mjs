@@ -33,6 +33,8 @@
 //                                its 36-protocol index and ARCHIVE_PROTOCOL('alphalisa') to the page that hosts it (Labbook), with no page error
 //   AR22 turboid                 the TurboID / BioID pulldown protocol: its five calculators against hand arithmetic (lysate = ug / conc, every buffer = volume x wells x overage, 10% TFA = V / 9, trypsin ratio from the vial), the sheet's own 4 uL read as 1:300, a lysate too dilute for the well warned about, five stages with the desalting the day after, plate numbers the same in both tables and in the steps, DTT and IAA opening at 10 mM, five boxes, no agarose preclear before the magnetic beads
 //   AR23 buffer lists            a step that uses a buffer opens with "Solutions to make": every buffer of the step, summed over all its uses x samples x excess, from the step's own values and the stage's boxes; hand arithmetic (TurboID desalting at 44, strap at 8 samples), every named value and box exists, no typed solutions table beside it, samples and excess typed in a list redraw the totals
+//   AR24 based on                every protocol says where it comes from at the top of its pane (PROTOCOL_BASIS: lab / official / paper / archive, or "Not recorded");
+//                                an official source always carries its deviations (none / not compared yet / the list); text is escaped; Labbook's copy of the protocol does not carry it
 //   AR11 offline                 the installable build, after one visit, reloads with the network gone and still lists 36 protocols
 //
 //   node tools/archive_audit_invariants.mjs [--only=AR3] [--url=http://127.0.0.1:8807]      exit 1 on any finding
@@ -994,6 +996,51 @@ if (run('AR23')) await guard('AR23', 'buffer lists', async () => {
   // the Methods prose never carries the list
   const pub = await p.evaluate(() => /Solutions to make|bk-tbl/.test(JSON.stringify(PROTOCOL_DATA.turboid.stages.map(s => (s.body || []).filter(b => b.t !== 'buffers')))));
   if (pub) bad('AR23', 'a list leaked into another block of the stage'); else ok();
+  await p.context().close();
+});
+
+// ═════════ AR24 — "Based on" at the top of every protocol ═════════
+// Jon, 2026-12-18: most protocols are his or a colleague's adaptation; the official ones (a kit, a manufacturer) must say how they differ.
+if (run('AR24')) await guard('AR24', 'based on', async () => {
+  const p = await open();
+  const r = await p.evaluate(() => {
+    const out = { missing: [], extra: [], noDev: [], badKind: [], badPid: [], noBlock: [], notFirst: [], notRecorded: 0, official: 0 };
+    const KINDS = ['inhouse', 'official', 'literature', 'archive'];
+    Object.keys(PROTOCOL_DATA).forEach(pid => { if (!Array.isArray(PROTOCOL_BASIS[pid])) out.missing.push(pid); });
+    Object.keys(PROTOCOL_BASIS).forEach(pid => { if (!PROTOCOL_DATA[pid]) out.extra.push(pid); });
+    Object.keys(PROTOCOL_BASIS).forEach(pid => (PROTOCOL_BASIS[pid] || []).forEach(e => {
+      if (KINDS.indexOf(e.k) < 0) out.badKind.push(pid + ':' + e.k);
+      if (e.k === 'archive' && !PROTOCOLS.some(x => x.id === e.pid)) out.badPid.push(pid + ':' + e.pid);
+      if (e.k === 'official') { out.official++; if (!(e.dev === 'none' || e.dev === 'unchecked' || (Array.isArray(e.dev) && e.dev.length))) out.noDev.push(pid); }
+    }));
+    PROTOCOLS.forEach(c => {
+      paintProtocolPane(c.id);
+      const pane = document.querySelector('#detail-' + c.id + ' .dpane[data-tab="protocol"]');
+      const b = pane && pane.querySelector('.proto-basis');
+      if (!b) { out.noBlock.push(c.id); return; }
+      const first = [...pane.children].find(x => !x.classList.contains('chk-bar') && !/^chk/.test(x.className || ''));
+      if (first !== b) out.notFirst.push(c.id);
+      const list = PROTOCOL_BASIS[c.id] || [];
+      if (!list.length) { if (/Not recorded/.test(b.textContent)) out.notRecorded++; else out.noBlock.push(c.id + ' (empty, no "Not recorded")'); }
+      list.forEach(e => { if (e.k === 'official' && !/Deviations from the official protocol/.test(b.textContent)) out.noBlock.push(c.id + ' (no deviations line)'); });
+    });
+    // text is escaped; an archive source links to the protocol it names
+    const h = basisHtml([{ k: 'inhouse', by: '<img src=x onerror=alert(1)>', name: '"><b>x</b>', dev: ['<i>y</i>'] }, { k: 'archive', pid: 'transfection' }]);
+    const d = document.createElement('div'); d.innerHTML = h;
+    out.escaped = !d.querySelector('img,b,i'); out.archiveLink = /Transfection/.test(d.textContent) && !!d.querySelector('a[onclick*="transfection"]');
+    out.inData = /proto-basis|Based on/.test(JSON.stringify(PROTOCOL_DATA));
+    out.inBridge = typeof window.ARCHIVE_PROTOCOL === 'function' && /Based on|basis/i.test(JSON.stringify(window.ARCHIVE_PROTOCOL('gibson')));
+    return out;
+  });
+  const fail = (k, what) => { if (r[k].length) bad('AR24', what + ': ' + r[k].slice(0, 6).join(', ')); else ok(); };
+  fail('missing', 'protocols with no PROTOCOL_BASIS entry'); fail('extra', 'PROTOCOL_BASIS names a protocol that does not exist');
+  fail('badKind', 'unknown source kind'); fail('badPid', 'an archive source names a missing protocol');
+  fail('noDev', 'an official source with no deviations (none / unchecked / list)'); fail('noBlock', 'the pane has no complete "Based on" block');
+  fail('notFirst', '"Based on" is not the first thing in the pane');
+  if (!r.escaped) bad('AR24', 'a source field was written as markup'); else ok();
+  if (!r.archiveLink) bad('AR24', 'an archive source does not link to its protocol'); else ok();
+  if (r.inData || r.inBridge) bad('AR24', 'the provenance reached the protocol Labbook copies into an experiment'); else ok();
+  if (r.official < 5) bad('AR24', 'only ' + r.official + ' official sources recorded (the kit protocols lost theirs?)'); else ok();
   await p.context().close();
 });
 

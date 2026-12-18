@@ -9302,6 +9302,15 @@ Jon: ⌘K does not search well and a protocol picked in it does not open. Found 
 - **Scorer reads how people type**: accents folded, spaces and dashes ignored (`mini prep` = Miniprep), initials (`wb` = Western Blot), a small Spanish table (`_HUB_ES`, `hasOwnProperty` so "constructor" is a word).
 - Not done: Labbook's own ⌘K (inside the notebook) was left as it was; the ⌘K inside a frame nested in Labbook (Archive/Cells) is not forwarded.
 
+## Archive: "Based on" at the top of every protocol (2026-12-18, AR24)
+
+Jon: most protocols are his or a colleague's adaptation; official ones (a kit, a manufacturer) must say how they differ.
+- **Data** `PROTOCOL_BASIS` (outside the PROTOCOL_DATA markers, like `PROTOCOL_VERSION`; the Labbook bridge never copies it, so an experiment carries no provenance — see the "no source-protocol notes in experiments" rule). One list per protocol, one entry per source: `k` = `inhouse` | `official` | `literature` | `archive` (`pid`), `by`, `name`, `url`, `note`, `dev`. `dev` = `'none'` | `'unchecked'` (shown "Not compared yet") | a list of short sentences. **An `official` entry must carry `dev`.** An empty list renders "Not recorded".
+- **Render** `basisHtml(list)` first in `renderProtocolPane`; type roles only (label / body / caption / badge), `.proto-basis` neutral left border so it does not read as a note; print rule in `#print-root`.
+- **Filled from what the protocols already said**: NEB Gibson, Thermo GeneJET, Macherey-Nagel NucleoSpin, Promega HiBiT blot/lytic and CTG 2.0, DIA-NN, Perseus, protocols.io (MiSeq); Zher Yin + Revvity for AlphaLISA (deviations from the code and the 2026-11-02 comparison: one plate, 36/22.5 µL, 10/25 µL, Donor 51/50-fold); Alejandro Correa Sáez for Flp-In T-REx (FuGENE HD instead of Lipofectamine 3000) and TurboID (changes by Aitana). The five pure-link preamble notes (gibson, hibit, hibitlytic, ctg2, miseq) moved into the entries.
+- **Not invented**: the other ~22 protocols are "Not recorded" until Jon says what they came from; seven official entries are "Not compared yet" until each is read against the manufacturer's document.
+- **Guard AR24**: every protocol has an entry, official without `dev` fails, "Based on" is the first thing in every pane, text is escaped, archive sources link, Labbook's copy has none. Mutation proven (gibson without `dev`).
+
 ## Archive: TurboID / BioID pulldown on the KingFisher Flex, `turboid` (2026-11-24, AR22)
 
 Protocol 36, from Alejandro Correa Sáez's sheet (`KingFisher_EasyPep_Final.pdf`), category Proteomics, for the LRRC58 TurboID proteomics run. It starts from a lysate already made and measured (lysis and BCA belong to the experiment). Five stages, all on the KingFisher day (day 0): precleared lysate (300 µg in ≤400 µL, Agarose Control Resin 30 µL, 2.5 % input) · streptavidin beads (30 µL slurry, 2× Binding/Wash Buffer) · KingFisher run (plate table, BindIt table, 60 min binding, 5 washes + a detergent-free one, TEAB, 5 % of the beads kept for the blot) · on-bead DTT / IAA / trypsin → Plate 9 · acidify and desalt on Sep-Pak tC18 (Lamond Lab).
