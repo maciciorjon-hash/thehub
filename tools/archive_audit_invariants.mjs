@@ -1000,18 +1000,19 @@ if (run('AR23')) await guard('AR23', 'buffer lists', async () => {
 });
 
 // ═════════ AR24 — "Based on" at the top of every protocol ═════════
-// Jon, 2026-12-18: most protocols are his or a colleague's adaptation; the official ones (a kit, a manufacturer) must say how they differ.
+// Jon, 2026-12-18: most protocols are his or a colleague's adaptation. Where a kit or a manufacturer's protocol is used, the official protocol is listed at the top
+// (one entry per product, several per protocol); how the protocol differs from it (dev) is optional. The steps stay Jon's own.
 if (run('AR24')) await guard('AR24', 'based on', async () => {
   const p = await open();
   const r = await p.evaluate(() => {
-    const out = { missing: [], extra: [], noDev: [], badKind: [], badPid: [], noBlock: [], notFirst: [], notRecorded: 0, official: 0 };
+    const out = { missing: [], extra: [], noUrl: [], noKit: [], badKind: [], badPid: [], noBlock: [], notFirst: [], notRecorded: 0, official: 0 };
     const KINDS = ['inhouse', 'official', 'literature', 'archive'];
     Object.keys(PROTOCOL_DATA).forEach(pid => { if (!Array.isArray(PROTOCOL_BASIS[pid])) out.missing.push(pid); });
     Object.keys(PROTOCOL_BASIS).forEach(pid => { if (!PROTOCOL_DATA[pid]) out.extra.push(pid); });
     Object.keys(PROTOCOL_BASIS).forEach(pid => (PROTOCOL_BASIS[pid] || []).forEach(e => {
       if (KINDS.indexOf(e.k) < 0) out.badKind.push(pid + ':' + e.k);
       if (e.k === 'archive' && !PROTOCOLS.some(x => x.id === e.pid)) out.badPid.push(pid + ':' + e.pid);
-      if (e.k === 'official') { out.official++; if (!(e.dev === 'none' || e.dev === 'unchecked' || (Array.isArray(e.dev) && e.dev.length))) out.noDev.push(pid); }
+      if (e.k === 'official') { out.official++; if (!/^https:\/\//.test(e.url || '') || !e.name) out.noUrl.push(pid + ':' + (e.name || e.by)); }
     }));
     PROTOCOLS.forEach(c => {
       paintProtocolPane(c.id);
@@ -1022,7 +1023,16 @@ if (run('AR24')) await guard('AR24', 'based on', async () => {
       if (first !== b) out.notFirst.push(c.id);
       const list = PROTOCOL_BASIS[c.id] || [];
       if (!list.length) { if (/Not recorded/.test(b.textContent)) out.notRecorded++; else out.noBlock.push(c.id + ' (empty, no "Not recorded")'); }
-      list.forEach(e => { if (e.k === 'official' && !/Deviations from the official protocol/.test(b.textContent)) out.noBlock.push(c.id + ' (no deviations line)'); });
+      list.forEach(e => { if (e.k === 'official' && e.dev !== undefined && !/Deviations from the official protocol/.test(b.textContent)) out.noBlock.push(c.id + ' (no deviations line)'); });
+      // a product the steps name has its official protocol in the list: [what the text names, what the reference is called]
+      const KITS = [[/FuGENE/, /FuGENE/], [/Lipofectamine 3000/, /Lipofectamine 3000/], [/Lipofectamine 2000/, /Lipofectamine 2000/], [/\bNeon\b/, /Neon/], [/Nucleofector/, /Nucleofector/],
+        [/Alt-R/, /Alt-R/], [/NuPAGE/, /NuPAGE/], [/S-Trap/, /S-Trap/], [/Sep-Pak/, /Sep-Pak/], [/CellTiter-Glo/, /CellTiter-Glo/], [/CellTiter-Fluor/, /CellTiter-Fluor/],
+        [/Quick CIP/, /Quick CIP/], [/\bQ5\b/, /Q5/], [/NEB Stable/, /NEB Stable/], [/GoTAQ|GoTaq/, /GoTaq/], [/SuperFi/, /SuperFi/], [/LANCE/, /LANCE/], [/Biacore|SA chip/, /Biacore/],
+        [/KingFisher/, /KingFisher/], [/Streptavidin Magnetic/, /Streptavidin Magnetic/], [/Nano-Glo HiBiT/, /HiBiT/], [/Flp-In/, /Flp-In/], [/GeneJET/, /GeneJET/],
+        [/NucleoSpin/, /NucleoSpin/], [/AlphaLISA/, /AlphaLISA/], [/Retro-X/, /Retroviral/], [/Lenti-X/, /Lenti-X/], [/Nextera/, /16S/], [/Quick Ligation/, /Quick Ligation/],
+        [/T4 DNA Ligase/, /T4 DNA Ligase/]];
+      const raw = JSON.stringify(PROTOCOL_DATA[c.id]).replace(/the original sheet used Lipofectamine 3000/g, '');
+      KITS.forEach(([named, ref]) => { if (named.test(raw) && !list.some(e => e.k === 'official' && ref.test(e.name || ''))) out.noKit.push(c.id + ': ' + ref.source); });
     });
     // text is escaped; an archive source links to the protocol it names
     const h = basisHtml([{ k: 'inhouse', by: '<img src=x onerror=alert(1)>', name: '"><b>x</b>', dev: ['<i>y</i>'] }, { k: 'archive', pid: 'transfection' }]);
@@ -1035,12 +1045,12 @@ if (run('AR24')) await guard('AR24', 'based on', async () => {
   const fail = (k, what) => { if (r[k].length) bad('AR24', what + ': ' + r[k].slice(0, 6).join(', ')); else ok(); };
   fail('missing', 'protocols with no PROTOCOL_BASIS entry'); fail('extra', 'PROTOCOL_BASIS names a protocol that does not exist');
   fail('badKind', 'unknown source kind'); fail('badPid', 'an archive source names a missing protocol');
-  fail('noDev', 'an official source with no deviations (none / unchecked / list)'); fail('noBlock', 'the pane has no complete "Based on" block');
+  fail('noUrl', 'an official source without a link to the official protocol'); fail('noKit', 'a product the steps name has no official protocol listed'); fail('noBlock', 'the pane has no complete "Based on" block');
   fail('notFirst', '"Based on" is not the first thing in the pane');
   if (!r.escaped) bad('AR24', 'a source field was written as markup'); else ok();
   if (!r.archiveLink) bad('AR24', 'an archive source does not link to its protocol'); else ok();
   if (r.inData || r.inBridge) bad('AR24', 'the provenance reached the protocol Labbook copies into an experiment'); else ok();
-  if (r.official < 5) bad('AR24', 'only ' + r.official + ' official sources recorded (the kit protocols lost theirs?)'); else ok();
+  if (r.official < 30) bad('AR24', 'only ' + r.official + ' official protocols listed (the kit protocols lost theirs?)'); else ok();
   await p.context().close();
 });
 
