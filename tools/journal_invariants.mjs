@@ -39,6 +39,8 @@
 //   J18 find and replace in the page     ⌘F opens the bar, every match is highlighted without touching the text (a match split by bold too), Enter / Shift+Enter step, Match case, Replace / Replace all, Esc returns to the text, ⌘Z is one step
 //   J19 right-click in the text           the editing menu: Paste / plain, Format, Style, List, Link (Open / Edit / Remove inside one), Insert, Table inside a cell, Find; Cut / Copy only with a selection; short
 //   J20 checklist key                     ⌘⇧9 makes a checklist and takes it back
+//   J21 On this page on a Journal day     headings listed with their level, an empty one left out, the jump lands clear of the toolbar with the caret in it, a page with none says so
+//   J22 page templates                    Insert › Page template… and / list five; one goes in as lines of its own (not wrapped), the caret under its first heading, after a written line, ⌘Z takes it out
 //
 //   node tools/journal_invariants.mjs [--url=URL] [--only=J1,J3]
 import { chromium } from 'playwright';
@@ -717,8 +719,55 @@ try {
     if (/lb-check/.test(await html(page))) bad('J20', '⌘⇧9 on a checklist did not take it back to plain text: ' + await html(page));
     errs.forEach(m => bad('J20', 'page error: ' + m)); await ctx.close();
   }
+  // ── J21 ──
+  if (run('J21')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J21');
+    await day(page, '2026-08-28', '<h1>Big</h1><div>x</div><h2>Mid</h2><div>y</div><h3>Small</h3><h2><br></h2>' + '<div>filler</div>'.repeat(30) + '<h2>Last</h2><div>end</div>' + '<div>filler</div>'.repeat(80));
+    if (!(await page.evaluate(() => !!document.querySelector('#topbar .tp-btn[onclick*="openOnThisPage"]')))) bad('J21', 'a Journal day has no On this page button');
+    await page.click('#topbar .tp-btn[onclick*="openOnThisPage"]'); await page.waitForTimeout(350);
+    const it = await page.$$eval('#ctxmenu .pop-item', e => e.map(x => x.textContent));
+    if (JSON.stringify(it) !== JSON.stringify(['Big', '\u2003Mid', '\u2003\u2003Small', '\u2003Last'])) bad('J21', 'On this page lists ' + JSON.stringify(it) + ' (headings with their level as an indent, an empty heading left out)');
+    await page.click('#ctxmenu .pop-item:has-text("Last")'); await page.waitForTimeout(900);
+    const pos = await page.evaluate(() => { const h = [...jrEd().querySelectorAll('h2')].pop(), r = h.getBoundingClientRect(), b = document.getElementById('jr-bar').getBoundingClientRect(); const a = getSelection().anchorNode; return { top: r.top, bar: b.bottom, caret: !!(a && h.contains(a)), vis: r.bottom <= innerHeight }; });
+    if (!pos.vis || pos.top < pos.bar - 1) bad('J21', 'the heading it jumped to is off screen or under the toolbar (' + Math.round(pos.top) + ' vs bar ' + Math.round(pos.bar) + ')');
+    if (!pos.caret) bad('J21', 'the caret did not go to the heading it jumped to');
+    // a meeting's minutes have it too
+    await page.evaluate(() => { var p = LB.data.projects[0]; mtgNew(p.id, 'group'); }); await page.waitForTimeout(500);
+    if (!(await page.evaluate(() => !!document.querySelector('#topbar .tp-btn[onclick*="openOnThisPage"]')))) bad('J21', 'a meeting page has no On this page button');
+    await day(page, '2026-08-29', '<div>no headings here</div>'); await page.click('#topbar .tp-btn[onclick*="openOnThisPage"]'); await page.waitForTimeout(350);
+    if ((await page.$$eval('#ctxmenu .pop-item', e => e.map(x => x.textContent)))[0].indexOf('Nothing to jump to yet') !== 0) bad('J21', 'a page with no headings does not say so');
+    errs.forEach(m => bad('J21', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J22 ──
+  if (run('J22')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J22');
+    await day(page, '2026-08-30');
+    await page.click('[data-c="menu:insert"]'); await page.click('#jr-menu >> text=Page template'); await page.waitForTimeout(350);
+    const names = await page.$$eval('#ctxmenu .pop-item', e => e.map(x => x.textContent));
+    if (names.length < 5 || !names.some(x => /^Bench log/.test(x)) || !names.some(x => /^Meeting 1:1/.test(x))) bad('J22', 'the template list is ' + JSON.stringify(names));
+    await page.click('#ctxmenu .pop-item:has-text("Bench log")'); await page.waitForTimeout(200);
+    let h = await html(page);
+    if (/^<div><h2>/.test(h) || !/^<h2>Aim<\/h2>/.test(h)) bad('J22', 'a template on an empty page is wrapped in a line or does not start the page: ' + h.slice(0, 80));
+    if (!/<ul class="lb-check"><li><br><\/li><\/ul><h2>Observations/.test(h)) bad('J22', 'the Bench log has no checklist for the procedure');
+    await page.keyboard.type('the aim'); if (!(await page.evaluate(() => jrEd().querySelector('h2').nextElementSibling.textContent === 'the aim'))) bad('J22', 'the cursor is not under the first heading after a template');
+    await day(page, '2026-08-31'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+    await page.evaluate(() => { const e = jrEd(); e.innerHTML = '<div>kept line</div><div><br></div>'; const r = document.createRange(); r.setStart(e.firstChild.firstChild, 4); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await page.click('[data-c="menu:insert"]'); await page.click('#jr-menu >> text=Page template'); await page.waitForTimeout(350); await page.click('#ctxmenu .pop-item:has-text("Week plan")'); await page.waitForTimeout(200);
+    h = await html(page); if (!/^<div>kept line<\/div><h2>Goals/.test(h) || !/<table class="lb-table">/.test(h)) bad('J22', 'a template after a written line did not follow it: ' + h.slice(0, 120));
+    await page.keyboard.press(MOD + '+z'); h = await html(page); if (h.indexOf('<h2>') >= 0) bad('J22', '⌘Z right after a template did not take it out: ' + h.slice(0, 100));
+    // the slash menu offers it
+    await day(page, '2026-09-01'); await page.keyboard.type('/templ'); await page.waitForTimeout(300);
+    if (!(await page.$$eval('#acpop .pop-item', e => e.some(x => /Page template/.test(x.textContent))))) bad('J22', '/ does not offer Page template');
+    await page.keyboard.press('Enter'); await page.waitForTimeout(350);
+    if ((await page.$$eval('#ctxmenu .pop-item', e => e.length)) < 5) bad('J22', 'picking Page template from / did not open the list');
+    await page.click('#ctxmenu .pop-item:has-text("Meeting 1:1")'); await page.waitForTimeout(200);
+    if (!/<h2>Agenda<\/h2>/.test(await html(page)) || /\/templ/.test(await html(page))) bad('J22', 'the slash text stayed or the template did not go in: ' + await html(page).then(x => x.slice(0, 100)));
+    errs.forEach(m => bad('J22', 'page error: ' + m)); await ctx.close();
+  }
 } catch (e) { bad('J?', 'the run stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } finally { await browser.close(); if (srv) srv.kill(); }
-const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18', 'J19', 'J20'];
+const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16', 'J17', 'J18', 'J19', 'J20', 'J21', 'J22'];
 for (const id of ids) { if (ONLY && !ONLY.includes(id)) continue; const f = findings.filter(x => x.id === id); process.stdout.write(`  ${f.length ? '✗' : '✓'} ${id}${counts[id] ? ' (' + counts[id] + ')' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nJournal invariants hold.\n');

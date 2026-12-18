@@ -311,6 +311,7 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 .jr-nav{float:right;display:inline-flex;gap:2px;white-space:nowrap;}
 .jr-nav,.jr-nav *{overflow-wrap:normal;word-break:normal;}
 /* a link in the page: the card that opens, edits or removes it; a picture in the page: its size, place and delete */
+.jr-ed h1,.jr-ed h2,.jr-ed h3{scroll-margin-top:120px;}
 #jr-find{position:fixed;z-index:165;display:flex;flex-direction:column;gap:3px;padding:4px;background:var(--glass-solid);border:1px solid var(--glass-brd);border-radius:var(--r-2);box-shadow:var(--glass-shadow),var(--glass-hi);font:400 var(--fs-2)/1.2 var(--sans);color:var(--text2);}
 #jr-find .jf-r{display:flex;align-items:center;gap:2px;}
 #jr-find .jf-r[hidden]{display:none;}
@@ -22825,7 +22826,7 @@ function jrMenu(kind,btn){
     h=al('left','Align left',JR_IC.left)+al('center','Centre',JR_IC.center)+al('right','Align right',JR_IC.right)+al('full','Justify',JR_IC.full); }
   else if(kind==='sym'){ cls+=' jr-grid jr-syms'; h=JR_SYMS.map(function(x){ return '<button type="button" class="jr-mi" role="menuitem" onmousedown="event.preventDefault()" onclick="jrText(\''+x+'\')">'+x+'</button>'; }).join(''); }
   else if(kind==='insert'){
-    h=I(false,'Horizontal line','jrCmd(\'hr\')')+I(false,'Today’s date','jrInsert(\'date\')',null,_scLbl({key:'d',shift:true,show:'D'}))+I(false,'Link an experiment, protocol or antibody  @','jrInsert(\'mention\')')+I(false,'Tag  #','jrInsert(\'tag\')')+I(false,'Paste as plain text  '+(IS_MAC?'\u2318\u21e7V':'Ctrl+Shift+V'),'jrPastePlain()')
+    h=I(false,'Horizontal line','jrCmd(\'hr\')')+I(false,'Today’s date','jrInsert(\'date\')',null,_scLbl({key:'d',shift:true,show:'D'}))+I(false,'Link an experiment, protocol or antibody  @','jrInsert(\'mention\')')+I(false,'Tag  #','jrInsert(\'tag\')')+I(false,'Page template…','openPageTemplates()')+I(false,'Paste as plain text  '+(IS_MAC?'\u2318\u21e7V':'Ctrl+Shift+V'),'jrPastePlain()')
      +'<div class="jr-msep"></div>'+I(false,'Protocol…','jrInsert(\'protocol\')')+I(false,'Protocol steps as a checklist…','jrInsert(\'steps\')'); }
   var m=document.createElement('div'); m.id='jr-menu'; m.className=cls; m.setAttribute('role','menu'); m.innerHTML=h; document.body.appendChild(m);
   var r=btn.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight, mw=m.offsetWidth, mh=m.offsetHeight;
@@ -23007,6 +23008,41 @@ document.addEventListener('keydown',function(e){
   var j=e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowRight'?1:-1)+all.length)%all.length;
   all[j].focus();
 });
+// ── Page templates: a starting page for a kind of writing, put in where the caret is ──
+var PAGE_TEMPLATES=[
+  {n:'Bench log',d:'Aim, materials, procedure, results',h:function(){ return '<h2>Aim</h2><div><span data-tplc></span><br></div><h2>Materials</h2><ul><li><br></li></ul><h2>Procedure</h2><ul class="lb-check"><li><br></li></ul><h2>Observations</h2><div><br></div><h2>Results</h2><div><br></div><h2>Next steps</h2><ul class="lb-check"><li><br></li></ul><div><br></div>'; }},
+  {n:'Meeting 1:1',d:'Agenda, updates, decisions, actions',h:function(){ return '<h2>Agenda</h2><ul><li><span data-tplc></span><br></li></ul><h2>Updates</h2><div><br></div><h2>Decisions</h2><ul><li><br></li></ul><h2>Actions</h2><ul class="lb-check"><li><br></li></ul><div><br></div>'; }},
+  {n:'Troubleshooting',d:'Problem, what was changed, conclusion',h:function(){ return '<h2>Problem</h2><div><span data-tplc></span><br></div><h2>What I changed</h2><table class="lb-table"><tr><th>Change</th><th>Result</th></tr><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></table><h2>Conclusion</h2><div><br></div><div><br></div>'; }},
+  {n:'Reading note',d:'Reference, question, findings, relevance',h:function(){ return '<h2>Reference</h2><div><span data-tplc></span><br></div><h2>Question</h2><div><br></div><h2>Methods</h2><div><br></div><h2>Key findings</h2><ul><li><br></li></ul><h2>Relevance to my work</h2><div><br></div><div><br></div>'; }},
+  {n:'Week plan',d:'Goals and a line per day',h:function(){ return '<h2>Goals for the week</h2><ul class="lb-check"><li><span data-tplc></span><br></li></ul><table class="lb-table"><tr><th>Day</th><th>Plan</th></tr><tr><td>Mon</td><td><br></td></tr><tr><td>Tue</td><td><br></td></tr><tr><td>Wed</td><td><br></td></tr><tr><td>Thu</td><td><br></td></tr><tr><td>Fri</td><td><br></td></tr></table><div><br></div>'; }}
+];
+function _jrAnchorRect(){
+  var ed=_activeEd||jrEd(), s=window.getSelection(), r=null;
+  if(s&&s.rangeCount&&ed&&ed.contains(s.anchorNode)){ r=s.getRangeAt(0).getBoundingClientRect(); if(r&&!r.width&&!r.height){ var n=s.anchorNode; n=n.nodeType===3?n.parentNode:n; r=n.getBoundingClientRect(); } }
+  if(!r||(!r.width&&!r.height)) r=ed?ed.getBoundingClientRect():{left:200,right:200,top:200,bottom:200};
+  return {left:r.left,right:r.left,top:r.top,bottom:r.bottom};
+}
+function openPageTemplates(){
+  _jrMenuClose(); var ed=_activeEd; if(!ed) return; var rect=_jrAnchorRect(), keep=_saveSel();
+  popOpen('ctxmenu',PAGE_TEMPLATES.map(function(t,i){ return {label:t.n,sub:t.d,fn:function(){ insertPageTemplate(i,keep); }}; }),rect);
+}
+function insertPageTemplate(i,keep){
+  var t=PAGE_TEMPLATES[i], ed=_activeEd; if(!t||!ed) return; ed.focus(); if(keep) _restoreSel(keep);
+  if(_jrCaretIn('li,td,th')){ toast('Put the cursor on a line outside a list or a table.'); return; }
+  if(ed.classList.contains('jr-ed')) jrSnap(ed);
+  // the page is put in as lines of its own: on an empty line it takes the line's place, on a written one it follows it
+  var s=window.getSelection(), n=(s&&s.rangeCount&&ed.contains(s.anchorNode))?s.anchorNode:null;
+  while(n&&n.parentNode!==ed) n=n.parentNode;
+  var box=document.createElement('div'); box.innerHTML=t.h();
+  var empty=n&&n.nodeType===1&&!n.textContent.replace(/\u00a0/g,'').trim()&&!n.querySelector('img,table,hr,ul,ol');
+  var ref=n?(empty?n:n.nextSibling):null;
+  while(box.firstChild) ed.insertBefore(box.firstChild,ref);
+  if(empty) ed.removeChild(n);
+  var mk=ed.querySelector('[data-tplc]');
+  if(mk){ var r=document.createRange(); r.setStart(mk,0); r.collapse(true); s.removeAllRanges(); s.addRange(r); mk.remove(); }
+  if(ed.classList.contains('jr-ed')) _jrFire(ed); else ed.dispatchEvent(new Event('input'));
+  var h=ed.querySelector('h2'); if(h&&h.scrollIntoView) h.scrollIntoView({block:'nearest'});
+}
 // ── Find in this page (⌘F in the text): highlights every match without touching the text, steps with Enter, replaces ──
 var _fd=null, _fdT=0;
 function _fdBlock(n){ var b=n.parentNode&&n.parentNode.closest?n.parentNode.closest('div,p,li,td,th,h1,h2,h3,blockquote,pre,tr'):null; return b; }
@@ -23127,7 +23163,7 @@ function jrCtxItems(ed){
   else items.push({label:'Link\u2026',sub:K('l',true),fn:run('link')});
   items.push({label:'Insert',menu:[
     {label:'Table',sub:K('t',true),fn:run('table')},{label:'Picture\u2026',fn:run('image')},{label:'Horizontal line',fn:run('hr')},
-    {label:'Today\u2019s date',sub:K('d',true),fn:function(){ jrInsert('date'); }},{label:'Link an experiment, protocol or antibody',fn:function(){ jrInsert('mention'); }}]});
+    {label:'Today\u2019s date',sub:K('d',true),fn:function(){ jrInsert('date'); }},{label:'Link an experiment, protocol or antibody',fn:function(){ jrInsert('mention'); }},{label:'Page template\u2026',fn:function(){ setTimeout(openPageTemplates,0); }}]});
   if(tbl){ var rg=_tblRange(tbl), cc=_caretCell();
     items.push({label:'Table',menu:[
       {label:'Insert row above',fn:function(){ tblAddRow(-1); }},{label:'Insert row below',fn:function(){ tblAddRow(1); }},
@@ -24786,7 +24822,8 @@ var SLASH_ITEMS=[
   ['Tag','openTag',ICON_TAG],
   ['Antibody','openAntibodyIns',ICON_ANTIBODY],
   ['Protocol link','openProtocolIns',ICON_PROTO_LINK],
-  ['Protocol steps','openProtocolSteps',ICON_PROTO_STEPS]
+  ['Protocol steps','openProtocolSteps',ICON_PROTO_STEPS],
+  ['Page template','openPageTemplates',ICON_PROTO_STEPS]
 ];
 
 // One question, five answers, each said in the words of what it is for rather than as an icon.
@@ -24846,7 +24883,7 @@ function crumbHtml(){
 }
 function _onThisPageAvailable(){
   var k=(SEL.node&&SEL.node.kind)||'';
-  return (k==='expsec'&&!!SEL.page) || (k==='nb'&&!!SEL.page);
+  return (k==='expsec'&&!!SEL.page) || (k==='nb'&&!!SEL.page) || (k==='journal'&&!!SEL.page) || (k==='meetings'&&!!SEL.page);
 }
 function renderTopbar(){
   var t=el('topbar'); if(!t) return;
@@ -24871,13 +24908,15 @@ function openOnThisPage(ev){
   if(e&&e.blocks&&e.blocks.length){
     e.blocks.forEach(function(b){ items.push({label:(b.dayOffset!=null?('D'+b.dayOffset+' · '):'')+(b.title||'(untitled)'), fn:function(){ scrollBlk(b.id); }}); });
   } else {
-    var host=document.querySelector('#pane-ed [contenteditable="true"]');
+    var host=document.querySelector('#pane-ed .jr-ed')||document.querySelector('#pane-ed [contenteditable="true"]');
     var hs=host?host.querySelectorAll('h1,h2,h3'):[];
-    Array.prototype.forEach.call(hs,function(h){ items.push({label:h.textContent.slice(0,60), fn:function(){ h.scrollIntoView({behavior:'smooth',block:'start'}); }}); });
+    // the level shows as an indent (H1 flush, H2 one step in, H3 two); an empty heading is skipped
+    Array.prototype.forEach.call(hs,function(h){ var t=h.textContent.replace(/\u00a0/g,' ').trim(); if(!t) return;
+      var lv=+h.tagName.charAt(1)-1; items.push({label:new Array(lv+1).join('\u2003')+t.slice(0,60), fn:function(){ h.scrollIntoView({behavior:'smooth',block:'start'}); try{ var r=document.createRange(); r.selectNodeContents(h); r.collapse(false); var sl=window.getSelection(); host.focus({preventScroll:true}); sl.removeAllRanges(); sl.addRange(r); }catch(e){} }}); });
   }
   if(e&&window._TABDEF){ if(items.length) items.push({sep:true});
     window._TABDEF.forEach(function(t){ if(t[0]!=='steps') items.push({label:t[1]+(t[2]?('  '+t[2]):''), fn:function(){ expTab(t[0]); }}); }); }
-  if(!items.length) items.push({label:'Nothing to jump to yet', sub:'steps and headings appear here', fn:function(){}});
+  if(!items.length) items.push({label:'Nothing to jump to yet', sub:'headings appear here', dis:true, fn:function(){}});
   popOpen('ctxmenu', items, ev.currentTarget.getBoundingClientRect());
 }
 function scrollBlk(id){ var n=el('blk-'+id); if(n) n.scrollIntoView({behavior:'smooth',block:'start'}); }
