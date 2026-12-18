@@ -21,6 +21,19 @@
 //   J8  the bar fits                      the bar is two rows at most and nothing runs off; in a pane under 640px it is one row that scrolls
 //                           inside itself (a laptop with both columns open, a phone); the page never scrolls sideways
 //
+//   J9  a style is set line by line       three paragraphs made a Heading are three headings (not one with line breaks in it), a quote the same,
+//                           a list item cannot be made a heading (and no heading holds a list), Enter on an empty quote leaves it
+//   J10 a command leaves clean lines      a list put on and taken off, a link, a paste: no `background-color: transparent` written on text, every
+//                           line a block of its own (the browser left lines loose in the page, separated by <br>)
+//   J11 a font and a size keep the page   over three paragraphs or a list the structure stays (no <div> inside a <span>); a caret between
+//                           spaces says there is nothing to set it on instead of doing nothing
+//   J12 a link can be reached             a web address followed by a space is a link, a caret in it shows its card (open, edit, remove),
+//                           ⌘/Ctrl-click opens it, the edit shows the address, `javascript:` is refused
+//   J13 a picture can be selected         a click selects it (it used to put the caret beside it), its bar sets width and place, Delete removes it,
+//                           ⌘Z brings it back, and a removed picture leaves a line
+//   J14 a table keeps the caret           the caret is in the first cell after insert, deleting a row / column keeps the tools open, ⌘Z restores
+//                           it; the day's Today button is as wide as its word; the bar has one Tab stop and the arrows walk it
+//
 //   node tools/journal_invariants.mjs [--url=URL] [--only=J1,J3]
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -394,8 +407,153 @@ try {
       errs.forEach(x => bad('J8', 'page error: ' + x)); await ctx.close();
     }
   }
+  // ── J9 ──
+  if (run('J9')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    const three = async () => { await day(page, '2026-08-02'); await type(page, 'one'); await page.keyboard.press('Enter'); await type(page, 'two'); await page.keyboard.press('Enter'); await type(page, 'three'); await page.keyboard.press(MOD + '+a'); };
+    tick('J9');
+    await three(); await page.click('[data-menu="style"]'); await page.click('#jr-menu >> text=Heading 1');
+    let h = await html(page);
+    if (!/^<h1>one<\/h1><h1>two<\/h1><h1>three<\/h1>$/.test(h)) bad('J9', 'three paragraphs made a Heading 1 came out as ' + h);
+    await three(); await page.click('[data-menu="style"]'); await page.click('#jr-menu >> text=Quote'); h = await html(page);
+    if (!/^<blockquote>one<\/blockquote><blockquote>two<\/blockquote><blockquote>three<\/blockquote>$/.test(h)) bad('J9', 'three paragraphs made a Quote came out as ' + h);
+    await page.click('[data-menu="style"]'); await page.click('#jr-menu >> text=Normal text'); h = await html(page);
+    if (!/^<div>one<\/div><div>two<\/div><div>three<\/div>$/.test(h)) bad('J9', 'a Quote taken back to Normal text came out as ' + h);
+    // a list item keeps its own style
+    await day(page, '2026-08-03'); await type(page, '- item one'); await page.keyboard.press('Enter'); await type(page, 'item two');
+    await page.click('[data-menu="style"]');
+    if (!(await page.locator('#jr-menu .jr-mst-h2').isDisabled())) bad('J9', 'Heading 2 is offered for a list item');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press(MOD + '+Alt+2'); h = await html(page);
+    if (/<h[1-3][^>]*>\s*<(ul|ol)/.test(h) || /<(ul|ol)[^>]*>\s*<h[1-3]/.test(h) || !/<ul><li>item one<\/li><li>item two<\/li><\/ul>/.test(h)) bad('J9', 'a heading key in a list broke the list: ' + h);
+    // Enter on an empty quote leaves it
+    await day(page, '2026-08-04'); await type(page, '> quoted'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); await type(page, 'out'); h = await html(page);
+    if (h !== '<blockquote>quoted</blockquote><div>out</div>') bad('J9', 'Enter twice in a quote did not leave it: ' + h);
+    errs.forEach(m => bad('J9', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J10 ──
+  if (run('J10')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J10');
+    const clean = (what, h) => {
+      if (/background(-color)?:\s*transparent/.test(h)) bad('J10', what + ' left `background-color: transparent` on the text: ' + h.slice(0, 160));
+      if (/^[^<]|<\/(div|ul|ol|h\d|blockquote|pre|table|hr)>[^<]|<\/(div|ul|ol|h\d|blockquote|pre|table)><br>|<span>/.test(h)) bad('J10', what + ' left text loose in the page or a bare span: ' + h.slice(0, 160));
+    };
+    await day(page, '2026-08-05'); await type(page, 'one'); await page.keyboard.press('Enter'); await type(page, 'two'); await page.keyboard.press('Enter'); await type(page, 'three');
+    await page.keyboard.press(MOD + '+a'); await page.click('[data-c="ul"]'); await page.click('[data-c="ul"]');
+    let h = await html(page); clean('taking a bullet list off', h);
+    if (!/^<div>one<\/div><div>two<\/div><div>three<\/div>$/.test(h)) bad('J10', 'taking a bullet list off did not give three lines: ' + h);
+    await page.keyboard.press(MOD + '+a'); await page.click('[data-c="todo"]'); await page.click('[data-c="todo"]'); h = await html(page); clean('taking a checklist off', h);
+    if (/<ul/.test(h)) bad('J10', 'the checklist button, pressed again, did not take the checklist off: ' + h);
+    await page.keyboard.press(MOD + '+a'); await page.click('[data-c="todo"]'); await page.click('[data-c="ul"]'); h = await html(page);
+    if (!/<ul>(?!.*lb-check)/.test(h) || /lb-check/.test(h)) bad('J10', 'the bullet button on a checklist did not make it bullets: ' + h);
+    // one item off a list: the others stay, the lines after it stay lines
+    await day(page, '2026-08-05'); await type(page, 'intro'); await page.keyboard.press('Enter'); await type(page, '- a'); await page.keyboard.press('Enter'); await type(page, 'b'); await page.keyboard.press('Enter'); await type(page, 'c');
+    await page.keyboard.press('ArrowUp'); await page.click('[data-c="ul"]'); h = await html(page); clean('taking one item off a list', h);
+    if (h !== '<div>intro</div><ul><li>a</li></ul><div>b</div><ul><li>c</li></ul>') bad('J10', 'taking the middle item off a list left ' + h + ' (the item after it was joined to it, or the text left beside the list)');
+    // Shift+Tab out of a list
+    await day(page, '2026-08-06'); await type(page, '- a'); await page.keyboard.press('Shift+Tab'); await type(page, 'b'); h = await html(page); clean('Shift+Tab out of a list', h);
+    // a link, a paste
+    await day(page, '2026-08-07'); await type(page, 'see docs here'); await page.keyboard.down('Shift'); for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft'); await page.keyboard.up('Shift');
+    await page.click('[data-c="link"]'); await page.locator('.modal input').last().fill('example.com/x'); await page.keyboard.press('Enter'); await page.waitForTimeout(200); h = await html(page); clean('a link', h);
+    await day(page, '2026-08-08', '<div><b>bold text</b></div>');
+    await page.evaluate(() => { const e = jrEd(); e.focus(); const r = document.createRange(); r.selectNodeContents(e.querySelector('b')); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await page.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/html', '<b>X</b>'); dt.setData('text/plain', 'X'); jrEd().dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); });
+    await page.waitForTimeout(100); h = await html(page); clean('a paste', h);
+    errs.forEach(m => bad('J10', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J11 ──
+  if (run('J11')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J11');
+    await day(page, '2026-08-09'); await type(page, 'one'); await page.keyboard.press('Enter'); await type(page, 'two'); await page.keyboard.press('Enter'); await type(page, 'three'); await page.keyboard.press(MOD + '+a');
+    await page.click('[data-menu="font"]'); await page.click('#jr-menu .jr-mi >> nth=2'); await page.click('[data-menu="size"]'); await page.click('#jr-menu >> text=24');
+    let h = await html(page);
+    if (/<span[^>]*>(?:(?!<\/span>).)*<(div|ul|ol|li|h\d|table)\b/.test(h) || /<div><\/div>/.test(h)) bad('J11', 'a font and a size over three paragraphs broke the structure: ' + h);
+    if ((h.match(/<div><span/g) || []).length !== 3 || !/font-size: 24px/.test(h) || !/Plex Mono/.test(h)) bad('J11', 'a font and a size over three paragraphs were not set on each: ' + h);
+    await day(page, '2026-08-10'); await type(page, '- a'); await page.keyboard.press('Enter'); await type(page, 'b'); await page.keyboard.press(MOD + '+a'); await page.click('[data-menu="size"]'); await page.click('#jr-menu >> text=20'); h = await html(page);
+    if (!/^<ul><li><span style="font-size: 20px;">a<\/span><\/li><li><span style="font-size: 20px;">b<\/span><\/li><\/ul>$/.test(h)) bad('J11', 'a size over a list item left the list: ' + h);
+    // nothing to set it on
+    await day(page, '2026-08-11'); await type(page, 'ab  cd'); for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft'); const before = await html(page);
+    await page.click('[data-menu="size"]'); await page.click('#jr-menu >> text=24'); await page.waitForTimeout(100);
+    if ((await html(page)) !== before) bad('J11', 'a size with the caret between two spaces changed the text: ' + await html(page));
+    if (!(await page.evaluate(() => /Select some text first/.test(document.body.innerText)))) bad('J11', 'a size with nothing to set it on says nothing');
+    // the word under the caret
+    await day(page, '2026-08-12'); await type(page, 'ab cd'); await page.keyboard.press('ArrowLeft'); await page.click('[data-menu="size"]'); await page.click('#jr-menu >> text=24'); h = await html(page);
+    if (!/ab <span style="font-size: 24px;">cd<\/span>/.test(h)) bad('J11', 'a size with the caret in a word did not set that word: ' + h);
+    errs.forEach(m => bad('J11', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J12 ──
+  if (run('J12')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J12');
+    await day(page, '2026-08-13'); await type(page, 'see https://example.com/a?b=1 and www.dundee.ac.uk, ok'); let h = await html(page);
+    if (!/<a href="https:\/\/example\.com\/a\?b=1"[^>]*class="lb-url"[^>]*>https:\/\/example\.com\/a\?b=1<\/a>/.test(h)) bad('J12', 'a typed web address did not become a link: ' + h);
+    if (!/<a href="https:\/\/www\.dundee\.ac\.uk"[^>]*>www\.dundee\.ac\.uk<\/a>, ok$/.test(h.replace(/<\/div>$/, ''))) bad('J12', 'a typed www address (comma after it) did not become a link without the comma: ' + h);
+    await day(page, '2026-08-14'); await type(page, 'http:// x'); if (/<a /.test(await html(page))) bad('J12', 'a bare "http://" became a link');
+    await day(page, '2026-08-15', '<div>go <a href="https://example.com/x" class="lb-url" target="_blank" rel="noopener">there</a> now</div>');
+    await page.locator('#pane-ed .jr-ed a').click(); await page.waitForTimeout(150);
+    const card = await page.evaluate(() => { const c = document.getElementById('jr-card'); return c ? c.innerText.replace(/\s+/g, ' ') : ''; });
+    if (!/Open/.test(card) || !/Edit/.test(card) || !/Remove/.test(card)) bad('J12', 'a caret in a link shows no card: ' + JSON.stringify(card));
+    const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 3000 }).catch(() => null), page.locator('#pane-ed .jr-ed a').click({ modifiers: [MOD] })]);
+    if (!pop || !/example\.com\/x/.test(pop.url())) bad('J12', 'a ⌘/Ctrl-click on a link did not open it');
+    if (pop) await pop.close().catch(() => {});
+    await page.locator('#pane-ed .jr-ed a').click(); await page.click('#jr-card button[data-a="edit"]'); await page.waitForTimeout(150);
+    if ((await page.locator('.modal input').last().inputValue()) !== 'https://example.com/x') bad('J12', 'editing a link does not show its address');
+    await page.locator('.modal input').last().fill('example.org/y'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+    if (!/href="https:\/\/example\.org\/y"/.test(await html(page))) bad('J12', 'an edited link kept its old address: ' + await html(page));
+    await page.locator('#pane-ed .jr-ed a').click(); await page.click('#jr-card button[data-a="rm"]'); h = await html(page);
+    if (/<a /.test(h) || !/go there now/.test(h)) bad('J12', 'Remove did not take the link off and keep its text: ' + h);
+    await day(page, '2026-08-16'); await type(page, 'abc'); await selAll(page); await page.click('[data-c="link"]'); await page.locator('.modal input').last().fill('javascript:alert(1)'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+    if (/<a /.test(await html(page))) bad('J12', 'a javascript: address was made a link');
+    errs.forEach(m => bad('J12', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J13 ──
+  if (run('J13')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J13');
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const withImg = () => day(page, '2026-08-17', '<div>before</div><div><img class="lb-att" src="' + png + '"></div><div>after</div>');
+    await withImg(); await page.locator('#pane-ed .jr-ed img').click(); await page.waitForTimeout(100);
+    if (!(await page.evaluate(() => !!document.getElementById('jr-imgbar')))) bad('J13', 'a click on a picture shows no bar (the click put the caret beside it)');
+    await page.click('#jr-imgbar [data-w="50"]'); await page.click('#jr-imgbar [data-al="c"]'); let h = await html(page);
+    if (!/width: 50%/.test(h) || !/margin-left: auto; margin-right: auto/.test(h)) bad('J13', 'width and place were not set on the picture: ' + h.replace(/src="[^"]*"/, ''));
+    await page.keyboard.press(MOD + '+z'); h = await html(page);
+    if (/margin-left: auto/.test(h) || !/width: 50%/.test(h)) bad('J13', '⌘Z after a place did not take the place back only: ' + h.replace(/src="[^"]*"/, ''));
+    await withImg(); await page.locator('#pane-ed .jr-ed img').click(); await page.keyboard.press('Delete'); h = await html(page);
+    if (/<img/.test(h)) bad('J13', 'Delete did not remove the selected picture');
+    await page.waitForTimeout(100);
+    if (await page.evaluate(() => !!document.getElementById('jr-imgbar'))) bad('J13', 'the picture bar stays after the picture is gone');
+    await withImg(); await page.locator('#pane-ed .jr-ed img').click(); await page.click('#jr-imgbar [data-del]'); h = await html(page);
+    if (/<img/.test(h) || !/<div><br><\/div>/.test(h)) bad('J13', 'the Delete button left no empty line where the picture was: ' + h);
+    await page.keyboard.type('x'); if (!/<div>x<\/div>/.test(await html(page))) bad('J13', 'after deleting a picture the caret is not on its line: ' + await html(page));
+    errs.forEach(m => bad('J13', 'page error: ' + m)); await ctx.close();
+  }
+  // ── J14 ──
+  if (run('J14')) {
+    const ctx = await newCtx(); const { page, errs } = await open(ctx);
+    tick('J14');
+    await day(page, '2026-08-18'); await type(page, 'before'); await page.keyboard.press('Enter');
+    await page.click('[data-c="table"]'); await page.hover('.tg-cell[data-r="3"][data-c="3"]'); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(200);
+    if (!(await page.evaluate(() => { const n = getSelection().anchorNode, e = n && (n.nodeType === 1 ? n : n.parentElement); return !!(e && e.closest('th')); }))) bad('J14', 'after a table is inserted the caret is not in its first cell');
+    await type(page, 'x'); if (!(await page.evaluate(() => /^x/.test(jrEd().querySelector('th').textContent)))) bad('J14', 'what is typed after inserting a table does not go in its first cell');
+    await page.click('#tbl-tools button[title="Delete row"]'); await page.click('#tbl-tools button[title="Delete column"]');
+    const dims = await page.evaluate(() => { const t = jrEd().querySelector('table'); return t.rows.length + 'x' + t.rows[0].cells.length; });
+    if (dims !== '2x2') bad('J14', 'a row and a column deleted from a 3x3 table left ' + dims + ' (or the tools closed after the first)');
+    await page.keyboard.press(MOD + '+z'); const back = await page.evaluate(() => { const t = jrEd().querySelector('table'); return t.rows.length + 'x' + t.rows[0].cells.length; });
+    if (back !== '2x3') bad('J14', '⌘Z after deleting a column did not bring it back (' + back + ')');
+    // the day's Today button and the bar's keys
+    await day(page, '2026-08-19');
+    const tb = await page.evaluate(() => { const b = document.querySelector('.jr-todaybtn'); return b ? { sw: b.scrollWidth, cw: b.clientWidth, h: b.getBoundingClientRect().height } : null; });
+    if (!tb) bad('J14', 'a past day has no Today button'); else if (tb.sw > tb.cw + 1 || tb.h > 34) bad('J14', `the Today button is ${tb.cw}px wide for a word ${tb.sw}px long (${tb.h}px tall): the word is cut or stacked`);
+    const stops = await page.evaluate(() => [...document.querySelectorAll('#jr-bar button')].filter(b => b.tabIndex >= 0).length);
+    if (stops !== 1) bad('J14', 'the toolbar has ' + stops + ' Tab stops (one, and the arrows walk it)');
+    await page.evaluate(() => document.querySelector('#jr-bar [data-c="bold"]').focus()); await page.keyboard.press('ArrowRight');
+    if ((await page.evaluate(() => document.activeElement.getAttribute('data-c'))) !== 'italic') bad('J14', 'the right arrow on the bar did not move to the next button');
+    errs.forEach(m => bad('J14', 'page error: ' + m)); await ctx.close();
+  }
 } catch (e) { bad('J?', 'the run stopped: ' + String(e.message).split('\n').slice(0, 3).join(' ')); } finally { await browser.close(); if (srv) srv.kill(); }
-const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8'];
+const ids = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14'];
 for (const id of ids) { if (ONLY && !ONLY.includes(id)) continue; const f = findings.filter(x => x.id === id); process.stdout.write(`  ${f.length ? '✗' : '✓'} ${id}${counts[id] ? ' (' + counts[id] + ')' : ''}\n`); }
 const seen = new Set(); findings.forEach(f => { const k = f.id + f.m; if (seen.has(k)) return; seen.add(k); process.stdout.write(`     [${f.id}] ${f.m}\n`); });
 if (!findings.length) process.stdout.write('\nJournal invariants hold.\n');

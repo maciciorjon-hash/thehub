@@ -308,7 +308,17 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 .jr-d i{font-style:normal;font-size:var(--fs-1);font-weight:600;color:var(--accent-ink);margin-left:4px;}
 .jr-m{font-size:var(--fs-1);color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* ── The day page ── */
-.jr-nav{float:right;display:inline-flex;gap:2px;}
+.jr-nav{float:right;display:inline-flex;gap:2px;white-space:nowrap;}
+.jr-nav,.jr-nav *{overflow-wrap:normal;word-break:normal;}
+/* a link in the page: the card that opens, edits or removes it; a picture in the page: its size, place and delete */
+#jr-card,#jr-imgbar{position:fixed;z-index:160;display:flex;align-items:center;gap:2px;padding:3px;background:var(--glass-solid);border:1px solid var(--glass-brd);border-radius:var(--r-2);box-shadow:var(--glass-shadow),var(--glass-hi);font:400 var(--fs-2)/1.2 var(--sans);color:var(--text2);max-width:min(480px,calc(100vw - 16px));}
+#jr-card .jc-u{padding:0 8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px;color:var(--text3);}
+#jr-card button,#jr-imgbar button{height:26px;min-width:26px;padding:0 8px;border:0;background:none;border-radius:var(--r-1);color:var(--text2);font:500 var(--fs-2)/1 var(--sans);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;}
+#jr-card button:hover,#jr-imgbar button:hover{background:var(--surface2);color:var(--text);}
+#jr-imgbar button.on{background:var(--accent-soft);color:var(--accent-ink);}
+#jr-imgbar button svg{width:15px;height:15px;}
+#jr-imgbar .jc-sep{width:1px;height:16px;background:var(--border);margin:0 3px;}
+.jr-ed img.lb-att{cursor:pointer;}
 .jr-sec-t{font-size:var(--fs-3);font-weight:600;color:var(--text3);margin:18px 0 8px;}
 .jr-none{font-size:var(--fs-3);color:var(--text3);padding:6px 0 2px;}
 .jr-done{display:flex;flex-direction:column;gap:10px;}
@@ -369,6 +379,7 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 .jr-menu{position:fixed;z-index:970;min-width:176px;max-height:70vh;overflow:auto;padding:4px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-3);box-shadow:var(--shadow-md);font-family:var(--sans);}
 .jr-mi{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;min-height:30px;padding:0 10px;border:0;background:none;border-radius:var(--r-1);color:var(--text);font:400 var(--fs-3)/1.25 var(--sans);cursor:pointer;text-align:left;white-space:nowrap;}
 .jr-mi:hover,.jr-mi.kb{background:var(--surface2);}
+.jr-mi:disabled{opacity:.4;cursor:default;background:none;}
 .jr-c.kb,.jr-nob.kb{outline:2px solid var(--accent);outline-offset:2px;}
 .jr-mi.on{color:var(--accent-ink);}
 .jr-mi svg{width:14px;height:14px;flex:none;}
@@ -403,7 +414,7 @@ body.mobile-drawer-open #mobile-nav-btn{opacity:0;pointer-events:none;}
 /* The date jump beside the arrows: a button that opens the browser's own date picker. */
 .jr-pick{position:relative;display:inline-flex;}
 .jr-pick input{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;}
-.jr-todaybtn{width:auto;padding:0 9px;font-family:var(--sans);font-size:var(--fs-2);font-weight:600;}
+.exh-act.jr-todaybtn{width:auto;min-width:30px;padding:0 9px;font-family:var(--sans);font-size:var(--fs-2);font-weight:600;}
 /* A pane too narrow for two rows (a laptop with both columns open, a phone) gets one row that scrolls inside itself, with its
    right edge faded to say so — three rows of controls over a page would be most of the page. */
 @container jrbar (max-width:640px){
@@ -22225,7 +22236,115 @@ function jrFocus(){
   }
   _activeEd=ed; return ed;
 }
-function _jrFire(ed){ _jrOwn=true; try{ if(ed) ed.dispatchEvent(new Event('input',{bubbles:true})); }finally{ _jrOwn=false; } jrSyncSoon(); }
+function _jrFire(ed){ if(ed) _jrTidy(ed); _jrOwn=true; try{ if(ed) ed.dispatchEvent(new Event('input',{bubbles:true})); }finally{ _jrOwn=false; } jrSyncSoon(); }
+// What the browser leaves behind after a command. Chrome writes `background-color: transparent` on whatever it moves
+// (a list taken off, a link, a paste) and drops the lines of a list that was taken off straight into the page, separated
+// by <br>. A line is a <div>, so both are put right here, keeping the caret on the same text.
+var JR_LINE=/^(P|DIV|H[1-6]|UL|OL|LI|BLOCKQUOTE|PRE|TABLE|HR)$/;
+function _jrKeepSel(ed){
+  var s=window.getSelection(); if(!s||!s.rangeCount||!ed.contains(s.anchorNode)||!ed.contains(s.focusNode)) return null;
+  var pt=function(n,o){ return n===ed?{n:ed.childNodes[o]||null,o:0}:{n:n,o:o}; };
+  return {a:pt(s.anchorNode,s.anchorOffset),f:pt(s.focusNode,s.focusOffset)};
+}
+function _jrKeepLoad(ed,k,map){
+  if(!k) return; var s=window.getSelection();
+  var pt=function(p){ var n=p.n; if(map&&n&&map.has(n)) n=map.get(n); return n?[n,p.o]:[ed,ed.childNodes.length]; };
+  var a=pt(k.a), f=pt(k.f);
+  try{ s.setBaseAndExtent(a[0],a[1],f[0],f[1]); }catch(e){}
+}
+function _jrTidy(ed){
+  if(!ed) return;
+  var html=ed.innerHTML, keep=null, map=new Map();
+  var hold=function(){ if(!keep) keep=_jrKeepSel(ed)||{a:{n:null,o:0},f:{n:null,o:0},none:true}; };
+  var unwrap=function(x){
+    hold();
+    var f=x.firstChild, l=x.lastChild;
+    [keep.a,keep.f].forEach(function(p){ if(p.n===x){ if(p.o>0&&l){ p.n=l; p.o=l.nodeType===3?l.textContent.length:l.childNodes.length; } else if(f){ p.n=f; p.o=0; } } });
+    while(x.firstChild) x.parentNode.insertBefore(x.firstChild,x); x.remove();
+  };
+  if(html.indexOf('transparent')>=0){
+    // `transparent` is only meant where it hides a highlight further out
+    Array.prototype.forEach.call(ed.querySelectorAll('[style*="transparent"]'),function(x){
+      if(!/background(-color)?:\s*transparent/.test(x.getAttribute('style')||'')) return;
+      for(var p=x.parentElement;p&&p!==ed;p=p.parentElement){ var b=p.style&&p.style.backgroundColor; if(b&&b!=='transparent') return; }
+      x.style.removeProperty('background-color'); x.style.removeProperty('background');
+      if(!x.getAttribute('style')) x.removeAttribute('style'); });
+  }
+  if(html.indexOf('inherit')>=0){
+    Array.prototype.forEach.call(ed.querySelectorAll('[style*="inherit"]'),function(x){
+      if(!/(^|;|\s)color:\s*inherit/.test(x.getAttribute('style')||'')) return;
+      for(var p=x.parentElement;p&&p!==ed;p=p.parentElement){ if(p.style&&p.style.color) return; }
+      x.style.removeProperty('color'); if(!x.getAttribute('style')) x.removeAttribute('style'); });
+  }
+  if(html.indexOf('<span')>=0||html.indexOf('transparent')>=0||html.indexOf('inherit')>=0){
+    Array.prototype.forEach.call(ed.querySelectorAll('span:not([class]):not([style])'),function(x){ if(!x.attributes.length) unwrap(x); });
+  }
+  // lines standing straight in the page
+  var kids=Array.prototype.slice.call(ed.childNodes), loose=false;
+  for(var i=0;i<kids.length;i++){ var c=kids[i]; if(c.nodeType===3?/\S/.test(c.textContent):(c.nodeType===1&&!JR_LINE.test(c.tagName)&&c.tagName!=='BR')){ loose=true; break; } }
+  if(loose){
+    hold();
+    var cur=null, out=[];
+    kids.forEach(function(c){
+      if(c.nodeType===1&&JR_LINE.test(c.tagName)){ cur=null; out.push(c); return; }
+      if(c.nodeType===3&&!/\S/.test(c.textContent)&&!cur){ out.push(c); return; }
+      if(!cur){ cur=document.createElement('div'); out.push(cur); }
+      if(c.nodeType===1&&c.tagName==='BR'){ if(!cur.firstChild) cur.appendChild(c); cur=null; return; }
+      cur.appendChild(c); });
+    while(ed.firstChild) ed.removeChild(ed.firstChild);
+    out.forEach(function(c){ ed.appendChild(c); });
+    Array.prototype.forEach.call(ed.querySelectorAll(':scope > div'),function(d){ if(!d.firstChild) d.innerHTML='<br>'; });
+  }
+  if(keep&&!keep.none) _jrKeepLoad(ed,keep,map);
+}
+// Taking items off a list. The browser leaves the item as loose text beside the list and joins the items after it into
+// one line with a break in it; here each item becomes a line of its own and the list is split around it. Only a list
+// standing in the page (not inside another item); anything else is left to the browser.
+function _jrUnlist(ed,tag){
+  var s=window.getSelection(); if(!s||!s.rangeCount) return false;
+  var r=s.getRangeAt(0), n=r.startContainer; n=n.nodeType===1?n:n.parentElement;
+  var first=n&&n.closest&&n.closest('li'); if(!first||!ed.contains(first)) return false;
+  var lis=Array.prototype.filter.call(ed.querySelectorAll('li'),function(li){
+    if(!r.intersectsNode(li)) return false;
+    if(!r.collapsed){ var q=document.createRange(); q.selectNodeContents(li);
+      if(r.compareBoundaryPoints(Range.START_TO_END,q)<=0||r.compareBoundaryPoints(Range.END_TO_START,q)>=0) return false; }
+    return true; });
+  if(!lis.length) return false;
+  if(!lis.every(function(li){ var l=li.parentNode; return l&&(!tag||l.tagName===tag)&&/^(UL|OL)$/.test(l.tagName)&&!(l.parentNode&&l.parentNode.closest&&l.parentNode.closest('li,ul,ol')&&l.parentNode!==ed&&l.parentNode.closest('li,ul,ol')!==null&&ed.contains(l.parentNode.closest('li,ul,ol'))); })) return false;
+  jrSnap(ed);
+  var keep=_jrKeepSel(ed), map=new Map(), hosts=new Set();
+  lis.forEach(function(li){
+    var list=li.parentNode, host=list.parentNode, div=document.createElement('div'), nested=[];
+    Array.prototype.slice.call(li.childNodes).forEach(function(c){ if(c.nodeType===1&&/^(UL|OL)$/.test(c.tagName)) nested.push(c); else div.appendChild(c); });
+    if(!div.firstChild||(div.childNodes.length===1&&div.firstChild.nodeType===3&&!div.firstChild.textContent)) div.innerHTML='<br>';
+    if(li.style.textAlign) div.style.textAlign=li.style.textAlign;
+    var idx=Array.prototype.indexOf.call(list.children,li), after=null;
+    if(li.nextElementSibling){ after=list.cloneNode(false); if(list.tagName==='OL') after.setAttribute('start',String((list.start||1)+idx+1));
+      while(li.nextSibling) after.appendChild(li.nextSibling); }
+    var ref=list.nextSibling; li.remove();
+    host.insertBefore(div,ref); nested.forEach(function(x){ host.insertBefore(x,ref); }); if(after) host.insertBefore(after,ref);
+    if(!list.firstElementChild) list.remove();
+    hosts.add(host); map.set(li,div); });
+  hosts.forEach(function(h){   // a plain wrapper that now holds only lines is no wrapper
+    if(h!==ed&&h.isConnected&&h.tagName==='DIV'&&!h.attributes.length&&Array.prototype.every.call(h.children,function(c){ return JR_LINE.test(c.tagName); })&&!Array.prototype.some.call(h.childNodes,function(c){ return c.nodeType===3&&/\S/.test(c.textContent); })){
+      while(h.firstChild) h.parentNode.insertBefore(h.firstChild,h); h.remove(); } });
+  _jrKeepLoad(ed,keep,map); _jrFire(ed); return true;
+}
+// The lines the selection touches, each a block of its own (a paragraph, a heading, a quote), outside lists and cells.
+function _jrLines(ed){
+  _jrTidy(ed);
+  var s=window.getSelection(); if(!s||!s.rangeCount) return [];
+  var r=s.getRangeAt(0), out=[];
+  Array.prototype.forEach.call(ed.querySelectorAll('p,div,h1,h2,h3,blockquote'),function(b){
+    if(!r.intersectsNode(b)||b.closest('li,td,th,pre')) return;
+    if(Array.prototype.some.call(b.children,function(c){ return /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE|UL|OL|TABLE)$/.test(c.tagName); })) return;
+    // a selection that only touches the edge of a line (it starts at its very end, or ends at its very start) leaves it alone
+    if(!r.collapsed){ var q=document.createRange(); try{ q.selectNodeContents(b); }catch(e){ return; }
+      if(r.compareBoundaryPoints(Range.START_TO_END,q)<=0&&b.textContent) return;
+      if(r.compareBoundaryPoints(Range.END_TO_START,q)>=0&&b.textContent) return; }
+    out.push(b); });
+  return out;
+}
 function _jrExec(c,v,css){ try{ document.execCommand('styleWithCSS',false,!!css); }catch(e){} try{ return document.execCommand(c,false,v==null?null:v); }catch(e){ return false; } }
 function _jrSelEl(){ var s=window.getSelection(); if(!s||!s.rangeCount) return null; var n=s.getRangeAt(0).startContainer; return n.nodeType===1?n:n.parentElement; }
 // The line the caret is on: the nearest block directly inside the editor (or inside a list item / cell).
@@ -22278,8 +22397,11 @@ function jrCmd(c,btn){
     case 'subscript': case 'superscript': _jrExec(c); break;   // a formula is text with two characters lowered, not a CSS rule
     case 'foreColor': _jrExec('foreColor',BUB.fore,true); break;
     case 'hiliteColor': _jrExec('hiliteColor',_hiliteOn()?'transparent':BUB.hilite,true); break;
-    case 'ul': _jrExec('insertUnorderedList'); _jrUnCheck(); break;
-    case 'ol': _jrExec('insertOrderedList'); break;
+    case 'ul': { var cl=_caretListItem(), cu=cl&&cl.parentNode;
+      if(cu&&cu.tagName==='UL'&&cu.classList.contains('lb-check')){ cu.classList.remove('lb-check'); if(!cu.className) cu.removeAttribute('class'); }   // a checklist becomes bullets; the button again takes the list off
+      else if(cu&&cu.tagName==='UL'&&_jrUnlist(ed,'UL')) return;
+      else { _jrExec('insertUnorderedList'); _jrUnCheck(); } break; }
+    case 'ol': { var ol_=_caretListItem(); if(ol_&&ol_.parentNode&&ol_.parentNode.tagName==='OL'&&_jrUnlist(ed,'OL')) return; _jrExec('insertOrderedList'); break; }
     case 'todo': insertTodo(); break;
     case 'indent': jrIndent(1); break;
     case 'outdent': jrIndent(-1); break;
@@ -22299,11 +22421,43 @@ function _jrAlignNow(){ var st=function(c){ try{ return document.queryCommandSta
 function _jrCaretIn(sel){ var n=_jrSelEl(); return !!(n&&n.closest&&n.closest(sel)); }
 function _jrUnCheck(){ var li=_caretListItem(); if(li&&li.parentNode&&li.parentNode.tagName==='UL') li.parentNode.classList.remove('lb-check'); }
 function _jrBlockTag(){ var n=_jrSelEl(), ed=jrEd(); while(n&&n!==ed){ if(/^(H1|H2|H3|BLOCKQUOTE|PRE)$/.test(n.tagName)&&!(n.classList&&n.classList.contains('webkit-indent-blockquote'))) return n.tagName; if(n.tagName==='P'||n.tagName==='DIV') return 'P'; n=n.parentElement; } return 'P'; }
-function jrBlock(tag){ var ed=jrFocus(); if(!ed) return; _jrMenuClose(); _jrExec('formatBlock',tag==='P'?JR_NORMAL:tag); _jrFire(ed); }
+// A style is set line by line: the browser's own command would turn three paragraphs into one heading with line breaks
+// in it, and a list item into a heading that holds the list. A list item keeps its own look (the menu says so).
+function jrBlock(tag){
+  var ed=jrFocus(); if(!ed) return; _jrMenuClose();
+  var inLi=_jrCaretIn('li'), want=tag==='P'?'DIV':tag;
+  if(inLi&&tag!=='P'){ toast('A list item keeps its own style \u2014 take it out of the list first.'); return; }
+  var lines=(tag==='PRE'||inLi||_jrCaretIn('td,th'))?[]:_jrLines(ed);
+  if(!lines.length){ _jrExec('formatBlock',tag==='P'?JR_NORMAL:tag); _jrFire(ed); return; }
+  jrSnap(ed);
+  var keep=_jrKeepSel(ed), map=new Map();
+  lines.forEach(function(b){
+    if(b.tagName===want) return;
+    var n=document.createElement(want);
+    if(b.style.textAlign) n.style.textAlign=b.style.textAlign;
+    if(b.style.marginLeft) n.style.marginLeft=b.style.marginLeft;
+    while(b.firstChild) n.appendChild(b.firstChild);
+    if(!n.firstChild) n.innerHTML='<br>';
+    b.parentNode.replaceChild(n,b); map.set(b,n); });
+  _jrKeepLoad(ed,keep,map); _jrFire(ed);
+}
 // A font or a size is a run of text, so with only a caret it is the word under it (as Word does).
-function _jrWord(){ var s=window.getSelection(); if(!s||!s.rangeCount||!s.isCollapsed) return; try{ s.modify('move','backward','word'); s.modify('extend','forward','word'); }catch(e){} }
-function jrFont(v){ var ed=jrFocus(); if(!ed) return; _jrMenuClose(); _jrWord(); _wrapSel('fontFamily',v); _jrFire(ed); }
-function jrSize(v){ var ed=jrFocus(); if(!ed) return; _jrMenuClose(); _jrWord(); _wrapSel('fontSize',(+v)+'px'); _jrFire(ed); }
+function _jrWord(){
+  var s=window.getSelection(); if(!s||!s.rangeCount) return false;
+  if(!s.isCollapsed) return true;
+  var n=s.anchorNode, o=s.anchorOffset, t=n&&n.nodeType===3?n.textContent:'';
+  var isW=function(c){ return !!c&&/[\p{L}\p{N}_]/u.test(c); };
+  if(!isW(t.charAt(o-1))&&!isW(t.charAt(o))) return false;       // between spaces, on an empty line: nothing to set it on
+  try{ if(isW(t.charAt(o-1))) s.modify('move','backward','word'); s.modify('extend','forward','word'); }catch(e){ return false; }
+  return !s.isCollapsed;
+}
+function _jrRun(prop,val){
+  var ed=jrFocus(); if(!ed) return; _jrMenuClose();
+  if(!_jrWord()){ toast('Select some text first.'); return; }
+  jrSnap(ed); _wrapSel(prop,val,true); _jrFire(ed);
+}
+function jrFont(v){ _jrRun('fontFamily',v); }
+function jrSize(v){ _jrRun('fontSize',(+v)+'px'); }
 function jrColor(kind,c){
   var ed=jrFocus(); if(!ed) return; _jrMenuClose();
   if(kind==='hiliteColor'&&c!=='transparent') BUB.hilite=c; if(kind==='foreColor'&&c!=='inherit') BUB.fore=c;
@@ -22343,7 +22497,9 @@ function jrTab(ed,back){
   var cell=n&&n.closest&&n.closest('td,th');
   if(cell&&ed.contains(cell)) return jrCellMove(cell,back);
   var li=n&&n.closest&&n.closest('li');
-  if(li&&ed.contains(li)) return jrIndent(back?-1:1);
+  if(li&&ed.contains(li)){
+    if(back&&_jrUnlistable(li,ed)&&_jrUnlist(ed)) return;
+    return jrIndent(back?-1:1); }
   if(back){
     if(_jrLevelAt(n,ed)>0) return jrIndent(-1);
     // a tab the line holds: take the four spaces back off (the browser writes four typed spaces as a mix of ordinary and
@@ -22365,14 +22521,25 @@ function jrCellMove(cell,back){
 }
 // Backspace at the very start of a line undoes what the line is before it merges upward: a heading, a quote or a code
 // line becomes text; an indented paragraph moves out one step.
+// A list item whose list stands in the page, not inside another item.
+function _jrUnlistable(li,ed){ var l=li.parentNode; if(!l||!/^(UL|OL)$/.test(l.tagName)) return false; var up=l.parentNode&&l.parentNode.closest?l.parentNode.closest('li'):null; return !(up&&ed.contains(up)); }
 function jrBackspace(ed){
   var s=window.getSelection(); if(!s||!s.rangeCount||!s.isCollapsed) return false;
   var r=s.getRangeAt(0); if(!_jrAtBlockStart(r,ed)) return false;
   var n=r.startContainer; n=n.nodeType===1?n:n.parentElement;
+  var bli=n.closest('li');
+  if(bli&&ed.contains(bli)&&!bli.previousElementSibling&&_jrUnlistable(bli,ed)&&!(bli.querySelector('ul,ol'))){ return _jrUnlist(ed); }   // the first item's Backspace takes its bullet off
   if(n.closest('li,td,th')) return false;
   if(_jrBlockTag()!=='P'){ _jrExec('formatBlock',JR_NORMAL); _jrFire(ed); return true; }
   if(_jrLevelAt(n,ed)>0){ jrIndent(-1); return true; }
   return false;
+}
+// Enter on an empty quote line is the way out of the quote, as it is in a list (the browser would add one more quote line).
+function jrEnterEmpty(ed){
+  var s=window.getSelection(); if(!s||!s.rangeCount||!s.isCollapsed) return false;
+  var n=s.anchorNode; n=n&&(n.nodeType===1?n:n.parentElement); var q=n&&n.closest&&n.closest('blockquote');
+  if(!q||!ed.contains(q)||(q.textContent||'').replace(/[\s\u00a0]/g,'')||q.querySelector('img,table,hr')) return false;
+  _jrExec('formatBlock',JR_NORMAL); _jrFire(ed); return true;
 }
 // `---` (or ***, ___) on a line of its own and Enter: a rule, and a line after it.
 function jrEnter(ed){
@@ -22396,7 +22563,7 @@ document.addEventListener('keydown',function(e){
     e.preventDefault(); jrTab(ed,e.shiftKey); return; }
   if(mod&&!e.shiftKey&&!e.altKey&&(e.key==='z'||e.key==='Z')&&_jrSnap&&_jrSnap.ed===ed){ e.preventDefault(); jrUndoSnap(); return; }
   if(e.key==='Backspace'&&!mod&&!e.altKey&&!e.shiftKey){ if(jrBackspace(ed)) e.preventDefault(); return; }
-  if(e.key==='Enter'&&!mod&&!e.altKey&&!e.shiftKey){ if(jrEnter(ed)) e.preventDefault(); return; }
+  if(e.key==='Enter'&&!mod&&!e.altKey&&!e.shiftKey){ if(jrEnter(ed)||jrEnterEmpty(ed)) e.preventDefault(); return; }
   // Word's heading keys: ⌘⌥1 · ⌘⌥2 · ⌘⌥3, and ⌘⌥0 for normal text. By physical key: Option changes the character.
   if(mod&&e.altKey&&!e.shiftKey&&/^Digit[0-3]$/.test(e.code)){ e.preventDefault(); jrBlock(['P','H1','H2','H3'][+e.code.slice(5)]); }
 });
@@ -22599,7 +22766,7 @@ function jrMenu(kind,btn){
   var cur=_bubCur(), h='', tag=_jrBlockTag();
   var I=function(on,label,act,st,tip){ return '<button type="button" class="jr-mi'+(on?' on':'')+'" role="menuitem" onmousedown="event.preventDefault()" onclick="'+act+'"'+(st?(' style="'+st+'"'):'')+(tip?(' title="'+esc(tip)+'"'):'')+'><span>'+esc(label)+'</span>'+(on?_jrIc('<path d="M5 12l5 5 9-10"/>'):'')+'</button>'; };
   var cls='jr-menu';
-  if(kind==='style'){ h=JR_BLOCKS.map(function(x){ return '<button type="button" class="jr-mi jr-mst jr-mst-'+x[0].toLowerCase()+(x[0]===tag?' on':'')+'" role="menuitem" onmousedown="event.preventDefault()" onclick="jrBlock(\''+x[0]+'\')"><span>'+esc(x[1])+'</span>'+(x[0]===tag?_jrIc('<path d="M5 12l5 5 9-10"/>'):'')+'</button>'; }).join(''); }
+  if(kind==='style'){ var inLi=_jrCaretIn('li'); h=JR_BLOCKS.map(function(x){ var off=inLi&&x[0]!=='P'; return '<button type="button" class="jr-mi jr-mst jr-mst-'+x[0].toLowerCase()+(x[0]===tag?' on':'')+'" role="menuitem"'+(off?' disabled title="A list item keeps its own style"':'')+' onmousedown="event.preventDefault()" onclick="jrBlock(\''+x[0]+'\')"><span>'+esc(x[1])+'</span>'+(x[0]===tag?_jrIc('<path d="M5 12l5 5 9-10"/>'):'')+'</button>'; }).join(''); }
   else if(kind==='font'){ h=BUBBLE_FONTS.map(function(f){ return I(f[1]===cur.font,f[1],'jrFont(this.getAttribute(\'data-v\'))','font-family:'+f[0]).replace('<button ','<button data-v="'+esc(f[0])+'" '); }).join(''); }
   else if(kind==='size'){ cls+=' jr-grid jr-sizes'; h=BUBBLE_SIZES.map(function(x){ return I(x===cur.size,String(x),'jrSize('+x+')'); }).join(''); }
   else if(kind==='foreColor'||kind==='hiliteColor'){
@@ -22625,7 +22792,7 @@ window.addEventListener('resize',_jrMenuClose);
 // The open menu is walked with the arrows and answered with Enter, the caret staying in the page.
 document.addEventListener('keydown',function(e){
   if(!_jrMenuFor) return; var m=el('jr-menu'); if(!m) return;
-  var items=Array.prototype.slice.call(m.querySelectorAll('.jr-mi,.jr-c,.jr-nob'));
+  var items=Array.prototype.slice.call(m.querySelectorAll('.jr-mi:not(:disabled),.jr-c,.jr-nob'));
   if(/^Arrow(Down|Up|Right|Left)$/.test(e.key)&&items.length){
     e.preventDefault(); e.stopPropagation();
     var fwd=e.key==='ArrowDown'||e.key==='ArrowRight', i=items.findIndex(function(x){ return x.classList.contains('kb'); });
@@ -22666,6 +22833,133 @@ document.addEventListener('mousedown',function(e){
   var r=ed.getBoundingClientRect(); if(e.clientY<r.bottom) return;       // only the part below the text
   e.preventDefault(); jrFocus(); try{ var rg=document.createRange(); rg.selectNodeContents(ed); rg.collapse(false); var sl=window.getSelection(); sl.removeAllRanges(); sl.addRange(rg); }catch(err){}
 });
+// ── A link in the page ────────────────────────────────────────────────────────────────────────────────
+// A caret in a web link shows a small card under it (open, edit, remove); ⌘/Ctrl-click opens it from anywhere in a page.
+// A web address typed and followed by a space becomes a link.
+var _jrCardRaf=0;
+function _jrLinkAt(ed){
+  var s=window.getSelection(); if(!s||!s.rangeCount||!ed.contains(s.anchorNode)) return null;
+  var n=s.anchorNode; n=n.nodeType===1?n:n.parentElement; var a=n&&n.closest&&n.closest('a.lb-url');
+  return a&&ed.contains(a)?a:null;
+}
+function jrCardSync(){
+  var ed=jrEd(), card=el('jr-card'), a=(ed&&document.activeElement===ed)?_jrLinkAt(ed):null;
+  if(!a){ if(card) card.remove(); return; }
+  var href=a.getAttribute('href')||'';
+  if(!card){ card=document.createElement('div'); card.id='jr-card'; card.setAttribute('role','group'); card.setAttribute('aria-label','Link');
+    card.innerHTML='<span class="jc-u"></span><button type="button" data-a="open">Open</button><button type="button" data-a="edit">Edit</button><button type="button" data-a="rm">Remove</button>';
+    card.onmousedown=function(e){ e.preventDefault(); };
+    card.onclick=function(e){ var b=e.target.closest('button'); if(b) jrLinkAct(b.getAttribute('data-a')); };
+    document.body.appendChild(card); }
+  var u=card.querySelector('.jc-u'); u.textContent=href.replace(/^https?:\/\//,''); u.title=href;
+  var rc=a.getClientRects()[0]||a.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight, w=card.offsetWidth, h=card.offsetHeight;
+  var top=rc.bottom+6; if(top+h>vh-8) top=Math.max(8,rc.top-h-6);
+  card.style.left=Math.round(Math.max(8,Math.min(rc.left,vw-w-8)))+'px'; card.style.top=Math.round(top)+'px';
+}
+function jrCardSoon(){ if(_jrCardRaf) return; _jrCardRaf=requestAnimationFrame(function(){ _jrCardRaf=0; try{ jrCardSync(); }catch(e){} }); }
+function jrLinkAct(what){
+  var ed=jrEd(), a=ed&&_jrLinkAt(ed); if(!a) return;
+  if(what==='open'){ window.open(a.href,'_blank','noopener'); return; }
+  if(what==='edit'){ _activeEd=ed; openLinkIns(); return; }
+  if(what==='rm'){ jrSnap(ed); while(a.firstChild) a.parentNode.insertBefore(a.firstChild,a); a.remove(); _jrFire(ed); jrCardSync(); }
+}
+document.addEventListener('selectionchange',jrCardSoon);
+window.addEventListener('scroll',jrCardSoon,true); window.addEventListener('resize',jrCardSoon);
+document.addEventListener('focusout',function(e){ if(e.target&&e.target.closest&&e.target.closest('.jr-ed')) setTimeout(jrCardSync,0); });
+document.addEventListener('click',function(e){
+  var a=e.target&&e.target.closest&&e.target.closest('.rt a.lb-url'); if(!a) return;
+  if(e.metaKey||e.ctrlKey){ e.preventDefault(); window.open(a.href,'_blank','noopener'); }
+});
+document.addEventListener('input',function(e){
+  var ed=e.target&&e.target.closest&&e.target.closest('.jr-ed'); if(!ed||e.inputType!=='insertText'||!/^[ \u00a0]$/.test(e.data||'')) return;
+  var s=window.getSelection(); if(!s||!s.rangeCount||!s.isCollapsed||!s.anchorNode||s.anchorNode.nodeType!==3) return;
+  if(s.anchorNode.parentElement.closest('a,pre')) return;
+  _afterInput(function(){
+    try{
+      var s2=window.getSelection(); if(!s2||!s2.rangeCount||!s2.isCollapsed) return;
+      var n2=s2.anchorNode, o2=s2.anchorOffset; if(!n2||n2.nodeType!==3||!ed.contains(n2)||n2.parentElement.closest('a,pre')) return;
+      var t=n2.textContent; if(!/[ \u00a0]/.test(t.charAt(o2-1))) return;
+      var head=t.slice(0,o2-1), tail=(/[.,;:!?)\]]+$/.exec(head)||[''])[0]; head=head.slice(0,head.length-tail.length);   // a full stop or comma after the address is not part of it
+      var m=/(^|[\s\u00a0(])((?:https?:\/\/|www\.)[^\s\u00a0<>"]+[^\s\u00a0<>".,;:!?)\]])$/i.exec(head); if(!m) return;
+      var tok=m[2], st=head.length-tok.length, href=/^www\./i.test(tok)?'https://'+tok:tok;
+      var r=document.createRange(); r.setStart(n2,st); r.setEnd(n2,head.length); s2.removeAllRanges(); s2.addRange(r);
+      jrSnap(ed); _jrExec('createLink',href);
+      var s3=window.getSelection(), an=s3.anchorNode, a=an&&(an.nodeType===1?an:an.parentElement); a=a&&a.closest('a'); if(!a) return;
+      a.className='lb-url'; a.setAttribute('target','_blank'); a.setAttribute('rel','noopener');
+      var nx=a.nextSibling, rg=document.createRange();
+      if(nx&&nx.nodeType===3&&nx.textContent.length>=tail.length+1) rg.setStart(nx,tail.length+1); else rg.setStartAfter(a);
+      rg.collapse(true); s3.removeAllRanges(); s3.addRange(rg); _jrFire(ed);
+    }catch(err){}
+  });
+}, true);
+// ── A picture in the page ─────────────────────────────────────────────────────────────────────────────
+// A click selects the picture (a click used to put the caret beside it, so it could not be deleted); its bar sets the
+// width and the place and deletes it.
+var _jrImg=null;
+function _jrImgSelected(){
+  var s=window.getSelection(); if(!s||!s.rangeCount||s.isCollapsed) return null;
+  var r=s.getRangeAt(0), c=r.startContainer;
+  if(c!==r.endContainer||r.endOffset-r.startOffset!==1) return null;
+  var im=c.childNodes[r.startOffset]; return im&&im.tagName==='IMG'&&im.classList.contains('lb-att')&&im.closest('.jr-ed')?im:null;
+}
+function jrImgSync(){
+  var im=_jrImgSelected(), bar=el('jr-imgbar');
+  if(!im){ _jrImg=null; if(bar) bar.remove(); return; }
+  _jrImg=im;
+  if(!bar){ bar=document.createElement('div'); bar.id='jr-imgbar'; bar.setAttribute('role','toolbar'); bar.setAttribute('aria-label','Picture');
+    var ic=function(k){ return _jrIc(JR_IC[k]); };
+    bar.innerHTML=[25,50,75,100].map(function(w){ return '<button type="button" data-w="'+w+'" title="Width '+w+'%">'+w+'%</button>'; }).join('')
+      +'<button type="button" data-w="0" title="Its own size">Own</button><span class="jc-sep"></span>'
+      +'<button type="button" data-al="l" title="Left" aria-label="Left">'+ic('left')+'</button><button type="button" data-al="c" title="Centre" aria-label="Centre">'+ic('center')+'</button><button type="button" data-al="r" title="Right" aria-label="Right">'+ic('right')+'</button><span class="jc-sep"></span>'
+      +'<button type="button" data-del="1" title="Delete the picture">Delete</button>';
+    bar.onmousedown=function(e){ e.preventDefault(); };
+    bar.onclick=function(e){ var b=e.target.closest('button'); if(!b) return;
+      if(b.hasAttribute('data-w')) jrImg('w',+b.getAttribute('data-w')); else if(b.hasAttribute('data-al')) jrImg('a',b.getAttribute('data-al')); else jrImg('del'); };
+    document.body.appendChild(bar); }
+  var w=parseFloat(im.style.width)||0, mr=im.style.marginLeft==='auto'?(im.style.marginRight==='auto'?'c':'r'):'l';
+  Array.prototype.forEach.call(bar.querySelectorAll('[data-w]'),function(b){ b.classList.toggle('on',(+b.getAttribute('data-w'))===(/%$/.test(im.style.width)?Math.round(w):0)); });
+  Array.prototype.forEach.call(bar.querySelectorAll('[data-al]'),function(b){ b.classList.toggle('on',b.getAttribute('data-al')===mr); });
+  var rc=im.getBoundingClientRect(), vw=window.innerWidth, vh=window.innerHeight, bw=bar.offsetWidth, bh=bar.offsetHeight;
+  var top=rc.top-bh-6; if(top<8) top=Math.min(rc.top+6,vh-bh-8);
+  bar.style.left=Math.round(Math.max(8,Math.min(rc.left,vw-bw-8)))+'px'; bar.style.top=Math.round(Math.max(8,top))+'px';
+}
+function jrImg(act,v){
+  var im=_jrImg; if(!im||!im.isConnected) return; var ed=im.closest('.jr-ed'); if(!ed) return;
+  jrSnap(ed);
+  if(act==='del'){ var bar=el('jr-imgbar'), pb=im.parentNode; if(bar) bar.remove(); im.remove(); _jrImg=null;
+    if(pb&&pb!==ed&&!pb.firstChild) pb.innerHTML='<br>';
+    if(pb&&pb!==ed){ try{ var r=document.createRange(); r.selectNodeContents(pb); r.collapse(true); var sl=window.getSelection(); sl.removeAllRanges(); sl.addRange(r); }catch(e){} }
+    _jrFire(ed); return; }
+  if(act==='w'){ if(v){ im.style.width=v+'%'; im.style.height='auto'; } else { im.style.removeProperty('width'); im.style.removeProperty('height'); } }
+  else if(act==='a'){ im.style.marginLeft=v==='l'?'':'auto'; im.style.marginRight=v==='c'?'auto':''; if(!im.style.marginLeft) im.style.removeProperty('margin-left'); if(!im.style.marginRight) im.style.removeProperty('margin-right'); }
+  _jrFire(ed); jrImgSync();
+}
+document.addEventListener('mousedown',function(e){
+  var im=e.target&&e.target.closest&&e.target.closest('.jr-ed img.lb-att'); if(!im||e.button) return;
+  e.preventDefault(); var ed=im.closest('.jr-ed'); ed.focus(); _activeEd=ed;
+  var r=document.createRange(); r.selectNode(im); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); jrImgSync();
+},true);
+document.addEventListener('selectionchange',function(){ if(_jrImg||el('jr-imgbar')||jrEd()) jrImgSync(); });
+window.addEventListener('scroll',function(){ if(_jrImg) jrImgSync(); },true);
+window.addEventListener('resize',function(){ if(_jrImg) jrImgSync(); });
+// ── The bar by keyboard: one stop for Tab, the arrows walk the buttons (WAI-ARIA toolbar) ─────────────
+function jrBarInit(){
+  var bar=el('jr-bar'); if(!bar) return;
+  var bs=bar.querySelectorAll('button'); Array.prototype.forEach.call(bs,function(b){ b.tabIndex=-1; });
+  var d=bar.querySelector('[data-c="bold"]')||bs[0]; if(d) d.tabIndex=0;
+}
+document.addEventListener('focusin',function(e){
+  var b=e.target&&e.target.closest&&e.target.closest('#jr-bar button'); if(!b) return;
+  Array.prototype.forEach.call(el('jr-bar').querySelectorAll('button'),function(x){ x.tabIndex=x===b?0:-1; });
+});
+document.addEventListener('keydown',function(e){
+  var b=e.target&&e.target.closest&&e.target.closest('#jr-bar button'); if(!b||_jrMenuFor||e.metaKey||e.ctrlKey||e.altKey) return;
+  if(!/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return;
+  var all=Array.prototype.slice.call(el('jr-bar').querySelectorAll('button:not(:disabled)')), i=all.indexOf(b); if(i<0) return;
+  e.preventDefault();
+  var j=e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowRight'?1:-1)+all.length)%all.length;
+  all[j].focus();
+});
 function jrGoDate(v){ if(v&&_isDateKey(v)) openDayPage(v,true); }
 function jrPickDate(btn){ var i=btn.parentNode.querySelector('input[type=date]'); if(!i) return; try{ i.showPicker(); }catch(e){ try{ i.click(); }catch(e2){} } }
 
@@ -22673,7 +22967,7 @@ function renderPageEditor(host,pg){
   var has=_noteHasContent(pg.html);
   host.innerHTML='<div class="nb-desk jr-desk">'+jrBarHtml()+'<div class="nb-wrap"><div class="nb-page jr-sheet" style="--nb-c:'+_nbPageColor(pg)+'">'+_nbPageHead(pg)
     +'<div class="rt jr-ed'+(has?'':' jr-empty')+'" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Note" data-ph="Write here \u2014 @ links an experiment, a protocol or an antibody; # tags it." data-ctx="page:'+pg.id+'" data-page="'+pg.id+'" oninput="jrInput(this)" onfocus="jrFocused(this)">'+jrLoadHtml(pg.html||'')+'</div>'+jrFootHtml()+'</div></div></div>';
-  hydrateAtt(host,{lazy:true}); hydrateFloatLayers(host); jrCount(); }
+  hydrateAtt(host,{lazy:true}); hydrateFloatLayers(host); jrCount(); jrBarInit(); }
 // A Journal page: one day, the same day note Today used to carry at its foot. The title is the
 // date and is not editable; the meta line says what the Planner has for that day and opens it.
 // Viewing a day must not create it — setNotebook() persists on the first real edit.
@@ -22696,7 +22990,7 @@ function renderDayPage(host,D){
     +cellsDayHtml(D)
     +'<div class="jr-sec-t">Notes</div>'
     +'<div class="rt jr-ed'+(has?'':' jr-empty')+'" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Notes for '+esc(title)+'" data-ph="Anything about the day \u2014 @ links an experiment, a protocol or an antibody; # tags it." data-ctx="notebook:'+D+'" data-day="'+D+'" oninput="jrInput(this)" onfocus="jrFocused(this)">'+jrLoadHtml(pg.html||'')+'</div>'+jrFootHtml()+'</div></div></div>';
-  hydrateAtt(host,{lazy:true}); hydrateFloatLayers(host); jrCount(); }
+  hydrateAtt(host,{lazy:true}); hydrateFloatLayers(host); jrCount(); jrBarInit(); }
 // What was done that day, written from the ticks: project · experiment, then each step with
 // the time it was ticked and a one-line log you can add (b.log — it goes on the step, so the
 // experiment's PDF and Cmd+K carry it too). Nothing to type for the line itself.
@@ -23314,7 +23608,7 @@ function renderMeetingPage(host,m){
   // sections, in the order the project chose
     +LY.secs.filter(function(x){ return x.on; }).map(function(x){ return _mtgSecHtml(x,m,{ppl:ppl,carry:carry,col:col}); }).join('')
     +'</div></div></div>';
-  host.innerHTML=h; hydrateAtt(host,{lazy:true}); hydrateFloatLayers(host); jrCount(); }
+  host.innerHTML=h; hydrateAtt(host,{lazy:true}); hydrateFloatLayers(host); jrCount(); jrBarInit(); }
 
 // One section of the page. `s` is the project's entry for it (its name may be the project's own), `c` carries what the page already worked out.
 function _mtgSecHtml(s,m,c){ var k=s.k, nm=s.n, ppl=c.ppl;
@@ -24421,7 +24715,11 @@ function doFormatBlock(tag){ if(!tag) return; if(_activeEd) _activeEd.focus(); t
 function _caretListItem(){ var s=window.getSelection(); if(!s||!s.rangeCount) return null; var n=s.getRangeAt(0).startContainer; n=(n.nodeType===3)?n.parentNode:n; return (n&&n.closest)?n.closest('li'):null; }
 function insertTodo(ev){ if(ev)ev.preventDefault(); if(!_activeEd) return; _activeEd.focus();
   var li=_caretListItem();
-  if(li && li.parentNode && li.parentNode.tagName==='UL'){ li.parentNode.classList.toggle('lb-check'); _activeEd.dispatchEvent(new Event('input')); return; }
+  if(li && li.parentNode && li.parentNode.tagName==='UL'){
+    // bullets become a checklist; a checklist is taken off, as every list button does
+    if(li.parentNode.classList.contains('lb-check')){ if(!(_activeEd.classList.contains('jr-ed')&&_jrUnlist(_activeEd,'UL'))){ try{ document.execCommand('insertUnorderedList'); }catch(e){} } }
+    else li.parentNode.classList.add('lb-check');
+    if(_activeEd.classList.contains('jr-ed')) _jrFire(_activeEd); else _activeEd.dispatchEvent(new Event('input')); return; }
   try{ document.execCommand('insertUnorderedList'); }catch(e){}
   var li2=_caretListItem(); if(li2 && li2.parentNode && li2.parentNode.tagName==='UL') li2.parentNode.classList.add('lb-check');
   _activeEd.dispatchEvent(new Event('input')); }
@@ -24456,11 +24754,15 @@ function openTableGrid(range){ var pop=el('tbl-grid'); var cells='';
   grid.onmousemove=function(ev){ var t=ev.target.closest('.tg-cell'); if(t) hi(+t.dataset.r,+t.dataset.c); };
   grid.onmousedown=function(ev){ var t=ev.target.closest('.tg-cell'); if(!t) return; ev.preventDefault(); pop.classList.remove('open'); insertTableRC(+t.dataset.r,+t.dataset.c,range); };
 }
-function insertTableRC(rows,cols,range){ var h='<tr>',i; for(i=0;i<cols;i++) h+='<th>&nbsp;</th>'; h+='</tr>';
-  for(var r=1;r<rows;r++){ h+='<tr>'; for(i=0;i<cols;i++) h+='<td>&nbsp;</td>'; h+='</tr>'; }
-  insertHtmlAtCaret('<table class="lb-table">'+h+'</table><p><br></p>',range);
+function insertTableRC(rows,cols,range){ var h='<tr>',i; for(i=0;i<cols;i++) h+='<th><br></th>'; h+='</tr>';
+  for(var r=1;r<rows;r++){ h+='<tr>'; for(i=0;i<cols;i++) h+='<td><br></td>'; h+='</tr>'; }
+  insertHtmlAtCaret('<table class="lb-table" data-new="1">'+h+'</table><div><br></div>',range);
+  // the caret goes into the first cell, as in Word
+  var ed=_activeEd, t=ed&&ed.querySelector('table[data-new]');
+  if(t){ t.removeAttribute('data-new'); _tblPut(t.rows[0].cells[0]); }
   setTimeout(updateTableTools,0);
 }
+function _tblPut(cell,end){ if(!cell) return; try{ var r=document.createRange(); r.selectNodeContents(cell); r.collapse(!end); var s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} }
 function _caretCell(){ var s=window.getSelection(); if(!s||!s.rangeCount) return null; var n=s.getRangeAt(0).startContainer; n=(n.nodeType===3)?n.parentNode:n; return (n&&n.closest)?n.closest('td,th'):null; }
 function _caretTable(){ var c=_caretCell(); return c?c.closest('table'):null; }
 var _tblCur=null;
@@ -24469,19 +24771,20 @@ function updateTableTools(){ var tb=el('tbl-tools'); if(!tb) return; var tbl=_ca
   _tblCur=tbl; var r=tbl.getBoundingClientRect(); tb.classList.add('open');
   tb.style.left=Math.max(6,Math.min(r.left,window.innerWidth-tb.offsetWidth-8))+'px'; tb.style.top=Math.max(6,Math.min(r.top-tb.offsetHeight-6,window.innerHeight-tb.offsetHeight-6))+'px';
 }
-function _fireEd(node){ var ed=(node&&node.closest)?node.closest('.rt'):_activeEd; if(ed) ed.dispatchEvent(new Event('input')); setTimeout(updateTableTools,0); }
-function tblAddRow(dir){ var c=_caretCell(); if(!c) return; var tr=c.closest('tr'); var nc=tr.children.length; var nt=document.createElement('tr'); for(var i=0;i<nc;i++){ var td=document.createElement('td'); td.innerHTML='&nbsp;'; nt.appendChild(td); } tr.parentNode.insertBefore(nt,dir<0?tr:tr.nextSibling); _fireEd(tr); }
-function tblAddCol(dir){ var c=_caretCell(); if(!c) return; var idx=c.cellIndex; var tbl=c.closest('table'); Array.prototype.forEach.call(tbl.rows,function(row){ var ref=row.children[idx]; var head=ref&&ref.tagName==='TH'; var cell=document.createElement(head?'th':'td'); cell.innerHTML='&nbsp;'; row.insertBefore(cell, dir<0?ref:(ref?ref.nextSibling:null)); }); _fireEd(tbl); }
-function tblDelRow(){ var c=_caretCell(); if(!c) return; var tr=c.closest('tr'); var tbl=tr.closest('table'); if(tbl.rows.length<=1){ return tblDelTable(); } tr.parentNode.removeChild(tr); _fireEd(tbl); }
-function tblDelCol(){ var c=_caretCell(); if(!c) return; var idx=c.cellIndex; var tbl=c.closest('table'); if(tbl.rows[0].children.length<=1){ return tblDelTable(); } Array.prototype.forEach.call(tbl.rows,function(row){ if(row.children[idx]) row.removeChild(row.children[idx]); }); _fireEd(tbl); }
-function tblToggleHeader(){ var tbl=_tblCur||_caretTable(); if(!tbl||!tbl.rows.length) return; var first=tbl.rows[0]; var isHead=first.children[0]&&first.children[0].tagName==='TH'; Array.prototype.forEach.call(Array.prototype.slice.call(first.children),function(cell){ var nu=document.createElement(isHead?'td':'th'); nu.innerHTML=cell.innerHTML; cell.parentNode.replaceChild(nu,cell); }); _fireEd(tbl); }
-function tblDelTable(){ var tbl=_tblCur||_caretTable(); if(!tbl) return; var ed=tbl.closest('.rt'); tbl.parentNode.removeChild(tbl); el('tbl-tools').classList.remove('open'); _tblCur=null; if(ed) ed.dispatchEvent(new Event('input')); }
+function _fireEd(node){ var ed=(node&&node.closest)?node.closest('.rt'):_activeEd; if(ed){ if(ed.classList.contains('jr-ed')) _jrFire(ed); else ed.dispatchEvent(new Event('input')); } setTimeout(updateTableTools,0); }
+function _tblSnap(){ var c=_caretCell(), ed=c&&c.closest('.jr-ed'); if(ed) jrSnap(ed); }
+function tblAddRow(dir){ var c=_caretCell(); if(!c) return; _tblSnap(); var tr=c.closest('tr'); var nc=tr.children.length; var nt=document.createElement('tr'); for(var i=0;i<nc;i++){ var td=document.createElement('td'); td.innerHTML='<br>'; nt.appendChild(td); } tr.parentNode.insertBefore(nt,dir<0?tr:tr.nextSibling); _tblPut(nt.cells[Math.min(c.cellIndex,nt.cells.length-1)]); _fireEd(tr); }
+function tblAddCol(dir){ var c=_caretCell(); if(!c) return; _tblSnap(); var idx=c.cellIndex; var tbl=c.closest('table'); Array.prototype.forEach.call(tbl.rows,function(row){ var ref=row.children[idx]; var head=ref&&ref.tagName==='TH'; var cell=document.createElement(head?'th':'td'); cell.innerHTML='<br>'; row.insertBefore(cell, dir<0?ref:(ref?ref.nextSibling:null)); }); _tblPut(c); _fireEd(tbl); }
+function tblDelRow(){ var c=_caretCell(); if(!c) return; var tr=c.closest('tr'); var tbl=tr.closest('table'); if(tbl.rows.length<=1){ return tblDelTable(); } _tblSnap(); var ri=tr.rowIndex, ci=c.cellIndex; tr.parentNode.removeChild(tr); var nr=tbl.rows[Math.min(ri,tbl.rows.length-1)]; _tblPut(nr&&nr.cells[Math.min(ci,nr.cells.length-1)]); _fireEd(tbl); }
+function tblDelCol(){ var c=_caretCell(); if(!c) return; var idx=c.cellIndex; var tbl=c.closest('table'); if(tbl.rows[0].children.length<=1){ return tblDelTable(); } _tblSnap(); var rj=c.parentNode.rowIndex; Array.prototype.forEach.call(tbl.rows,function(row){ if(row.children[idx]) row.removeChild(row.children[idx]); }); var nrow=tbl.rows[rj]; _tblPut(nrow&&nrow.cells[Math.min(idx,nrow.cells.length-1)]); _fireEd(tbl); }
+function tblToggleHeader(){ var tbl=_tblCur||_caretTable(); if(!tbl||!tbl.rows.length) return; _tblSnap(); var first=tbl.rows[0]; var isHead=first.children[0]&&first.children[0].tagName==='TH'; Array.prototype.forEach.call(Array.prototype.slice.call(first.children),function(cell){ var nu=document.createElement(isHead?'td':'th'); nu.innerHTML=cell.innerHTML; cell.parentNode.replaceChild(nu,cell); }); _fireEd(tbl); }
+function tblDelTable(){ var tbl=_tblCur||_caretTable(); if(!tbl) return; var ed=tbl.closest('.rt'); if(ed&&ed.classList.contains('jr-ed')) jrSnap(ed); tbl.parentNode.removeChild(tbl); el('tbl-tools').classList.remove('open'); _tblCur=null; if(ed){ if(ed.classList.contains('jr-ed')) _jrFire(ed); else ed.dispatchEvent(new Event('input')); } }
 var _ttRaf=0;
 function _queueTableTools(){ if(_ttRaf) return; _ttRaf=requestAnimationFrame(function(){ _ttRaf=0; updateTableTools(); }); }
 document.addEventListener('selectionchange',function(){ var tb=el('tbl-tools'); var open=tb&&tb.classList.contains('open'); var s=window.getSelection(); var inRt=s&&s.rangeCount&&s.anchorNode&&(s.anchorNode.nodeType===3?s.anchorNode.parentNode:s.anchorNode).closest&&(s.anchorNode.nodeType===3?s.anchorNode.parentNode:s.anchorNode).closest('.rt'); if(!open && !inRt) return; _queueTableTools(); });
 window.addEventListener('scroll',function(){ if(_tblCur) _queueTableTools(); },true);
-function insertDivider(){ if(!_activeEd) return; _activeEd.focus(); try{ document.execCommand('insertHTML',false,'<hr><p></p>'); }catch(e){} _activeEd.dispatchEvent(new Event('input')); }
-function insertHtmlAtCaret(html,range){ if(!_activeEd) return; _activeEd.focus(); if(range) _restoreSel(range); try{ document.execCommand('insertHTML',false,html); }catch(e){} _activeEd.dispatchEvent(new Event('input')); }
+function insertDivider(){ if(!_activeEd) return; _activeEd.focus(); try{ document.execCommand('insertHTML',false,'<hr><div><br></div>'); }catch(e){} _activeEd.dispatchEvent(new Event('input')); }
+function insertHtmlAtCaret(html,range){ if(!_activeEd) return; _activeEd.focus(); if(range) _restoreSel(range); try{ document.execCommand('insertHTML',false,html); }catch(e){} if(_activeEd.classList.contains('jr-ed')) _jrFire(_activeEd); else _activeEd.dispatchEvent(new Event('input')); }
 
 // Ticking the last box in a step's checklist completes the step; unticking one reopens it.
 // The explicit flag is still the source of truth — this only keeps it in step with the boxes.
@@ -26094,7 +26397,19 @@ function acPick(i){ var it=AC.items[i]; if(!it) return; acDeleteToken();
 }
 function slHeading(){ doFormatBlock('H2'); } function slTodo(){ insertTodo(); } function slBullet(){ fmt(null,'insertUnorderedList'); } function slNumber(){ fmt(null,'insertOrderedList'); } function slTable(){ insertTable(); } function slDivider(){ insertDivider(); }
 function openLinkIns(){ if(!_activeEd) return; var r=_saveSel(); var sel=window.getSelection(); var selText=(sel&&sel.rangeCount)?sel.toString():'';
-  lbPrompt('Link URL','https://',{title:'Insert web link'}).then(function(url){ if(url==null) return; url=url.trim(); if(!url) return; if(!/^(https?:|mailto:)/i.test(url)) url='https://'+url;
+  var ed=_activeEd, cur=null;
+  try{ var n0=sel.anchorNode; n0=n0&&(n0.nodeType===1?n0:n0.parentElement); cur=n0&&n0.closest&&n0.closest('a.lb-url'); if(cur&&!ed.contains(cur)) cur=null; }catch(e){}
+  var fire=function(){ if(ed.classList.contains('jr-ed')) _jrFire(ed); else ed.dispatchEvent(new Event('input',{bubbles:true})); };
+  var fix=function(url){ url=String(url||'').trim(); if(!url) return ''; if(/^(javascript|data|vbscript|file):/i.test(url)){ toast('That is not a web link.'); return null; } return /^(https?:|mailto:)/i.test(url)?url:'https://'+url; };
+  // a caret in a link edits that link: its address shows, and an empty one takes the link off
+  if(cur){
+    lbPrompt('Link URL \u2014 empty removes the link',cur.getAttribute('href')||'https://',{title:'Edit link'}).then(function(url){
+      if(url==null) return; var u=fix(url); if(u===null) return;
+      if(ed.classList.contains('jr-ed')) jrSnap(ed);
+      if(!u){ while(cur.firstChild) cur.parentNode.insertBefore(cur.firstChild,cur); cur.remove(); } else cur.setAttribute('href',u);
+      fire(); });
+    return; }
+  lbPrompt('Link URL','https://',{title:'Insert web link'}).then(function(url){ if(url==null) return; url=fix(url); if(url===null||!url) return;
     if(selText){ insertHtmlAtCaret('<a href="'+esc(url)+'" target="_blank" rel="noopener" class="lb-url">'+esc(selText)+'</a>&nbsp;',r); return; }
     lbPrompt('Link text',url,{title:'Insert web link'}).then(function(txt){ if(txt==null) return; insertHtmlAtCaret('<a href="'+esc(url)+'" target="_blank" rel="noopener" class="lb-url">'+esc((txt||url).trim())+'</a>&nbsp;',r); });
   });
@@ -31550,14 +31865,31 @@ function _bubbleEl(){
 }
 // Wrap the selection in a span carrying one property. execCommand('fontName') writes a <font>
 // tag and execCommand('fontSize') writes 1–7, neither of which is a size anybody asked for.
-function _wrapSel(prop,val){
+// A font or a size is set on the text itself, one run at a time: the selection's contents are never lifted out, so three
+// paragraphs, a list or a table cell keep their structure (a span holding <div>s is not a document).
+function _wrapSel(prop,val,quiet){
   var host=_bubbleHost(); if(!host) return;
   var sel=window.getSelection(); if(!sel||!sel.rangeCount||sel.isCollapsed) return;
-  var r=sel.getRangeAt(0);
-  var span=document.createElement('span'); span.style[prop]=val;
-  try{ span.appendChild(r.extractContents()); r.insertNode(span);
-    sel.removeAllRanges(); var nr=document.createRange(); nr.selectNodeContents(span); sel.addRange(nr); }catch(e){ return; }
-  host.dispatchEvent(new Event('input',{bubbles:true}));
+  var r=sel.getRangeAt(0), root=r.commonAncestorContainer; root=root.nodeType===3?root.parentNode:root;
+  var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT), n, runs=[];
+  while((n=w.nextNode())){
+    if(!r.intersectsNode(n)) continue;
+    var a=n===r.startContainer?r.startOffset:0, z=n===r.endContainer?r.endOffset:n.textContent.length;
+    if(z<=a) continue;
+    var par=n.parentElement;
+    if(!par||par.closest('[contenteditable="false"]')) continue;
+    if(!/\S/.test(n.textContent.slice(a,z))&&/^(UL|OL|TABLE|TBODY|THEAD|TR)$/.test(par.tagName)) continue;
+    runs.push({n:n,a:a,z:z}); }
+  if(!runs.length) return;
+  var first=null, last=null;
+  runs.forEach(function(x){
+    var t=x.n; if(x.z<t.textContent.length) t.splitText(x.z); if(x.a>0) t=t.splitText(x.a);
+    var p=t.parentNode;
+    if(p.tagName==='SPAN'&&p!==host&&p.childNodes.length===1&&!p.className) p.style[prop]=val;
+    else { var sp=document.createElement('span'); sp.style[prop]=val; p.insertBefore(sp,t); sp.appendChild(t); }
+    if(!first) first=t; last=t; });
+  try{ sel.setBaseAndExtent(first,0,last,last.textContent.length); }catch(e){}
+  if(!quiet) host.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function bubbleMenu(which){ BUB.menu=(BUB.menu===which)?null:which; positionBubble(true); }
 var BUBBLE_BLOCKS=[['P','Paragraph'],['H1','Heading 1'],['H2','Heading 2'],['H3','Heading 3'],['BLOCKQUOTE','Quote'],['PRE','Code']];
