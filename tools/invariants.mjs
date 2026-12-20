@@ -4678,6 +4678,11 @@ async function suite(opts) {
       tick('B24');
       const e = await mkB(); clean.push(e);
       startTour(); const n = TOUR.steps.length; let followed = 0;
+      // every workspace in the column has a place in the tour (the tour said "four workspaces" for weeks after Meetings arrived)
+      { const spaces = [...document.querySelectorAll('#pane-sec-wrap .sec-item')].filter(x => /^(open\w+Ws\(\)|selectNode\('design)/.test(x.getAttribute('onclick') || '')).map(x => (x.innerText || '').trim().split('\n')[0]);
+        const said = TOUR.steps.map(x => x.t + ' ' + x.b).join(' ');
+        if (spaces.length < 5) bad('B24', 'workspaces', 'found only ' + spaces.length + ' workspaces in the column: ' + spaces.join(', '));
+        spaces.forEach(w => said.includes(w) ? 0 : bad('B24', 'workspace ' + w, 'the tour never names it')); }
       for (let i = 0; i < n; i++) {
         const t0 = Date.now();
         while (TOUR && TOUR.busy && Date.now() - t0 < 2500) await sleep(40);

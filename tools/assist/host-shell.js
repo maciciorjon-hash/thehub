@@ -19,6 +19,13 @@ window.ASSIST_HOST = {
 window.hubAppTour = function(){
   var id = window.ASSIST_HOST.current(), w = id && window.ASSIST_HOST.win(id);
   if (w && typeof w.appTour === 'function') { try { w.appTour(); } catch (e) {} return true; }
-  try { if (typeof hubToast === 'function') hubToast('Open a tool first — its guided tour starts from there.'); } catch (e) {}
+  if (w && typeof w.startTour === 'function') { try { w.startTour(); } catch (e) {} return true; }   // Labbook's own
+  // A tool with no tour of its own (or none open): the tour of dHUB itself.
+  return hubOwnTour();
+};
+// The tour of the page around the tools (tools/tourkit/apps/hub.js).
+window.hubOwnTour = function(){
+  try { if (typeof closeSettings === 'function') closeSettings(); if (typeof assistClose === 'function') assistClose(); } catch (e) {}
+  try { if (typeof appTour === 'function') { appTour(); return true; } } catch (e) {}
   return false;
 };

@@ -32826,11 +32826,11 @@ function tourSteps(){
   var S=[];
   S.push({t:'Welcome to Labbook',
     b:'A notebook for experiments: <b>plan</b>, <b>log</b>, <b>annotate</b>, <b>analyse</b>, <b>export</b>. About a minute; Esc leaves, <b>Settings → Help</b> reopens.'});
-  S.push({t:'Four workspaces', host:hosted?'#ws-rail':null, sel:phone?'#lb-tabs':(hosted?null:'#pane-sec-wrap'),
-    b:'<b>Journal</b> — what was done, written from your ticks. <b>Planner</b> — what there is to do, today and this week. <b>Experiments</b> — every project, folder and experiment. <b>Designer</b> — the experiments you run again and again, built once.'
-      +(hosted?' Below them sit <b>Data Analysis</b> (Echo Dose Response and the plate readers), <b>Archive</b> (protocols, antibodies, primers, plasmids) and <b>Cells</b>.':'')});
-  S.push({t:'Today', go:function(){ selectNode('journal'); }, sel:'#pane-ed',
-    b:'Every step due today, from every experiment, grouped by project. Labbook opens here. <b>Tick it here and it is ticked everywhere</b> — on the experiment and in the Journal. Anything that slipped from earlier days is listed underneath.'});
+  S.push({t:'Five workspaces', host:hosted?'#ws-rail':null, sel:phone?'#lb-tabs':(hosted?null:'#pane-sec-wrap'),
+    b:'<b>Journal</b> — what was done, written from your ticks. <b>Planner</b> — what there is to do, today and this week. <b>Experiments</b> — every project, folder and experiment. <b>Meetings</b> — agenda, notes and actions. <b>Designer</b> — experiments you repeat, built once.'
+      +(hosted?' Below them sit <b>Results</b>, <b>Data Analysis</b> (Echo Dose Response and the plate readers), <b>Archive</b> (protocols, antibodies, primers, plasmids) and <b>Cells</b>.':'')});
+  S.push({t:'Planner', go:function(){ selectNode('journal'); }, sel:'#pane-ed',
+    b:'<b>Day</b> and <b>Week</b>: every step due, from every experiment, grouped by project. <b>Tick it here and it is ticked everywhere</b> — on the experiment and in the Journal. Steps that slipped from an earlier day are listed underneath; <b>What you need</b> lists the materials for the day.'});
   S.push({t:'Experiments', go:function(){ selectNode('exps'); }, sel:function(){ return document.querySelector('#pane-ed .xv-new')||el('pane-ed'); },
     b:'<b>New experiment</b> ('+esc(_scLbl({key:'e'}))+') asks how: quick from a preset, or <b>designed step by step</b> — seeding, compound addition, readout — with the days and the volumes worked out for you.'});
   if(!phone) S.push({t:'Projects and folders', sel:'#pane-sec-wrap',
@@ -32838,13 +32838,19 @@ function tourSteps(){
   if(newest){
     S.push({t:'An experiment is one page', go:function(){ openExp(newest.id); },
       sel:function(){ return el('sec-steps')||document.querySelector('#pane-ed .bench-row')||el('pane-ed'); },
-      b:'The setup, then the steps by day: tick them, start the wait timer, attach a photo, write one line on what happened. Observations, Results and Files follow.'});
+      b:'The setup, then the steps by day: tick them, start the wait timer, attach a photo, write one line on what happened. <b>+ Plate map</b> and <b>+ Echo picklist</b> add to the page; Observations and Files follow, and Results once an analysis is sent from Echo, Lumina, Beacon or Tempo.'});
     S.push({t:'The Report', go:function(){ openExp(newest.id); },
       sel:function(){ return el('sec-pub')||el('pane-ed'); },
-      b:'At the foot of every experiment: live <b>Methods</b> and every export (PDF, Methods sheet, bench sheet, Word, CSV, JSON, plate map image).'});
+      b:'At the foot of every experiment: live <b>Methods</b> and every export — <b>Record PDF</b> (the study report), <b>Methods sheet</b>, <b>Bench sheet</b> (a day to a page), <b>What you need</b>, <b>Word</b>, <b>Data…</b> and <b>Plate PNG</b>. A preview shows the pages before they print.'});
   }
   S.push({t:'Journal', go:function(){ openJournalWs(); }, sel:function(){ return el('pane-pages-wrap')&&el('pane-pages-wrap').offsetWidth?el('pane-pages-wrap'):el('pane-ed'); },
-    b:'A page per day that <b>writes itself from what you ticked</b>, with room for your own notes — and a flat list of Notes for anything without a date. Type <b>@</b> to link an experiment, <b>#</b> to tag.'});
+    b:'A page per day that <b>writes itself from what you ticked</b>, with room for your own notes — and a flat list of Notes for anything without a date.'});
+  S.push({t:'The writing page', go:function(){ openJournalWs(); }, sel:function(){ return el('jr-bar')||el('pane-ed'); },
+    b:'Styles per line, lists, checklists, links, pictures with captions, and tables you can merge and resize. <b>/</b> inserts, <b>@</b> links an experiment, protocol or antibody, <b>#</b> tags. <b>'+esc(_scLbl({key:'f'}))+'</b> finds and replaces in the page, and a wavy red line marks a misspelling.'});
+  S.push({t:'Meetings', go:function(){ openMeetingsWs(); }, sel:'#pane-ed',
+    b:'Every meeting filed by project or topic: pick a template (group meeting, 1:1, journal club, committee…), write the agenda, notes, decisions and actions. Open actions stay listed until they are ticked, and <b>Export PDF</b> writes the minutes.'});
+  S.push({t:'Designer', go:function(){ selectNode('designer'); }, sel:'#pane-ed',
+    b:'Build an experiment from modules — seeding, transfection, treatment, readout — and save it. It then appears among the presets when you create an experiment.'});
   S.push({t:'Search everything', host:hosted?'#hub-search-wrap':null,
     sel:hosted?null:function(){ return document.querySelector('#topbar .tp-btn kbd')?document.querySelector('#topbar .tp-btn kbd').parentNode:null; },
     b:'<b>'+esc(_scLbl({key:'k'}))+'</b> finds experiments, steps, notes, protocols, antibodies and freezer boxes — and still finds them with a letter wrong.'});
@@ -33986,6 +33992,26 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
       { id: 'mentions', t: '@, # and / in a note', group: 'Journal', on: ['journal', 'exp'],
         q: ['mention', 'link to an experiment', 'tag', 'slash menu', 'insert', 'table', 'checklist', 'at sign', 'hashtag', 'etiqueta', 'enlazar', 'insertar', 'menu barra', 'arroba', 'formatting', 'bold', 'formato'],
         steps: ['`@` links an experiment, protocol, antibody, plasmid or page.', '`#` adds a tag; searching a tag finds every place it was used.', '`/` opens the insert menu: plate map, table, image, link, date…', 'Select text and a small bar offers bold, italic, colour, size, lists and more.'] },
+      { id: 'writing', t: 'The writing page: styles, tables, pictures, templates', group: 'Journal', on: ['nb', 'exp'],
+        q: ['writing page', 'toolbar', 'style', 'heading', 'line spacing', 'spacing', 'table', 'merge cells', 'picture', 'caption', 'figure caption', 'template', 'page template', 'drag', 'find and replace', 'replace', 'find in page', 'paste plain', 'plain text', 'pagina de escritura', 'barra de herramientas', 'estilo', 'interlineado', 'tabla', 'combinar celdas', 'imagen', 'pie de figura', 'plantilla', 'buscar y reemplazar', 'pegar sin formato'],
+        a: 'A Journal page, a Note and a meeting’s minutes are one writing page. The bar across the top sets the **style** of the line you are in (normal text, headings), font, size, bold, italic, colour, highlight, alignment, lists, checklist, link, picture, table and symbols.',
+        steps: ['**Insert** adds a date, an `@` link, a `#` tag, a protocol, a plate map, a divider or one of your **page templates**; **Line spacing** is in the same bar.', 'In a table, right-click for **merge**, **split**, **fill** and column width. A picture takes a **caption** (`Figure 1`, numbered for you) that follows its size and side.', 'A grip at the left of a line, picture, table or list item **drags** it to another place.', '`⌘F` finds and replaces inside the page; `⌘⇧V` pastes as plain text.', '**Save this page as a template…** is in the page templates list of the Insert menu; the template is then listed with the others and can be removed there.'],
+        tip: 'Right-click in the text for the editing menu: cut, copy, paste, spelling and the styles.',
+        prep: function(w){ w.openJournalWs(); }, show: [{ sel: '#jr-bar', say: 'The writing bar.', miss: 'Open a Journal day or a Note first.' }], see: ['mentions', 'spelling'] },
+      { id: 'meetings', t: 'Meetings: agenda, notes, decisions, actions', group: 'Meetings', on: ['meetings'],
+        q: ['meeting', 'meetings', 'minutes', 'agenda', 'actions', 'action items', 'attendees', 'regulars', 'supervisor', 'journal club', 'group meeting', 'safety committee', 'reunion', 'reuniones', 'acta', 'actas', 'orden del dia', 'acciones', 'asistentes', 'comite'],
+        a: '**Meetings** files every meeting under a project or a topic. **New meeting** offers a template (group meeting, 1:1, project update, journal club, collaborator call, committee, planning, safety committee) or a blank page; the page holds the agenda, notes, decisions and actions.',
+        steps: ['A project remembers its **regulars**, so the attendees are filled in; pin or unpin them with the star.', 'A project’s sections can be hidden, renamed or reordered, and it can have its own lists, checklists and text sections.', '**Open actions** from every meeting stay listed until they are ticked.', '**On this page** jumps between headings; **Export PDF** writes the minutes of one meeting, or of a whole project.'],
+        prep: function(w){ w.openMeetingsWs(); }, show: [{ sel: '.mtg-home', say: 'Every project and topic, the open actions and the templates.', miss: 'Open **Meetings** from the left column.' }], see: ['writing'] },
+      { id: 'pdf-reports', t: 'PDF: the study report and the bench sheet', group: 'Output', on: ['exp'],
+        q: ['pdf', 'record pdf', 'study report', 'bench sheet', 'print', 'landscape', 'page per day', 'preview', 'informe pdf', 'hoja de banco', 'imprimir', 'vista previa', 'un dia por pagina'],
+        a: '**Record PDF** is a landscape study report of one experiment; **Bench sheet** prints the steps with one day to a page, with the amounts an earlier step works out. Both open a **preview** of the A4 pages before anything prints.',
+        steps: ['In the dialog, switch each section on or off; the preview follows.', 'Press **Print** (or save as PDF) when the pages look right.'],
+        show: [{ sel: '#sec-pub', say: 'Both are in the Report.', miss: NOEXP }], see: ['report', 'pdf-scope'] },
+      { id: 'results-app', t: 'Results: every assay for every compound', group: 'Output',
+        q: ['results app', 'results', 'compound table', 'assay table', 'potencies table', 'replicates', 'excel layout', 'resultados', 'tabla de compuestos', 'replicados'],
+        a: 'Inside dHUB, **Results** (on the rail, below Designer) keeps the values of every assay for every compound. A page is one kind of assay (degradation, viability, inhibition…); replicates are grouped per compound, and it follows the analyses you send to Labbook.',
+        tip: 'It reads and writes your Excel layout, formulas included.' },
       { id: 'autocorrect', t: 'Text that corrects itself', group: 'Journal',
         q: ['autocorrect', 'micro sign', 'um to µm', 'degrees', 'sum', 'calculate in text', 'arrows', 'compound names', 'autocorreccion', 'micro', 'grados', 'suma', 'flechas', 'ul', 'ug', 'oC'],
         a: 'While you type, Labbook fixes the notation a keyboard cannot produce:',
@@ -34054,7 +34080,7 @@ var assistRegister, assistOpen, assistClose, assistAsk, assistToggle;
         tip: 'If you were given the installed version, use “Add to Home Screen”; it also works offline.' },
       { id: 'tour', t: 'Take the tour', group: 'Getting started',
         q: ['tour', 'walkthrough', 'guided tour', 'show me around', 'intro', 'help', 'recorrido', 'tutorial guiado', 'ensename', 'ayuda'],
-        a: 'The tour walks through the real screens and points at the real controls: Today, Experiments, an experiment and its Report, the Journal and search. It ends where you started.',
+        a: 'The tour walks through the real screens and points at the real controls: the five workspaces, the Planner, Experiments, an experiment and its Report, the Journal and its writing page, Meetings, the Designer and search. It ends where you started.',
         go: [{ l: 'Take the tour', fn: 'startTour' }] }
     ]
   });

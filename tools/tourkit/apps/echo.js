@@ -23,7 +23,8 @@
     intro: [{ t: 'Welcome to Echo Dose Response',
       b: 'Files in, **a DC50 for every compound** out: Setup reads the Echo transfer file and the reader files, a 4-parameter curve is fitted to each compound, and the tabs show the numbers, the curves, the plates and the exports. About a minute; **Esc** leaves it at any point.',
       nodata: 'The results tabs need an analysis. The button loads and runs the example (one transfer file, six reader plates).' }],
-    outro: [{ t: 'Come back any time', sel: tabSel('guide'), place: 'bottom', go: tabGo('guide'),
+    outro: [{ t: 'Start the next analysis', sel: '#nk-open', place: 'bottom', go: tabGo('results'),
+      b: '**New analysis** keeps this one in History and starts the next: **empty**, or a **copy of these inputs** to run again with one thing changed.' }, { t: 'Come back any time', sel: tabSel('guide'), place: 'bottom', go: tabGo('guide'),
       b: 'The **Guide** tab has all of this in writing, plus Properties, Console, Protocol and Source Plate — each with its own tour — the words used, and what to do when a number looks wrong.' }],
     quick: [
       'Open **Setup** (it opens by itself the first time). On **Files**, drop the Echo transfer file and one reader file per plate — or **Load test data** to look around.',

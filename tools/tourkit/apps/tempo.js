@@ -11,7 +11,8 @@
     intro: [{ t: 'Welcome to Tempo',
       b: 'Load a plate of reads over time: Tempo normalises it as ProNect does and gives **two analyses**, or for a time course, what changed, when and how much. About a minute; **Esc** leaves.',
       nodata: 'The other tabs need a plate. The button loads a small simulated one (two plates, ten kinds of curve).' }],
-    outro: [{ t: 'Come back any time', sel: tabEl('guide'), place: 'bottom', go: to('guide'),
+    outro: [{ t: 'Start the next analysis', sel: '#nk-open', place: 'bottom',
+      b: '**New analysis** keeps this one in History and starts the next: **empty**, or a **copy of these inputs** to run again with one thing changed.' }, { t: 'Come back any time', sel: tabEl('guide'), place: 'bottom', go: to('guide'),
       b: 'The **Guide** tab has each tab in writing, with a tour of each, and what to do when a number looks odd.' }],
     quick: [
       'On **Plate**, choose the experiment — **Kinetic degradation** or **Time course** — then **Set up a plate**, **Choose files** (ProNect or GloMax) or **Load an example plate**.',

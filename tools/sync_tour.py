@@ -22,10 +22,11 @@ def targets():
     for p in sorted((ROOT / 'apps').glob('*/*.html')):
         if p.parent.name in DEFS and p.stem == p.parent.name:
             out.append(str(p.relative_to(ROOT)))
+    if 'hub' in DEFS: out.append('shell/hub-shell.html')     # the shell's own tour (the rail, search, sync, Settings, Help)
     return out
 
 def js_block(target):
-    stem = pathlib.Path(target).stem
+    stem = 'hub' if target.startswith('shell/') else pathlib.Path(target).stem
     body = KIT + '\n' + DEFS[stem]
     if '</script' in body.lower():
         sys.exit('a </script> inside the tour source would end the block early')

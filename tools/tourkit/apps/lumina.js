@@ -12,7 +12,8 @@
     intro: [{ t: 'Welcome to Lumina',
       b: 'You **draw the layout** on the plate, drop the reader file onto it, and get a potency for every compound. Five steps along the top say what is done and what is next. About a minute; **Esc** leaves it at any point.',
       nodata: 'The example plate has a finished layout and readings, so the tour can show every step and the results. It is only loaded if you press the button.' }],
-    outro: [{ t: 'Come back any time', sel: '.tab[data-tab="guide"]', place: 'bottom', go: function(){ switchTab('guide'); },
+    outro: [{ t: 'Start the next analysis', sel: '#nk-open', place: 'bottom',
+      b: '**New analysis** keeps this one in History and starts the next: **empty**, or a **copy of these inputs** to run again with one thing changed.' }, { t: 'Come back any time', sel: '.tab[data-tab="guide"]', place: 'bottom', go: function(){ switchTab('guide'); },
       b: 'The **Guide** tab keeps all of this in writing — each step of the plate and the results, with a tour of each — plus the words used and what to do when something looks wrong.' }],
     quick: [
       'Pick the **assay type** and the **plate size** at the top of the Plate tab.',
@@ -65,8 +66,9 @@
 
       { id: 'controls', label: 'Plate › 3 Controls', tag: 'Plate', sel: stepBtn(3), go: step(3), head: false,
         lead: 'Each plate is normalised to its own controls, so they are marked once and apply to every plate.',
-        do: ['Drag across the wells that read 100 % — the vehicle or untreated signal — and press **100 % control**.', 'For **displacement**, do the same for the **0 % control**.'],
-        ref: [['Without controls', 'Everything stays in raw counts. The percent-based fit settings (fixed top or bottom, replicate SD, hook) stand aside, and the Results say so.']],
+        do: ['Drag across the wells that read 100 % — the vehicle or untreated signal — and press **100 % control**.', 'For **displacement**, do the same for the **0 % control**.', 'For a long assay, set the **Edge effect**: **Correct from the controls** measures what each side of the plate reads off from your vehicle wells (some inside the plate and some on the edge), **Multiplier** scales the outer wells by a value you set with a slider over the plate, and **Leave out** drops the outer ring.'],
+        ref: [['Without controls', 'Everything stays in raw counts. The percent-based fit settings (fixed top or bottom, replicate SD, hook) stand aside, and the Results say so.'],
+          ['Edge effect', 'Outer wells often read low after days in the incubator (evaporation). Off by default; the finding is shown as soon as the controls are marked, and the Results say what was done.']],
         watch: [{ k: 'warn', t: 'Marking no control is allowed, but then no number is a percentage. Mark at least the 100 % wells unless you really want raw counts.' }],
         steps: [{ sel: '#lm-sel', t: '3 · Controls', place: 'left',
           b: 'The wells that read 100 % — vehicle or untreated — and, for displacement, the 0 % wells. Each plate is normalised to **its own** controls before the results are pooled.' }] },
@@ -120,6 +122,18 @@
           ['Saved style', 'The palette, sizes and options are remembered. What you did to one set of data — omitted replicates, colours, moved titles — is not carried to the next.']],
         steps: [{ deep: true, sel: '#lg-root', t: 'The figure', place: 'top', miss: MISS,
           b: 'Click a bar, a curve, a title or the legend to edit it. The panel on the right has the details. **PNG** and **PDF** export what you see.' }] },
+      { id: 'norm', label: 'Normalisation', sel: '.tab[data-tab="norm"]', go: function(){ switchTab('norm'); }, needs: 'data', full: false,
+        skip: function(){ var b = document.getElementById('tab-norm'); return !b || b.hidden; },
+        lead: 'Appears once a rule says some wells are divided by other control wells than the rest. It lists each rule and what it divides by on every plate.',
+        do: ['Select wells on the plate and press **Normalise these wells…**, then pick the wells they are divided by.',
+          'Click the wells of a rule to see them on the plate; the bin removes the rule.',
+          'The last row is **every other well**: the 100 % control.'],
+        steps: [{ sel: '#nm-root', t: 'Which wells are divided by which', place: 'top', b: 'One row per rule, with the mean it divides by on each plate. A red cell is a rule that has no readings on that plate.' }] },
+
+      { id: 'history', label: 'History', sel: '.tab[data-tab="history"]', go: function(){ switchTab('history'); }, full: false,
+        lead: 'Every analysis is kept by itself, under its name, on this device. Open one later exactly as you left it.',
+        do: ['**Open** puts an analysis back — its plates, layout, compounds and settings. **Pin** keeps it on top, the pencil renames it, the bin removes it.', 'Search finds an analysis by its name, a compound or a file.'],
+        steps: [{ sel: '#lh-root', t: 'Your analyses', place: 'top', b: 'One row per analysis, the last one touched first. It is saved a moment after any change.' }] }
     ],
     words: [
       ['Gradient', 'One dilution series drawn on the plate.'],

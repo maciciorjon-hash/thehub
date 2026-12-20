@@ -2,6 +2,7 @@
 //
 // For every app that carries a tour (tools/tourkit/apps/*.js), at a desktop size and on a phone, in both themes:
 //
+//   G8  every tab     the person can click has a part of the Guide (a tab with no Guide section is how the Guide goes stale);
 //   G1  the Guide      draws, has one section per tab with something in it, its nav jumps, and a tour button per tab;
 //                      nothing overflows sideways; no text under 11px
 //   G2  the whole tour with data loaded, every step points at something that is on screen (the spotlight is on),
@@ -88,6 +89,16 @@ async function settle(page) {      // the card fades in once the target is found
   return cardState(page);
 }
 
+// G9 a button the apps share is in the tour of every app that has it (the tour is hand-written; a kit that adds a button does not touch it)
+for (const id of APP_IDS) {
+  const A = APPS[id], src = path.join(ROOT, 'tools/tourkit/apps', id + '.js');
+  if (!fs.existsSync(path.join(ROOT, A.file)) || !fs.existsSync(src)) continue;
+  const html = fs.readFileSync(path.join(ROOT, A.file), 'utf8'), tour = fs.readFileSync(src, 'utf8');
+  for (const [sel, what] of [['nk-open', 'New analysis']]) {
+    if (html.includes('id="' + sel + '"')) tour.includes("'#" + sel + "'") ? ok() : bad('G9', id, 'the app has ' + what + ' (#' + sel + ') and its tour never points at it');
+  }
+}
+
 for (const id of APP_IDS) {
   const A = APPS[id];
   if (!fs.existsSync(path.join(ROOT, A.file))) continue;
@@ -129,6 +140,17 @@ for (const id of APP_IDS) {
     {
       const page = await open(A, vp, { theme });
       await loadData(page, A);
+      // G8 every tab the person can click has a part of the Guide (a tab with no Guide section is how the Guide goes stale)
+      if (vp.name === 'desktop' && theme === 'light') {
+        const cov = await page.evaluate(() => {
+          const norm = t => String(t || '').toLowerCase().replace(/\d+$/, '').replace(/[^a-z]+/g, '');
+          const g = document.querySelector('[data-tk-guide]');
+          const guide = [...g.querySelectorAll('.tkg-nav a, .tkg-sec h2, .tkg-sec h3')].map(a => norm(a.textContent)).join('|');
+          const tabs = [...document.querySelectorAll('.tab[data-tab]')].filter(b => !g.contains(b) && !b.closest('[role=dialog]') && b.offsetParent && b.dataset.tab !== 'guide');
+          return tabs.map(b => (b.textContent || '').trim().replace(/\s+/g, ' ').replace(/\s*\d+$/, '')).filter(l => l && !guide.includes(norm(l)));
+        });
+        cov.length ? bad('G8', tag, 'tab' + (cov.length > 1 ? 's' : '') + ' without a Guide section: ' + cov.join(', ')) : ok();
+      }
       const start = await page.evaluate(() => { try { return (window.__tkWhere || (() => null))(); } catch (e) { return null; } });
       await page.evaluate(() => appTour());
       let n = 0, total = 0, prevTitle = '';
@@ -236,6 +258,40 @@ for (const id of APP_IDS) {
       await p2.context().close();
     }
   }
+}
+// G10 dHUB's own tour (tools/tourkit/apps/hub.js): every thing it points at is in the shell, and a visitor can walk it to the end
+if (!only.length || only.includes('hub')) {
+  const shell = fs.readFileSync(path.join(ROOT, 'shell/hub-shell.html'), 'utf8');
+  const hubSrc = fs.readFileSync(path.join(ROOT, 'tools/tourkit/apps/hub.js'), 'utf8');
+  for (const m of hubSrc.matchAll(/sel: '#([\w-]+)(?: \.([\w-]+))?'/g)) {
+    shell.includes('id="' + m[1] + '"') || shell.includes("id='" + m[1] + "'") || new RegExp('["\']' + m[1] + '["\']').test(shell) ? ok() : bad('G10', 'hub', 'the tour points at #' + m[1] + ', which the shell does not have');
+    if (m[2]) shell.includes(m[2]) ? ok() : bad('G10', 'hub', 'the tour points at .' + m[2] + ', which the shell does not have');
+  }
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage(); const errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, r => r.abort());
+  await page.addInitScript(() => { try { localStorage.setItem('hub_theme', 'light'); sessionStorage.setItem('hub_intro_seen', '1'); } catch (e) {} });
+  await page.goto('file://' + path.join(ROOT, 'shell/hub-shell.html') + '?notour', { waitUntil: 'load' });
+  await page.waitForTimeout(1500);
+  const has = await page.evaluate(() => typeof hubOwnTour === 'function' && typeof appTour === 'function');
+  if (!has) bad('G10', 'hub', 'the shell has no tour (run tools/sync_tour.py)');
+  else {
+    await page.evaluate(() => hubOwnTour());
+    let n = 0, seen = [];
+    for (let g = 0; g < 14; g++) {
+      const s = await settle(page); if (!s) break;
+      n++; seen.push(s.title);
+      if (!/Welcome|Come back/.test(s.title) && !s.on) bad('G10', 'hub step ' + s.title, 'points at nothing');
+      const last = /Done|Finish/i.test(s.btns.join(' '));
+      if (last) { await page.click('#tk-root [data-tk="next"]'); await page.waitForTimeout(500); break; }
+      await page.click('#tk-root [data-tk="next"]'); await page.waitForTimeout(300);
+    }
+    n >= 4 ? ok() : bad('G10', 'hub', 'a visitor’s tour has only ' + n + ' steps: ' + seen.join(' | '));
+    (await page.evaluate(() => !!document.getElementById('tk-root'))) ? bad('G10', 'hub', 'the tour layer is still there after Done') : ok();
+  }
+  errs.length ? bad('G10', 'hub', 'errors: ' + errs.slice(0, 2).join(' | ')) : ok();
+  await ctx.close();
 }
 await browser.close();
 console.log(findings.join('\n') || '');

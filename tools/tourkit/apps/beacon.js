@@ -12,7 +12,8 @@
     intro: [{ t: 'Welcome to Beacon',
       b: 'A **PHERAstar export** goes in — one plate or several; **mBRET for every well**, the controls, Z′ and a dose–response per compound come out. Only the parts your plate has are shown. About a minute; **Esc** leaves it at any point.',
       nodata: 'Most tabs need a plate. The demo loads two protein–protein plates with controls and four compounds.' }],
-    outro: [{ t: 'Come back any time', sel: '.tab[data-tab="guide"]', place: 'bottom', go: function(){ switchTab('guide'); },
+    outro: [{ t: 'Start the next analysis', sel: '#nk-open', place: 'bottom',
+      b: '**New analysis** keeps this one in History and starts the next: **empty**, or a **copy of these inputs** to run again with one thing changed.' }, { t: 'Come back any time', sel: '.tab[data-tab="guide"]', place: 'bottom', go: function(){ switchTab('guide'); },
       b: 'The **Guide** tab has the workflow, how to read Z′ and the fits, and what to do when a number looks off — with a tour of each part.' }],
     quick: [
       'The plate is already on the **Plate** tab: copy the donor grid in Excel and press **⌘V**, then the acceptor — or drop the PHERAstar `.xlsx` on it (several files are several plates). Pick **96-well** or **384-well** in the dropdown above the plate, or just paste: it takes the size of what you paste.',
@@ -47,7 +48,8 @@
         do: ['**Assay** — the Assay ID, protein–protein or displacement, the plate format and optional notes (target, cell line, time point).',
           '**Readings** — drop the Excel files, paste from Excel, or type the values into a grid.',
           '**Controls** — say where each control is (`A1:D1`); the plate beside it shows what you typed.',
-          '**Compounds** — paste the names, give the top concentration, dilution, points and replicates, and place them; **Review** lists what is still missing.'],
+          '**Compounds** — paste the names, give the top concentration, dilution, points and replicates, and place them; **Review** lists what is still missing.',
+          'Inside dHUB, **Layout from Labbook…** takes the plate map of a Labbook experiment — compounds, concentrations and controls — instead of typing it.'],
         steps: [{ sel: '#bs-open', t: 'Setup', place: 'bottom', b: 'Everything in Setup writes into the same plate you see on the Plate tab, so you can mix: type some in Setup, drag the rest on the plate.' }] },
 
       { id: 'readings', label: 'Plate › 1 Readings', tag: 'Plate', sel: stepBtn(1), go: step(1), head: false,
