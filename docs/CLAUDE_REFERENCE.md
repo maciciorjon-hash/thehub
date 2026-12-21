@@ -10258,3 +10258,9 @@ Review of Blot found one live error and some ribbon clutter; Jon asked for the f
 - Markers tab: one **Done** (`#rb-done`, now `mkDone()`, beside the tabs; the copies inside the tab are gone), no "Placed — none yet" group (placed sizes are a last group, shown only when there are some), the Next note has a fixed width so the group does not change row as its text changes, the ladder note is wider (207 px → 178 px tall at 1440).
 - Guards: BL44 (removed, swapped, moved, input with no panel; proven by putting the old `finishLoad` back), BL45.
 - Left as they are: ribbon rows still wrap at 1024 px by design; Layout needs 1331 px to fit in one row.
+
+## Echo ↔ Labbook walk: where a send lands, what the header says (2026-12-22, B79, H17)
+
+- **B79**: a result set sent from an analysis app is offered to the open experiment first, then to the ones holding its compounds (`echoRun.compounds` + the setup's list, row says "N of M compounds match"), then not-closed, then last touched. The sender is named as the app (`_srcName`).
+- **H17**: the header takes a workspace name (Planner, Experiments…) only when the app on screen is Labbook. "Edit in Echo" used to leave the workspace name over Echo.
+- Walked on the real backup: Echo test data → send → attach → re-send (one set, excluded rows and notes kept) → Edit in Echo. Not walked: PDF export, stored result sets re-opening in their apps.
