@@ -710,6 +710,7 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
       <label class="tb-rng">Size <input type="range" id="well-size-slider" min="0.5" max="2.0" step="0.1" value="1.0" oninput="setUserScale(parseFloat(this.value))"></label>
       <label class="tb-rng" title="Well-label text size">Label <input type="range" id="label-size-slider" min="0.6" max="2.2" step="0.1" value="1.0" title="Well-label text size" oninput="setLabelScale(parseFloat(this.value))"></label>
     </div>
+    <label class="tb-chk" title="Print the plate format and date above the exported figure"><input type="checkbox" id="export-title" checked onchange="setExportTitle(this.checked)"> Title</label>
     <label class="tb-chk"><input type="checkbox" id="export-transparent"> Transparent</label>
     <button class="btn btn-sec pd-tb-btn" onclick="clearPlate()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V5h6v2"/><path d="M7 7l1 12h8l1-12"/></svg>Clear plate</button>
     <button class="btn btn-sec pd-tb-btn" onclick="sendPlateToLabbook()" title="Open this layout in Labbook as an experiment's plate map — the same wells, types and labels, drawn once"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13"/><path d="M13 6l6 6-6 6"/></svg>Labbook</button>
@@ -973,7 +974,8 @@ html.theme-swap *,html.theme-swap *::before,html.theme-swap *::after{transition:
         <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>Export</h3>
         <ul>
           <li>Click <strong>Export PNG</strong> to download a 600 DPI image with text auto-fitting inside wells.</li>
-          <li>The export always uses a white background regardless of theme.</li>
+          <li>Untick <strong>Title</strong> to leave out the format and date line above the plate.</li>
+          <li>The background follows the theme; tick <strong>Transparent</strong> for none.</li>
         </ul>
       </div>
           <div class="guide-section">
@@ -2114,6 +2116,7 @@ var pdDilAutoUnit = false;
 var userScale = 1.0;
 var _userScaledManually = false;
 var pdLabelScale = 1.0;   // user multiplier for well-label / header text size
+function setExportTitle(on){ try{ localStorage.setItem('pd_exportTitle', on ? '1' : '0'); }catch(e){} }
 function setLabelScale(v){ pdLabelScale = v||1; try{ localStorage.setItem('pd_labelScale', String(pdLabelScale)); }catch(e){} const c=document.getElementById('plate-canvas-main'); if(c) drawPlateCanvas(c); }
 
 function allTypes() { return [...WELL_TYPES, ...customTypes]; }
@@ -4001,7 +4004,8 @@ async function exportPNG() {
   const usedIds = new Set(Object.values(wellState).map(ws => ws.typeId));
   const usedTypes = allTypes().filter(t => usedIds.has(t.id));
 
-  const PAD = 16, TITLE_H = 26;
+  const showTitle = document.getElementById('export-title')?.checked !== false;
+  const PAD = 16, TITLE_H = showTitle ? 26 : 0;
   const cW = meta.canvasW + PAD*2;
   // The legend wraps onto as many lines as it needs. It was one line whatever its length, so on
   // a narrow plate (a 6-well is 550 px) the types past the edge were simply not in the figure.
@@ -4041,7 +4045,7 @@ async function exportPNG() {
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = titleColor;
   ctx.font = 'bold 13px "IBM Plex Sans",Arial,sans-serif';
-  ctx.fillText(currentFormat + '-well plate layout  ·  ' + new Date().toLocaleDateString(), PAD, PAD + TITLE_H - 8);
+  if (showTitle) ctx.fillText(currentFormat + '-well plate layout  ·  ' + new Date().toLocaleDateString(), PAD, PAD + TITLE_H - 8);
 
   if (usedTypes.length) {
     const plateBottomY = meta.oy + PAD + TITLE_H + meta.labelH + meta.rows*(meta.wellPx+meta.gap) - meta.gap + meta.botM;
@@ -4276,6 +4280,7 @@ function ldHistLoadEntry(id) {
 // ─── Init ─────────────────────────────────────────────────────────────────────
 // Load saved well shape preference
 try { wellShape = localStorage.getItem('pd_wellShape') || 'square'; } catch(e) {}
+try { if (localStorage.getItem('pd_exportTitle') === '0') document.getElementById('export-title').checked = false; } catch(e) {}
 try { var _ls=parseFloat(localStorage.getItem('pd_labelScale')); if(isFinite(_ls)&&_ls>0){ pdLabelScale=_ls; var _lss=document.getElementById('label-size-slider'); if(_lss) _lss.value=String(_ls); } } catch(e) {}
 
 // Close color picker on outside click

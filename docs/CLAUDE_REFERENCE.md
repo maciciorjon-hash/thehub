@@ -7766,7 +7766,7 @@ Full pass (static checks, B1–B15, a Playwright probe with hostile input, expor
 - **History entries with no data or an unknown format threw** half-way through loading (state half replaced). `ldHistLoadEntry` refuses them with a toast.
 - **Very dilute series printed `1e-9nM`.** `fmtConc` steps down a unit (to pM) instead of using an exponent.
 
-Left for Jon: the export always prints "N-well plate layout · date" above the figure (no switch to leave it out).
+The title line of the plate export is optional since the same day: **Title** beside Transparent, on by default, stored as `pd_exportTitle` (B17). The Guide no longer says the export is always white (it follows the theme).
 
 ## Current state
 

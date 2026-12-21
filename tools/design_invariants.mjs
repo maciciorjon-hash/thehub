@@ -37,6 +37,8 @@
 //   B16 inside its box        A label is never wider than its well or block (384 export), a gel export leaves
 //                             window.devicePixelRatio the browser's own, a saved design with no data or an
 //                             unknown format is refused, a very dilute step has no exponent in its label.
+//   B17 the title is a choice The plate export prints its title line only when Title is ticked, and the
+//                             choice is remembered.
 //   N1 Beacon paste shapes    Beacon's grid parser (a pasted block or a CSV; Lumina's rules) reads tab, space,
 //                             lettered, semicolon/decimal-comma and comma grids, and a blank A1
 //                             stays in column 1. (It read a space-separated grid as one column.)
@@ -293,6 +295,26 @@ async function blueprint(pg) {
     check('B16', 'exporting a gel leaves window.devicePixelRatio the browser\'s own', r.dpr, r.dpr);
     check('B16', 'a saved design with no data, or an unknown plate format, is refused without throwing', r.hist.every(v => v === true), r.hist);
     check('B16', 'a very dilute step is written in a smaller unit, not as 1e-9', !/e-/.test(r.exp), r.exp);
+  }
+  if (run('B17')) {
+    // the export title is optional: off, no title line and no band for it; the choice survives a reload
+    await fresh();
+    const go = on => E(async on => {
+      const box = document.getElementById('export-title'); box.checked = on; box.onchange();
+      let h = 0, seen = false; const ob = HTMLCanvasElement.prototype.toBlob, oc = HTMLAnchorElement.prototype.click, ot = CanvasRenderingContext2D.prototype.fillText;
+      HTMLCanvasElement.prototype.toBlob = function (cb) { h = this.height / this._meta.dpr; cb(new Blob(['x'])); };
+      HTMLAnchorElement.prototype.click = function () {};
+      CanvasRenderingContext2D.prototype.fillText = function (t) { if (String(t).includes('plate layout')) seen = true; return ot.apply(this, arguments); };
+      await exportPNG();
+      HTMLCanvasElement.prototype.toBlob = ob; HTMLAnchorElement.prototype.click = oc; CanvasRenderingContext2D.prototype.fillText = ot;
+      return { h, seen };
+    }, on);
+    const withT = await go(true), without = await go(false);
+    check('B17', 'Title on: the line is printed', withT.seen, withT);
+    check('B17', 'Title off: no line, and the figure is its band shorter', !without.seen && Math.abs(withT.h - without.h - 26) < 1, { withT, without });
+    await pg.reload(); await pg.waitForTimeout(400);
+    check('B17', 'the choice survives a reload', await E(() => document.getElementById('export-title').checked === false));
+    await E(() => { localStorage.removeItem('pd_exportTitle'); document.getElementById('export-title').checked = true; });
   }
   if (run('B7')) {
     const T = `5" insert <b>x</b> & 'y'`;
