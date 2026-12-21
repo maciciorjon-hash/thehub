@@ -1252,7 +1252,10 @@ function gdRedo() {
   GD_UNDO.stack.push(_gdState()); _gdRestore(GD_UNDO.redo.pop()); pdToast('Redone');
 }
 
-function gdDraw() {
+// dprOverride draws one frame at a chosen sharpness (an export). It is a parameter because assigning
+// window.devicePixelRatio to get the same thing replaced the browser's own value for good: after one
+// export the page no longer followed a zoom or a move to another screen.
+function gdDraw(dprOverride) {
   try { gdSecSummaries(); } catch (e) {}
   var canvas = document.getElementById('gd-canvas');
   if (!canvas) return;
@@ -1316,7 +1319,7 @@ function gdDraw() {
   var totalW = GD.PAD_L + CTX_W + CTX_PAD + wellsSpan + GD.PAD_R;
   var totalH = GD.PAD_TOP + TITLE_H + totalBrackH + NUM_H + ABOVE_H + H + BELOW_H + 14;
 
-  var DPR = Math.max(2, window.devicePixelRatio || 2);
+  var DPR = dprOverride || Math.max(2, window.devicePixelRatio || 2);
   canvas.width  = Math.round(totalW * DPR);
   canvas.height = Math.round(totalH * DPR);
   canvas.style.width  = Math.min(totalW, 920) + 'px';
@@ -1484,9 +1487,7 @@ function gdDraw() {
 
 function gdDownload() {
   var title = (document.getElementById('gd-title').value || 'gel_diagram').replace(/\s+/g, '-');
-  var origDPR = window.devicePixelRatio;
-  window.devicePixelRatio = 3; gdDraw();
-  window.devicePixelRatio = origDPR;
+  gdDraw(3);
   var link = document.createElement('a');
   link.download = title + '.png';
   link.href = document.getElementById('gd-canvas').toDataURL('image/png');
@@ -1526,10 +1527,9 @@ function gdHistSave() {
 
 // The gel drawn here is the gel map of a Western in Labbook: its picture and the text of each lane.
 function gdSendLabbook() {
-  var dpr = window.devicePixelRatio;
-  window.devicePixelRatio = 2; gdDraw();
+  gdDraw(2);
   var png = document.getElementById('gd-canvas').toDataURL('image/png');
-  window.devicePixelRatio = dpr; gdDraw();
+  gdDraw();
   var title = (document.getElementById('gd-title').value || '').trim();
   var ctx = {source:'blueprint', experiment:null, gel:{png:png, name:(title || 'gel-map').replace(/\s+/g, '-'),
     lanes:gdWells.map(function(w){ return String(w.label || '').trim(); })}};
@@ -1538,9 +1538,7 @@ function gdSendLabbook() {
 }
 
 function gdCopy() {
-  var origDPR = window.devicePixelRatio;
-  window.devicePixelRatio = 2; gdDraw();
-  window.devicePixelRatio = origDPR;
+  gdDraw(2);
   var canvas = document.getElementById('gd-canvas');
   canvas.toBlob(function(blob) {
     try {
@@ -3821,7 +3819,13 @@ function _sig3(v) { return parseFloat(v.toPrecision(3)); }
 function fmtConc(val, unit) {
   if (!isFinite(val) || val <= 0) return '0' + unit;
   if (_sig3(val) >= 1000) return _sig3(_sig3(val) / 1000) + (unit==='nM'?'µM':unit==='µM'?'mM':'M');
-  if (val < 1) return parseFloat(val.toPrecision(2)) + unit;
+  if (val < 1) {
+    // Below 1 the next unit down reads better and never needs an exponent: 1e-9nM is 1pM here.
+    var down = unit==='M'?'mM':unit==='mM'?'µM':unit==='µM'?'nM':unit==='nM'?'pM':null;
+    var r = parseFloat(val.toPrecision(2));
+    if (down && String(r).indexOf('e') > -1) return fmtConc(val * 1000, down);
+    return r + unit;
+  }
   return _sig3(val) + unit;
 }
 function toNM(val, unit) {
@@ -3959,20 +3963,26 @@ function renderLegend() {
 // ─── Fit text in well ─────────────────────────────────────────────────────────
 function fitTextInWell(ctx, text, maxW, maxH, startSize, fontFamily) {
   const ff = fontFamily || '"IBM Plex Mono",monospace';
+  // A label is never drawn wider than the box it belongs to. It used to stop shrinking at 5 px, and
+  // on a 384-well figure "0.0046µM" (8 characters) is wider than a well at that size, so it ran
+  // into the next well and a merged label ran over the row letter. Shrink further, and if even that
+  // cannot hold it, cut it with an ellipsis rather than let it spill.
+  const MIN = 2.5, LH = 1.15;
+  const setSz = z => { ctx.font = `bold ${z}px ${ff}`; };
+  const wide = t => ctx.measureText(t).width > maxW;
+  const cut = t => { if (!wide(t)) return t; let s = t; while (s.length > 1 && wide(s + '…')) s = s.slice(0, -1); return s.length < t.length ? s + '…' : s; };
   let size = startSize;
-  ctx.font = `bold ${size}px ${ff}`;
-  if (ctx.measureText(text).width <= maxW) return {lines:[text], size};
-  const words = text.split(/[\s_/]+/);
-  if (words.length === 1) {
-    while (size > 5 && ctx.measureText(text).width > maxW) { size -= 0.5; ctx.font = `bold ${size}px ${ff}`; }
-    return {lines:[text], size};
+  setSz(size);
+  if (!wide(text)) return {lines:[text], size};
+  const words = text.split(/[\s_/]+/).filter(Boolean);
+  if (words.length < 2) {
+    while (size > MIN && wide(text)) { size -= 0.5; setSz(size); }
+    return {lines:[cut(text)], size};
   }
   const mid = Math.ceil(words.length / 2);
   const line1 = words.slice(0, mid).join(' '), line2 = words.slice(mid).join(' ');
-  while (size > 5 && (ctx.measureText(line1).width > maxW || ctx.measureText(line2).width > maxW)) {
-    size -= 0.5; ctx.font = `bold ${size}px ${ff}`;
-  }
-  return {lines: [line1, line2], size};
+  while (size > MIN && (wide(line1) || wide(line2) || size * LH * 2 > maxH)) { size -= 0.5; setSz(size); }
+  return {lines: [cut(line1), cut(line2)], size};
 }
 
 // ─── PNG export ────────────────────────────────────────────────────────────────
@@ -4214,7 +4224,12 @@ function renderHistoryPanel() {
 }
 function ldHistLoadEntry(id) {
   var entry = ldHistGetList().find(function(e){ return e.id === id; });
+  // An entry that arrives from another device or an older save can be incomplete; it is skipped
+  // with a message instead of half-loading and leaving the app in a state it cannot draw.
   if (!entry) return;
+  if (!entry.data || typeof entry.data !== 'object' || (entry.type === 'plate' && !FORMATS[entry.data.format || '96'])) {
+    pdToast('That saved design cannot be opened.'); return;
+  }
   if (entry.type === 'plate') {
     if ((entry.data.format || '96') !== currentFormat) _pdDropValues();
     currentFormat = entry.data.format || '96';

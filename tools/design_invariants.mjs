@@ -34,6 +34,9 @@
 //       the plate shows       (a titration in triplicate keeps one block per concentration), keeps the gradient colours,
 //                             writes dark ink on a pale well and white on a dark one, and an export is capped at a canvas
 //                             Safari can hold and still saves the image when the History write throws.
+//   B16 inside its box        A label is never wider than its well or block (384 export), a gel export leaves
+//                             window.devicePixelRatio the browser's own, a saved design with no data or an
+//                             unknown format is refused, a very dilute step has no exponent in its label.
 //   N1 Beacon paste shapes    Beacon's grid parser (a pasted block or a CSV; Lumina's rules) reads tab, space,
 //                             lettered, semicolon/decimal-comma and comma grids, and a blank A1
 //                             stays in column 1. (It read a space-separated grid as one column.)
@@ -264,6 +267,32 @@ async function blueprint(pg) {
     check('B15', 'a start of -10, 0 or 1e999 labels no well', /^(,|undefined)*$/.test(r.neg.replace(/undefined/g, '')) && /^,*$/.test(r.zero.replace(/undefined/g, '')) && /^,*$/.test(r.inf.replace(/undefined/g, '')), [r.neg, r.zero, r.inf]);
     check('B15', 'a good start still labels', r.good === '1µM,333nM,111nM,37nM', r.good);
     check('B15', 'an Infinity in pasted values is not a value', r.vals === 'A1,A3,B1,B2,B3', r.vals);
+  }
+  if (run('B16')) {
+    // a label stays inside its box; an export leaves the browser's pixel ratio alone; a half-saved design is refused; a long series has no exponent
+    await fresh();
+    const r = await E(() => {
+      const o = {}, c = document.createElement('canvas').getContext('2d');
+      const fits = (t, w, h, sz) => { const f = fitTextInWell(c, t, w, h, sz, '"IBM Plex Mono",monospace'); c.font = `bold ${f.size}px "IBM Plex Mono",monospace`; return f.lines.every(l => c.measureText(l).width <= w + 0.01) && f.lines.length <= 2; };
+      // a 384-well export: a well is 20 px, a two-well block 35 px
+      o.fit = [['0.0046µM', 18, 16, 8], ['A very long label that does not fit in a well <b>&"x"', 35, 16, 8], ['Compound_ABC-12345 / replicate 3 of 3', 17, 16, 8], ['x'.repeat(200), 30, 16, 8]].map(a => fits(...a));
+      const dpr0 = !!Object.getOwnPropertyDescriptor(window, 'devicePixelRatio') && 'value' in Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+      switchTab('gel', document.querySelector(`.tab[onclick*="'gel'"]`)); gdInit();
+      const oc = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {}; gdDownload(); HTMLAnchorElement.prototype.click = oc;
+      const d = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+      o.dpr = !(d && 'value' in d) || dpr0;
+      switchTab('designer', document.querySelector(`.tab[onclick*="'designer'"]`));
+      localStorage.setItem('ld_history', JSON.stringify([{ id: 'x', type: 'plate', name: 'bad', date: 'd', data: { format: '999', wellState: null } }, { id: 'y', type: 'gel', name: 'g', date: 'd', data: null }]));
+      const before = currentFormat; o.hist = [];
+      for (const id of ['x', 'y']) { try { ldHistLoadEntry(id); o.hist.push(currentFormat === before); } catch (e) { o.hist.push('threw: ' + e.message); } }
+      localStorage.removeItem('ld_history');
+      o.exp = [fmtConc(1e-9, 'nM'), fmtConc(1e-5, 'µM'), fmtConc(0.0046, 'µM')].join('|');
+      return o;
+    });
+    check('B16', 'a label is never wider than its well (4 shapes at 384 size)', r.fit.every(Boolean), r.fit);
+    check('B16', 'exporting a gel leaves window.devicePixelRatio the browser\'s own', r.dpr, r.dpr);
+    check('B16', 'a saved design with no data, or an unknown plate format, is refused without throwing', r.hist.every(v => v === true), r.hist);
+    check('B16', 'a very dilute step is written in a smaller unit, not as 1e-9', !/e-/.test(r.exp), r.exp);
   }
   if (run('B7')) {
     const T = `5" insert <b>x</b> & 'y'`;
