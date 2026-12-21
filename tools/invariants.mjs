@@ -211,6 +211,8 @@
 //   B75 added from 10x   A compound addition never says how the 10x is made ("Prepare each concentration ... one tube per concentration", tube recipes, "the 10x tubes start at"): the compounds are added from the 10x in the assay medium, the series being the lab's own in DMSO (Jon, 2026-12-12). Old steps still to be done take the new words on load; a ticked step, a finished run and the person's own text keep theirs.
 //   B76 FuGENE one wording   Adding FuGENE HD says "straight into the liquid" in every transfection step and never "not down/onto the tube wall" (Jon, 2026-12-14). Presets and the Archive protocols lose the clause; a run still to be done is reworded on load, a ticked step, a finished run and the person's own text keep theirs.
 //   B77 mix in the cells  A calculator value that is a whole sentence (the series, the untransfected note) is drawn as text, never as an input chip (NB20261214 showed "Give the 8 untransfected wells…" in a box); and the biosensor with the mix spiked into the cells (NB_BIO_CELLS96) writes every number from its calculators: cells for the transfected wells + the mix = one tube, 500 µL of cells without mix for the untransfected, the no-ligand wells seeded before the ligand (Jon, 2026-12-14).
+//   B79 send finds its home  Numbers sent from an analysis app are offered to the experiment that holds their compounds first (after the one open), and
+//                           that row says how many match; the dialog and the toasts name the app, not its id ("from Echo Dose Response", never "from echo")
 //   B78 MG132 library step  MG132 pre-treatment is in the step picker (Compounds) as the NanoBRET presets' own step - same spike calculator, 10 mM stock, 10x, an hour - and added before the compounds it leaves them 10 uL more to go onto, the read follows, and a setup answer of no does not take a hand-added one out (Jon, 2026-12-15).
 //   B74 no why-notes     A calculator's recipe is its table and its warnings: no paragraph explaining the arithmetic (.cc-note, .cc-rule) and no "Why these numbers" fold, on any calculator, in any mode (Jon, 2026-12-12: not needed).
 //   B73 table words      No shipped step says "the table below" (the calculator table is drawn above the step text), and no calculator names its reagent with a strength ("Digitonin 500 µg/mL" read as the final concentration).
@@ -5018,6 +5020,26 @@ async function suite(opts) {
         send({ source: 'lumina', experiment: { id: a.id }, results: [{ id: 'b38-2', rows: [{ compound: 'Y', potency: 1 }] }] });
         if (asked.length !== 1 || ((LB.data.experiments[a.id].integration || {}).results || []).length !== 1) bad('B38', 'named', 'an experiment named in the message was asked about again');
       } finally { window.lbPicker = pick0; }
+    });
+
+    // B79 — the experiment that holds the compounds is offered first, and the sender is named as the app.
+    if (run('B79')) await guard('B79', 'send finds its home', async () => {
+      const a = await mkB(), b = await mkB(), c = await mkB(); clean.push(a, b, c); tick('B79');
+      LB.data.experiments[c.id].echoRun = { compounds: ['ZZ-77', 'ZZ-78', 'ZZ-79'], plates: [], format: '384' }; LB.data.experiments[b.id].updated = Date.now() + 5000;   // b was touched last; c holds the compounds
+      openExp(a.id);
+      let seen = null; const pick0 = window.lbPicker; window.lbPicker = (t, items, cb, off) => { seen = { t, ids: items.map(x => x.id), sub: (items.find(x => x.id === c.id) || {}).sub }; if (off) off(); };
+      const toast1 = window.toast, said = []; window.toast = m => { said.push(String(m)); };
+      try {
+        _mergeDHubContext({ source: 'echo', experiment: null, results: [{ id: 'b79', rows: [{ compound: 'zz-77', potency: 1 }, { compound: 'ZZ-78', potency: 2 }, { compound: 'OTHER', potency: 3 }] }] });
+        if (!seen) bad('B79', 'asked', 'no picker');
+        else {
+          if (seen.ids[0] !== a.id) bad('B79', 'open first', 'the open experiment is not first: ' + seen.ids.slice(0, 3));
+          if (seen.ids[1] !== c.id) bad('B79', 'match second', 'the experiment holding the compounds is not next, after the open one and ahead of the one touched last: ' + seen.ids.slice(0, 3));
+          if (!/2 of 3 compounds match/.test(seen.sub || '')) bad('B79', 'says so', 'the row does not say how many match: ' + seen.sub);
+          if (!/from Echo Dose Response/.test(seen.t)) bad('B79', 'name', 'the dialog names the sender "' + seen.t + '"');
+        }
+        if (!said.some(m => /Echo Dose Response/.test(m) && /still in/.test(m))) bad('B79', 'toast', 'cancelling names the sender as: ' + said.join(' | '));
+      } finally { window.lbPicker = pick0; window.toast = toast1; }
     });
 
     clean.forEach(cleanup);

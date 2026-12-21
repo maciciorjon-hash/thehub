@@ -27,6 +27,8 @@
 //   H16 the search opens what it finds   A protocol picked in the search (⌘K) opens ON the protocol: one tab showing, never a title over a blank page ('home' was
 //                                  sent as a tab); every protocol in the index is reachable and every listed one exists; ⌘K works with the focus inside an app's
 //                                  frame; "mini prep", "wb" and Spanish words find their protocol; signed in, Labbook's protocol row asks the hub to open Archive
+//   H17 the header names the app   An app opened from inside Labbook ("Edit in Echo") is titled with its own name, not with the workspace you came from
+//
 //
 //   node tools/hub_audit_invariants.mjs [--shell=PATH] [--only=H2]      exit 1 on any finding
 import { chromium } from 'playwright';
@@ -517,6 +519,22 @@ if (run('H16')) {
   await page.waitForFunction(() => currentApp === 'protocols', null, { timeout: 8000 }).catch(() => {});
   const r = await page.evaluate(() => ({ app: currentApp, notBuilt: (document.getElementById('frame-labbook').contentDocument.body.textContent || '').indexOf("isn't part of this build") >= 0 && currentApp === 'labbook' }));
   r.app === 'protocols' ? ok() : bad('H16', "signed in, Labbook's protocol row did not open Archive in the hub: " + JSON.stringify(r));
+  await context.close();
+}
+
+if (run('H17')) {
+  const { context, page } = await open({ mode: 'admin' });
+  await page.evaluate(() => wsGo('experiments'));
+  await page.waitForFunction(() => currentApp === 'labbook', null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(900);
+  await page.evaluate(() => openApp('echo', undefined, undefined, { source: 'labbook' }));   // what Labbook's "Edit in" calls
+  await page.waitForTimeout(900);
+  const a = await page.evaluate(() => ({ head: document.getElementById('ws-where').textContent, title: document.title }));
+  /Echo/.test(a.head) && /Echo/.test(a.title) ? ok() : bad('H17', 'Echo opened from Experiments is headed ' + JSON.stringify(a));
+  await page.evaluate(() => wsGo('planner'));
+  await page.waitForTimeout(900);
+  const b = await page.evaluate(() => document.getElementById('ws-where').textContent);
+  b === 'Planner' ? ok() : bad('H17', 'a Labbook workspace is headed ' + JSON.stringify(b));
   await context.close();
 }
 

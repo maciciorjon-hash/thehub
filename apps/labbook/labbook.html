@@ -33125,6 +33125,9 @@ function _cleanCurve(c){
 function _cleanExtra(v){
   var ok=function(t){ return typeof t==='string'||(typeof t==='number'&&isFinite(t)); };
   return _lbList(v,false).map(function(q){ q=_lbList(q,false); return (q.length>=2&&ok(q[0])&&ok(q[1]))?[String(q[0]).slice(0,40),String(q[1]).slice(0,40)]:null; }).filter(Boolean).slice(0,10); }
+// How a sender is named to the person: the app's own name, never its id ("from echo").
+var _SRC_NAMES={echo:'Echo Dose Response',lumina:'Lumina',tempo:'Tempo',beacon:'Beacon',blueprint:'Blueprint',ribbon:'Ribbon',blot:'Blot',hitfinder:'Hit Finder',dora:'Dora',bca:'BCA'};
+function _srcName(s){ s=String(s||''); return s?(Object.prototype.hasOwnProperty.call(_SRC_NAMES,s.toLowerCase())?_SRC_NAMES[s.toLowerCase()]:s.charAt(0).toUpperCase()+s.slice(1)):'another app'; }
 function _cleanCtx(ctx){
   var o=Object.assign({},ctx);
   if(Array.isArray(o.results)) o.results=o.results.filter(function(r){ return r&&typeof r==='object'; }).map(function(r){
@@ -33222,7 +33225,7 @@ function _mergeDHubContext(ctx){
   // about — and this is the path most people are on, because you fit curves in Echo with
   // Labbook on the dashboard. Ask which experiment instead.
   if(!e){ _pickExpForContext(ctx); return; }
-  undoMark('Results from '+(ctx.source||'another app'),['experiments.'+e.id]);
+  undoMark('Results from '+_srcName(ctx.source),['experiments.'+e.id]);
   e.integration=e.integration||{sources:[],cellLines:[],compounds:[],plateMaps:[],protocols:[],results:[]};
   var replaced=0;
   ['cellLines','compounds','plateMaps','protocols','results','tables'].forEach(function(k){ var incoming=Array.isArray(ctx[k])?ctx[k]:[]; e.integration[k]=e.integration[k]||[];
@@ -33236,8 +33239,8 @@ function _mergeDHubContext(ctx){
   // never replaced silently.
   if(ctx.plate && ctx.plate.wells){
     var pl=JSON.parse(JSON.stringify(ctx.plate)); pl.format=String(pl.format||'96'); pl.types=pl.types||[]; pl.groups=pl.groups||{};
-    var put=function(){ undoMark('Plate map from '+(ctx.source||'another app'),['experiments.'+e.id]); e.plate=pl; e.updated=Date.now(); save(); renderEditor(); toast('Plate map set on '+(e.code||e.title||'experiment')); };
-    if(e.plate && plateCount(e.plate)>0){ lbConfirm('This experiment already has a plate map with '+plateCount(e.plate)+' wells. Replace it with the one from '+esc(ctx.source||'the other app')+'?',{title:'Replace the plate map?',ok:'Replace'}).then(function(ok){ if(ok) put(); }); }
+    var put=function(){ undoMark('Plate map from '+_srcName(ctx.source),['experiments.'+e.id]); e.plate=pl; e.updated=Date.now(); save(); renderEditor(); toast('Plate map set on '+(e.code||e.title||'experiment')); };
+    if(e.plate && plateCount(e.plate)>0){ lbConfirm('This experiment already has a plate map with '+plateCount(e.plate)+' wells. Replace it with the one from '+esc(_srcName(ctx.source))+'?',{title:'Replace the plate map?',ok:'Replace'}).then(function(ok){ if(ok) put(); }); }
     else put();
   }
   if(ctx.gel&&ctx.gel.png&&!_wbTakeGel(e,ctx.gel,ctx.source||'Blueprint')) ctx.images=(ctx.images||[]).concat([{dataUrl:ctx.gel.png,name:(ctx.gel.name||'gel-map')+'.png',caption:'Gel map'}]);
@@ -33264,27 +33267,33 @@ function _mergeDHubContext(ctx){
 function _pickExpForContext(ctx){
   var n=((ctx.results||[]).concat(ctx.tables||[]).reduce(function(a,r){ return a+((r.rows||[]).length||0); },0));
   var ni=(ctx.images||[]).length, what=ctx.gel?'this gel map':n?(n+' row'+(n===1?'':'s')):(ctx.plate?'this plate map':(ni?(ni+' plate picture'+(ni===1?'':'s')):'this data'));
+  // An experiment that holds the compounds being sent is the likelier home than the one touched last: it is offered first and says
+  // how many match (a re-analysis of an older run lands where it belongs, not under whatever was edited today).
+  var inc={}; (ctx.results||[]).concat(ctx.tables||[]).forEach(function(r){ (r.rows||[]).forEach(function(x){ var c=x&&(x.compound||x.Sample_ID); if(typeof c==='string'&&c) inc[c.toLowerCase()]=1; }); });
+  var nInc=Object.keys(inc).length, hit={};
+  function _own(x){ var m={}; try{ ((x.echoRun&&x.echoRun.compounds)||[]).concat(_cpdNames(expCpdText(x))).forEach(function(n){ m[String(n).toLowerCase()]=1; }); }catch(_e){} return m; }
   var cur=_curExp(), items=Object.keys(LB.data.experiments).map(function(k){ return LB.data.experiments[k]; })
     .filter(function(x){ return x && x.kind!=='note'; })
+    .map(function(x){ if(nInc){ var o=_own(x), n=0; Object.keys(inc).forEach(function(k){ if(o[k]) n++; }); if(n) hit[x.id]=n; } return x; })
     .sort(function(a,b){
       var la=(a.archived||a.status==='abandoned')?1:0, lb=(b.archived||b.status==='abandoned')?1:0;
       if(cur&&a.id===cur.id) return -1; if(cur&&b.id===cur.id) return 1;
-      return (la-lb) || ((b.updated||0)-(a.updated||0)); })
+      return ((hit[b.id]||0)-(hit[a.id]||0)) || (la-lb) || ((b.updated||0)-(a.updated||0)); })
     .slice(0,60)
     .map(function(x){
       var pj=projById(x.projectId)||{};
       return {id:x.id, label:(x.code?(x.code+' · '):'')+(x.title||'Untitled'),
-              sub:[cur&&x.id===cur.id?'open now':'', pj.name, x.startDate?fmtDate(x.startDate):'', x.status||''].filter(Boolean).join(' · '),
+              sub:[cur&&x.id===cur.id?'open now':'', hit[x.id]?(hit[x.id]+' of '+nInc+' compound'+(nInc===1?'':'s')+' match'):'', pj.name, x.startDate?fmtDate(x.startDate):'', x.status||''].filter(Boolean).join(' · '),
               ic:'E', c:pj.color||'#5e87c5'};
     });
   if(!items.length){ lbAlert('There is no experiment to attach these results to yet. Create one, then send them again from '
-    +esc(ctx.source||'the other app')+'.',{title:'Nothing to attach to'}); return; }
-  lbPicker('Attach '+what+' from '+(ctx.source||'the other app')+' to…', items, function(it){
+    +esc(_srcName(ctx.source))+'.',{title:'Nothing to attach to'}); return; }
+  lbPicker('Attach '+what+' from '+_srcName(ctx.source)+' to…', items, function(it){
     var target=LB.data.experiments[it.id]; if(!target) return;
     openExp(target.id);
     _mergeDHubContext(Object.assign({}, ctx, {experiment:{id:target.id}}));
     EXP_TAB='res'; renderEditor();
-  }, function(){ toast('Not attached — the results are still in '+(ctx.source||'the other app')); });
+  }, function(){ toast('Not attached — the results are still in '+_srcName(ctx.source)); });
 }
 function _dhubAck(e){ try{ if(e&&e.data&&e.data.requestId&&window.parent&&window.parent!==window) window.parent.postMessage({type:'dhub:ack',requestId:e.data.requestId,app:'labbook'},'*'); }catch(err){} }
 // Deep-link: another app (e.g. Plasmids "Used in") can open a specific experiment/page.
