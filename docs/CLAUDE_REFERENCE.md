@@ -10250,3 +10250,11 @@ Jon (Spanish): the guides and tours were out of date; add app versions with a ge
 **Guards.** G8 (every `.tab[data-tab]` on screen with data has a Guide section; found BCA and Lumina History), G9 (an app with `#nk-open` has a tour step on `'#nk-open'`; mutation: pointing it elsewhere is caught), G10 (the hub tour's selectors exist in the shell and a visitor walks it to Done; mutation caught).
 
 **Versions.** `VERSION` + `docs/CHANGELOG.md` → `tools/sync_version.py` writes the version row and the last six releases into Settings › About (`version-block` markers; the old hand-kept "v1.15.1" is gone). `--check` is in `static_checks.sh` and `deploy.yml`. 1.00 is dated 2026-12-20. Labbook shows it too (Settings › About, a generated `version-block` before `SETTINGS_TABS`: `DHUB_VERSION` + the latest release), so the standalone PWA and the iPhone app carry it; `sync_version.py` writes both targets.
+
+## Blot: a late picture, the Markers ribbon (2026-12-21, BL44, BL45)
+
+Review of Blot found one live error and some ribbon clutter; Jon asked for the fixes and said to leave the removal suggestions (UTIF size, `⋯` menu, PDF wording).
+- `loadImageFile(pi, file)` keeps the **panel object**, and `finishLoad(pan, …)` looks its index up again. A TIFF takes seconds to decode; removing the panel, moving it, or opening another figure (New blot, History) meanwhile used to throw `Cannot set properties of undefined (setting 'src')` and leave "Loading image…" up, and a swapped figure with a panel at the same place would have taken the picture. Now it is added where the panel is, or not at all with a toast. The file input clears `_pendingPi` after use.
+- Markers tab: one **Done** (`#rb-done`, now `mkDone()`, beside the tabs; the copies inside the tab are gone), no "Placed — none yet" group (placed sizes are a last group, shown only when there are some), the Next note has a fixed width so the group does not change row as its text changes, the ladder note is wider (207 px → 178 px tall at 1440).
+- Guards: BL44 (removed, swapped, moved, input with no panel; proven by putting the old `finishLoad` back), BL45.
+- Left as they are: ribbon rows still wrap at 1024 px by design; Layout needs 1331 px to fit in one row.
