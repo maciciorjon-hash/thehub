@@ -2197,7 +2197,8 @@ input:checked+.theme-slider{background:var(--accent);}
 .rb-note{font-size:var(--fs-2);color:var(--text2);max-width:260px;line-height:1.35;white-space:normal;}
 .rb-note b{color:var(--text);}
 .rb-txt{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r-1);padding:5px 8px;font-family:var(--sans);font-size:var(--fs-3);color:var(--text);min-height:32px;width:min(260px,60vw);}
-.mk-info{max-width:340px;}
+.mk-info{max-width:560px;}
+.mk-next{width:190px;}
 .mk-warn{color:var(--warn);}
 .mk-res{font-size:var(--fs-5);font-weight:600;color:var(--text);}
 .mk-res.bad{font-size:var(--fs-3);color:var(--warn);}
@@ -2551,7 +2552,7 @@ var NewKit = (function(){
       <button class="rb-tab" role="tab" id="rb-tab-markers" data-tab="markers" aria-selected="false" aria-controls="rb-markers" onclick="rbClick('markers')" title="Molecular-weight markers: pick a ladder and gel, then click each band on the blot">Markers</button>
       <button class="rb-tab" role="tab" id="rb-tab-layout" data-tab="layout" aria-selected="false" aria-controls="rb-pane-layout" onclick="rbClick('layout')" title="How the figure looks: width, borders, lane labels, condition rows">Layout</button>
       <button class="rb-tab rb-ctx" role="tab" id="rb-tab-format" data-tab="format" aria-selected="false" aria-controls="rb-format" onclick="rbClick('format')" hidden>Format</button>
-      <button class="rb-done" id="rb-done" hidden onclick="anTool('select')" title="Leave this tool (Esc)" aria-label="Leave this tool">Done</button>
+      <button class="rb-done" id="rb-done" hidden onclick="mkDone()" title="Leave this tool (Esc)" aria-label="Leave this tool">Done</button>
     </div>
     <div class="tb-right">
       <button class="btn ghost sm" id="new-btn" onclick="newBlot()" aria-label="New blot" title="New blot: empty, or with the same labels"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="rb-t"> New blot</span></button>
@@ -3669,7 +3670,7 @@ function wireGroupDrag(){
 /* ── File input / drag-drop ── */
 var _pendingPi=null;
 function pickFile(pi){ _pendingPi=pi; el('file-input').value=''; el('file-input').click(); }
-el('file-input').addEventListener('change',function(){ if(this.files&&this.files[0]) loadImageFile(_pendingPi,this.files[0]); });
+el('file-input').addEventListener('change',function(){ var pi=_pendingPi; _pendingPi=null; if(this.files&&this.files[0]&&pi!=null) loadImageFile(pi,this.files[0]); });
 // delegated drag-drop onto drop-zones AND onto loaded panels (for panel reordering)
 function _dropTarget(e){ return e.target.closest && (e.target.closest('.blot-drop')||e.target.closest('.panel-blot')||e.target.closest('.panel-kda')||e.target.closest('.panel-prot')); }
 document.addEventListener('dragover',function(e){ var z=_dropTarget(e); if(z){e.preventDefault();z.classList.add('drag');} });
@@ -3694,6 +3695,7 @@ document.addEventListener('drop',function(e){
 
 function isTiff(file){ return /\.tiff?$/i.test(file.name) || file.type==='image/tiff'; }
 function loadImageFile(pi,file){
+  var pan=FIG.panels[pi]; if(!pan){ toast('That panel is gone'); return; }   // a picture belongs to the panel object it was meant for: a TIFF takes seconds, and the figure can change meanwhile
   toast('Loading image…');
   if(isTiff(file)){
     if(typeof UTIF==='undefined'){ toast('TIFF decoder not available'); return; }
@@ -3708,13 +3710,13 @@ function loadImageFile(pi,file){
         var c=document.createElement('canvas'); c.width=w; c.height=h;
         c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0);
         if(wide) toast('16-bit picture: scaled to 8 bits over its own range (a straight line, so ratios between bands are kept)');
-        finishLoad(pi, downscaleCanvas(c), wide);
+        finishLoad(pan, downscaleCanvas(c), wide);
       }catch(err){ toast('Could not decode TIFF'); }
     };
     fr.readAsArrayBuffer(file);
   } else {
     var img=new Image();
-    img.onload=function(){ var c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight; c.getContext('2d').drawImage(img,0,0); URL.revokeObjectURL(img.src); finishLoad(pi, downscaleCanvas(c)); };
+    img.onload=function(){ var c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight; c.getContext('2d').drawImage(img,0,0); URL.revokeObjectURL(img.src); finishLoad(pan, downscaleCanvas(c)); };
     img.onerror=function(){ toast('Could not read image'); };
     img.src=URL.createObjectURL(file);
   }
@@ -3727,7 +3729,10 @@ function downscaleCanvas(c){
   d.getContext('2d').drawImage(c,0,0,d.width,d.height);
   return d.toDataURL('image/png');
 }
-function finishLoad(pi,dataUrl,wide){ FIG.panels[pi].src=dataUrl; FIG.panels[pi].crop=null; FIG.panels[pi].bits16=wide?true:undefined; save(); openCrop(pi); }
+function finishLoad(pan,dataUrl,wide){
+  var pi=FIG.panels.indexOf(pan); if(pi<0){ toast('The figure changed: the picture was not added'); return; }   // removed, moved or another figure opened while it loaded
+  pan.src=dataUrl; pan.crop=null; pan.bits16=wide?true:undefined; save(); openCrop(pi);
+}
 // A 16-bit scan (ChemiDoc, Odyssey, a camera's raw) is not a picture with a high byte to throw away: its values sit anywhere in
 // 0-65535, and UTIF's toRGBA8 keeps only the top 8 bits, so a gel that uses 0-4000 became 16 grey levels and the bands could not be
 // measured. Here the picture is stretched linearly from its darkest to its brightest value (one line, so a band twice as strong
@@ -5544,16 +5549,17 @@ function mkFormatHtml(){
   }
   h+=anGroup('Bands ('+unit+')','<div class="mk-sizes">'+(ks.length?ks.map(function(k,i){ var rf=(L.ref||[]).indexOf(k)>=0;
     return '<button class="mk-chip'+(i===MK.next&&!all?' on':'')+(have.indexOf(k)>=0?' done':'')+(rf?' ref':'')+'" onclick="mkPick('+i+')"'+(rf?' title="Reference band: the maker marks it for orientation"':'')+'>'+mkNum(k,unit)+'</button>'; }).join(''):'<span class="rb-note">Type the sizes above</span>')+'</div>');
-  h+=anGroup('Next',!ks.length?'<span class="rb-note">No sizes yet</span>':all?'<span class="rb-note">All '+ks.length+' placed. Drag a dot on the left edge of the blot to adjust one.</span>':'<span class="rb-note">Click the blot at the <b>'+mkNum(ks[MK.next],unit)+' '+unit+'</b> band</span>');
+  var nxt='<span class="rb-note mk-next">'+(!ks.length?'No sizes yet':all?'All '+ks.length+' placed. Drag a dot on the blot to adjust one.':'Click the blot at the <b>'+mkNum(ks[MK.next],unit)+' '+unit+'</b> band')+'</span>';   // one width for every state, so the group does not change row when the text changes
   var tags=(p.marks||[]).map(function(m,i){ return {m:m,i:i}; }).sort(function(a,b){ return a.m.y-b.m.y; }).map(function(o){ return '<span class="mk-tag">'+mkNum(o.m.k,unit)+'<button onclick="mkRemove('+o.i+')" aria-label="Remove '+mkNum(o.m.k,unit)+' '+unit+'">&times;</button></span>'; }).join('');
-  h+=anGroup('Placed','<div class="mk-list">'+(tags||'<span class="rb-note">none yet</span>')+'</div>');
+  h+=anGroup('Next',nxt);
   var c=mkCurve(p.marks), cal;
   if(c.pts.length<2) cal='<span class="rb-note">Place two markers to measure a size</span>';
   else if(c.bad.length) cal='<span class="rb-note mk-warn">'+esc(mkEstText({err:'order',bad:c.bad},unit))+'. Drag a dot to fix it.</span>';
   else cal='<span class="rb-note">Sizes can be read between '+mkNum(c.pts[0].k,unit)+' and '+mkNum(c.pts[c.pts.length-1].k,unit)+' '+unit+'</span>';
   h+=anGroup('Calibration',cal+'<button class="btn sm" data-tool="ms" onclick="anMsStart()" title="Click a band to read its size from the markers">Measure a band</button>');
-  h+=anGroup('Placing','<label class="tb-field" title="Draw each marker to the centre of the band under your click. Hold Alt to place exactly where you click."><input type="checkbox" '+(MK.snap?'checked ':'')+'onchange="mkSnapSet(this.checked)" aria-label="Snap to band"> Snap to band</label><button class="btn ghost sm" onclick="mkClear()">Clear all</button><button class="btn primary sm" onclick="mkDone()">Done</button>');
+  h+=anGroup('Placing','<label class="tb-field" title="Draw each marker to the centre of the band under your click. Hold Alt to place exactly where you click."><input type="checkbox" '+(MK.snap?'checked ':'')+'onchange="mkSnapSet(this.checked)" aria-label="Snap to band"> Snap to band</label><button class="btn ghost sm" onclick="mkClear()">Clear all</button>');
   h+=anGroup('About this ladder','<span class="rb-note mk-info">'+(L.mfr?esc(L.mfr)+' '+esc(L.cat)+'. ':'')+esc(L.note||'')+'</span>');
+  if(tags) h+=anGroup('Placed','<div class="mk-list">'+tags+'</div>');   // last, so the groups before it stay where they are as sizes are placed; nothing to say "none yet" about
   return h;
 }
 function msFormatHtml(){
@@ -5561,7 +5567,7 @@ function msFormatHtml(){
   var unit=mkUnit(p), pin=MK.pin&&MK.pin.pi===MK.pi?MK.pin:null, h='';
   h+=anGroup('Measure','<span class="rb-note">Click the blot at a band. Hold Alt to measure exactly where you click.</span>');
   h+=anGroup('Result',pin?'<span class="mk-res'+(pin.e.err?' bad':'')+'">'+esc(pin.text)+'</span>'+(!pin.e.err?'<span class="rb-note">between '+mkNum(pin.e.lo,unit)+' and '+mkNum(pin.e.hi,unit)+' '+unit+'</span><button class="btn sm" onclick="anMsLabel()">Add as label</button>':''):'<span class="rb-note">Nothing measured yet</span>');
-  h+=anGroup('Options','<label class="tb-field"><input type="checkbox" '+(MK.snap?'checked ':'')+'onchange="mkSnapSet(this.checked)" aria-label="Snap to band"> Snap to band</label><button class="btn sm" onclick="openMarkers(MK.pi)">Edit markers</button><button class="btn primary sm" onclick="mkDone()">Done</button>');
+  h+=anGroup('Options','<label class="tb-field"><input type="checkbox" '+(MK.snap?'checked ':'')+'onchange="mkSnapSet(this.checked)" aria-label="Snap to band"> Snap to band</label><button class="btn sm" onclick="openMarkers(MK.pi)">Edit markers</button>');
   return h;
 }
 function anMsStart(){

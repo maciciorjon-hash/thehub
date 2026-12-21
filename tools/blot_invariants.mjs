@@ -80,6 +80,10 @@
 //                                      picture is one History entry kept up to date; New blot keeps it and starts empty or with the same labels; opening an
 //                                      earlier one keeps what was on screen, and undo cannot write one figure over the other; nothing goes to the cloud
 //                                      before it is read, and what was kept meanwhile is added to it
+//   BL44 a late picture               a picture that finishes loading after its panel was removed, moved, or another figure was opened goes where it was
+//                                      meant for or nowhere (never an error, never into the other figure); the file input does nothing without a panel
+//   BL45 Markers ribbon               one Done (beside the tabs, not a second one in the tab), no "Placed / none yet" group before a size is placed, and placed
+//                                      sizes come after the groups that stay put, so placing one moves nothing in the first row
 //   BL12 layout                        escape, runtime and alignment audits on the figure and every dialog, 1440/1024/390,
 //                                      both themes
 //
@@ -1717,6 +1721,47 @@ if (run('BL43')) await guard('BL43', async () => {
     var up = sent[sent.length - 1]; return { early, cloud: !!up && up.history.some(h => h.id === 'cloud1'), mine: !!up && up.history.some(h => h.fig.panels[1] && h.fig.panels[1].prot === 'GAPDH') }; });
   s.early === 0 && s.cloud && s.mine ? ok() : bad('BL43', 'the first read of the cloud: ' + JSON.stringify(s));
   p.errs.length ? bad('BL43', 'errors: ' + p.errs.join(' | ')) : ok();
+  await p.context().close();
+});
+
+if (run('BL44')) await guard('BL44', async () => {
+  const p = await open();
+  const r = await p.evaluate(async () => {
+    const png = async () => { const c = document.createElement('canvas'); c.width = 40; c.height = 20; c.getContext('2d').fillRect(5, 5, 10, 10); return new File([await new Promise(r => c.toBlob(r))], 'g.png', { type: 'image/png' }); };
+    const wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+    // 1. the panel is removed while the picture loads
+    addPanel(); const n0 = FIG.panels.length; loadImageFile(n0 - 1, await png()); FIG.panels.splice(n0 - 1, 1); await wait(500);
+    out.removed = FIG.panels.length === n0 - 1 && FIG.panels.every(x => !x.src) && !document.querySelector('#crop-back.open');
+    // 2. another figure is opened while it loads: its panel at the same place stays empty
+    loadImageFile(0, await png()); _bSwap(defaultFig()); await wait(500);
+    out.swapped = FIG.panels.every(x => !x.src);
+    // 3. the panel moves: the picture follows the panel, not its old place
+    const first = FIG.panels[0]; loadImageFile(0, await png()); FIG.panels.push(FIG.panels.shift()); await wait(500);
+    out.moved = !!first.src && FIG.panels.filter(x => x.src).length === 1;
+    closeCrop();
+    // 4. the file input with no panel waiting
+    _pendingPi = null; const dt = new DataTransfer(); dt.items.add(await png()); const inp = document.getElementById('file-input'); inp.files = dt.files; inp.dispatchEvent(new Event('change')); await wait(300);
+    out.input = FIG.panels.filter(x => x.src).length === 1;
+    return out;
+  });
+  r.removed && r.swapped && r.moved && r.input ? ok() : bad('BL44', 'a late picture: ' + JSON.stringify(r));
+  p.errs.length ? bad('BL44', 'errors: ' + p.errs.join(' | ')) : ok();
+  await p.context().close();
+});
+
+if (run('BL45')) await guard('BL45', async () => {
+  const p = await open({ w: 1440 });
+  await p.evaluate(GEL + `;FIG.panels[0].src = FIG.panels[0].cropped = __gel([.5,.4,.3]); save(); render();`);
+  await p.click('#rb-tab-markers'); await sleep(350);
+  const q = () => p.evaluate(() => { const g = [...document.querySelectorAll('#rb-markers .rb-g')].map(x => ({ l: x.querySelector('.rb-lbl').textContent.trim(), top: Math.round(x.getBoundingClientRect().top), left: Math.round(x.getBoundingClientRect().left) }));
+    return { done: [...document.querySelectorAll('#ribbon button')].filter(b => b.offsetParent && b.textContent.trim() === 'Done').length, none: /none yet/.test(document.getElementById('rb-markers').textContent), labels: g.map(x => x.l), first: g.slice(0, 4).map(x => x.top + ':' + x.left).join(',') }; });   // Ladder, system, bands, next: where they sit does not depend on what is placed
+  const a = await q();
+  a.done === 1 && !a.none && a.labels.indexOf('Placed') < 0 ? ok() : bad('BL45', 'before placing: ' + JSON.stringify(a));
+  await p.evaluate(() => { FIG.panels[0].marks = [{ k: 185, y: .2 }, { k: 115, y: .5 }]; MK.next = 2; anFormat(); });
+  await sleep(250);
+  const b = await q();
+  b.labels[b.labels.length - 1] === 'Placed' && b.first === a.first && b.done === 1 ? ok() : bad('BL45', 'after placing, the groups moved or Placed is not last: ' + JSON.stringify({ a, b }));
+  p.errs.length ? bad('BL45', 'errors: ' + p.errs.join(' | ')) : ok();
   await p.context().close();
 });
 
